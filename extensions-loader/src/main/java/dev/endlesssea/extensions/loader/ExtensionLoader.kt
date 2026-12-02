@@ -1,0 +1,331 @@
+package dev.endlesssea.extensions.loader
+
+import android.content.Context
+import android.content.pm.PackageManager
+import dalvik.system.PathClassLoader
+import dev.endlesssea.extensions.api.EsExtension
+import dev.endlesssea.extensions.api.EsRequest
+import dev.endlesssea.extensions.api.EsResponse
+import dev.endlesssea.extensions.api.ExtensionContext
+import dev.endlesssea.extensions.api.ExtensionHttpClient
+import dev.endlesssea.extensions.api.manifest.ExtensionManifest
+import dev.endlesssea.extensions.api.manifest.ManifestParser
+import dev.endlesssea.extensions.api.model.API_VERSION
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.zip.ZipFile
+
+/**
+ * Installs, verifies and instantiates extensions (docs/en/04).
+ *
+ * Containers supported:
+ *  - `.esx` = APK-shaped zip (`classes.dex` + `assets/extension.json`, or `assets/provider.json`)
+ *  - `.json` = declarative JSON provider (executed via [JsonProviderEngine], zero code execution)
+ */
+class ExtensionLoader(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val storeDir: File = File(context.filesDir, "extensions"),
+    /** Réglages utilisateur par extension : (id extension) -> map clé/valeur. */
+    private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
+) {
+
+    sealed interface InstallResult {
+        data class Success(val extension: EsExtension, val manifest: ExtensionManifest) : InstallResult
+        data class Rejected(val reason: String) : InstallResult
+    }
+
+    private val lenientJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    /** Downloads [url] (+expected sha256), verifies, instantiates the declared entry point. */
+    suspend fun install(
+        url: String,
+        expectedSha256: String,
+        pinnedCertSha256: String?,
+        locale: String,
+    ): InstallResult = withContext(Dispatchers.IO) {
+        val bytes = downloadWithRetry(url)
+            ?: return@withContext reject("téléchargement impossible après plusieurs essais")
+        val digest = sha256(bytes)
+        if (expectedSha256.isNotBlank() && !digest.equals(expectedSha256, ignoreCase = true)) {
+            return@withContext reject("checksum mismatch")
+        }
+
+        val isJsonBundle = looksLikeJson(bytes)
+        val ext = if (isJsonBundle) "json" else "esx"
+        val tmp = File(storeDir, "download-${digest.take(12)}.$ext").apply {
+            parentFile?.mkdirs()
+            writeBytes(bytes)
+        }
+
+        val (manifest, cert) = inspectPackage(tmp)
+            ?: run {
+                tmp.delete()
+                return@withContext reject("invalid .$ext package")
+            }
+
+        if (manifest.apiVersion != API_VERSION) {
+            tmp.delete()
+            return@withContext reject("apiVersion ${manifest.apiVersion} != $API_VERSION")
+        }
+        if (pinnedCertSha256 != null && cert != null && !pinnedCertSha256.equals(cert, true)) {
+            tmp.delete()
+            return@withContext reject("signer changed (reinstall intentionally)")
+        }
+
+        val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
+        val dest = File(destDir, "${manifest.id}.$ext")
+        if (!tmp.renameTo(dest)) {
+            tmp.copyTo(dest, overwrite = true)
+            tmp.delete()
+        }
+
+        runCatching { instantiate(dest, manifest, locale) }.fold(
+            onSuccess = { InstallResult.Success(it, manifest) },
+            onFailure = { reject("load failed: ${it.javaClass.simpleName}") },
+        )
+    }
+
+    /**
+     * Installe un paquet `.esx` ou `.json` LOCAL (choisi via le sélecteur de fichiers).
+     */
+    suspend fun installLocal(src: File, locale: String): InstallResult = withContext(Dispatchers.IO) {
+        val (manifest, _) = inspectPackage(src)
+            ?: return@withContext reject("paquet invalide (assets/extension.json ou manifeste JSON illisible)")
+
+        if (manifest.apiVersion != API_VERSION) {
+            return@withContext reject("apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
+        }
+
+        val isJson = runCatching { looksLikeJson(src.readBytes()) }.getOrDefault(false)
+        val ext = if (isJson) "json" else "esx"
+        val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
+        val dest = File(destDir, "${manifest.id}.$ext")
+        runCatching { src.copyTo(dest, overwrite = true) }
+            .getOrElse { return@withContext reject("copie impossible : ${it.javaClass.simpleName}") }
+
+        runCatching { instantiate(dest, manifest, locale) }.fold(
+            onSuccess = { InstallResult.Success(it, manifest) },
+            onFailure = { reject("chargement échoué : ${it.javaClass.simpleName}") },
+        )
+    }
+
+    private suspend fun downloadWithRetry(url: String): ByteArray? {
+        repeat(3) { attempt ->
+            val result = runCatching {
+                http.newCall(
+                    okhttp3.Request.Builder()
+                        .url(url)
+                        .header("User-Agent", dev.endlesssea.core.net.HttpClients.USER_AGENT)
+                        .build(),
+                ).execute().use { res ->
+                    when {
+                        res.isSuccessful -> res.body?.bytes()
+                        res.code == 429 || res.code in 500..599 -> null
+                        else -> throw IllegalStateException("HTTP ${res.code}")
+                    }
+                }
+            }
+            val bytes = result.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) return bytes
+            if (result.exceptionOrNull() is IllegalStateException) return null
+            if (attempt < 2) delay(350L * (attempt + 1))
+        }
+        return null
+    }
+
+    private fun reject(reason: String): InstallResult.Rejected {
+        dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Installation refusée", reason.take(300))
+        return InstallResult.Rejected(reason)
+    }
+
+    /** Re-instantiates a previously installed extension (fast path, no network). */
+    fun instantiate(pkgFile: File, manifest: ExtensionManifest, locale: String): EsExtension {
+        val httpFacade = HttpFacade(context)
+        val entry = manifest.entryClass
+        if (entry.isNullOrBlank()) {
+            val rawRules = readDeclarativeRules(pkgFile)
+                ?: error("declarative provider missing rules JSON for ${manifest.id}")
+            return JsonProviderEngine(httpFacade).fromJson(rawRules)
+        }
+        val loader = PathClassLoader(pkgFile.absolutePath, EsExtension::class.java.classLoader)
+        val clazz = loader.loadClass(entry)
+        val ctx = ExtensionContext(httpFacade, File(storeDir, "${manifest.id}/files").apply { mkdirs() }, locale)
+            .apply {
+                settings = settingsProvider(manifest.id) +
+                    mapOf("app.pref_lang" to AppEnv.preferredAudioLang, "app.show_nsfw" to AppEnv.showNsfw.toString())
+                cacheDir = File(storeDir, "${manifest.id}/cache").apply { mkdirs() }
+            }
+        val instance = runCatching {
+            clazz.getConstructor(ExtensionContext::class.java).newInstance(ctx)
+        }.getOrElse { clazz.getDeclaredConstructor().newInstance() }
+        require(instance is EsExtension) { "$entry does not implement EsExtension" }
+        return instance
+    }
+
+    /** Reads `assets/extension.json` (from `.esx`) or declarative JSON manifest (from `.json`). */
+    fun inspectPackage(pkg: File): Pair<ExtensionManifest, String?>? {
+        if (!pkg.exists()) return null
+        if (pkg.extension.equals("json", true) || runCatching { looksLikeJsonPrefix(pkg) }.getOrDefault(false)) {
+            return runCatching {
+                val raw = pkg.readText()
+                val rules = lenientJson.decodeFromString<JsonProviderEngine.Rules>(raw)
+                val m = rules.manifest
+                ExtensionManifest(
+                    id = m.id,
+                    name = m.name,
+                    version = m.version,
+                    versionName = "${m.version}.0",
+                    apiVersion = m.apiVersion,
+                    languages = m.languages,
+                    types = m.types,
+                    iconUrl = m.iconUrl,
+                    entryClass = null,
+                    permissions = m.permissions,
+                ) to null
+            }.onFailure {
+                dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Manifeste JSON illisible", it.javaClass.simpleName)
+            }.getOrNull()
+        }
+        return runCatching {
+            ZipFile(pkg).use { zip ->
+                val entry = zip.getEntry("assets/extension.json") ?: return null
+                val text = zip.getInputStream(entry).bufferedReader().readText()
+                ManifestParser.parseManifest(text) to signerDigest(pkg)
+            }
+        }.onFailure {
+            dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Paquet .esx illisible", it.javaClass.simpleName)
+        }.getOrNull()
+    }
+
+    private fun readDeclarativeRules(pkgFile: File): String? {
+        if (pkgFile.extension.equals("json", true) || runCatching { looksLikeJsonPrefix(pkgFile) }.getOrDefault(false)) {
+            return runCatching { pkgFile.readText() }.getOrNull()
+        }
+        return runCatching {
+            ZipFile(pkgFile).use { zip ->
+                val entry = zip.getEntry("assets/provider.json") ?: zip.getEntry("assets/extension.json") ?: return null
+                zip.getInputStream(entry).bufferedReader().readText()
+            }
+        }.getOrNull()
+    }
+
+    private fun looksLikeJson(bytes: ByteArray): Boolean {
+        for (b in bytes) {
+            val ch = b.toInt().toChar()
+            if (!ch.isWhitespace()) return ch == '{'
+        }
+        return false
+    }
+
+    private fun looksLikeJsonPrefix(file: File): Boolean = FileInputStream(file).use { input ->
+        val buf = ByteArray(64)
+        val n = input.read(buf)
+        if (n <= 0) return false
+        looksLikeJson(buf.copyOf(n))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signerDigest(pkg: File): String? = runCatching {
+        val pm: PackageManager = context.packageManager
+        val info = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageArchiveInfo(pkg.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                ?.signingInfo?.apkContentsSigners?.firstOrNull()
+        } else {
+            pm.getPackageArchiveInfo(pkg.absolutePath, PackageManager.GET_SIGNATURES)
+                ?.signatures?.firstOrNull()
+        } ?: return null
+        val cert = CertificateFactory.getInstance("X509")
+            .generateCertificate(info.toByteArray().inputStream()) as X509Certificate
+        sha256(cert.encoded)
+    }.getOrNull()
+
+    /**
+     * HTTP facade des extensions : partage le pont de cookies WebView, injecte des
+     * en-têtes navigateur standards et réessaie les erreurs réseau transitoires.
+     */
+    private class HttpFacade(private val context: Context) : ExtensionHttpClient {
+        private val client = dev.endlesssea.core.net.HttpClients.baseBuilder().build()
+        override val userAgent: String = dev.endlesssea.core.net.HttpClients.USER_AGENT
+
+        override suspend fun execute(request: EsRequest): EsResponse = withContext(Dispatchers.IO) {
+            val body = request.body?.let { okhttp3.RequestBody.create(null, it) }
+            val hasUa = request.headers.keys.any { it.equals("User-Agent", true) }
+            val hasAccept = request.headers.keys.any { it.equals("Accept", true) }
+            val hasLang = request.headers.keys.any { it.equals("Accept-Language", true) }
+            val req = okhttp3.Request.Builder().url(request.url)
+                .method(request.method.name, body)
+                .apply {
+                    if (!hasUa) header("User-Agent", userAgent)
+                    if (!hasAccept) header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    if (!hasLang) header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
+                    request.headers.forEach { (k, v) -> header(k, v) }
+                }
+                .build()
+            val canRetry = request.method == EsRequest.Method.GET || request.method == EsRequest.Method.HEAD
+            for (attempt in 1..3) {
+                try {
+                    var retryNeeded = false
+                    val result = client.newCall(req).execute().use { res ->
+                        val textBody = res.body?.string().orEmpty()
+                        val isCfChallenge = res.code == 503 && (
+                            textBody.contains("cloudflare", ignoreCase = true) ||
+                                textBody.contains("cf-chl", ignoreCase = true) ||
+                                res.header("cf-mitigated") != null
+                            )
+                        if (canRetry && attempt < 3 && !isCfChallenge && (res.code == 429 || res.code in 500..504)) {
+                            retryNeeded = true
+                            return@use null
+                        }
+                        if (res.code >= 500) {
+                            dev.endlesssea.core.diag.EsLog.e("Extension", "HttpFacade", "HTTP ${res.code}", recoverable = true)
+                        }
+                        EsResponse(
+                            code = res.code,
+                            body = textBody,
+                            headers = res.headers.toMultimap().mapValues { it.value.firstOrNull().orEmpty() },
+                            finalUrl = res.request.url.toString(),
+                        )
+                    }
+                    if (result != null) return@withContext result
+                    if (retryNeeded) delay(350L * attempt)
+                } catch (e: IOException) {
+                    if (canRetry && attempt < 3) {
+                        delay(350L * attempt)
+                        continue
+                    }
+                    dev.endlesssea.core.diag.EsLog.e("Extension", "HttpFacade", "Requête extension échouée", e.javaClass.simpleName, recoverable = true)
+                    throw e
+                } catch (e: Exception) {
+                    dev.endlesssea.core.diag.EsLog.e("Extension", "HttpFacade", "Requête extension échouée", e.javaClass.simpleName, recoverable = true)
+                    throw e
+                }
+            }
+            throw IOException("Requête extension échouée après 3 tentatives")
+        }
+
+        override fun dumpCookies(host: String): Map<String, String> =
+            dev.endlesssea.core.net.HttpClients.WebViewCookieJar.dump(host)
+    }
+
+    companion object {
+        fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        fun sha256(file: File): String = FileInputStream(file).use {
+            MessageDigest.getInstance("SHA-256").apply {
+                val buf = ByteArray(64 * 1024)
+                while (true) { val n = it.read(buf); if (n < 0) break; update(buf, 0, n) }
+            }.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+}

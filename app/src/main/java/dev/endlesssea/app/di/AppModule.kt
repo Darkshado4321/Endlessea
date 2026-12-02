@@ -1,0 +1,220 @@
+package dev.endlesssea.app.di
+
+import android.content.Context
+import androidx.room.Room
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dev.endlesssea.core.net.HttpClients
+import dev.endlesssea.data.db.EsDatabase
+import dev.endlesssea.data.db.DownloadsDao
+import dev.endlesssea.data.db.ExtensionDao
+import dev.endlesssea.data.db.GenreDao
+import dev.endlesssea.data.db.LibraryDao
+import dev.endlesssea.data.db.MediaDao
+import dev.endlesssea.data.db.RepoDao
+import dev.endlesssea.data.db.WatchHistoryDao
+import dev.endlesssea.downloader.DownloadEngine
+import dev.endlesssea.downloader.DownloadManager
+import dev.endlesssea.extensions.loader.ExtensionLoader
+import dev.endlesssea.extensions.loader.RepoManager
+import okhttp3.OkHttpClient
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides @Singleton
+    fun provideOkHttp(prefs: AppPrefs): OkHttpClient =
+        HttpClients.baseBuilder().build() // EsNet.dnsMode déjà synchronisé par AppPrefs
+
+    /** v1 → v2 : colonne watchlist `status` (aucune donnée perdue, migration additive). */
+    private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE library ADD COLUMN status TEXT NOT NULL DEFAULT 'NONE'")
+        }
+    }
+
+    /** v2 → v3 : icône d'extension persistée (§4). */
+    private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE extensions ADD COLUMN iconUrl TEXT")
+        }
+    }
+
+    /** v3 → v4 : métadonnées éditées sur les sources (§métadonnées-éditées). */
+    private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE media ADD COLUMN customTitle TEXT")
+            db.execSQL("ALTER TABLE media ADD COLUMN customCoverUri TEXT")
+        }
+    }
+
+    /** v4 → v5 : Megaskip — cache des segments + boutons de saut personnalisés. */
+    private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `skip_cache` (" +
+                    "`cacheKey` TEXT NOT NULL, `provider` TEXT NOT NULL, `mediaKey` TEXT NOT NULL, " +
+                    "`season` INTEGER NOT NULL DEFAULT 0, `episode` INTEGER NOT NULL DEFAULT 0, " +
+                    "`json` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY(`cacheKey`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_cache_mediaKey` ON `skip_cache` (`mediaKey`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_cache_fetchedAt` ON `skip_cache` (`fetchedAt`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `skip_buttons` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, " +
+                    "`seconds` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, " +
+                    "`enabled` INTEGER NOT NULL DEFAULT 1)",
+            )
+        }
+    }
+
+    /** v5 → v6 : empreinte SHA-256 des téléchargements (conversation 10). */
+    private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE download_tasks ADD COLUMN sha256 TEXT")
+        }
+    }
+
+    /** v6 → v7 : comptes et rattachements des services de suivi (conversation 11). */
+    private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracker_accounts` (" +
+                    "`service` TEXT NOT NULL, `userName` TEXT NOT NULL DEFAULT '', " +
+                    "`accessToken` TEXT, `refreshToken` TEXT, `clientId` TEXT, `apiKey` TEXT, " +
+                    "`expiresAt` INTEGER NOT NULL DEFAULT 0, `enabled` INTEGER NOT NULL DEFAULT 1, " +
+                    "`connectedAt` INTEGER NOT NULL DEFAULT 0, `lastError` TEXT, " +
+                    "PRIMARY KEY(`service`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracker_links` (" +
+                    "`mediaId` TEXT NOT NULL, `service` TEXT NOT NULL, `remoteId` TEXT NOT NULL, " +
+                    "`title` TEXT NOT NULL DEFAULT '', `totalEpisodes` INTEGER NOT NULL DEFAULT 0, " +
+                    "`progress` INTEGER NOT NULL DEFAULT 0, `status` TEXT NOT NULL DEFAULT 'PLANNING', " +
+                    "`lastEpisodeId` TEXT NOT NULL DEFAULT '', `pendingSync` INTEGER NOT NULL DEFAULT 0, " +
+                    "`updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`mediaId`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracker_links_service` ON `tracker_links` (`service`)")
+        }
+    }
+
+    /** v7 → v8 : correspondance explicite, désactivée pour les anciens liens. */
+    private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `tracker_links` ADD COLUMN `autoMatchEpisodes` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `tracker_links` ADD COLUMN `autoMatchSeason` INTEGER")
+        }
+    }
+
+    /** v8 → v9 : historique de recherche persistant dans Room. */
+    private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `search_history` (" +
+                    "`query` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`query`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_timestamp` ON `search_history` (`timestamp`)")
+        }
+    }
+
+    @Provides @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
+        Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .fallbackToDestructiveMigration() // garde-fou uniquement (jamais emprunté pour 1→2)
+            .build()
+
+    @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()
+    @Provides fun provideEpisodeDao(db: EsDatabase): dev.endlesssea.data.db.EpisodeDao = db.episodeDao()
+    @Provides fun provideLibraryDao(db: EsDatabase): LibraryDao = db.libraryDao()
+    @Provides fun provideHistoryDao(db: EsDatabase): WatchHistoryDao = db.watchHistoryDao()
+    @Provides fun provideDownloadsDao(db: EsDatabase): DownloadsDao = db.downloadsDao()
+    @Provides fun provideGenreDao(db: EsDatabase): GenreDao = db.genreDao()
+    @Provides fun provideRepoDao(db: EsDatabase): RepoDao = db.repoDao()
+    @Provides fun provideExtensionDao(db: EsDatabase): ExtensionDao = db.extensionDao()
+    @Provides fun provideSkipDao(db: EsDatabase): dev.endlesssea.data.db.SkipDao = db.skipDao()
+    @Provides fun provideSearchHistoryDao(db: EsDatabase): dev.endlesssea.data.db.SearchHistoryDao = db.searchHistoryDao()
+
+    /** §suivi (conversation 11) : comptes et rattachements des services. */
+    @Provides fun provideTrackerDao(db: EsDatabase): dev.endlesssea.data.db.TrackerDao = db.trackerDao()
+
+    @Provides @Singleton
+    fun provideDownloadEngine(
+        dao: DownloadsDao,
+        http: OkHttpClient,
+        @ApplicationContext context: Context,
+        prefs: dev.endlesssea.app.di.AppPrefs,
+    ): DownloadEngine {
+        lateinit var engine: DownloadEngine
+        engine = DownloadManager(
+            dao = dao, http = http, tempDirProvider = { context.filesDir },
+            // §debit (conversation 10) : plafond de débit réglable (0 = illimité).
+            throttleBytesPerSec = { prefs.downloadSpeedLimitKb.value.toLong() * 1024L },
+            parallelism = {
+                val memory = android.app.ActivityManager.MemoryInfo().also {
+                    context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it)
+                }
+                dev.endlesssea.downloader.effectiveDownloadParallelism(
+                    requestedTasks = prefs.parallelTasks.value,
+                    requestedParts = prefs.partsPerTask.value,
+                    dataSaver = prefs.dataSaver.value,
+                    availableMemoryBytes = memory.availMem,
+                )
+            },
+            sidecarPublisher = { task, file, fileName ->
+                val dirs = task.displayPath.substringBeforeLast('/', "")
+                    .split('/').filter { it.isNotBlank() }
+                    .ifEmpty { listOf(dev.endlesssea.app.local.DownloadStorage.DOWNLOADS_DIR) }
+                dev.endlesssea.app.local.DownloadStorage.publishSidecar(
+                    context, prefs.storageRoot.value, dirs, fileName, file,
+                )
+            },
+            // §espace-disque : refuser un téléchargement qui ne tiendra pas.
+            freeSpaceProvider = { context.filesDir.usableSpace },
+            // §stockage-public : arborescence Aniyomi dans le dossier choisi
+            // (downloads/<Source>/<Série>/<Épisode>/fichier) — jamais en privé.
+            publisher = { task, file ->
+                val dirs = task.displayPath.substringBeforeLast('/', "")
+                    .split('/').filter { it.isNotBlank() }
+                    .ifEmpty { listOf(dev.endlesssea.app.local.DownloadStorage.DOWNLOADS_DIR) }
+                dev.endlesssea.app.local.DownloadStorage.publish(
+                    context = context,
+                    rootUri = prefs.storageRoot.value,
+                    relativeDirs = dirs,
+                    fileName = task.fileName.removeSuffix(".part"),
+                    source = file,
+                )
+            },
+            ensureService = { dev.endlesssea.downloader.DownloadService.start(context, engine) },
+        )
+        return engine
+    }
+
+    @Provides @Singleton
+    fun provideExtensionLoader(
+        @ApplicationContext context: Context,
+        http: OkHttpClient,
+        store: dev.endlesssea.app.data.ExtensionSettingsStore,
+    ): ExtensionLoader = ExtensionLoader(context, http, settingsProvider = store.provider)
+
+    @Provides @Singleton
+    fun provideRepoManager(
+        @ApplicationContext context: Context,
+        dao: RepoDao,
+        http: OkHttpClient,
+    ): RepoManager = RepoManager(dao, http, cacheDir = java.io.File(context.filesDir, "repo-index"))
+
+    @Provides @Singleton
+    fun provideExtensionRegistry(
+        @ApplicationContext context: Context,
+        loader: ExtensionLoader,
+        extensionDao: ExtensionDao,
+    ): dev.endlesssea.extensions.loader.ExtensionRegistry =
+        dev.endlesssea.extensions.loader.ExtensionRegistry(context, loader, extensionDao)
+}

@@ -1,0 +1,685 @@
+package dev.endlesssea.app.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.endlesssea.app.di.AppPrefs
+import dev.endlesssea.data.db.GenreDao
+import dev.endlesssea.data.db.GenreEntity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class GenreUi(val id: Long, val name: String, val visible: Boolean, val position: Int)
+
+/** Une entrée éditable déclarée par une extension + sa valeur courante. */
+data class ExtSettingEntryUi(
+    val key: String,
+    val title: String,
+    val summary: String?,
+    val type: dev.endlesssea.extensions.api.model.ExtensionSetting.Type,
+    val value: String,
+    /** Choix proposés quand type = LIST (puces sélectionnables). */
+    val options: List<String> = emptyList(),
+)
+
+/** Ensemble de réglages d'une extension, ouvert dans la boîte de dialogue. */
+data class ExtSettingsUi(
+    val pkg: String,
+    val name: String,
+    val entries: List<ExtSettingEntryUi>,
+)
+
+data class SettingsUiState(
+    val storageUri: String? = null,
+    val wifiOnly: Boolean = true,
+    val partsPerTask: Int = 4,
+    val parallelTasks: Int = 2,
+    val dataSaver: Boolean = false,
+    val defaultSpeed: Float = 1f,
+    val autoResume: Boolean = true,
+    val skipSeconds: Int = 10,
+    val themeMode: Int = AppPrefs.THEME_SYSTEM,
+    val glassOverlay: Int = 12,
+    val glassScrim: Int = 25,
+    val glassVariant: String = "auto",
+    val logoTint: String = "original",
+    val fontId: String = "system",
+    val dnsMode: String = "system",
+    val cardStyle: String = "detail",
+    val barTabs: Set<String> = AppPrefs.DEFAULT_TABS,
+    val tabOrder: List<String> = AppPrefs.ALL_TAB_ROUTES,
+    val barMargin: Int = 16,
+    val accent: String = AppPrefs.DEFAULT_ACCENT,
+    val palette: String = "mer",
+    val bgImageUri: String? = null,
+    val bgDim: Int = 35,
+    val preferredAudioLang: String = "auto",
+    val preferredPlaybackQuality: String = "auto",
+    val genres: List<GenreUi> = emptyList(),
+    val updateAutoCheck: Boolean = true,
+    val availableUpdate: dev.endlesssea.app.update.AppUpdateInfo? = null,
+    /** Dernière MAJ tentée — permet le « Réessayer » du dialogue d'échec. */
+    val lastFailedUpdate: dev.endlesssea.app.update.AppUpdateInfo? = null,
+    val updateChecking: Boolean = false,
+    /** Extensions activées (pkg → nom) proposées pour les réglages par extension. */
+    val extWithSettings: List<Pair<String, String>> = emptyList(),
+    /** Boîte de dialogue de réglages d'extension actuellement ouverte. */
+    val editingExt: ExtSettingsUi? = null,
+    val extSettingsLoading: Boolean = false,
+    val message: String? = null,
+)
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val prefs: AppPrefs,
+    private val genreDao: GenreDao,
+    private val updateChecker: dev.endlesssea.app.update.UpdateChecker,
+    private val extensionDao: dev.endlesssea.data.db.ExtensionDao,
+    private val appLogoManager: dev.endlesssea.app.branding.AppLogoManager,
+    private val extSettingsStore: dev.endlesssea.app.data.ExtensionSettingsStore,
+    private val registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+    private val skipRepository: dev.endlesssea.app.skip.SkipRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+) : ViewModel() {
+
+    val appLogo get() = prefs.appLogo
+    fun setAppLogo(id: String) {
+        appLogoManager.select(id).onSuccess {
+            toastState("Logo sélectionné : ${dev.endlesssea.app.branding.AppLogos.resolve(id).label}")
+        }.onFailure { toastState("Impossible de changer l'icône : ${it.message}") }
+    }
+
+    // ---- §anymex-theme : réglages de la page Thème exposés en direct
+    val usePosterColor = prefs.usePosterColor
+    fun setUsePosterColor(v: Boolean) = prefs.setUsePosterColor(v)
+    val bloom = prefs.bloom
+    fun setBloom(v: Boolean) = prefs.setBloom(v)
+    val grain = prefs.grain
+    fun setGrain(v: Boolean) = prefs.setGrain(v)
+    val navBarStyle = prefs.navBarStyle
+    fun setNavBarStyle(v: String) = prefs.setNavBarStyle(v)
+
+    // ------------------------------------------------ §anymex-ui : page « Interface »
+    val navBarLayout: kotlinx.coroutines.flow.StateFlow<String> = prefs.navBarLayout
+    fun setNavBarLayout(v: String) = prefs.setNavBarLayout(v)
+    val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle
+    fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
+    val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle
+    fun setCarouselStyle(v: String) = prefs.setCarouselStyle(v)
+    val glowMultiplier: kotlinx.coroutines.flow.StateFlow<Float> = prefs.glowMultiplier
+    fun setGlowMultiplier(v: Float) = prefs.setGlowMultiplier(v)
+    val radiusMultiplier: kotlinx.coroutines.flow.StateFlow<Float> = prefs.radiusMultiplier
+    fun setRadiusMultiplier(v: Float) = prefs.setRadiusMultiplier(v)
+    val blurMultiplier: kotlinx.coroutines.flow.StateFlow<Float> = prefs.blurMultiplier
+    fun setBlurMultiplier(v: Float) = prefs.setBlurMultiplier(v)
+    val cardRoundness: kotlinx.coroutines.flow.StateFlow<Float> = prefs.cardRoundness
+    fun setCardRoundness(v: Float) = prefs.setCardRoundness(v)
+    val cardAnimation: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.cardAnimation
+    fun setCardAnimation(v: Boolean) = prefs.setCardAnimation(v)
+    val enableAnimation: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.enableAnimation
+    fun setEnableAnimation(v: Boolean) = prefs.setEnableAnimation(v)
+    val translucentNav: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.translucentNav
+    fun setTranslucentNav(v: Boolean) = prefs.setTranslucentNav(v)
+    val legacyHeader: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.legacyHeader
+    fun setLegacyHeader(v: Boolean) = prefs.setLegacyHeader(v)
+    val immersiveModeFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.immersiveMode
+    val immersiveMode = prefs.immersiveMode
+    fun setImmersiveMode(v: Boolean) = prefs.setImmersiveMode(v)
+
+    private val _uiState = MutableStateFlow(SettingsUiState())
+    val uiState: StateFlow<SettingsUiState> = _uiState
+
+    init {
+        viewModelScope.launch { prefs.storageUri.collect { v -> set { copy(storageUri = v) } } }
+        viewModelScope.launch { prefs.wifiOnly.collect { v -> set { copy(wifiOnly = v) } } }
+        viewModelScope.launch { prefs.partsPerTask.collect { v -> set { copy(partsPerTask = v) } } }
+        viewModelScope.launch { prefs.dataSaver.collect { v -> set { copy(dataSaver = v) } } }
+        viewModelScope.launch { prefs.parallelTasks.collect { v -> set { copy(parallelTasks = v) } } }
+        viewModelScope.launch { prefs.defaultSpeed.collect { v -> set { copy(defaultSpeed = v) } } }
+        viewModelScope.launch { prefs.autoResume.collect { v -> set { copy(autoResume = v) } } }
+        viewModelScope.launch { prefs.themeMode.collect { v -> set { copy(themeMode = v) } } }
+        viewModelScope.launch { prefs.glassOverlay.collect { v -> set { copy(glassOverlay = v) } } }
+        viewModelScope.launch { prefs.glassScrim.collect { v -> set { copy(glassScrim = v) } } }
+        viewModelScope.launch { prefs.glassVariant.collect { v -> set { copy(glassVariant = v) } } }
+        viewModelScope.launch { prefs.logoTint.collect { v -> set { copy(logoTint = v) } } }
+        viewModelScope.launch { prefs.fontId.collect { v -> set { copy(fontId = v) } } }
+        viewModelScope.launch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
+        viewModelScope.launch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
+        viewModelScope.launch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
+        viewModelScope.launch { prefs.tabOrder.collect { v -> set { copy(tabOrder = v) } } }
+        viewModelScope.launch { prefs.skipSeconds.collect { v -> set { copy(skipSeconds = v) } } }
+        viewModelScope.launch { prefs.bgImageUri.collect { v -> set { copy(bgImageUri = v) } } }
+        viewModelScope.launch { prefs.bgDim.collect { v -> set { copy(bgDim = v) } } }
+        viewModelScope.launch { prefs.preferredAudioLang.collect { v -> set { copy(preferredAudioLang = v) } } }
+        viewModelScope.launch { prefs.preferredPlaybackQuality.collect { v -> set { copy(preferredPlaybackQuality = v) } } }
+        viewModelScope.launch { prefs.barMargin.collect { v -> set { copy(barMargin = v) } } }
+        viewModelScope.launch { prefs.accent.collect { v -> set { copy(accent = v) } } }
+        viewModelScope.launch { prefs.palette.collect { v -> set { copy(palette = v) } } }
+        viewModelScope.launch { prefs.updateAutoCheck.collect { v -> set { copy(updateAutoCheck = v) } } }
+        viewModelScope.launch {
+            extensionDao.observeInstalled().collect { list ->
+                set {
+                    copy(extWithSettings = list.filter { it.status == "ENABLED" }.map { it.pkg to it.name })
+                }
+            }
+        }
+        viewModelScope.launch {
+            genreDao.observeAll()
+                .catch { /* la table est créée par seed — jamais vide de fait */ }
+                .collect { g -> set { copy(genres = g.map { GenreUi(it.id, it.name, it.visible, it.position) }) } }
+        }
+    }
+
+    private inline fun set(block: SettingsUiState.() -> SettingsUiState) {
+        _uiState.value = _uiState.value.block()
+    }
+
+    // ----------------------------------------------------------- préférences
+
+    fun onStorageChosen(uri: String?) {
+        prefs.setStorageUri(uri)
+        toastState(if (uri != null) "Emplacement enregistré" else "Emplacement réinitialisé")
+    }
+
+    fun setWifiOnly(v: Boolean) { prefs.setWifiOnly(v); toastState(if (v) "Wi-Fi uniquement activé" else "Téléchargement sur données mobiles autorisé") }
+    fun setDataSaver(v: Boolean) {
+        prefs.setDataSaver(v)
+        toastState(if (v) "Économie de données : une seule connexion" else "Connexions normales rétablies")
+    }
+    val batteryOptimization = prefs.batteryOptimization
+    fun setBatteryOptimization(v: Boolean) {
+        prefs.setBatteryOptimization(v)
+        toastState(if (v) "Optimisation batterie activée" else "Optimisation batterie coupée")
+    }
+    fun setPartsPerTask(v: Int) { prefs.setPartsPerTask(v); toastState("$v segments par fichier") }
+    fun setParallelTasks(v: Int) { prefs.setParallelTasks(v); toastState("$v tâche(s) simultanée(s)") }
+    fun setDefaultSpeed(v: Float) { prefs.setDefaultSpeed(v); toastState("Vitesse par défaut : ${v}×") }
+    fun setAutoResume(v: Boolean) { prefs.setAutoResume(v); toastState(if (v) "Reprise automatique activée" else "Reprise automatique désactivée") }
+    fun setThemeMode(mode: Int) { prefs.setThemeMode(mode) }
+    fun setGlassOverlay(v: Int) { prefs.setGlassOverlay(v) }
+    val glassEnabled: StateFlow<Boolean> = prefs.glassEnabled
+    val cardScale: StateFlow<Float> = prefs.cardScale
+    val cardGap: StateFlow<Int> = prefs.cardGap
+    val logoScale: StateFlow<Float> = prefs.logoScale
+    val wifiPrefetch: StateFlow<Boolean> = prefs.wifiPrefetch
+    val pipEnabled: StateFlow<Boolean> = prefs.pipEnabled
+    val jimakuKey: StateFlow<String> = prefs.jimakuKey
+    fun setGlassEnabled(v: Boolean) { prefs.setGlassEnabled(v) }
+    fun setCardScale(v: Float) { prefs.setCardScale(v) }
+    fun setCardGap(v: Int) { prefs.setCardGap(v) }
+    fun setLogoScale(v: Float) { prefs.setLogoScale(v) }
+    fun setWifiPrefetch(v: Boolean) { prefs.setWifiPrefetch(v) }
+    fun setPipEnabled(v: Boolean) { prefs.setPipEnabled(v) }
+    fun setJimakuKey(v: String) { prefs.setJimakuKey(v) }
+        /** §verre-liquide : intensité du reflet « lentille » des cartes verre (0..100). */
+    val liquidGlass: StateFlow<Int> = prefs.liquidGlass
+    /** §couleurs : liaison accent → verre (fusion demandée). */
+    val accentGlassLink: StateFlow<Boolean> = prefs.accentLinkedToGlass
+    fun setGlassVariant(v: String) { prefs.setGlassVariant(v) }
+    fun setLiquidGlass(v: Int) { prefs.setLiquidGlass(v) }
+    /** §mégaskip / §auto-skip / §orientation-lecteur */
+    val megaSkipSeconds: StateFlow<Int> = prefs.megaSkipSeconds
+
+    /** §debit (conversation 10) : plafond de bande passante des téléchargements. */
+    val downloadSpeedLimitKb: StateFlow<Int> = prefs.downloadSpeedLimitKb
+    fun setDownloadSpeedLimitKb(kb: Int) = prefs.setDownloadSpeedLimitKb(kb)
+
+    /** §netto-automatique (conversation 10) : purge des fichiers terminés (jours). */
+    val downloadAutoCleanDays: StateFlow<Int> = prefs.downloadAutoCleanDays
+    fun setDownloadAutoCleanDays(days: Int) = prefs.setDownloadAutoCleanDays(days)
+    val autoSkipMarkers: StateFlow<Boolean> = prefs.autoSkipMarkers
+    val playerOrientation: StateFlow<String> = prefs.playerOrientation
+    fun setMegaSkipSeconds(v: Int) { prefs.setMegaSkipSeconds(v) }
+    fun setAutoSkipMarkers(v: Boolean) { prefs.setAutoSkipMarkers(v) }
+
+    // ---- §megaskip : segments communautaires + boutons de saut personnalisés
+    val skipAutoIntro: StateFlow<Boolean> = prefs.skipAutoIntro
+    val skipAutoRecap: StateFlow<Boolean> = prefs.skipAutoRecap
+    val skipAutoCredits: StateFlow<Boolean> = prefs.skipAutoCredits
+    val skipAutoPreview: StateFlow<Boolean> = prefs.skipAutoPreview
+    val skipCountdown: StateFlow<Int> = prefs.skipCountdown
+    val skipShowButton: StateFlow<Boolean> = prefs.skipShowButton
+    val skipProviderTheIntroDb: StateFlow<Boolean> = prefs.skipProviderTheIntroDb
+    val skipProviderIntroDb: StateFlow<Boolean> = prefs.skipProviderIntroDb
+    val skipProviderAniSkip: StateFlow<Boolean> = prefs.skipProviderAniSkip
+    fun setSkipAutoIntro(v: Boolean) { prefs.setSkipAutoIntro(v) }
+    fun setSkipAutoRecap(v: Boolean) { prefs.setSkipAutoRecap(v) }
+    fun setSkipAutoCredits(v: Boolean) { prefs.setSkipAutoCredits(v) }
+    fun setSkipAutoPreview(v: Boolean) { prefs.setSkipAutoPreview(v) }
+    fun setSkipCountdown(v: Int) { prefs.setSkipCountdown(v) }
+    fun setSkipShowButton(v: Boolean) { prefs.setSkipShowButton(v) }
+    fun setSkipProviderTheIntroDb(v: Boolean) { prefs.setSkipProviderTheIntroDb(v) }
+    fun setSkipProviderIntroDb(v: Boolean) { prefs.setSkipProviderIntroDb(v) }
+    fun setSkipProviderAniSkip(v: Boolean) { prefs.setSkipProviderAniSkip(v) }
+
+    // ---- §gestes-lecteur + §stats
+    val pinchZoom: StateFlow<Boolean> = prefs.pinchZoom
+    val swapVolumeBrightness: StateFlow<Boolean> = prefs.swapVolumeBrightness
+    val playerStats: StateFlow<Boolean> = prefs.playerStats
+    fun setPinchZoom(v: Boolean) { prefs.setPinchZoom(v) }
+    fun setSwapVolumeBrightness(v: Boolean) { prefs.setSwapVolumeBrightness(v) }
+    fun setPlayerStats(v: Boolean) { prefs.setPlayerStats(v) }
+
+    /** Boutons de saut personnalisés (table locale — disponibles hors-ligne). */
+    val skipButtons: kotlinx.coroutines.flow.Flow<List<dev.endlesssea.app.skip.CustomSkipButton>> =
+        skipRepository.observeButtons()
+    fun addSkipButton(label: String, seconds: Int) = viewModelScope.launch {
+        skipRepository.addButton(label, seconds)
+    }
+    fun updateSkipButton(button: dev.endlesssea.app.skip.CustomSkipButton) = viewModelScope.launch {
+        skipRepository.updateButton(button)
+    }
+    fun deleteSkipButton(id: Long) = viewModelScope.launch { skipRepository.deleteButton(id) }
+    fun clearSkipCache() = viewModelScope.launch {
+        skipRepository.clearCache()
+        _uiState.value = _uiState.value.copy(message = "Cache Megaskip vidé")
+    }
+
+    fun clearAllCaches() {
+        val message = dev.endlesssea.app.downloads.CacheMaintenance.clearCaches(context)
+        viewModelScope.launch { skipRepository.clearCache() }
+        _uiState.value = _uiState.value.copy(message = message)
+    }
+
+    fun clearIncompleteDownloads() {
+        _uiState.value = _uiState.value.copy(message = dev.endlesssea.app.downloads.CacheMaintenance.clearIncompleteDownloads(context))
+    }
+
+    fun resetAllSettings() {
+        prefs.resetKeepingPersonalData()
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        context.startActivity(launch)
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+    fun setPlayerOrientation(v: String) { prefs.setPlayerOrientation(v) }
+
+    // §barre-progression / §mégaskip
+    val megaSkipSide: StateFlow<String> = prefs.megaSkipSide
+    val progressThickness: StateFlow<Int> = prefs.progressThickness
+    val progressRounded: StateFlow<Boolean> = prefs.progressRounded
+    val videoEnhance: StateFlow<String> = prefs.videoEnhance
+    val videoScale: StateFlow<Float> = prefs.videoScale
+    val videoSharpen: StateFlow<Float> = prefs.videoSharpen
+    fun setVideoScale(v: Float) = prefs.setVideoScale(v)
+    fun setVideoSharpen(v: Float) = prefs.setVideoSharpen(v)
+
+    /** §upscale-niveaux : niveau global (off / auto / performance / quality). */
+    val upscaleLevel: StateFlow<String> = prefs.upscaleLevel
+    fun setUpscaleLevel(v: String) {
+        prefs.setUpscaleLevel(v)
+        // Le niveau applique immédiatement l'échelle et les contours.
+        val level = dev.endlesssea.player.UpscalingLevel.of(v)
+        prefs.setVideoScale(level.scale)
+        prefs.setVideoSharpen(level.sharpen)
+    }
+
+    val upscaleTarget: StateFlow<Int> = prefs.upscaleTarget
+    fun setUpscaleTarget(v: Int) {
+        prefs.setUpscaleTarget(v)
+        if (v == 720 || v == 1080) prefs.setVideoRender("texture")
+    }
+    val forYouPlace: StateFlow<String> = prefs.forYouPlace
+    fun setForYouPlace(v: String) = prefs.setForYouPlace(v)
+
+    /** §thermique : garde-fou de chauffe. */
+    val thermalGuard: StateFlow<Boolean> = prefs.thermalGuard
+    fun setThermalGuard(v: Boolean) = prefs.setThermalGuard(v)
+    // §fusion-filtres : les filtres vidéo vivent avec les autres réglages du lecteur
+    val videoContrast: StateFlow<Float> = prefs.videoContrast
+    val videoGamma: StateFlow<Float> = prefs.videoGamma
+    val videoSharp: StateFlow<Float> = prefs.videoSharp
+    val videoTemp: StateFlow<Float> = prefs.videoTemp
+    fun setVideoAdvanced(contrast: Float, gamma: Float, sharp: Float, temp: Float) =
+        prefs.setVideoAdvanced(contrast, gamma, sharp, temp)
+    val borderStrength: StateFlow<Int> = prefs.borderStrength
+    fun setMegaSkipSide(v: String) = prefs.setMegaSkipSide(v)
+    fun setProgressThickness(v: Int) = prefs.setProgressThickness(v)
+    fun setProgressRounded(v: Boolean) = prefs.setProgressRounded(v)
+    fun setVideoEnhance(v: String) = prefs.setVideoEnhance(v)
+    fun setBorderStrength(v: Int) = prefs.setBorderStrength(v)
+
+    // §fond-flou / §historique-local / §fichiers-caches / §reprise-fiche
+    val uiBrightness: StateFlow<Int> = prefs.uiBrightness
+    val textOutline: StateFlow<Boolean> = prefs.textOutline
+    fun setTextOutline(v: Boolean) = prefs.setTextOutline(v)
+    fun setUiBrightness(v: Int) = prefs.setUiBrightness(v)
+    val storageRoot: StateFlow<String?> = prefs.storageRoot
+    fun setStorageRoot(uri: String?) = prefs.setStorageRoot(uri)
+    val bgBlur: StateFlow<Int> = prefs.bgBlur
+    fun setBgBlur(v: Int) = prefs.setBgBlur(v)
+    val localInHistory: StateFlow<Boolean> = prefs.localInHistory
+    fun setLocalInHistory(v: Boolean) = prefs.setLocalInHistory(v)
+    val showHiddenFiles: StateFlow<Boolean> = prefs.showHiddenFiles
+    fun setShowHiddenFiles(v: Boolean) = prefs.setShowHiddenFiles(v)
+    val resumePrompt: StateFlow<Boolean> = prefs.resumePrompt
+    fun setResumePrompt(v: Boolean) = prefs.setResumePrompt(v)
+    val playConfirm: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.playConfirm
+    fun setPlayConfirm(v: Boolean) = prefs.setPlayConfirm(v)
+    val showNsfw = prefs.showNsfw
+    fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)
+    val hideFloatingBar = prefs.hideFloatingBar
+    fun setHideFloatingBar(v: Boolean) = prefs.setHideFloatingBar(v)
+    val floatingBar = prefs.floatingBar
+    fun setFloatingBar(v: Boolean) = prefs.setFloatingBar(v)
+    val navLabelMode = prefs.navLabelMode
+    fun setNavLabelMode(v: String) = prefs.setNavLabelMode(v)
+    val barScale = prefs.barScale
+    fun setBarScale(v: Float) = prefs.setBarScale(v)
+    val barLift = prefs.barLift
+    fun setBarLift(v: Int) = prefs.setBarLift(v)
+    val barWide = prefs.barWide
+    fun setBarWide(v: Boolean) = prefs.setBarWide(v)
+    val hideFab = prefs.hideFab
+    fun setHideFab(v: Boolean) = prefs.setHideFab(v)
+    val fabScale = prefs.fabScale
+    fun setFabScale(v: Float) = prefs.setFabScale(v)
+    val fabLift = prefs.fabLift
+    fun setFabLift(v: Int) = prefs.setFabLift(v)
+    val fabWide = prefs.fabWide
+    fun setFabWide(v: Boolean) = prefs.setFabWide(v)
+    val subScale = prefs.subScale
+    fun setSubScale(v: Float) = prefs.setSubScale(v)
+    val subBgAlpha = prefs.subBgAlpha
+    fun setSubBgAlpha(v: Int) = prefs.setSubBgAlpha(v)
+    val subBottom = prefs.subBottom
+    fun setSubBottom(v: Int) = prefs.setSubBottom(v)
+    val customDohUrl = prefs.customDohUrl
+    fun setCustomDohUrl(v: String) = prefs.setCustomDohUrl(v)
+    val posterShape: kotlinx.coroutines.flow.StateFlow<String> = prefs.posterShape
+    fun setPosterShape(v: String) = prefs.setPosterShape(v)
+    val seasonPosterShape: kotlinx.coroutines.flow.StateFlow<String> = prefs.seasonPosterShape
+    fun setSeasonPosterShape(v: String) = prefs.setSeasonPosterShape(v)
+    val localPosterShape: kotlinx.coroutines.flow.StateFlow<String> = prefs.localPosterShape
+    fun setLocalPosterShape(v: String) = prefs.setLocalPosterShape(v)
+    val privatePlayback: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.privatePlayback
+    fun setPrivatePlayback(v: Boolean) = prefs.setPrivatePlayback(v)
+
+    val autoFrameRate: StateFlow<Boolean> = prefs.autoFrameRate
+    fun setAutoFrameRate(v: Boolean) {
+        prefs.setAutoFrameRate(v)
+        toastState(if (v) "Fréquence d'images auto (Hz) activée" else "Fréquence d'images auto désactivée")
+    }
+    val autoUpdateExtensions: StateFlow<Boolean> = prefs.autoUpdateExtensions
+    fun setAutoUpdateExtensions(v: Boolean) {
+        prefs.setAutoUpdateExtensions(v)
+        toastState(if (v) "Mises à jour auto des extensions activées" else "Mises à jour auto des extensions désactivées")
+    }
+    val mergeLocalLibrary: StateFlow<Boolean> = prefs.mergeLocalLibrary
+    fun setMergeLocalLibrary(v: Boolean) {
+        prefs.setMergeLocalLibrary(v)
+        toastState(if (v) "Fusion bibliothèque locale & en ligne activée" else "Séparation bibliothèque locale & en ligne")
+    }
+    val allowMobileData: StateFlow<Boolean> = prefs.allowMobileData
+    fun setAllowMobileData(v: Boolean) = prefs.setAllowMobileData(v)
+    val airingNotifications: StateFlow<Boolean> = prefs.airingNotifications
+    fun setAiringNotifications(v: Boolean) = prefs.setAiringNotifications(v)
+    val autoMarkWatched: StateFlow<Boolean> = prefs.autoMarkWatched
+    fun setAutoMarkWatched(v: Boolean) = prefs.setAutoMarkWatched(v)
+    val enrichWithTmdb: StateFlow<Boolean> = prefs.enrichWithTmdb
+    fun setEnrichWithTmdb(v: Boolean) = prefs.setEnrichWithTmdb(v)
+
+    /** §rendu-vidéo : TextureView (filtres) ou SurfaceView (perf/HDR). */
+    val videoRender: StateFlow<String> = prefs.videoRender
+    fun setVideoRender(v: String) { prefs.setVideoRender(v) }
+
+    // ---------------------------------------------------------------- §1 Décodeur, §1.1 Deband, §2–2.3 HDR & hdr-toys
+    val isVulkanSupported: Boolean = prefs.isVulkanSupported
+    val playerProfile: StateFlow<String> = prefs.playerProfile
+    fun setPlayerProfile(v: String) = prefs.setPlayerProfile(v)
+    val tryHwDec: StateFlow<Boolean> = prefs.tryHwDec
+    fun setTryHwDec(v: Boolean) = prefs.setTryHwDec(v)
+    val requestedDecoder: StateFlow<String> = prefs.requestedDecoder
+    fun setRequestedDecoder(v: String) = prefs.setRequestedDecoder(v)
+    val mediacodecEmbed: StateFlow<Boolean> = prefs.mediacodecEmbed
+    fun setMediacodecEmbed(v: Boolean) = prefs.setMediacodecEmbed(v)
+    val gpuNext: StateFlow<Boolean> = prefs.gpuNext
+    fun setGpuNext(v: Boolean) = prefs.setGpuNext(v)
+    val useVulkan: StateFlow<Boolean> = prefs.useVulkan
+    fun setUseVulkan(v: Boolean) = prefs.setUseVulkan(v)
+    val vulkanFrameImport: StateFlow<String> = prefs.vulkanFrameImport
+    fun setVulkanFrameImport(v: String) = prefs.setVulkanFrameImport(v)
+    val dolbyVisionDirect: StateFlow<Boolean> = prefs.dolbyVisionDirect
+    fun setDolbyVisionDirect(v: Boolean) = prefs.setDolbyVisionDirect(v)
+    val doviProfile7: StateFlow<String> = prefs.doviProfile7
+    fun setDoviProfile7(v: String) = prefs.setDoviProfile7(v)
+    val keepVideoFrameBetweenFiles: StateFlow<Boolean> = prefs.keepVideoFrameBetweenFiles
+    fun setKeepVideoFrameBetweenFiles(v: Boolean) = prefs.setKeepVideoFrameBetweenFiles(v)
+    val useYuv420p: StateFlow<Boolean> = prefs.useYuv420p
+    fun setUseYuv420p(v: Boolean) = prefs.setUseYuv420p(v)
+    val playbackEngine: StateFlow<String> = prefs.playbackEngine
+    fun setPlaybackEngine(v: String) = prefs.setPlaybackEngine(v)
+
+    val debanding: StateFlow<String> = prefs.debanding
+    fun setDebanding(v: String) = prefs.setDebanding(v)
+    val debandIterations: StateFlow<Int> = prefs.debandIterations
+    fun setDebandIterations(v: Int) = prefs.setDebandIterations(v)
+    val debandThreshold: StateFlow<Int> = prefs.debandThreshold
+    fun setDebandThreshold(v: Int) = prefs.setDebandThreshold(v)
+    val debandRange: StateFlow<Int> = prefs.debandRange
+    fun setDebandRange(v: Int) = prefs.setDebandRange(v)
+    val debandGrain: StateFlow<Int> = prefs.debandGrain
+    fun setDebandGrain(v: Int) = prefs.setDebandGrain(v)
+
+    val hdrScreenOutput: StateFlow<Boolean> = prefs.hdrScreenOutput
+    fun setHdrScreenOutput(v: Boolean) = prefs.setHdrScreenOutput(v)
+    val hdrScreenMode: StateFlow<String> = prefs.hdrScreenMode
+    fun setHdrScreenMode(v: String) = prefs.setHdrScreenMode(v)
+    val hdrLastSelectedMode: StateFlow<String> = prefs.hdrLastSelectedMode
+    val boostSdrToHdr: StateFlow<Boolean> = prefs.boostSdrToHdr
+    fun setBoostSdrToHdr(v: Boolean) = prefs.setBoostSdrToHdr(v)
+    val liquidGlassInHdr: StateFlow<Boolean> = prefs.liquidGlassInHdr
+    fun setLiquidGlassInHdr(v: Boolean) = prefs.setLiquidGlassInHdr(v)
+    val enableHdrToys: StateFlow<Boolean> = prefs.enableHdrToys
+    fun setEnableHdrToys(v: Boolean) = prefs.setEnableHdrToys(v)
+    val hdrToysToneMapping: StateFlow<String> = prefs.hdrToysToneMapping
+    fun setHdrToysToneMapping(v: String) = prefs.setHdrToysToneMapping(v)
+    val astraRefWhite: StateFlow<Float> = prefs.astraRefWhite
+    fun setAstraRefWhite(v: Float) = prefs.setAstraRefWhite(v)
+    val astraContrastRatio: StateFlow<Float> = prefs.astraContrastRatio
+    fun setAstraContrastRatio(v: Float) = prefs.setAstraContrastRatio(v)
+    val astraAutoExpAnchor: StateFlow<Float> = prefs.astraAutoExpAnchor
+    fun setAstraAutoExpAnchor(v: Float) = prefs.setAstraAutoExpAnchor(v)
+    val astraAutoExpLimitNeg: StateFlow<Float> = prefs.astraAutoExpLimitNeg
+    fun setAstraAutoExpLimitNeg(v: Float) = prefs.setAstraAutoExpLimitNeg(v)
+    val astraAutoExpLimitPos: StateFlow<Float> = prefs.astraAutoExpLimitPos
+    fun setAstraAutoExpLimitPos(v: Float) = prefs.setAstraAutoExpLimitPos(v)
+    val astraAutoExpLimitInput: StateFlow<Boolean> = prefs.astraAutoExpLimitInput
+    fun setAstraAutoExpLimitInput(v: Boolean) = prefs.setAstraAutoExpLimitInput(v)
+    val astraExposureValue: StateFlow<Float> = prefs.astraExposureValue
+    fun setAstraExposureValue(v: Float) = prefs.setAstraExposureValue(v)
+    val astraShadowWeight: StateFlow<Float> = prefs.astraShadowWeight
+    fun setAstraShadowWeight(v: Float) = prefs.setAstraShadowWeight(v)
+    val hdrToysGamutMapping: StateFlow<String> = prefs.hdrToysGamutMapping
+    fun setHdrToysGamutMapping(v: String) = prefs.setHdrToysGamutMapping(v)
+    val nativeToneMapping: StateFlow<String> = prefs.nativeToneMapping
+    fun setNativeToneMapping(v: String) = prefs.setNativeToneMapping(v)
+    val targetPeak: StateFlow<Int> = prefs.targetPeak
+    fun setTargetPeak(v: Int) = prefs.setTargetPeak(v)
+    val hdrComputePeak: StateFlow<Boolean> = prefs.hdrComputePeak
+    fun setHdrComputePeak(v: Boolean) = prefs.setHdrComputePeak(v)
+    val gamutMappingMode: StateFlow<String> = prefs.gamutMappingMode
+    fun setGamutMappingMode(v: String) = prefs.setGamutMappingMode(v)
+    val inverseToneMapping: StateFlow<Boolean> = prefs.inverseToneMapping
+    fun setInverseToneMapping(v: Boolean) = prefs.setInverseToneMapping(v)
+    val mpvSharpen: StateFlow<Float> = prefs.mpvSharpen
+    fun setMpvSharpen(v: Float) = prefs.setMpvSharpen(v)
+    fun currentRenderConfig(): dev.endlesssea.player.PlayerRenderConfig = prefs.buildPlayerRenderConfig()
+
+    fun setAccentGlassLink(v: Boolean) { prefs.setAccentLinkedToGlass(v) }
+    fun setLogoTint(v: String) { prefs.setLogoTint(v); toastState(if (v == "original") "Logo original" else "Logo teinté $v") }
+    fun setFontId(v: String) { prefs.setFontId(v); toastState("Police appliquée") }
+    fun setDnsMode(v: String) {
+        prefs.setDnsMode(v)
+        val label = when (v) {
+            "system" -> "DNS système (par défaut)"
+            "cloudflare" -> "DNS Cloudflare (1.1.1.1)"
+            "google" -> "DNS Google (8.8.8.8)"
+            "quad9" -> "DNS Quad9"
+            "adguard" -> "DNS AdGuard"
+            "mullvad" -> "DNS Mullvad"
+            "custom" -> "DNS personnalisé (DoH)"
+            else -> "DNS mis à jour"
+        }
+        toastState(if (v == "system") label else "$label — actif au prochain redémarrage")
+    }
+    /** Choisit / retire l'image de fond (URI pris en charge en dur pour survire aux redémarrages). */
+    fun setBgImage(uri: String?) { prefs.setBgImage(uri); toastState(if (uri != null) "Image de fond appliquée" else "Image de fond retirée") }
+    fun setBgDim(v: Int) { prefs.setBgDim(v) }
+    fun setPreferredAudioLang(v: String) {
+        prefs.setPreferredAudioLang(v)
+        toastState("Langue préférée : " + when (v) { "vf" -> "VF"; "vostfr" -> "VOSTFR"; "vo" -> "VO"; else -> "Auto" })
+    }
+    fun setPreferredPlaybackQuality(v: String) {
+        prefs.setPreferredPlaybackQuality(v)
+        toastState("Qualité de lecture préférée : " + if (v == "auto") "Auto" else "${v}p")
+    }
+    fun setGlassScrim(v: Int) { prefs.setGlassScrim(v) }
+    fun setCardStyle(v: String) { prefs.setCardStyle(v) }
+    fun setSkipSeconds(v: Int) { prefs.setSkipSeconds(v) }
+    fun setBarTab(route: String, enabled: Boolean) { prefs.setBarTab(route, enabled) }
+    fun moveTab(route: String, delta: Int) { prefs.moveTab(route, delta) }
+    fun setBarMargin(dp: Int) { prefs.setBarMargin(dp) }
+    val startTab = prefs.startTab
+    fun setStartTab(v: String) = prefs.setStartTab(v)
+    val blockCapture = prefs.blockCapture
+    fun setBlockCapture(v: Boolean) = prefs.setBlockCapture(v)
+    val playerScreenBrightness = prefs.playerScreenBrightness
+    fun setPlayerScreenBrightness(v: Int) = prefs.setPlayerScreenBrightness(v)
+    fun setAccent(name: String) { prefs.setAccent(name) }
+    fun setPalette(id: String) {
+        val palette = dev.endlesssea.app.ui.theme.AppPalettes.byId(id)
+        prefs.setPalette(palette.id)
+        prefs.setAccent(palette.accent)
+        toastState("Ambiance ${palette.label}")
+    }
+
+    // ------------------------------------------------- réglages par extension
+
+    /** Ouvre la boîte des réglages de l'extension [pkg] (déclaration chargée à la demande). */
+    fun openExtSettings(pkg: String, name: String) = viewModelScope.launch {
+        set { copy(extSettingsLoading = true, editingExt = null) }
+        val decl = runCatching { registry.instance(pkg).settings() }
+            .onFailure { toastState("Impossible de lire les réglages de « $name » : ${it.message}") }
+            .getOrNull()
+        if (!decl.isNullOrEmpty()) {
+            val values = extSettingsStore.getAll(pkg)
+            set {
+                copy(
+                    editingExt = ExtSettingsUi(
+                        pkg = pkg, name = name,
+                        entries = decl.map { s ->
+                            ExtSettingEntryUi(
+                                key = s.key, title = s.title, summary = s.summary, type = s.type,
+                                options = s.options,
+                                value = values[s.key] ?: s.defaultValue,
+                            )
+                        },
+                    ),
+                )
+            }
+        } else if (decl != null) {
+            toastState("« $name » ne déclare aucun réglage")
+        }
+        set { copy(extSettingsLoading = false) }
+    }
+
+    /** Écrit une valeur, invalide l'instance (l'extension la relira au prochain appel). */
+    fun saveExtSetting(pkg: String, key: String, value: String) {
+        extSettingsStore.set(pkg, key, value)
+        viewModelScope.launch { registry.invalidate(pkg) }
+        set {
+            copy(
+                editingExt = editingExt?.let { cur ->
+                    cur.copy(entries = cur.entries.map { if (it.key == key) it.copy(value = value) else it })
+                },
+            )
+        }
+        toastState("Réglage enregistré — pris en compte à la prochaine ouverture")
+    }
+
+    fun closeExtSettings() { set { copy(editingExt = null) } }
+
+    // ---------------------------------------------------------------- genres
+
+    fun addGenre(name: String) = viewModelScope.launch {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) { toastState("Nom de genre vide"); return@launch }
+        val nextPosition = (genreDao.observeAll().first().maxOfOrNull { it.position } ?: -1) + 1
+        genreDao.upsert(GenreEntity(name = trimmed, position = nextPosition, visible = true))
+        toastState("Genre « $trimmed » ajouté")
+    }
+
+    fun renameGenre(id: Long, newName: String) = viewModelScope.launch {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) { toastState("Nom vide — rien renommé"); return@launch }
+        genreDao.rename(id, trimmed)
+        toastState("Genre renommé en « $trimmed »")
+    }
+
+    fun deleteGenre(id: Long) = viewModelScope.launch {
+        genreDao.delete(id)
+        toastState("Genre supprimé")
+    }
+
+    fun toggleGenre(id: Long, visible: Boolean) = viewModelScope.launch {
+        genreDao.setVisible(id, visible)
+    }
+
+    fun moveGenre(id: Long, delta: Int) = viewModelScope.launch {
+        val all = genreDao.observeAll().first()
+        val idx = all.indexOfFirst { it.id == id }
+        val target = idx + delta
+        if (idx < 0 || target !in all.indices) return@launch
+        genreDao.reorder(all[idx].id, all[target].position)
+        genreDao.reorder(all[target].id, all[idx].position)
+    }
+
+    // --------------------------------------------------------- mises à jour
+
+    fun setUpdateAutoCheck(v: Boolean) {
+        prefs.setUpdateAutoCheck(v)
+        toastState(if (v) "Recherche de mises à jour automatique activée" else "Recherche automatique désactivée")
+    }
+
+    /** Vérification manuelle (« Vérifier les mises à jour »). */
+    fun checkForUpdate() = viewModelScope.launch {
+        set { copy(updateChecking = true, availableUpdate = null) }
+        val latest = updateChecker.latest()
+        when {
+            latest == null -> toastState("Vérification impossible pour l'instant (réseau ?)")
+            updateChecker.isNewer(latest.tag) -> set { copy(availableUpdate = latest) }
+            else -> toastState("Vous êtes déjà à jour")
+        }
+        set { copy(updateChecking = false) }
+    }
+
+    fun dismissUpdate() { set { copy(availableUpdate = null) } }
+
+    /** §5 : démarre le téléchargement in-app avec dialogue de progression. */
+    fun startUpdate(context: android.content.Context) {
+        val info = _uiState.value.availableUpdate ?: return
+        set { copy(availableUpdate = null, lastFailedUpdate = info) }
+        viewModelScope.launch { updateChecker.downloadUpdate(context, info) }
+    }
+
+    fun retryUpdateDownload(context: android.content.Context, update: dev.endlesssea.app.update.AppUpdateInfo) {
+        viewModelScope.launch { updateChecker.downloadUpdate(context, update) }
+    }
+
+    fun setAppLockCode(code: String) {
+        prefs.setAppLockCode(code)
+        toastState(if (code.trim().length < 4) "Code retiré" else "Code enregistré")
+    }
+
+    fun toastState(message: String) { set { copy(message = message) } }
+    fun clearMessage() { set { copy(message = null) } }
+    val uiLanguage = prefs.uiLanguage
+    fun setUiLanguage(code: String) = prefs.setUiLanguage(code)
+
+
+}

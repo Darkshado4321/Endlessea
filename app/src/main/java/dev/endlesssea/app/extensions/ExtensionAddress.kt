@@ -1,0 +1,45 @@
+package dev.endlesssea.app.extensions
+
+/**
+ * Turns a pasted address into an index or a package, including repositories
+ * that are not published as a GitHub release.
+ */
+object ExtensionAddress {
+    private val githubRepo = Regex(
+        """^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s?#]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val githubBlob = Regex(
+        """^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s]+)/blob/([^/\s]+)/(.+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun isDirectPackage(raw: String): Boolean {
+        val path = raw.trim().substringBefore('?').substringBefore('#')
+        return path.endsWith(".esx", ignoreCase = true)
+    }
+
+    /** Candidate index.json addresses, best first. Empty when [raw] is a package. */
+    fun indexCandidates(raw: String): List<String> {
+        val url = raw.trim()
+        if (url.isBlank() || isDirectPackage(url)) return emptyList()
+        val blob = githubBlob.find(url)
+        if (blob != null) {
+            val (user, repo, branch, path) = blob.destructured
+            return listOf("https://raw.githubusercontent.com/$user/${repo.removeSuffix(".git")}/$branch/$path")
+        }
+        if (url.substringBefore('?').endsWith("index.json", ignoreCase = true)) return listOf(url)
+        val repo = githubRepo.find(url) ?: return listOf(url, url.trimEnd('/') + "/index.json").distinct()
+        val user = repo.groupValues[1]
+        val name = repo.groupValues[2].removeSuffix(".git")
+        if (user.equals("releases", true) || name.isBlank()) return listOf(url)
+        val branch = Regex("""/(?:tree|blob)/([^/\s]+)""").find(url)?.groupValues?.getOrNull(1)
+        val rawBranch = branch?.let { "https://raw.githubusercontent.com/$user/$name/$it/index.json" }
+        return listOfNotNull(
+            rawBranch,
+            "https://github.com/$user/$name/releases/latest/download/index.json",
+            "https://raw.githubusercontent.com/$user/$name/main/index.json",
+            "https://raw.githubusercontent.com/$user/$name/master/index.json",
+        ).distinct()
+    }
+}

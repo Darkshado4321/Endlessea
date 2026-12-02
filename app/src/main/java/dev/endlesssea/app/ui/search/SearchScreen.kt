@@ -1,0 +1,397 @@
+package dev.endlesssea.app.ui.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.GlassCard
+
+/** Shared light UI model for catalog rows across screens. */
+data class SearchItemUi(
+    val id: String,
+    val title: String,
+    val posterUrl: String? = null,
+    val bannerUrl: String? = null,
+    val subtitle: String? = null,
+    /** Note sur 10 fournie par la source (badge ⭐). */
+    val rating: Double? = null,
+    /** Langues audio annoncées par la source (« VF », « VOSTFR »…). */
+    val audioLangs: List<String> = emptyList(),
+    /** §recherche-groupée : extension d'origine (pkg + nom affiché). */
+    val sourcePkg: String = "",
+    val sourceName: String = "",
+    val genres: List<String> = emptyList(),
+    val year: Int? = null,
+    val type: dev.endlesssea.extensions.api.model.MediaType? = null,
+)
+
+/**
+ * Recherche multi-extensions (spec §12) : une requête interroge tous les providers
+ * activés, les résultats sont regroupés/dédupliqués, les erreurs isolées par source.
+ */
+@Composable
+fun SearchScreen(
+    onMediaClick: (String) -> Unit,
+    /** §recherche-source : source imposée par l'appelant (bouton de la barre du haut). */
+    initialSource: String = "ALL",
+    initialQuery: String = "",
+    viewModel: SearchViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank()) viewModel.onQueryChange(initialQuery) }
+    val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { focusRequester.requestFocus(); keyboard?.show() }
+    androidx.compose.runtime.LaunchedEffect(initialSource) {
+        if (initialSource.isNotBlank()) viewModel.setSourceFilter(initialSource)
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        val excluded by viewModel.searchExcluded.collectAsState()
+        val resultsOnly by viewModel.resultsOnly.collectAsState()
+        var showSourcePicker by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        var imageSearch by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+        val history by viewModel.searchHistory.collectAsState()
+        GlassCard(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
+            cornerRadius = 22.dp,
+            contentPadding = PaddingValues(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = viewModel::onQueryChange,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("search_query_input"),
+                    placeholder = { Text(t("One Piece, Naruto, un film…")) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.query.isNotEmpty()) {
+                            IconButton(
+                                onClick = { viewModel.onQueryChange("") },
+                                modifier = Modifier.testTag("search_clear_button"),
+                            ) {
+                                Icon(Icons.Filled.Clear, contentDescription = t("Effacer"))
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            viewModel.submitQuery()
+                            keyboard?.hide()
+                        },
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                )
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(
+                        onClick = { imageSearch = true },
+                        modifier = Modifier.testTag("search_image_button"),
+                    ) {
+                        Icon(Icons.Filled.Image, contentDescription = t("Depuis une image"))
+                    }
+                    if (imageSearch) {
+                        dev.endlesssea.app.scene.ImageSearchSheet(onDismiss = { imageSearch = false }) { title ->
+                            viewModel.onQueryChange(title)
+                        }
+                    }
+                    androidx.compose.material3.AssistChip(
+                        onClick = { showSourcePicker = true },
+                        modifier = Modifier.testTag("search_sources_chip"),
+                        label = {
+                            Text(
+                                if (excluded.isEmpty()) t("Sources : toutes")
+                                else "${t("Sources")} : ${excluded.size} désactivée(s)",
+                            )
+                        },
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = resultsOnly,
+                        onClick = { viewModel.setResultsOnly(!resultsOnly) },
+                        modifier = Modifier.testTag("search_results_only_chip"),
+                        label = { Text(t("Résultats seuls"), maxLines = 1, softWrap = false) },
+                    )
+                }
+
+                // ---- Filtres transmis aux extensions (FilterSet : type + langue)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf("ANIME" to "Anime", "MOVIE" to "Film", "SERIES" to "Série").forEach { (key, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = key in state.selTypes,
+                            onClick = { viewModel.toggleType(key) },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                    Text(
+                        "│",
+                        color = MaterialTheme.colorScheme.outline,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = state.selLangs.isEmpty(),
+                        onClick = { viewModel.clearLangs() },
+                        label = { Text(t("Toutes"), maxLines = 1, softWrap = false) },
+                    )
+                    dev.endlesssea.app.ui.details.AudioLanguageChoices.search.filter { it.first != "all" }.forEach { (key, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = key in state.selLangs,
+                            onClick = { viewModel.toggleLang(key) },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSourcePicker) {
+            val sources by viewModel.availableSources.collectAsState()
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showSourcePicker = false },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showSourcePicker = false }) {
+                        Text(t("Fermer"))
+                    }
+                },
+                title = { Text(t("Sources interrogées")) },
+                text = {
+                    Column {
+                        if (sources.isEmpty()) Text(t("Aucune extension activée."))
+                        sources.forEach { (id, name) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = id !in excluded,
+                                    onCheckedChange = { viewModel.toggleSearchSource(id) },
+                                )
+                                Text(t(name))
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        if (state.perExtensionErrors.isNotEmpty()) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                cornerRadius = 16.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    state.perExtensionErrors.forEach { (ext, msg) ->
+                        Text(
+                            "$ext : $msg",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.loading) {
+            if (state.results.isEmpty()) dev.endlesssea.app.ui.components.CatalogLoadingSkeleton()
+            else dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.padding(8.dp))
+        }
+
+        if (state.query.isBlank() && history.isNotEmpty()) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+                    .testTag("search_history_card"),
+                cornerRadius = 20.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                t("Recherches récentes"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        TextButton(
+                            onClick = viewModel::clearSearchHistory,
+                            modifier = Modifier.testTag("search_history_clear_all"),
+                        ) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("Tout effacer"), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    history.forEachIndexed { index, pastQuery ->
+                        if (index > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.onQueryChange(pastQuery)
+                                    viewModel.submitQuery(pastQuery)
+                                    keyboard?.hide()
+                                }
+                                .padding(vertical = 6.dp)
+                                .testTag("search_history_item_$index"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                pastQuery,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(
+                                onClick = { viewModel.onQueryChange(pastQuery) },
+                                modifier = Modifier.size(40.dp).testTag("search_history_fill_$index"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.NorthWest,
+                                    contentDescription = t("Compléter"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.removeHistoryQuery(pastQuery) },
+                                modifier = Modifier.size(40.dp).testTag("search_history_remove_$index"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = t("Supprimer"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.results.isEmpty() && state.query.isNotBlank() && !state.loading) {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                cornerRadius = 20.dp,
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                Text(t("Aucun résultat"), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive((108f * dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState().value).dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
+            verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // §recherche-groupée : un en-tête PAR extension — on sait toujours
+            // quelle source a renvoyé quelle vignette.
+            val groups = if (resultsOnly) mapOf("" to state.results)
+            else state.results.groupBy { it.sourceName.ifBlank { "Source" } }
+            groups.forEach { (srcName, rows) ->
+                if (srcName.isNotBlank()) item(key = "hdr:$srcName", span = { GridItemSpan(maxLineSpan) }) {
+                    GlassCard(
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        cornerRadius = 14.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            srcName,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                items(rows, key = { it.id }) { item ->
+                    dev.endlesssea.app.ui.components.CatalogPoster(item = item, onClick = { onMediaClick(item.id) })
+                }
+            }
+        }
+    }
+}

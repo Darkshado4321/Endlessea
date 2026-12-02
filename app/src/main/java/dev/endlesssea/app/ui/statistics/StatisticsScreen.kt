@@ -1,0 +1,338 @@
+package dev.endlesssea.app.ui.statistics
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.GlassCard
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatisticsScreen(
+    onBack: () -> Unit,
+    viewModel: StatisticsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsState()
+
+    Column(Modifier.fillMaxSize()) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            cornerRadius = 22.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("stats_back_button")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
+                }
+                Text(
+                    t("Statistiques"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(onClick = viewModel::refresh, modifier = Modifier.testTag("stats_refresh_button")) {
+                    Icon(Icons.Default.Refresh, contentDescription = t("Actualiser"))
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.loading) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.size(28.dp))
+                }
+            }
+            state.error?.let { error ->
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                    Column {
+                        Text(error, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = viewModel::refresh, modifier = Modifier.testTag("stats_retry_button")) { Text(t("Réessayer")) }
+                    }
+                }
+            }
+            // §stats-header : résumé global
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Column {
+                    Text(
+                        t("Résumé global"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        StatCard(
+                            label = "Épisodes vus",
+                            value = state.totalEpisodesWatched.toString(),
+                            icon = Icons.Default.PlayArrow,
+                        )
+                        StatCard(
+                            label = "Séries suivies",
+                            value = state.totalSeriesTracked.toString(),
+                            icon = Icons.AutoMirrored.Filled.List,
+                        )
+                        StatCard(
+                            label = "Position cumulée",
+                            value = formatDuration(state.totalWatchTimeMs),
+                            icon = Icons.Default.Timer,
+                        )
+                    }
+                }
+            }
+
+            if (state.startedCount > 0 || state.topTitles.isNotEmpty()) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(t("Cette semaine"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${formatDuration(state.weekWatchTimeMs)} enregistrées · ${state.completionPercent} % des lectures terminées")
+                        Text("${state.startedCount} lecture(s) commencée(s)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (state.topTitles.isNotEmpty()) {
+                            Text(t("Titres les plus repris"), fontWeight = FontWeight.SemiBold)
+                            state.topTitles.forEach { Text("· $it", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
+            }
+            DataUsageCard(viewModel)
+            Text(
+                t("Estimation basée sur les positions enregistrées, pas sur le temps réellement regardé."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            // §stats-by-service : par service de tracking
+            if (state.statsByService.isNotEmpty()) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Column {
+                        Text(
+                            t("Par service"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        state.statsByService.forEach { (service, stats) ->
+                            ServiceStatsRow(service = service, stats = stats)
+                        }
+                    }
+                }
+            }
+
+            // §stats-recent : activité récente
+            if (state.recentActivity.isNotEmpty()) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp,
+                    contentPadding = PaddingValues(16.dp),
+                ) {
+                    Column {
+                        Text(
+                            t("Activité récente"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        state.recentActivity.forEach { activity ->
+                            RecentActivityItem(activity = activity)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            icon,
+            contentDescription = label,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            dev.endlesssea.app.i18n.t(label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ServiceStatsRow(service: String, stats: ServiceStats) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            service,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            "${stats.episodesWatched} épisodes",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun RecentActivityItem(activity: RecentActivity) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.History,
+            contentDescription = "Activité",
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                dev.endlesssea.app.i18n.t(activity.title),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "Épisode ${activity.episodeNumber} - ${formatDate(activity.timestamp)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+// §stats-utils : fonctions utilitaires
+private fun formatDuration(ms: Long): String {
+    val seconds = ms / 1000
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+}
+
+private fun formatDate(timestamp: Long): String {
+    val date = java.util.Date(timestamp)
+    return java.text.DateFormat.getDateInstance().format(date)
+}
+
+// §stats-model : modèles de données
+data class StatisticsState(
+    val totalEpisodesWatched: Int = 0,
+    val totalSeriesTracked: Int = 0,
+    val totalWatchTimeMs: Long = 0L,
+    val startedCount: Int = 0,
+    val weekWatchTimeMs: Long = 0L,
+    val completionPercent: Int = 0,
+    val topTitles: List<String> = emptyList(),
+    val statsByService: Map<String, ServiceStats> = emptyMap(),
+    val recentActivity: List<RecentActivity> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+data class ServiceStats(
+    val episodesWatched: Int = 0,
+    val seriesTracked: Int = 0,
+)
+
+data class RecentActivity(
+    val title: String,
+    val episodeNumber: Int,
+    val timestamp: Long,
+)
+
+
+@Composable
+private fun DataUsageCard(viewModel: StatisticsViewModel) {
+    val allow by viewModel.allowMobileData.collectAsState()
+    val uid = android.os.Process.myUid()
+    val received = android.net.TrafficStats.getUidRxBytes(uid)
+    val sent = android.net.TrafficStats.getUidTxBytes(uid)
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("Données & réseau"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                if (received < 0 || sent < 0) {
+                    t("Ce téléphone ne fournit pas le compteur de l'application.")
+                } else {
+                    "Reçu ${formatBytes(received)} · envoyé ${formatBytes(sent)} depuis le dernier démarrage du téléphone."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Autoriser les données mobiles"), modifier = Modifier.weight(1f))
+                Switch(
+                    checked = allow,
+                    onCheckedChange = viewModel::setAllowMobileData,
+                    modifier = Modifier.testTag("stats_mobile_data_switch"),
+                )
+            }
+            Text(
+                t("Désactivé, les téléchargements, les torrents et les mises à jour d'extensions attendent un réseau non facturé."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun formatBytes(value: Long): String {
+    val units = listOf("o", "Ko", "Mo", "Go")
+    var amount = value.toDouble()
+    var unit = 0
+    while (amount >= 1024 && unit < units.lastIndex) {
+        amount /= 1024
+        unit++
+    }
+    return if (unit == 0) "${value} o" else "%.1f %s".format(amount, units[unit])
+}

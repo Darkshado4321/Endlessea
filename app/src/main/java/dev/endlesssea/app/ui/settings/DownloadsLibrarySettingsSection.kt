@@ -1,0 +1,321 @@
+package dev.endlesssea.app.ui.settings
+
+import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.i18n.t
+
+@Composable
+internal fun DownloadsSettingsContent(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onPickStorage: () -> Unit,
+    onOpenConnections: () -> Unit,
+) {
+    val batteryOpt by viewModel.batteryOptimization.collectAsState()
+    val allowMobile by viewModel.allowMobileData.collectAsState()
+    val speedLimit by viewModel.downloadSpeedLimitKb.collectAsState()
+    val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsState()
+    val customDns by viewModel.customDohUrl.collectAsState()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSectionTitle("Stockage & file d'attente")
+        SettingsGlassCard {
+            SettingsActionRow(
+                title = "Dossier de stockage (téléchargements + hors ligne)",
+                subtitle = state.storageUri?.let {
+                    "Dossier choisi : " + Uri.decode(it.substringAfterLast("/")) +
+                        " — arborescence downloads/<Source>/<Série>/<Épisode>"
+                } ?: "Aucun dossier choisi — Movies/EndlessSea par défaut. Touchez pour choisir.",
+                tag = "downloads_storage_folder_row",
+                onClick = onPickStorage,
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Connexions",
+                subtitle = "${state.partsPerTask} segments par fichier · ${state.parallelTasks} tâche(s) simultanée(s)",
+                tag = "downloads_connections_row",
+                onClick = onOpenConnections,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Wi-Fi uniquement",
+                subtitle = "Suspendre la file sur données mobiles",
+                checked = state.wifiOnly,
+                onCheckedChange = viewModel::setWifiOnly,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Autoriser les données mobiles",
+                subtitle = "Permet les téléchargements manuels, torrents et mises à jour sur réseau facturé",
+                checked = allowMobile,
+                onCheckedChange = viewModel::setAllowMobileData,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Économie de données",
+                subtitle = "Une seule connexion par fichier pour ménager la bande passante",
+                checked = state.dataSaver,
+                onCheckedChange = viewModel::setDataSaver,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Optimisation batterie",
+                subtitle = "Moins de travail au démarrage et pas de réveil inutile",
+                checked = batteryOpt,
+                onCheckedChange = viewModel::setBatteryOptimization,
+            )
+        }
+
+        SettingsSectionTitle("Débit & nettoyage automatique")
+        SettingsGlassCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Limite de bande passante"), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (speedLimit == 0) t("Illimité — toute la connexion disponible.")
+                    else "Plafonné à ${if (speedLimit >= 1024) "${speedLimit / 1024} Mo/s" else "$speedLimit Ko/s"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        0 to "Illimité",
+                        256 to "256 Ko/s",
+                        512 to "512 Ko/s",
+                        1024 to "1 Mo/s",
+                        2048 to "2 Mo/s",
+                        5120 to "5 Mo/s",
+                    ).forEach { (kb, label) ->
+                        FilterChip(
+                            selected = speedLimit == kb,
+                            onClick = { viewModel.setDownloadSpeedLimitKb(kb) },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+
+                SettingsDivider()
+                Text(t("Nettoyage automatique"), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (autoCleanDays == 0) t("Jamais — les épisodes téléchargés restent jusqu'à suppression manuelle.")
+                    else "Les fichiers terminés depuis plus de $autoCleanDays jours sont supprimés au démarrage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        0 to "Jamais",
+                        3 to "3 jours",
+                        7 to "7 jours",
+                        30 to "30 jours",
+                        90 to "90 jours",
+                    ).forEach { (d, label) ->
+                        FilterChip(
+                            selected = autoCleanDays == d,
+                            onClick = { viewModel.setDownloadAutoCleanDays(d) },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle("Réseau & DNS-over-HTTPS (DoH)")
+        SettingsGlassCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Résolveur DNS"), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    t("Contourne certains blocages côté FAI avec repli automatique sur le DNS système."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "system" to "Système",
+                        "cloudflare" to "Cloudflare",
+                        "google" to "Google",
+                        "quad9" to "Quad9",
+                        "adguard" to "AdGuard",
+                        "mullvad" to "Mullvad",
+                        "custom" to "Personnalisé",
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = state.dnsMode == key,
+                            onClick = { viewModel.setDnsMode(key) },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                if (state.dnsMode == "custom") {
+                    OutlinedTextField(
+                        value = customDns,
+                        onValueChange = viewModel::setCustomDohUrl,
+                        label = { Text(t("URL https du résolveur"), maxLines = 1, softWrap = false) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
+                Text(
+                    t("Pris en compte au prochain démarrage de l'app."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibrarySettingsContent(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onOpenHistory: () -> Unit,
+    onOpenStatistics: () -> Unit,
+    onOpenGenres: () -> Unit,
+) {
+    val mergeLocal by viewModel.mergeLocalLibrary.collectAsState()
+    val localHistory by viewModel.localInHistory.collectAsState()
+    val hiddenFiles by viewModel.showHiddenFiles.collectAsState()
+    val resumePrompt by viewModel.resumePrompt.collectAsState()
+    val autoMark by viewModel.autoMarkWatched.collectAsState()
+    val enrichTmdb by viewModel.enrichWithTmdb.collectAsState()
+    val airingNotifs by viewModel.airingNotifications.collectAsState()
+    val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsState()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSectionTitle("Activité & statistiques")
+        SettingsGlassCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t("Historique et statistiques"), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    t("Les dossiers et catégories se gèrent dans l'onglet Bibliothèque."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.testTag("settings_open_history_button"),
+                    ) { Text(t("Historique")) }
+                    OutlinedButton(
+                        onClick = onOpenStatistics,
+                        modifier = Modifier.testTag("settings_open_stats_button"),
+                    ) { Text(t("Statistiques")) }
+                }
+            }
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Gérer les genres (${state.genres.size})",
+                subtitle = "ajouter · renommer · réordonner · afficher/masquer · supprimer",
+                tag = "settings_manage_genres_row",
+                onClick = onOpenGenres,
+            )
+        }
+
+        SettingsSectionTitle("Fusion locale & en ligne (style Aniyomi)")
+        SettingsGlassCard {
+            SettingsSwitchRow(
+                title = "Fusionner local, téléchargements et en ligne",
+                subtitle = "Regroupe vos dossiers locaux, téléchargements et fiches en ligne sous les mêmes métadonnées",
+                checked = mergeLocal,
+                tag = "settings_merge_local_switch",
+                onCheckedChange = viewModel::setMergeLocalLibrary,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Fichiers locaux dans l'historique",
+                subtitle = "Les vidéos du téléphone apparaissent dans « Reprendre la lecture »",
+                checked = localHistory,
+                onCheckedChange = viewModel::setLocalInHistory,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Afficher les fichiers cachés",
+                subtitle = "Inclut les fichiers et dossiers commençant par un point",
+                checked = hiddenFiles,
+                onCheckedChange = viewModel::setShowHiddenFiles,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Proposer la reprise sur la fiche",
+                subtitle = "Affiche un bandeau Reprendre quand une progression existe",
+                checked = resumePrompt,
+                onCheckedChange = viewModel::setResumePrompt,
+            )
+        }
+
+        SettingsSectionTitle("Métadonnées, suivi & extensions")
+        SettingsGlassCard {
+            SettingsSwitchRow(
+                title = "Compléter les fiches avec TMDB",
+                subtitle = "Affiches HD, bannières, synopsis et bandes-annonces enrichies",
+                checked = enrichTmdb,
+                onCheckedChange = viewModel::setEnrichWithTmdb,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Marquer automatiquement les épisodes vus",
+                subtitle = "Synchronise votre progression vers les trackers connectés",
+                checked = autoMark,
+                onCheckedChange = viewModel::setAutoMarkWatched,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Alertes de sortie d'épisodes",
+                subtitle = "Notification locale lorsqu'un nouvel épisode suivi est diffusé",
+                checked = airingNotifs,
+                onCheckedChange = viewModel::setAiringNotifications,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Mise à jour auto des extensions",
+                subtitle = "Met à jour les extensions installées en arrière-plan sur Wi-Fi",
+                checked = autoUpdateExt,
+                onCheckedChange = viewModel::setAutoUpdateExtensions,
+            )
+        }
+
+        if (state.extWithSettings.isNotEmpty()) {
+            SettingsSectionTitle("Options rapides par source")
+            SettingsGlassCard {
+                state.extWithSettings.forEachIndexed { index, (pkg, name) ->
+                    if (index > 0) SettingsDivider()
+                    SettingsActionRow(
+                        title = name,
+                        subtitle = pkg,
+                        onClick = { viewModel.openExtSettings(pkg, name) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}

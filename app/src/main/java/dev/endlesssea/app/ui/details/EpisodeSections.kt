@@ -1,0 +1,214 @@
+package dev.endlesssea.app.ui.details
+
+import dev.endlesssea.extensions.api.model.Episode
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/**
+ * Certaines extensions publient VF, VOSTFR, VOSTEN… comme des saisons
+ * supplémentaires. Trois saisons deviennent alors six pastilles. On les
+ * regroupe par langue, puis on réaffiche le vrai numéro de saison.
+ */
+internal enum class DubKind(val id: String, val label: String) {
+    VF("vf", "VF"),
+    VFQ("vfq", "VFQ"),
+    VOSTFR("vostfr", "VOSTFR"),
+    VOSTEN("vosten", "VOSTEN"),
+    VO("vo", "VO"),
+    MULTI("multi", "Multi"),
+    VOSTDE("vostde", "VOSTDE"),
+    VOSTES("vostes", "VOSTES"),
+    VOSTIT("vostit", "VOSTIT"),
+    VOSTPT("vostpt", "VOSTPT"),
+    VOSTA("vosta", "VOSTA"),
+    OTHER("other", "Autre"),
+}
+
+internal data class EpisodeSlot(
+    val episode: Episode,
+    val language: DubKind?,
+    val displaySeason: Int?,
+    val rawSeason: Int?,
+    val sectionLabel: String? = language?.label,
+)
+
+internal data class EpisodeCatalogView(
+    val slots: List<EpisodeSlot>,
+) {
+    val languages: List<DubKind> = slots.mapNotNull { it.language }.distinct()
+
+    /** Chips the extension actually provided, including languages outside the short list. */
+    val sectionChips: List<Pair<String, String>> = slots.mapNotNull { slot ->
+        val label = slot.sectionLabel?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val id = if (slot.language != null && slot.language != DubKind.OTHER) slot.language.id else label.lowercase()
+        id to label
+    }.distinctBy { it.first }
+
+    private fun matchesLanguage(slot: EpisodeSlot, languageId: String?) =
+        languageId == null || slot.language?.id == languageId ||
+            slot.sectionLabel?.equals(languageId, true) == true
+
+    fun seasons(languageId: String?): List<Int> = slots
+        .filter { matchesLanguage(it, languageId) }
+        .mapNotNull { it.displaySeason }
+        .distinct()
+        .sorted()
+
+    /** Langues de la saison, dans l'ordre fourni par l'extension. Pas de tri de l'application. */
+    fun sectionChipsFor(displaySeason: Int?): List<Pair<String, String>> = slots
+        .filter { displaySeason == null || it.displaySeason == displaySeason }
+        .mapNotNull { slot ->
+            val label = slot.sectionLabel?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val id = if (slot.language != null && slot.language != DubKind.OTHER) slot.language.id else label.lowercase()
+            id to label
+        }
+        .distinctBy { it.first }
+
+    fun filter(languageId: String?, displaySeason: Int?): List<Episode> = slots
+        .filter { matchesLanguage(it, languageId) }
+        .filter { displaySeason == null || it.displaySeason == displaySeason }
+        .map { it.episode }
+
+    fun labelFor(episodeId: String): String? = slots.firstOrNull { it.episode.id == episodeId }?.let { slot ->
+        if (languages.size < 2) return@let null
+        listOfNotNull(slot.language?.label, slot.displaySeason?.let { seasonLabel(it) })
+            .joinToString(" · ")
+            .ifBlank { null }
+    }
+
+    /** En-têtes du téléchargement groupé : langue puis saison affichée. */
+    fun downloadGroups(): List<Pair<String, List<Episode>>> {
+        if (languages.size < 2) {
+            return slots.groupBy { it.rawSeason }.entries
+                .sortedBy { it.key ?: Int.MAX_VALUE }
+                .map { (season, group) -> seasonHeader(season) to group.map { it.episode } }
+        }
+        return slots.groupBy { it.language to it.displaySeason }.entries
+            .sortedWith(compareBy({ it.key.first?.ordinal ?: Int.MAX_VALUE }, { it.key.second ?: Int.MAX_VALUE }))
+            .map { (key, group) ->
+                val (language, season) = key
+                listOfNotNull(language?.label, season?.let { seasonLabel(it) } ?: "Saison non renseignée")
+                    .joinToString(" · ") + " (${group.size})" to group.map { it.episode }
+            }
+    }
+
+    /** Valeurs brutes pour le suivi automatique, avec un libellé lisible. */
+    fun matchLabels(): Map<Int?, String> = slots
+        .groupBy { it.rawSeason }
+        .mapValues { (raw, group) ->
+            val langs = group.mapNotNull { it.language?.label }.distinct()
+            val shown = group.mapNotNull { it.displaySeason }.distinct()
+            when {
+                langs.isEmpty() -> raw?.let { seasonLabel(it) } ?: "Sans saison renseignée"
+                shown.size == 1 -> (langs + seasonLabel(shown.first())).joinToString(" · ")
+                else -> langs.joinToString(" · ") + (raw?.let { " · ${seasonLabel(it)}" } ?: "")
+            }
+        }
+}
+
+internal fun seasonLabel(season: Int) = when (season) {
+    0 -> "Spéciaux"
+    else -> "Saison $season"
+}
+
+internal fun seasonHeader(season: Int?) = when (season) {
+    null -> "Saison non renseignée"
+    0 -> "Spéciaux"
+    else -> "Saison $season"
+}
+
+internal fun buildEpisodeCatalog(
+    episodes: List<Episode>,
+    seasonNames: Map<Int, String?> = emptyMap(),
+): EpisodeCatalogView {
+    val detected = episodes.map { episode ->
+        val blob = "${episode.title.orEmpty()} ${episode.id} ${episode.data}"
+        val name = episode.season?.let { seasonNames[it] }
+        val language = detectDub(blob) ?: name?.let { detectDub(it) }
+        val label = name?.let { extensionSectionLabel(it) } ?: extensionSectionLabel(blob)
+        Triple(episode, language, label)
+    }
+    val languages = detected.mapNotNull { it.second }.distinct()
+    val split = languages.size >= 2 || detected.mapNotNull { it.third }.distinct().size >= 2
+    val slots = detected.map { (episode, language, label) ->
+        val raw = episode.season
+        val named = raw?.let { seasonNames[it] }?.let { explicitSeasonNumber(it) }
+        val display = when {
+            !split -> raw
+            named != null -> named
+            else -> raw
+        }
+        EpisodeSlot(episode, language, display, raw, label ?: language?.label)
+    }
+    return EpisodeCatalogView(slots)
+}
+
+internal fun detectDub(text: String): DubKind? {
+    val n = text.lowercase()
+        .replace('é', 'e').replace('è', 'e').replace('ê', 'e')
+        .replace(Regex("[\\[\\](){}|_./+]+"), " ")
+    return when {
+        n.contains("vostfr") || n.contains("vost fr") || n.contains("vost-fr") -> DubKind.VOSTFR
+        n.contains("vosten") || n.contains("vosteng") || n.contains("vost en") || n.contains("vosteng") -> DubKind.VOSTEN
+        n.contains("vostde") || n.contains("vost de") -> DubKind.VOSTDE
+        n.contains("vostes") || n.contains("vost es") -> DubKind.VOSTES
+        n.contains("vostit") || n.contains("vost it") -> DubKind.VOSTIT
+        n.contains("vostpt") || n.contains("vost pt") -> DubKind.VOSTPT
+        n.contains("vosta") || n.contains("vost ar") -> DubKind.VOSTA
+        Regex("""(?<![a-z0-9])vfq(?![a-z0-9])""").containsMatchIn(n) -> DubKind.VFQ
+        Regex("""(?<![a-z0-9])vf(?![a-z0-9])""").containsMatchIn(n) || n.contains("true french") -> DubKind.VF
+        Regex("""(?<![a-z0-9])multi(?![a-z0-9])""").containsMatchIn(n) -> DubKind.MULTI
+        Regex("""(?<![a-z0-9])vo(?![a-z0-9])""").containsMatchIn(n) ||
+            Regex("""(?<![a-z0-9])raw(?![a-z0-9])""").containsMatchIn(n) -> DubKind.VO
+        Regex("""(?<![a-z0-9])vost[a-z]{2,4}(?![a-z0-9])""").containsMatchIn(n) -> DubKind.OTHER
+        else -> null
+    }
+}
+
+/** Label written by the extension, including a language that is not in the short list. */
+internal fun extensionSectionLabel(text: String): String? {
+    detectDub(text)?.takeIf { it != DubKind.OTHER }?.let { return it.label }
+    val n = text.lowercase()
+        .replace('é', 'e').replace('è', 'e').replace('ê', 'e')
+        .replace(Regex("""[\[\](){}|_./+]+"""), " ")
+    return Regex("""(?<![a-z0-9])(vost[a-z]{2,4})(?![a-z0-9])""").find(n)?.groupValues?.get(1)?.uppercase()
+}
+
+private fun explicitSeasonNumber(name: String): Int? =
+    Regex("""(?i)(?:saison|season)\s*(\d+)""").find(name)?.groupValues?.get(1)?.toIntOrNull()
+
+/** « 23 ép. » se coupait en « 23e » / « p. ». Le libellé tient sur une seule ligne. */
+internal fun trackerProgressLabel(progress: Int, total: Int): String =
+    if (total > 0) "Ép. $progress/$total" else "Ép. $progress"
+
+
+@Composable
+internal fun DubSectionRow(
+    languages: List<Pair<String, String>>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+) {
+    if (languages.size < 2) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        languages.forEach { (id, label) ->
+            FilterChip(
+                selected == id,
+                { onSelect(id) },
+                label = { Text(label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            )
+        }
+        FilterChip(selected == null, { onSelect(null) }, label = { Text(dev.endlesssea.app.i18n.t("Toutes les langues"), maxLines = 1, softWrap = false) })
+    }
+}
