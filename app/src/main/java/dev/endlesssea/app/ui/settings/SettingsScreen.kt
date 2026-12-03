@@ -13,13 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -32,10 +28,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +36,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,15 +49,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.BuildConfig
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.ui.motion.motionReveal
-import dev.endlesssea.app.ui.player.CustomSkipDialog
-import dev.endlesssea.app.update.UpdateProgressDialog
 
 private data class SettingsDoorMeta(
     val id: String,
@@ -139,10 +127,22 @@ fun SettingsScreen(
 
     BackHandler(enabled = openCategoryFull != null) { openCategoryFull = null }
 
+    fun navigateToTarget(doorId: String, subPart: String) {
+        when (doorId) {
+            "trackers" -> onOpenTrackers()
+            "sources" -> onOpenExtensions()
+            else -> {
+                if (doorId == "look") lookPart = subPart
+                if (doorId == "playback") playPart = subPart
+                openCategoryFull = doorId
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().motionReveal(openCategoryFull),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (openCategoryFull != null) {
@@ -155,18 +155,9 @@ fun SettingsScreen(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = t("Retour"),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            t(doorTitle),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Text(t(doorTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             } else {
@@ -187,7 +178,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                t("Centre de configuration : apparence liquide, lecteur HDR/CAS, scrapers, extensions et suivi."),
+                                t("Centre de configuration : apparence liquide, HDR/Vulkan/Anime4K, audio EQ, réseau SMB/Proxy et suivi."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -207,12 +198,29 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        placeholder = { Text(t("Rechercher un réglage…")) },
+                        placeholder = { Text(t("Rechercher un réglage (Vulkan, Anime4K, SMB, Wi-Fi…)")) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
                             .testTag("settings_search_input"),
                     )
+                }
+                val directHits = SettingsSearchIndex.search(settingsQuery)
+                if (settingsQuery.isNotBlank() && directHits.isNotEmpty()) {
+                    item {
+                        SettingsSectionTitle("Réglages correspondants (${directHits.size})")
+                        SettingsGlassCard {
+                            directHits.forEachIndexed { idx, hit ->
+                                if (idx > 0) SettingsDivider()
+                                SettingsActionRow(
+                                    title = hit.title,
+                                    subtitle = hit.categoryLabel,
+                                    tag = "settings_search_hit_${hit.id}",
+                                    onClick = { navigateToTarget(hit.doorId, hit.subPart) },
+                                )
+                            }
+                        }
+                    }
                 }
                 item {
                     val doors = listOf(
@@ -224,14 +232,14 @@ fun SettingsScreen(
                         ),
                         SettingsDoorMeta(
                             "playback", "Lecteur, HDR & Image",
-                            "HDR natif, FPS auto, upscale CAS 4K, MegaSkip, AniSkip, gestes et sous-titres",
-                            "hdr fps hz upscale cas megaskip aniskip intro outro gestes pip audio jimaku vitesse",
+                            "Décodeurs Vulkan/DV, HDR/ASTRA, Anime4K, PlayerFlow, Ambient, Audio EQ et HUD",
+                            "hdr fps hz upscale cas megaskip aniskip vulkan astra anime4k playerflow ambient eq autoeq hud danmaku ass",
                             Icons.Filled.PlayCircle,
                         ),
                         SettingsDoorMeta(
                             "downloads", "Téléchargements & Réseau",
-                            "Dossier SAF/SD, Wi-Fi, segments parallèles, débit, nettoyage auto et DNS DoH",
-                            "dossier stockage wifi donnees batterie segments debit nettoyage dns cloudflare doh",
+                            "Wi-Fi strict, batterie/horaires, SMB/WebDAV, Proxy/User-Agent, TorrServer & DoH",
+                            "dossier stockage wifi donnees batterie segments debit dns doh proxy smb webdav jellyfin torrserver",
                             Icons.Filled.Download,
                         ),
                         SettingsDoorMeta(
@@ -242,14 +250,14 @@ fun SettingsScreen(
                         ),
                         SettingsDoorMeta(
                             "sources", "Extensions & Sources",
-                            "Catalogue style CloudStream, dépôts, mises à jour en un tap et options de sources",
+                            "Catalogue CloudStream, dépôts, mises à jour auto et réglages par extension",
                             "extensions depots sources cloudstream mise a jour scraper",
                             Icons.Filled.Extension,
                         ),
                         SettingsDoorMeta(
                             "trackers", "Comptes & suivi",
-                            "AniList, MyAnimeList (OAuth2), Shikimori, Simkl et AnimeSchedule",
-                            "anilist mal myanimelist shikimori simkl animeschedule oauth tracker",
+                            "LocalList, AniList, MAL, Kitsu, Shikimori, Simkl, Trakt, Bangumi, MangaUpdates, TMDB",
+                            "locallist anilist mal kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb tracker",
                             Icons.Filled.Person,
                         ),
                         SettingsDoorMeta(
@@ -270,13 +278,14 @@ fun SettingsScreen(
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (shown.isEmpty()) {
+                        if (shown.isEmpty() && directHits.isEmpty()) {
                             Text(t("Aucun réglage"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         shown.forEach { door ->
                             val badge = when (door.id) {
                                 "sources" -> state.extWithSettings.size.takeIf { it > 0 }?.let { "$it actives" }
                                 "library" -> "${state.genres.size} genres"
+                                "trackers" -> "11 services"
                                 else -> null
                             }
                             SettingsCategoryDoor(
@@ -286,15 +295,10 @@ fun SettingsScreen(
                                 subtitle = door.subtitle,
                                 badge = badge,
                             ) {
-                                when (door.id) {
-                                    "trackers" -> onOpenTrackers()
-                                    "sources" -> onOpenExtensions()
-                                    else -> {
-                                        lookPart = "look"
-                                        playPart = "lecture"
-                                        openCategoryFull = door.id
-                                    }
-                                }
+                                navigateToTarget(
+                                    door.id,
+                                    if (door.id == "look") "look" else "lecture",
+                                )
                             }
                         }
                     }
@@ -303,60 +307,27 @@ fun SettingsScreen(
 
             when (openCategoryFull) {
                 "look" -> item {
-                    AppearanceSettingsContent(
-                        viewModel = viewModel,
-                        state = state,
-                        lookPart = lookPart,
-                        onSelectPart = { lookPart = it },
-                        onPickBgImage = { bgImagePicker.launch("image/*") },
-                    )
+                    AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }) {
+                        bgImagePicker.launch("image/*")
+                    }
                 }
                 "playback" -> item {
-                    PlayerSettingsContent(
-                        viewModel = viewModel,
-                        state = state,
-                        playPart = playPart,
-                        onSelectPart = { playPart = it },
-                        onOpenSpeedDialog = { showSpeedDialog = true },
-                        onOpenSkipDialog = { showSkipDialog = true },
-                    )
+                    PlayerSettingsContent(viewModel, state, playPart, { playPart = it }, { showSpeedDialog = true }, { showSkipDialog = true })
                 }
                 "downloads" -> item {
-                    DownloadsSettingsContent(
-                        viewModel = viewModel,
-                        state = state,
-                        onPickStorage = { storagePicker.launch(null) },
-                        onOpenConnections = { showNumbersDialog = true },
-                    )
+                    DownloadsSettingsContent(viewModel, state, { storagePicker.launch(null) }, { showNumbersDialog = true })
                 }
                 "library" -> item {
-                    LibrarySettingsContent(
-                        viewModel = viewModel,
-                        state = state,
-                        onOpenHistory = onOpenHistory,
-                        onOpenStatistics = onOpenStatistics,
-                        onOpenGenres = { showGenreManager = true },
-                    )
+                    LibrarySettingsContent(viewModel, state, onOpenHistory, onOpenStatistics) { showGenreManager = true }
                 }
                 "data" -> item {
-                    DataAndSecuritySettingsContent(
-                        viewModel = viewModel,
-                        onEditLock = { lockDraft = ""; editLock = true },
-                        onConfirmReset = { confirmReset = true },
-                        onConfirmCache = { confirmCache = true },
-                        onConfirmParts = { confirmParts = true },
-                    )
+                    DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })
                 }
-                "about" -> item {
-                    AboutSettingsContent(viewModel = viewModel, state = state)
-                }
+                "about" -> item { AboutSettingsContent(viewModel, state) }
             }
         }
 
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
 
     SettingsDialogsOverlay(
@@ -381,184 +352,4 @@ fun SettingsScreen(
         onLockDraftChange = { lockDraft = it },
         onDismissLock = { editLock = false },
     )
-}
-
-@Composable
-private fun SettingsDialogsOverlay(
-    viewModel: SettingsViewModel,
-    state: SettingsUiState,
-    showNumbersDialog: Boolean,
-    onDismissNumbers: () -> Unit,
-    showSpeedDialog: Boolean,
-    onDismissSpeed: () -> Unit,
-    showGenreManager: Boolean,
-    onDismissGenres: () -> Unit,
-    showSkipDialog: Boolean,
-    onDismissSkip: () -> Unit,
-    confirmReset: Boolean,
-    onDismissReset: () -> Unit,
-    confirmCache: Boolean,
-    onDismissCache: () -> Unit,
-    confirmParts: Boolean,
-    onDismissParts: () -> Unit,
-    editLock: Boolean,
-    lockDraft: String,
-    onLockDraftChange: (String) -> Unit,
-    onDismissLock: () -> Unit,
-) {
-    val context = LocalContext.current
-
-    if (editLock) {
-        AlertDialog(
-            onDismissRequest = onDismissLock,
-            title = { Text(t("Code de l'application")) },
-            text = {
-                Column {
-                    Text(
-                        t("Laisse vide pour retirer le code. Quatre caractères minimum. Rien n'est exécuté."),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = lockDraft,
-                        onValueChange = { onLockDraftChange(it.take(64)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = lockDraft.isBlank() || lockDraft.trim().length >= 4,
-                    onClick = { viewModel.setAppLockCode(lockDraft); onDismissLock() },
-                ) { Text(if (lockDraft.isBlank()) t("Retirer le code") else t("Enregistrer")) }
-            },
-            dismissButton = { TextButton(onClick = onDismissLock) { Text(t("Annuler")) } },
-        )
-    }
-
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = onDismissReset,
-            title = { Text(t("Revenir aux paramètres par défaut ?")) },
-            text = { Text(t("Tous les réglages d'affichage, de lecture et de téléchargement reviendront à l'origine. Les comptes, les jetons, la bibliothèque et les vidéos restent. L'application redémarre.")) },
-            confirmButton = { TextButton(onClick = { onDismissReset(); viewModel.resetAllSettings() }) { Text(t("Réinitialiser")) } },
-            dismissButton = { TextButton(onClick = onDismissReset) { Text(t("Annuler")) } },
-        )
-    }
-
-    if (confirmCache) {
-        AlertDialog(
-            onDismissRequest = onDismissCache,
-            title = { Text(t("Vider les caches ?")) },
-            text = { Text(t("Les images et fichiers temporaires seront supprimés. Les vidéos téléchargées restent.")) },
-            confirmButton = { TextButton(onClick = { onDismissCache(); viewModel.clearAllCaches() }) { Text(t("Vider")) } },
-            dismissButton = { TextButton(onClick = onDismissCache) { Text(t("Annuler")) } },
-        )
-    }
-
-    if (confirmParts) {
-        AlertDialog(
-            onDismissRequest = onDismissParts,
-            title = { Text(t("Supprimer les fichiers incomplets ?")) },
-            text = { Text(t("Les téléchargements terminés ne sont pas supprimés.")) },
-            confirmButton = { TextButton(onClick = { onDismissParts(); viewModel.clearIncompleteDownloads() }) { Text(t("Supprimer")) } },
-            dismissButton = { TextButton(onClick = onDismissParts) { Text(t("Annuler")) } },
-        )
-    }
-
-    UpdateProgressDialog(
-        onRetry = state.lastFailedUpdate?.let { info -> { viewModel.retryUpdateDownload(context, info) } },
-    )
-
-    if (showNumbersDialog) {
-        AlertDialog(
-            onDismissRequest = onDismissNumbers,
-            confirmButton = { TextButton(onClick = onDismissNumbers) { Text(t("Fermer")) } },
-            title = { Text(t("Connexions")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 4, 8, 16).forEach { n ->
-                            FilterChip(
-                                selected = state.partsPerTask == n,
-                                onClick = { viewModel.setPartsPerTask(n) },
-                                label = { Text("$n", maxLines = 1, softWrap = false) },
-                            )
-                        }
-                    }
-                    Text(t("Tâches simultanées"), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 3, 4).forEach { n ->
-                            FilterChip(
-                                selected = state.parallelTasks == n,
-                                onClick = { viewModel.setParallelTasks(n) },
-                                label = { Text("$n", maxLines = 1, softWrap = false) },
-                            )
-                        }
-                    }
-                }
-            },
-        )
-    }
-
-    state.editingExt?.let { editing ->
-        ExtensionSettingsDialog(
-            editing = editing,
-            onSave = viewModel::saveExtSetting,
-            onDismiss = viewModel::closeExtSettings,
-        )
-    }
-
-    state.availableUpdate?.let { update ->
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissUpdate() },
-            confirmButton = {
-                Button(onClick = { viewModel.startUpdate(context) }) { Text(t("Télécharger ici")) }
-            },
-            dismissButton = { TextButton(onClick = { viewModel.dismissUpdate() }) { Text(t("Plus tard")) } },
-            title = { Text("Mise à jour ${update.tag}") },
-            text = {
-                Text(
-                    update.notes.take(600).ifBlank { "Nouvelle version disponible sur GitHub Releases." },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-        )
-    }
-
-    if (showSpeedDialog) {
-        AlertDialog(
-            onDismissRequest = onDismissSpeed,
-            confirmButton = { TextButton(onClick = onDismissSpeed) { Text(t("Fermer")) } },
-            title = { Text(t("Vitesse de lecture par défaut")) },
-            text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
-                        FilterChip(
-                            selected = state.defaultSpeed == s,
-                            onClick = { viewModel.setDefaultSpeed(s) },
-                            label = { Text("${s}×", maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            },
-        )
-    }
-
-    if (showGenreManager) {
-        GenreManagerDialog(state.genres, viewModel, onDismissGenres)
-    }
-
-    if (showSkipDialog) {
-        val buttons by viewModel.skipButtons.collectAsState(initial = emptyList())
-        CustomSkipDialog(
-            buttons = buttons,
-            onAdd = { label, seconds -> viewModel.addSkipButton(label, seconds) },
-            onUpdate = { viewModel.updateSkipButton(it) },
-            onDelete = { viewModel.deleteSkipButton(it) },
-            onDismiss = onDismissSkip,
-        )
-    }
 }

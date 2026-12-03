@@ -20,6 +20,7 @@ import dev.endlesssea.downloader.DownloadEngine
 import dev.endlesssea.downloader.DownloadManager
 import dev.endlesssea.extensions.loader.ExtensionLoader
 import dev.endlesssea.extensions.loader.RepoManager
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -151,7 +152,7 @@ object AppModule {
         @ApplicationContext context: Context,
         prefs: dev.endlesssea.app.di.AppPrefs,
     ): DownloadEngine {
-        lateinit var engine: DownloadEngine
+        lateinit var engine: DownloadManager
         engine = DownloadManager(
             dao = dao, http = http, tempDirProvider = { context.filesDir },
             // §debit (conversation 10) : plafond de débit réglable (0 = illimité).
@@ -177,6 +178,28 @@ object AppModule {
             },
             // §espace-disque : refuser un téléchargement qui ne tiendra pas.
             freeSpaceProvider = { context.filesDir.usableSpace },
+            networkAllowed = {
+                val wifiOk = !prefs.wifiOnly.value || prefs.allowMobileData.value ||
+                    dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context)
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                val schedOk = prefs.net.isInScheduledWindow(hour)
+                val batteryOk = dev.endlesssea.app.net.MobileData.isChargingAndBatteryOk(
+                    context,
+                    minBattery = prefs.net.downloadMinBattery.value,
+                    requireCharging = prefs.net.downloadRequireCharging.value,
+                )
+                wifiOk && schedOk && batteryOk
+            },
+            networkBlockedReason = {
+                val wifiOk = !prefs.wifiOnly.value || prefs.allowMobileData.value ||
+                    dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context)
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                when {
+                    !wifiOk -> "En attente du Wi-Fi"
+                    !prefs.net.isInScheduledWindow(hour) -> "En attente de la plage horaire programmée"
+                    else -> "En attente de batterie suffisante / charge"
+                }
+            },
             // §stockage-public : arborescence Aniyomi dans le dossier choisi
             // (downloads/<Source>/<Série>/<Épisode>/fichier) — jamais en privé.
             publisher = { task, file ->
@@ -193,6 +216,22 @@ object AppModule {
             },
             ensureService = { dev.endlesssea.downloader.DownloadService.start(context, engine) },
         )
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        runCatching {
+            val req = android.net.NetworkRequest.Builder()
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                .build()
+            cm?.registerNetworkCallback(
+                req,
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                            engine.resumeNetworkWaitingTasks()
+                        }
+                    }
+                },
+            )
+        }
         return engine
     }
 

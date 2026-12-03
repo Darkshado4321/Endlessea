@@ -141,8 +141,14 @@ class EsPlayer(
 
     private val externalSubs = mutableListOf<ExtSub>()
 
-    /** §audio : LoudnessEnhancer branché sur la session audio du lecteur. */
-    private var loudness: android.media.audiofx.LoudnessEnhancer? = null
+    private val audioEffectsController = PlayerAudioEffectsController()
+    private var audioConfig = AudioProcessingConfig()
+    private val _abLoop = MutableStateFlow<Pair<Long?, Long?>>(null to null)
+    val abLoop: StateFlow<Pair<Long?, Long?>> = _abLoop
+    private val _mirrorHorizontal = MutableStateFlow(false)
+    val mirrorHorizontal: StateFlow<Boolean> = _mirrorHorizontal
+    private val _flipVertical = MutableStateFlow(false)
+    val flipVertical: StateFlow<Boolean> = _flipVertical
 
     /** §sous-titres-doubles (Media3) : seconde piste (signes / dialogue) superposée. */
     private data class DualSubCue(val startMs: Long, val endMs: Long, val text: String)
@@ -258,8 +264,6 @@ class EsPlayer(
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                loudness?.release()
-                loudness = null
                 applyAudioBoost()
             }
         })
@@ -287,6 +291,10 @@ class EsPlayer(
                 if (player.isPlaying) {
                     _positionMs.value = posNow
                     _durationMs.value = player.duration.coerceAtLeast(0)
+                    val (loopA, loopB) = _abLoop.value
+                    if (loopA != null && loopB != null && loopB > loopA && posNow >= loopB) {
+                        player.seekTo(loopA)
+                    }
                 }
                 if (secondaryCues.isNotEmpty()) {
                     val effectivePos = (posNow - _subtitleDelayMs.value).coerceAtLeast(0L)
@@ -302,7 +310,12 @@ class EsPlayer(
                     bufferedMs = player.bufferedPosition,
                     playbackState = player.playbackState,
                 )
-                delay(if (secondaryCues.isNotEmpty()) 250 else 1_000)
+                val pollInterval = when {
+                    _abLoop.value.first != null && _abLoop.value.second != null -> 150L
+                    secondaryCues.isNotEmpty() -> 250L
+                    else -> 1_000L
+                }
+                delay(pollInterval)
             }
         }
     }
@@ -389,14 +402,15 @@ class EsPlayer(
         if (track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.ASS &&
             track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
         ) return track
-        val text = runCatching {
-            appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))?.use { it.readBytes().toString(Charsets.UTF_8) }
+        val bytes = runCatching {
+            appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))?.use { it.readBytes() }
         }.getOrNull() ?: return track
+        val text = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
         val srt = dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return track
         val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
             .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
         return runCatching {
-            out.writeText(srt)
+            out.writeText(srt, Charsets.UTF_8)
             track.copy(url = android.net.Uri.fromFile(out).toString(), format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT)
         }.getOrDefault(track)
     }
@@ -496,27 +510,30 @@ class EsPlayer(
             .build()
 
     /**
-     * §audio (conversation 1) — **boost jusqu'à 200 %** (+6 dB) via un
-     * LoudnessEnhancer attaché à la session audio d'ExoPlayer (pas de
-     * ré-encodage, fonctionne sur toutes les pistes).
+     * §audio — boost jusqu'à 200 % (+6 dB), égaliseur 7 bandes, Tone Pad, AutoEq, DRC et Spatialisation
+     * via [PlayerAudioEffectsController] attaché à la session audio d'ExoPlayer.
      */
     fun setAudioBoost(percent: Int) {
-        _audioBoostPercent.value = percent.coerceIn(100, 200)
+        val next = percent.coerceIn(100, 200)
+        _audioBoostPercent.value = next
+        audioConfig = audioConfig.copy(boostPercent = next)
         applyAudioBoost()
+    }
+
+    fun applyAudioConfig(config: AudioProcessingConfig) {
+        val prevPitch = audioConfig.pitchCorrection
+        audioConfig = config
+        _audioBoostPercent.value = config.boostPercent.coerceIn(100, 200)
+        applyAudioBoost()
+        if (prevPitch != config.pitchCorrection) {
+            setSpeed(player.playbackParameters.speed)
+        }
     }
 
     private fun applyAudioBoost() {
         val session = runCatching { player.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET)
         if (session == C.AUDIO_SESSION_ID_UNSET || session == 0) return
-        runCatching {
-            if (loudness == null) {
-                loudness = android.media.audiofx.LoudnessEnhancer(session).apply { enabled = true }
-            }
-            // 200 % en amplitude = 20·log10(2) ≈ 6,02 dB = 602 mB.
-            val p = _audioBoostPercent.value
-            val gainMb = (2000.0 * kotlin.math.log10(p / 100.0)).toInt()
-            loudness?.setTargetGain(gainMb)
-        }
+        audioEffectsController.attach(session, audioConfig)
     }
 
     /** Sets extension headers (Referer/UA/cookies) on the shared OkHttpDataSource. */
@@ -560,12 +577,58 @@ class EsPlayer(
      */
     override fun setSpeed(factor: Float) {
         val speed = factor.coerceIn(0.25f, 4f)
-        player.playbackParameters = PlaybackParameters(speed, 1f)
+        val pitch = if (audioConfig.pitchCorrection) 1f else speed
+        player.playbackParameters = PlaybackParameters(speed, pitch)
     }
 
     /** §vitesse : vitesse temporaire (appui long) — restaurée par l'écran. */
     fun setTemporarySpeed(factor: Float) {
-        player.playbackParameters = PlaybackParameters(factor.coerceIn(0.25f, 4f), 1f)
+        val speed = factor.coerceIn(0.25f, 4f)
+        val pitch = if (audioConfig.pitchCorrection) 1f else speed
+        player.playbackParameters = PlaybackParameters(speed, pitch)
+    }
+
+    fun setLoopA(positionMs: Long = player.currentPosition.coerceAtLeast(0L)) {
+        val (_, b) = _abLoop.value
+        _abLoop.value = positionMs to b?.takeIf { it > positionMs }
+    }
+
+    fun setLoopB(positionMs: Long = player.currentPosition.coerceAtLeast(0L)) {
+        val (a, _) = _abLoop.value
+        val safeA = a ?: 0L
+        if (positionMs > safeA) {
+            _abLoop.value = safeA to positionMs
+        }
+    }
+
+    fun clearAbLoop() {
+        _abLoop.value = null to null
+    }
+
+    fun stepFrame(forward: Boolean) {
+        if (!player.isCurrentMediaItemSeekable) return
+        player.pause()
+        val fps = _stats.value.frameRate.takeIf { it in 10f..144f } ?: 24f
+        val frameMs = (1000f / fps).toLong().coerceIn(8L, 100L)
+        val target = (player.currentPosition + if (forward) frameMs else -frameMs)
+            .coerceIn(0L, player.duration.coerceAtLeast(0L))
+        player.seekTo(target)
+        _positionMs.value = target
+    }
+
+    fun setMirrorHorizontal(mirror: Boolean) { _mirrorHorizontal.value = mirror }
+    fun setFlipVertical(flip: Boolean) { _flipVertical.value = flip }
+
+    fun applyDisplayRefreshRate(surface: android.view.Surface?, targetFps: Float) {
+        if (surface == null || targetFps <= 0f) return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            runCatching {
+                surface.setFrameRate(
+                    targetFps,
+                    android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                )
+            }
+        }
     }
 
     fun reportDisplayRefreshHz(hz: Float) {
@@ -630,14 +693,15 @@ class EsPlayer(
             return
         }
         scope.launch(Dispatchers.IO) {
-            val raw = runCatching {
+            val bytes = runCatching {
                 if (track.url.startsWith("http://", true) || track.url.startsWith("https://", true)) {
-                    java.net.URL(track.url).openStream().bufferedReader().use { it.readText() }
+                    java.net.URL(track.url).openStream().use { it.readBytes() }
                 } else {
                     appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))
-                        ?.bufferedReader()?.use { it.readText() }
+                        ?.use { it.readBytes() }
                 }
-            }.getOrNull().orEmpty()
+            }.getOrNull()
+            val raw = bytes?.let { dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(it).text }.orEmpty()
             val srt = if (raw.contains("[Script Info]", ignoreCase = true) || raw.contains("Dialogue:", ignoreCase = true)) {
                 dev.endlesssea.core.subtitle.AssDialogue.toSrt(raw) ?: raw
             } else {
@@ -786,8 +850,7 @@ class EsPlayer(
 
     override fun release() {
         cancelRelativeSeek()
-        runCatching { loudness?.release() }
-        loudness = null
+        audioEffectsController.release()
         player.release()
     }
 

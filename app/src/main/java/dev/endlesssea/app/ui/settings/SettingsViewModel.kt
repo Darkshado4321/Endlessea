@@ -86,6 +86,9 @@ class SettingsViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
+    val extra = prefs.extra
+    val net = prefs.net
+
     val appLogo get() = prefs.appLogo
     fun setAppLogo(id: String) {
         appLogoManager.select(id).onSuccess {
@@ -124,8 +127,6 @@ class SettingsViewModel @Inject constructor(
     fun setEnableAnimation(v: Boolean) = prefs.setEnableAnimation(v)
     val translucentNav: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.translucentNav
     fun setTranslucentNav(v: Boolean) = prefs.setTranslucentNav(v)
-    val legacyHeader: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.legacyHeader
-    fun setLegacyHeader(v: Boolean) = prefs.setLegacyHeader(v)
     val immersiveModeFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.immersiveMode
     val immersiveMode = prefs.immersiveMode
     fun setImmersiveMode(v: Boolean) = prefs.setImmersiveMode(v)
@@ -185,7 +186,14 @@ class SettingsViewModel @Inject constructor(
         toastState(if (uri != null) "Emplacement enregistré" else "Emplacement réinitialisé")
     }
 
-    fun setWifiOnly(v: Boolean) { prefs.setWifiOnly(v); toastState(if (v) "Wi-Fi uniquement activé" else "Téléchargement sur données mobiles autorisé") }
+    fun setWifiOnly(v: Boolean) {
+        prefs.setWifiOnly(v)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context,
+            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+        )
+        toastState(if (v) "Wi-Fi uniquement activé" else "Téléchargement sur données mobiles autorisé")
+    }
     fun setDataSaver(v: Boolean) {
         prefs.setDataSaver(v)
         toastState(if (v) "Économie de données : une seule connexion" else "Connexions normales rétablies")
@@ -374,14 +382,6 @@ class SettingsViewModel @Inject constructor(
     fun setBarLift(v: Int) = prefs.setBarLift(v)
     val barWide = prefs.barWide
     fun setBarWide(v: Boolean) = prefs.setBarWide(v)
-    val hideFab = prefs.hideFab
-    fun setHideFab(v: Boolean) = prefs.setHideFab(v)
-    val fabScale = prefs.fabScale
-    fun setFabScale(v: Float) = prefs.setFabScale(v)
-    val fabLift = prefs.fabLift
-    fun setFabLift(v: Int) = prefs.setFabLift(v)
-    val fabWide = prefs.fabWide
-    fun setFabWide(v: Boolean) = prefs.setFabWide(v)
     val subScale = prefs.subScale
     fun setSubScale(v: Float) = prefs.setSubScale(v)
     val subBgAlpha = prefs.subBgAlpha
@@ -415,7 +415,13 @@ class SettingsViewModel @Inject constructor(
         toastState(if (v) "Fusion bibliothèque locale & en ligne activée" else "Séparation bibliothèque locale & en ligne")
     }
     val allowMobileData: StateFlow<Boolean> = prefs.allowMobileData
-    fun setAllowMobileData(v: Boolean) = prefs.setAllowMobileData(v)
+    fun setAllowMobileData(v: Boolean) {
+        prefs.setAllowMobileData(v)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context,
+            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+        )
+    }
     val airingNotifications: StateFlow<Boolean> = prefs.airingNotifications
     fun setAiringNotifications(v: Boolean) = prefs.setAiringNotifications(v)
     val autoMarkWatched: StateFlow<Boolean> = prefs.autoMarkWatched

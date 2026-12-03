@@ -1,0 +1,507 @@
+package dev.endlesssea.app.tracking
+
+import android.content.Context
+import dev.endlesssea.data.db.TrackerAccountEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+
+private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+private val JSON_API_TYPE = "application/vnd.api+json".toMediaType()
+private const val UA = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+
+/**
+ * LocalList — zero-account offline tracker storing user watch progress & library entries locally.
+ */
+class LocalListService(
+    private val context: Context,
+    private val http: OkHttpClient,
+) : TrackerService {
+    override val id = "LOCAL"
+    private val prefs by lazy { context.getSharedPreferences("local_list_tracker", Context.MODE_PRIVATE) }
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String = "Liste locale (hors-ligne)"
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> {
+        val clean = query.trim()
+        if (clean.isBlank()) return emptyList()
+        val online = runCatching { MetadataEnricher.searchAniList(http, clean) }.getOrDefault(emptyList())
+        if (online.isNotEmpty()) return online
+        return listOf(TrackerSearchHit(remoteId = "local_${clean.hashCode()}", title = clean))
+    }
+
+    override suspend fun readProgress(account: TrackerAccountEntity, remoteId: String): RemoteTrackerProgress? {
+        val obj = readEntries().optJSONObject(remoteId) ?: return null
+        return RemoteTrackerProgress(
+            progress = obj.optInt("progress", 0),
+            status = obj.optString("status", "PLANNING"),
+        )
+    }
+
+    override suspend fun library(account: TrackerAccountEntity): List<RemoteLibraryEntry> {
+        val root = readEntries()
+        return buildList {
+            root.keys().forEach { id ->
+                val o = root.optJSONObject(id) ?: return@forEach
+                add(
+                    RemoteLibraryEntry(
+                        id = id,
+                        title = o.optString("title").ifBlank { id },
+                        poster = o.optString("poster").takeIf { it.isNotBlank() },
+                        progress = o.optInt("progress", 0),
+                        total = o.optInt("total", 0).takeIf { it > 0 },
+                        status = o.optString("status", "WATCHING"),
+                        year = o.optInt("year", 0).takeIf { it > 0 },
+                        format = o.optString("format", "LOCAL"),
+                    ),
+                )
+            }
+        }
+    }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean {
+        val root = readEntries()
+        val prev = root.optJSONObject(remoteId) ?: JSONObject()
+        val next = JSONObject(prev.toString())
+            .put("progress", progress)
+            .put("status", status)
+        if (totalEpisodes != null && totalEpisodes > 0) next.put("total", totalEpisodes)
+        root.put(remoteId, next)
+        prefs.edit().putString("entries", root.toString()).apply()
+        return true
+    }
+
+    fun upsertMetadata(remoteId: String, title: String, poster: String?, total: Int?) {
+        val root = readEntries()
+        val prev = root.optJSONObject(remoteId) ?: JSONObject()
+        prev.put("title", title)
+        if (!poster.isNullOrBlank()) prev.put("poster", poster)
+        if (total != null && total > 0) prev.put("total", total)
+        root.put(remoteId, prev)
+        prefs.edit().putString("entries", root.toString()).apply()
+    }
+
+    private fun readEntries(): JSONObject = runCatching {
+        JSONObject(prefs.getString("entries", "{}") ?: "{}")
+    }.getOrDefault(JSONObject())
+}
+
+// ------------------------------------------------------------------ Kitsu
+
+class KitsuService(private val http: OkHttpClient) : TrackerService {
+    override val id = "KITSU"
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext null
+        val req = Request.Builder().url("$API/users?filter[self]=true")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.api+json")
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw TrackerError("Kitsu HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+        JSONObject(body).optJSONArray("data")?.optJSONObject(0)
+            ?.optJSONObject("attributes")?.optString("name")?.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> =
+        withContext(Dispatchers.IO) {
+            val url = "$API/anime?filter[text]=${URLEncoder.encode(query, "UTF-8")}&page[limit]=10"
+            val req = Request.Builder().url(url).header("Accept", "application/vnd.api+json").build()
+            val body = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@withContext emptyList()
+                r.body?.string().orEmpty()
+            }
+            val arr = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+            (0 until arr.length()).mapNotNull { i ->
+                val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                val attr = item.optJSONObject("attributes") ?: return@mapNotNull null
+                TrackerSearchHit(
+                    remoteId = item.optString("id"),
+                    title = attr.optString("canonicalTitle"),
+                    totalEpisodes = attr.optInt("episodeCount").takeIf { it > 0 },
+                    posterUrl = attr.optJSONObject("posterImage")?.optString("large"),
+                    year = attr.optString("startDate").take(4).toIntOrNull(),
+                )
+            }
+        }
+
+    override suspend fun readProgress(account: TrackerAccountEntity, remoteId: String): RemoteTrackerProgress? =
+        withContext(Dispatchers.IO) {
+            val token = account.accessToken ?: throw TrackerError("Compte non connecté")
+            val userId = currentUserId(token) ?: throw TrackerError("Profil Kitsu introuvable")
+            val req = Request.Builder().url("$API/library-entries?filter[user_id]=$userId&filter[anime_id]=$remoteId")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.api+json")
+                .build()
+            val body = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw TrackerError("Kitsu HTTP ${r.code}", r.code)
+                r.body?.string().orEmpty()
+            }
+            val attr = JSONObject(body).optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")
+                ?: return@withContext null
+            RemoteTrackerProgress(attr.optInt("progress", 0), mapFromKitsuStatus(attr.optString("status")))
+        }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext false
+        val userId = currentUserId(token) ?: return@withContext false
+        val existingId = findEntryId(token, userId, remoteId)
+        val kitsuStatus = when {
+            totalEpisodes != null && totalEpisodes > 0 && progress >= totalEpisodes -> "completed"
+            status == "COMPLETED" -> "completed"
+            status == "PLANNING" -> "planned"
+            status == "DROPPED" -> "dropped"
+            status == "PAUSED" -> "on_hold"
+            else -> "current"
+        }
+        val attrs = JSONObject().put("progress", progress).put("status", kitsuStatus)
+        val data = JSONObject().put("type", "libraryEntries").put("attributes", attrs)
+        if (existingId != null) {
+            data.put("id", existingId)
+            val req = Request.Builder().url("$API/library-entries/$existingId")
+                .patch(JSONObject().put("data", data).toString().toRequestBody(JSON_API_TYPE))
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/vnd.api+json")
+                .build()
+            http.newCall(req).execute().use { it.isSuccessful }
+        } else {
+            data.put(
+                "relationships",
+                JSONObject()
+                    .put("user", JSONObject().put("data", JSONObject().put("type", "users").put("id", userId)))
+                    .put("anime", JSONObject().put("data", JSONObject().put("type", "anime").put("id", remoteId))),
+            )
+            val req = Request.Builder().url("$API/library-entries")
+                .post(JSONObject().put("data", data).toString().toRequestBody(JSON_API_TYPE))
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/vnd.api+json")
+                .build()
+            http.newCall(req).execute().use { it.isSuccessful }
+        }
+    }
+
+    private fun currentUserId(token: String): String? {
+        val req = Request.Builder().url("$API/users?filter[self]=true")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.api+json")
+            .build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) null
+            else JSONObject(r.body?.string().orEmpty()).optJSONArray("data")?.optJSONObject(0)?.optString("id")
+        }
+    }
+
+    private fun findEntryId(token: String, userId: String, animeId: String): String? {
+        val req = Request.Builder().url("$API/library-entries?filter[user_id]=$userId&filter[anime_id]=$animeId")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.api+json")
+            .build()
+        return http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) null
+            else JSONObject(r.body?.string().orEmpty()).optJSONArray("data")?.optJSONObject(0)?.optString("id")
+        }
+    }
+
+    private fun mapFromKitsuStatus(s: String) = when (s) {
+        "completed" -> "COMPLETED"
+        "planned" -> "PLANNING"
+        "dropped" -> "DROPPED"
+        "on_hold" -> "PAUSED"
+        else -> "WATCHING"
+    }
+
+    companion object {
+        private const val API = "https://kitsu.io/api/edge"
+    }
+}
+
+// ------------------------------------------------------------------ Trakt
+
+class TraktService(private val http: OkHttpClient) : TrackerService {
+    override val id = "TRAKT"
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext null
+        val key = account.clientId ?: account.apiKey ?: throw TrackerError("Client ID Trakt requis")
+        val req = Request.Builder().url("$API/users/me")
+            .header("Authorization", "Bearer $token")
+            .header("trakt-api-version", "2")
+            .header("trakt-api-key", key)
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw TrackerError("Trakt HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+        JSONObject(body).optString("username").takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> =
+        withContext(Dispatchers.IO) {
+            val key = account.clientId ?: account.apiKey ?: return@withContext emptyList()
+            val url = "$API/search/show,movie?query=" + URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder().url(url)
+                .header("trakt-api-version", "2")
+                .header("trakt-api-key", key)
+                .build()
+            val body = http.newCall(req).execute().use { r -> if (!r.isSuccessful) return@withContext emptyList(); r.body?.string().orEmpty() }
+            val arr = JSONArray(body)
+            (0 until minOf(arr.length(), 10)).mapNotNull { i ->
+                val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                val type = item.optString("type")
+                val obj = item.optJSONObject(type) ?: return@mapNotNull null
+                val traktId = obj.optJSONObject("ids")?.optLong("trakt")?.takeIf { it > 0 } ?: return@mapNotNull null
+                TrackerSearchHit(
+                    remoteId = "$type:$traktId",
+                    title = obj.optString("title"),
+                    year = obj.optInt("year").takeIf { it > 0 },
+                )
+            }
+        }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext false
+        val key = account.clientId ?: account.apiKey ?: return@withContext false
+        val kind = remoteId.substringBefore(':', "show")
+        val id = remoteId.substringAfter(':').toLongOrNull() ?: return@withContext false
+        val payload = if (kind == "movie") {
+            JSONObject().put("movies", JSONArray().put(JSONObject().put("ids", JSONObject().put("trakt", id))))
+        } else {
+            val eps = JSONArray()
+            for (ep in 1..progress.coerceAtMost(200)) eps.put(JSONObject().put("number", ep))
+            JSONObject().put(
+                "shows",
+                JSONArray().put(
+                    JSONObject().put("ids", JSONObject().put("trakt", id))
+                        .put("seasons", JSONArray().put(JSONObject().put("number", 1).put("episodes", eps))),
+                ),
+            )
+        }
+        val req = Request.Builder().url("$API/sync/history")
+            .header("Authorization", "Bearer $token")
+            .header("trakt-api-version", "2")
+            .header("trakt-api-key", key)
+            .post(payload.toString().toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).execute().use { it.isSuccessful }
+    }
+
+    companion object {
+        private const val API = "https://api.trakt.tv"
+    }
+}
+
+// ------------------------------------------------------------------ Bangumi
+
+class BangumiService(private val http: OkHttpClient) : TrackerService {
+    override val id = "BANGUMI"
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext null
+        val req = Request.Builder().url("$API/v0/me")
+            .header("Authorization", "Bearer $token")
+            .header("User-Agent", UA)
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw TrackerError("Bangumi HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+        JSONObject(body).optString("nickname").ifBlank { JSONObject(body).optString("username") }
+            .takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> =
+        withContext(Dispatchers.IO) {
+            val url = "$API/search/subject/${URLEncoder.encode(query, "UTF-8")}?type=2&responseGroup=small&max_results=10"
+            val req = Request.Builder().url(url).header("User-Agent", UA).build()
+            val body = http.newCall(req).execute().use { r -> if (!r.isSuccessful) return@withContext emptyList(); r.body?.string().orEmpty() }
+            val arr = JSONObject(body).optJSONArray("list") ?: return@withContext emptyList()
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                TrackerSearchHit(
+                    remoteId = o.optInt("id").toString(),
+                    title = o.optString("name_cn").ifBlank { o.optString("name") },
+                    posterUrl = o.optJSONObject("images")?.optString("large"),
+                )
+            }
+        }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext false
+        val sid = remoteId.toIntOrNull() ?: return@withContext false
+        val bgmType = when {
+            totalEpisodes != null && totalEpisodes > 0 && progress >= totalEpisodes -> 2
+            status == "COMPLETED" -> 2
+            status == "PLANNING" -> 1
+            status == "PAUSED" -> 4
+            status == "DROPPED" -> 5
+            else -> 3
+        }
+        val body = JSONObject().put("type", bgmType).put("ep_status", progress).toString()
+        val req = Request.Builder().url("$API/v0/users/-/collections/$sid")
+            .header("Authorization", "Bearer $token")
+            .header("User-Agent", UA)
+            .post(body.toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).execute().use { it.isSuccessful }
+    }
+
+    companion object {
+        private const val API = "https://api.bgm.tv"
+    }
+}
+
+// ------------------------------------------------------------------ MangaUpdates
+
+class MangaUpdatesService(private val http: OkHttpClient) : TrackerService {
+    override val id = "MANGAUPDATES"
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext null
+        val req = Request.Builder().url("$API/account/profile")
+            .header("Authorization", "Bearer $token")
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw TrackerError("MangaUpdates HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+        JSONObject(body).optString("username").takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject().put("search", query).put("perpage", 10).toString()
+            val req = Request.Builder().url("$API/series/search")
+                .post(payload.toRequestBody(JSON_TYPE))
+                .build()
+            val body = http.newCall(req).execute().use { r -> if (!r.isSuccessful) return@withContext emptyList(); r.body?.string().orEmpty() }
+            val arr = JSONObject(body).optJSONArray("results") ?: return@withContext emptyList()
+            (0 until arr.length()).mapNotNull { i ->
+                val rec = arr.optJSONObject(i)?.optJSONObject("record") ?: return@mapNotNull null
+                TrackerSearchHit(
+                    remoteId = rec.optLong("series_id").toString(),
+                    title = rec.optString("title"),
+                    posterUrl = rec.optJSONObject("image")?.optJSONObject("url")?.optString("original"),
+                    year = rec.optString("year").toIntOrNull(),
+                )
+            }
+        }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext false
+        val sid = remoteId.toLongOrNull() ?: return@withContext false
+        val listId = when (status) {
+            "COMPLETED" -> 2
+            "PLANNING" -> 1
+            "PAUSED" -> 3
+            "DROPPED" -> 4
+            else -> 0
+        }
+        val arr = JSONArray().put(
+            JSONObject().put("series", JSONObject().put("id", sid))
+                .put("list_id", listId)
+                .put("status", JSONObject().put("chapter", progress)),
+        )
+        val req = Request.Builder().url("$API/lists/series/update")
+            .header("Authorization", "Bearer $token")
+            .post(arr.toString().toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).execute().use { it.isSuccessful }
+    }
+
+    companion object {
+        private const val API = "https://api.mangaupdates.com/v1"
+    }
+}
+
+// ------------------------------------------------------------------ MangaBaka
+
+class MangaBakaService(private val http: OkHttpClient) : TrackerService {
+    override val id = "MANGABAKA"
+
+    override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext null
+        val req = Request.Builder().url("$API/v1/my/profile")
+            .header("Authorization", "Bearer $token")
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw TrackerError("MangaBaka HTTP ${r.code}", r.code)
+            r.body?.string().orEmpty()
+        }
+        JSONObject(body).optJSONObject("data")?.optString("username")?.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun search(account: TrackerAccountEntity, query: String): List<TrackerSearchHit> =
+        withContext(Dispatchers.IO) {
+            val url = "$API/v1/series/search?q=${URLEncoder.encode(query, "UTF-8")}"
+            val req = Request.Builder().url(url).build()
+            val body = http.newCall(req).execute().use { r -> if (!r.isSuccessful) return@withContext emptyList(); r.body?.string().orEmpty() }
+            val arr = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+            (0 until minOf(arr.length(), 10)).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                TrackerSearchHit(
+                    remoteId = o.optString("id"),
+                    title = o.optString("title"),
+                    posterUrl = o.optString("cover"),
+                    year = o.optInt("year").takeIf { it > 0 },
+                )
+            }
+        }
+
+    override suspend fun pushProgress(
+        account: TrackerAccountEntity,
+        remoteId: String,
+        progress: Int,
+        totalEpisodes: Int?,
+        status: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: return@withContext false
+        val body = JSONObject().put("state", status.lowercase()).put("progress_chapter", progress).toString()
+        val req = Request.Builder().url("$API/v1/my/library/$remoteId")
+            .header("Authorization", "Bearer $token")
+            .patch(body.toRequestBody(JSON_TYPE))
+            .build()
+        http.newCall(req).execute().use { it.isSuccessful }
+    }
+
+    companion object {
+        private const val API = "https://api.mangabaka.dev"
+    }
+}

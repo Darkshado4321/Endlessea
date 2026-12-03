@@ -28,9 +28,10 @@ class TrackerRepository @Inject constructor(
     private val dao: TrackerDao,
     http: OkHttpClient,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
 
-    private val services: List<TrackerService> = TrackerRegistry.all(http)
+    private val services: List<TrackerService> = TrackerRegistry.all(http, context)
 
     val defaultService get() = prefs.defaultTrackerService
 
@@ -38,6 +39,25 @@ class TrackerRepository @Inject constructor(
     val links: Flow<List<TrackerLinkEntity>> = dao.observeLinks()
 
     private fun service(id: String): TrackerService? = services.firstOrNull { it.id == id }
+
+    suspend fun ensureLocalAccount() = withContext(Dispatchers.IO) {
+        if (dao.account("LOCAL") == null) {
+            dao.upsertAccount(
+                TrackerAccountEntity(
+                    service = "LOCAL",
+                    userName = "Liste locale (hors-ligne)",
+                    enabled = true,
+                ),
+            )
+        }
+    }
+
+    suspend fun saveLocalListMetadata(mediaId: String, title: String, poster: String?, total: Int?) {
+        val local = service("LOCAL") as? LocalListService ?: return
+        val link = dao.link(mediaId)
+        val remoteId = link?.takeIf { it.service == "LOCAL" }?.remoteId ?: "local_${mediaId.hashCode()}"
+        local.upsertMetadata(remoteId, title, poster, total)
+    }
 
     // ---------------------------------------------------------------- comptes
 
@@ -210,6 +230,7 @@ class TrackerRepository @Inject constructor(
     ) =
         withContext(Dispatchers.IO) {
             if (hit.remoteId.isBlank() || service == "TMDB") return@withContext false
+            if (service == "LOCAL") ensureLocalAccount()
             progressMutex.withLock {
                 val existing = dao.link(mediaId)?.takeIf { it.service == service && it.remoteId == hit.remoteId }
                 val account = activeAccount(service)

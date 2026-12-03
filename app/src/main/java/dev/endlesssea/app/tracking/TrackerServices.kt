@@ -728,38 +728,62 @@ class TmdbService(private val http: OkHttpClient) : TrackerService {
     }
 }
 
-/** Fabrique centralisée : connaît les cinq services (AniList, MAL, Shikimori, Simkl, TMDB). */
+/** Fabrique centralisée : connaît les 11 services (LocalList, AniList, MAL, Kitsu, Shikimori, Simkl, Trakt, Bangumi, MangaUpdates, MangaBaka, TMDB). */
 object TrackerRegistry {
-    fun all(http: OkHttpClient): List<TrackerService> = listOf(
-        AniListService(http),
-        MalService(http),
-        ShikimoriService(http),
-        SimklService(http),
-        TmdbService(http),
-    )
+    fun all(http: OkHttpClient, context: android.content.Context? = null): List<TrackerService> = buildList {
+        if (context != null) add(LocalListService(context.applicationContext ?: context, http))
+        add(AniListService(http))
+        add(MalService(http))
+        add(KitsuService(http))
+        add(ShikimoriService(http))
+        add(SimklService(http))
+        add(TraktService(http))
+        add(BangumiService(http))
+        add(MangaUpdatesService(http))
+        add(MangaBakaService(http))
+        add(TmdbService(http))
+    }
 
     /** Libellés affichés dans l'interface (écran « Comptes & suivi »). */
     val LABELS: Map<String, String> = mapOf(
+        "LOCAL" to "LocalList (Hors-ligne, sans compte)",
         "ANILIST" to "AniList",
         "MAL" to "MyAnimeList",
+        "KITSU" to "Kitsu",
         "SHIKIMORI" to "Shikimori",
         "SIMKL" to "Simkl (Films, Séries & Anime)",
+        "TRAKT" to "Trakt.tv",
+        "BANGUMI" to "Bangumi (bgm.tv)",
+        "MANGAUPDATES" to "MangaUpdates",
+        "MANGABAKA" to "MangaBaka",
         "TMDB" to "TMDB (Affiches & bandes-annonces)",
     )
 
     val HINTS: Map<String, String> = mapOf(
+        "LOCAL" to "Suivi 100 % local sans compte requis : notez vos épisodes, statuts et notes privées sur cet appareil.",
         "ANILIST" to "Connexion intégrée via votre application OAuth AniList ou en collant l'URL / le jeton retourné.",
         "MAL" to "Connexion OAuth2 PKCE intégrée avec votre Client ID natif, ou collage d'un access_token.",
+        "KITSU" to "Collez votre jeton OAuth Kitsu pour synchroniser vos anime et chapitres.",
         "SHIKIMORI" to "Collez l'URL de retour ou le jeton généré depuis votre application OAuth Shikimori.",
         "SIMKL" to "Créez une application AUTH V2 sur simkl.com/settings/developer, collez son Client ID et validez le code PIN.",
+        "TRAKT" to "Renseignez votre Client ID et jeton OAuth Trakt pour vos films et séries.",
+        "BANGUMI" to "Renseignez votre jeton personnel Bangumi (next.bgm.tv/demo/access-token).",
+        "MANGAUPDATES" to "Collez votre jeton MangaUpdates API v1.",
+        "MANGABAKA" to "Collez votre jeton personnel MangaBaka.",
         "TMDB" to "themoviedb.org/settings/api → clé API gratuite (v3) pour enrichir affiches, synopsis et bandes-annonces.",
     )
 
     val TOKEN_PAGES: Map<String, String> = mapOf(
+        "LOCAL" to "",
         "ANILIST" to "https://anilist.co/settings/developer",
         "MAL" to "https://myanimelist.net/apiconfig",
+        "KITSU" to "https://kitsu.io/settings/account",
         "SHIKIMORI" to "https://shikimori.one/oauth/applications",
         "SIMKL" to "https://simkl.com/settings/developer",
+        "TRAKT" to "https://trakt.tv/oauth/applications",
+        "BANGUMI" to "https://next.bgm.tv/demo/access-token",
+        "MANGAUPDATES" to "https://www.mangaupdates.com/account",
+        "MANGABAKA" to "https://mangabaka.dev/settings",
         "TMDB" to "https://www.themoviedb.org/settings/api",
     )
 

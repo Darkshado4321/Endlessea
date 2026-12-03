@@ -42,8 +42,15 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
     }
     fun cancel() { cancelled.set(true) }
 
-    suspend fun run(meta: TorrentMeta, allowMobile: Boolean, onWifi: Boolean, preferredFileIndex: Int? = null, onProgress: (TorrentProgress) -> Unit) {
-        if (!allowMobile && !onWifi) {
+    suspend fun run(
+        meta: TorrentMeta,
+        allowMobile: Boolean,
+        onWifi: Boolean,
+        preferredFileIndex: Int? = null,
+        isNetworkAllowed: () -> Boolean = { allowMobile || onWifi },
+        onProgress: (TorrentProgress) -> Unit,
+    ) {
+        if (!allowMobile && !onWifi || !isNetworkAllowed()) {
             onProgress(TorrentProgress(meta.name, error = "Hors Wi-Fi : le torrent est resté en pause pour limiter les données."))
             return
         }
@@ -61,7 +68,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         val files = openFiles(dir, meta)
         var keep = false
         try {
-            if (tryWebSeeds(meta, files, onProgress)) {
+            if (tryWebSeeds(meta, files, isNetworkAllowed, onProgress)) {
                 keep = true
                 finish(meta, dir, files, warnings, preferredFileIndex, onProgress)
                 return
@@ -71,9 +78,13 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
                 onProgress(TorrentProgress(meta.name, error = "Aucun pair trouvé. Les trackers de ce torrent n'ont rien renvoyé, et aucun web seed n'a été vérifié.", warnings = warnings))
                 return
             }
-            val complete = downloadPieces(meta, files, peers, onProgress)
+            val complete = downloadPieces(meta, files, peers, isNetworkAllowed, onProgress)
             if (cancelled.get()) {
                 onProgress(TorrentProgress(meta.name, "Arrêté", warnings = warnings))
+                return
+            }
+            if (!isNetworkAllowed()) {
+                onProgress(TorrentProgress(meta.name, error = "Hors Wi-Fi : le torrent a été mis en pause.", warnings = warnings))
                 return
             }
             if (!complete) {
@@ -98,21 +109,21 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         if (dir.walkTopDown().none { it.isFile }) dir.delete()
     }
 
-    private suspend fun tryWebSeeds(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, onProgress: (TorrentProgress) -> Unit): Boolean {
+    private suspend fun tryWebSeeds(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, isNetworkAllowed: () -> Boolean, onProgress: (TorrentProgress) -> Unit): Boolean {
         if (meta.files.size != 1 || meta.webSeeds.isEmpty()) return false
         val target = files.first()
         for (url in meta.webSeeds) {
             coroutineContext.ensureActive()
-            if (cancelled.get()) return false
+            if (cancelled.get() || !isNetworkAllowed()) return false
             onProgress(TorrentProgress(meta.name, "Vérification d'une source HTTP du torrent", 0, meta.totalLength))
-            val ok = runCatching { downloadUrl(url, target.second, meta, onProgress) }.getOrDefault(false)
+            val ok = runCatching { downloadUrl(url, target.second, meta, isNetworkAllowed, onProgress) }.getOrDefault(false)
             if (ok && verifyAll(meta, target.second)) return true
             target.second.setLength(0)
         }
         return false
     }
 
-    private fun downloadUrl(url: String, file: RandomAccessFile, meta: TorrentMeta, onProgress: (TorrentProgress) -> Unit): Boolean {
+    private fun downloadUrl(url: String, file: RandomAccessFile, meta: TorrentMeta, isNetworkAllowed: () -> Boolean, onProgress: (TorrentProgress) -> Unit): Boolean {
         val request = Request.Builder().url(url).header("User-Agent", "EndlessSea/2.0").build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return false
@@ -123,7 +134,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             var written = 0L
             file.seek(0)
             while (true) {
-                if (cancelled.get()) return false
+                if (cancelled.get() || !isNetworkAllowed()) return false
                 val count = stream.read(buffer)
                 if (count < 0) break
                 file.write(buffer, 0, count)
@@ -220,12 +231,12 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         else -> emptyList()
     }
 
-    private suspend fun downloadPieces(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, peers: List<InetSocketAddress>, onProgress: (TorrentProgress) -> Unit): Boolean = coroutineScope {
+    private suspend fun downloadPieces(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, peers: List<InetSocketAddress>, isNetworkAllowed: () -> Boolean, onProgress: (TorrentProgress) -> Unit): Boolean = coroutineScope {
         val picker = PiecePicker(meta.pieceCount)
         val done = java.util.concurrent.atomic.AtomicLong(0)
         peers.take(24).map { peer ->
             async(Dispatchers.IO) {
-                runCatching { pull(peer, meta, files, picker) { bytes ->
+                runCatching { pull(peer, meta, files, picker, isNetworkAllowed) { bytes ->
                     val total = done.addAndGet(bytes.toLong())
                     onProgress(TorrentProgress(meta.name, "Pairs", total, meta.totalLength, peers = peers.size))
                 } }
@@ -234,7 +245,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         picker.complete()
     }
 
-    private fun pull(peer: InetSocketAddress, meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, picker: PiecePicker, onBytes: (Int) -> Unit) {
+    private fun pull(peer: InetSocketAddress, meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, picker: PiecePicker, isNetworkAllowed: () -> Boolean, onBytes: (Int) -> Unit) {
         Socket().use { socket ->
             socket.connect(peer, 8_000)
             socket.soTimeout = 20_000
@@ -248,7 +259,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             output.write(message(2, ByteArray(0)))
             output.flush()
             var unchoked = false
-            while (!cancelled.get() && !picker.complete()) {
+            while (!cancelled.get() && isNetworkAllowed() && !picker.complete()) {
                 if (!unchoked) {
                     val msg = readMessage(input) ?: return
                     if (msg.first == 1) unchoked = true
@@ -257,7 +268,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
                 }
                 val piece = picker.next() ?: return
                 val buffer = fetchPiece(input, output, meta, piece)
-                if (buffer == null) { picker.fail(piece); return }
+                if (buffer == null || !isNetworkAllowed()) { picker.fail(piece); return }
                 writePiece(meta, files, piece, buffer)
                 picker.done(piece)
                 onBytes(buffer.size)

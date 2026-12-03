@@ -68,7 +68,7 @@ fun TrackersScreen(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("trackers_back_button")) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("trackers_back_button")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -224,11 +224,21 @@ fun TrackersScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedButton(
-                                onClick = { if (state.editing == id) viewModel.closeForm() else viewModel.openForm(id) },
-                                modifier = Modifier.testTag("tracker_connect_${id.lowercase()}"),
-                            ) {
-                                Text(if (account == null) t("Connecter") else t("Modifier"))
+                            if (id == "LOCAL") {
+                                Button(
+                                    onClick = { viewModel.connectLocal() },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.testTag("tracker_connect_local"),
+                                ) {
+                                    Text(if (account == null) t("Activer LocalList (sans compte)") else t("Réactiver LocalList"))
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { if (state.editing == id) viewModel.closeForm() else viewModel.openForm(id) },
+                                    modifier = Modifier.testTag("tracker_connect_${id.lowercase()}"),
+                                ) {
+                                    Text(if (account == null) t("Connecter") else t("Modifier"))
+                                }
                             }
                             if (account != null) {
                                 OutlinedButton(
@@ -249,7 +259,7 @@ fun TrackersScreen(
                                     Text(t("Déconnecter"), color = MaterialTheme.colorScheme.error)
                                 }
                             }
-                            TrackerRegistry.TOKEN_PAGES[id]?.let { page ->
+                            TrackerRegistry.TOKEN_PAGES[id]?.takeIf { it.isNotBlank() }?.let { page ->
                                 TextButton(onClick = {
                                     runCatching {
                                         context.startActivity(
@@ -264,7 +274,7 @@ fun TrackersScreen(
                             }
                         }
 
-                        if (state.editing == id) {
+                        if (state.editing == id && id != "LOCAL") {
                             when (id) {
                                 "SIMKL" -> SimklConnectForm(
                                     savedClientId = viewModel.savedClientId(id),

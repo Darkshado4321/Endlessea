@@ -999,6 +999,53 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(message = "Rattachement supprimé")
     }
 
+    fun trackLocally() = viewModelScope.launch {
+        val d = _uiState.value.details
+        val title = d?.title?.takeIf { it.isNotBlank() } ?: dev.endlesssea.app.local.LocalNames.pretty(mediaId)
+        val total = d?.episodeCount ?: _uiState.value.episodes.size.takeIf { it > 0 }
+        trackers.ensureLocalAccount()
+        trackers.saveLocalListMetadata(mediaId, title, d?.posterUrl, total)
+        val remoteId = "local_${mediaId.hashCode()}"
+        val hit = dev.endlesssea.app.tracking.TrackerSearchHit(
+            remoteId = remoteId,
+            title = title,
+            posterUrl = d?.posterUrl,
+            totalEpisodes = total,
+            year = d?.year,
+        )
+        val ok = trackers.link(mediaId, "LOCAL", hit, status = "WATCHING")
+        if (ok) {
+            val local = localTrackerCount(null)
+            if (local > 0) trackers.applyLocalProgress(mediaId, local)
+            refreshTracker()
+            trackerTick.value += 1
+            _uiState.value = _uiState.value.copy(message = "Suivi local activé pour $title")
+        }
+    }
+
+    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = viewModelScope.launch {
+        val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity() ?: return@launch
+        val nextTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
+        val nextCover = customCoverUri?.trim()?.takeIf { it.isNotBlank() }
+        val updated = old.copy(customTitle = nextTitle, customCoverUri = nextCover)
+        mediaDao.upsertAll(listOf(updated))
+        val cur = _uiState.value.details
+        if (cur != null) {
+            _uiState.value = _uiState.value.copy(
+                details = cur.copy(
+                    title = nextTitle ?: old.title,
+                    posterUrl = nextCover ?: old.posterUrl,
+                ).also { copy ->
+                    copy.trailerUrl = cur.trailerUrl
+                    copy.characters = cur.characters
+                    copy.rating = cur.rating
+                    copy.ratingCount = cur.ratingCount
+                },
+                message = "Fiche mise à jour",
+            )
+        }
+    }
+
     fun setTrackerProgress(progress: Int) = viewModelScope.launch {
         val sent = trackers.setProgress(mediaId, progress)
         refreshTracker()
@@ -1808,7 +1855,10 @@ class DetailsViewModel @Inject constructor(
     private fun startDownloadService() {
         runCatching {
             dev.endlesssea.downloader.DownloadService.start(context, downloads)
-            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context)
+            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                context,
+                wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+            )
         }.onFailure { e ->
             dev.endlesssea.core.diag.EsLog.e(
                 "Download", "service", "Impossible de démarrer le service",

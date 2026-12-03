@@ -135,7 +135,10 @@ class EndlessSeaApp : Application() {
                     // Recover inside the foreground service. An in-process queue is killed
                     // as soon as the user leaves, and it looks like the app closed itself.
                     dev.endlesssea.downloader.DownloadService.start(this@EndlessSeaApp, downloadEngine)
-                    dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(this@EndlessSeaApp)
+                    dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                        this@EndlessSeaApp,
+                        wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                    )
                 }
             }.onFailure { e ->
                 dev.endlesssea.core.diag.EsLog.e(

@@ -79,6 +79,9 @@ class DownloadManager(
     private val freeSpaceProvider: (() -> Long)? = null,
     /** Keeps a foreground service alive so a cut download can continue. */
     private val ensureService: (() -> Unit)? = null,
+    /** Strict network/schedule/battery guard (defaults to Wi-Fi-only when configured by AppModule). */
+    private val networkAllowed: () -> Boolean = { true },
+    private val networkBlockedReason: () -> String = { "En attente du Wi-Fi (données mobiles bloquées)" },
 ) : DownloadEngine {
 
     private val engine = SegmentEngine(http)
@@ -130,6 +133,11 @@ class DownloadManager(
 
     /** Called on app boot: restore interrupted tasks (doc 06 §3). */
     override suspend fun recoverQueue() {
+        if (!networkAllowed()) {
+            val active = dao.schedulable()
+            active.forEach { dao.updateStatus(it.id, DownloadStatus.PAUSED.name, "wifi_wait") }
+            return
+        }
         runCatching { ensureService?.invoke() }
         val pending = (dao.schedulable() + dao.stalled().filter { canRecover(it) })
             .distinctBy { it.id }
@@ -139,6 +147,17 @@ class DownloadManager(
         // §nettoyage (conversation 10) : les .part sans tâche associée (annulation
         // interrompue, changement de nom…) restaient à vie dans .tmp.
         runCatching { purgeOrphanParts() }
+    }
+
+    suspend fun resumeNetworkWaitingTasks() {
+        if (!networkAllowed()) return
+        val waiting = dao.stalled().filter {
+            it.status == DownloadStatus.PAUSED.name && it.error == "wifi_wait"
+        }
+        if (waiting.isEmpty()) return
+        waiting.forEach { dao.updateStatus(it.id, DownloadStatus.QUEUED.name, null) }
+        runCatching { ensureService?.invoke() }
+        waiting.forEach { kick(it.id) }
     }
 
     private fun canRecover(task: DownloadTaskEntity): Boolean {
@@ -159,6 +178,11 @@ class DownloadManager(
     }
 
     private suspend fun onTaskFailed(taskId: String, name: String, error: Exception) {
+        if (error.message == "wifi_wait") {
+            dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "wifi_wait")
+            notices.trySend(DownloadNotice(taskId, name, networkBlockedReason(), ok = false))
+            return
+        }
         if (isTransient(error)) {
             dao.updateStatus(taskId, DownloadStatus.QUEUED.name, "interrupted")
             throw error
@@ -255,6 +279,11 @@ class DownloadManager(
 
     private suspend fun runTask(taskId: String) {
         val task = dao.byId(taskId) ?: return
+        if (!networkAllowed()) {
+            dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "wifi_wait")
+            notices.trySend(DownloadNotice(taskId, task.fileName, networkBlockedReason(), ok = false))
+            return
+        }
         // Aiguillage par type de source (un m3u8/dash mal renseigné est détecté aussi)
         val kind = dev.endlesssea.core.download.downloadSourceKind(task.streamType, task.url)
         val isHls = kind == dev.endlesssea.core.download.DownloadSourceKind.HLS
@@ -319,6 +348,9 @@ class DownloadManager(
                 throttleBytesPerSec = runCatching { throttleBytesPerSec() }.getOrDefault(0L),
                 etag = task.etag,
             ) { seg ->
+                if (!networkAllowed()) {
+                    throw java.io.IOException("wifi_wait")
+                }
                 scope.launch(Dispatchers.IO) { dao.checkpoint(taskId, seg.idx, seg.downloaded, seg.done) }
                 speedWindowBytes += CHECKPOINT_EST
                 val now = System.currentTimeMillis()
@@ -417,6 +449,7 @@ class DownloadManager(
                 ),
             )
             val bytes = hlsEngine.download(plan, task.headersMap(), part, fromIdx) { idx ->
+                if (!networkAllowed()) throw java.io.IOException("wifi_wait")
                 dao.checkpoint(taskId, idx, part.length(), true)
                 doneCount++
                 publishProgress(
@@ -484,6 +517,7 @@ class DownloadManager(
             val totalCount = plan.video.segments.size
             val pace = SegmentPace(doneCount)
             dashEngine.download(plan.video, task.headersMap(), part, fromIdx) { idx ->
+                if (!networkAllowed()) throw java.io.IOException("wifi_wait")
                 dao.checkpoint(taskId, idx, part.length(), true)
                 doneCount++
                 publishProgress(
@@ -531,7 +565,7 @@ class DownloadManager(
      */
     private suspend fun acquireSlot() {
         while (true) {
-            val max = parallelism().tasks.coerceIn(1, 4)
+            val max = parallelism().tasks.coerceIn(1, 10)
             val acquired = synchronized(slotLock) {
                 if (activeSlots < max) {
                     activeSlots++

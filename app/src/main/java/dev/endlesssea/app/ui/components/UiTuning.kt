@@ -35,10 +35,6 @@ object UiTuning {
     private val _posterShape = MutableStateFlow("portrait")
     private val _seasonPosterShape = MutableStateFlow("portrait")
     private val _localPosterShape = MutableStateFlow("portrait")
-    private val _hideFab = MutableStateFlow(false)
-    private val _fabScale = MutableStateFlow(1f)
-    private val _fabLift = MutableStateFlow(0)
-    private val _fabWide = MutableStateFlow(false)
 
     /** Opacité de la couche « verre » (%) — 0 (invisible) .. 30 (laiteux). Défaut 12. */
     val glassOverlay: StateFlow<Int> = _glassOverlay
@@ -95,10 +91,6 @@ object UiTuning {
     val posterShape: StateFlow<String> = _posterShape
     val seasonPosterShape: StateFlow<String> = _seasonPosterShape
     val localPosterShape: StateFlow<String> = _localPosterShape
-    val hideFab: StateFlow<Boolean> = _hideFab
-    val fabScale: StateFlow<Float> = _fabScale
-    val fabLift: StateFlow<Int> = _fabLift
-    val fabWide: StateFlow<Boolean> = _fabWide
 
     fun updateBorders(v: Int) { _borders.value = v.coerceIn(0, 100) }
 
@@ -148,11 +140,4 @@ object UiTuning {
 
     private fun normalizeShape(shape: String) =
         if (shape in setOf("portrait", "square", "circle", "wide")) shape else "portrait"
-
-    fun updateFab(hidden: Boolean, scale: Float, lift: Int, wide: Boolean) {
-        _hideFab.value = hidden
-        _fabScale.value = scale.coerceIn(0.8f, 1.8f)
-        _fabLift.value = lift.coerceIn(0, 96)
-        _fabWide.value = wide
-    }
 }

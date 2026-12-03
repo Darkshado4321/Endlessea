@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 
@@ -64,6 +65,13 @@ class DownloadsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(DownloadsUiState())
     val uiState: StateFlow<DownloadsUiState> = _uiState
+
+    val wifiOnly: StateFlow<Boolean> = prefs.wifiOnly
+    val allowMobileData: StateFlow<Boolean> = prefs.allowMobileData
+    val torrentMobileData: StateFlow<Boolean> = prefs.net.torrentMobileData
+    val scheduleEnabled: StateFlow<Boolean> = prefs.net.downloadScheduleEnabled
+    val scheduleStartHour: StateFlow<Int> = prefs.net.downloadScheduleStartHour
+    val scheduleEndHour: StateFlow<Int> = prefs.net.downloadScheduleEndHour
 
     init {
         viewModelScope.launch {
@@ -125,7 +133,10 @@ class DownloadsViewModel @Inject constructor(
                     }
                     applyView(rawRows)
                     if (tasks.any { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.PROBING.name }) {
-                        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context)
+                        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                            context,
+                            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                        )
                     }
                 }
         }
@@ -162,7 +173,10 @@ class DownloadsViewModel @Inject constructor(
         val failed = rawRows.filter { it.status == DownloadStatus.FAILED.name }
         if (failed.isEmpty()) return@launch
         failed.forEach { engine.resume(it.id) }
-        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context,
+            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+        )
     }
 
     fun pauseAll() = viewModelScope.launch {
@@ -177,7 +191,10 @@ class DownloadsViewModel @Inject constructor(
         val paused = rawRows.filter { it.status == DownloadStatus.PAUSED.name }
         if (paused.isEmpty()) return@launch
         paused.forEach { engine.resume(it.id) }
-        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context,
+            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+        )
     }
 
     fun setFilter(filter: DownloadFilter) {
@@ -374,6 +391,53 @@ class DownloadsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(notice = result.getOrElse { "Déplacement impossible : ${it.message}" })
     }
 
+    fun extractArchive(id: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val task = dao.byId(id) ?: return@launch
+        val baseName = task.fileName.removeSuffix(".part").substringBeforeLast('.').ifBlank { "archive" }
+        val resolved = dev.endlesssea.app.local.DownloadLocator.resolve(
+            context,
+            task.targetUri,
+            task.fileName,
+            listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value,
+        ) ?: task.targetUri
+        extractZipInternal(resolved, baseName)
+    }
+
+    fun extractZipUri(uriString: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val u = android.net.Uri.parse(uriString)
+        val display = runCatching {
+            androidx.documentfile.provider.DocumentFile.fromSingleUri(context, u)?.name
+        }.getOrNull() ?: u.lastPathSegment?.substringAfterLast('/') ?: "archive.zip"
+        val baseName = display.substringBeforeLast('.').ifBlank { "archive" }
+        extractZipInternal(uriString, baseName)
+    }
+
+    private fun extractZipInternal(uriString: String, baseName: String) {
+        val cleanName = baseName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "archive" }
+        val rootParent = File(context.getExternalFilesDir(null) ?: context.filesDir, "extracted")
+        val destDir = File(rootParent, cleanName)
+        var tempFile: File? = null
+        val outcome = runCatching {
+            val uri = android.net.Uri.parse(uriString)
+            val sourceFile = if (uri.scheme == null || uri.scheme == "file") {
+                File(uri.path ?: uriString.removePrefix("file://"))
+            } else {
+                val tmp = File(context.cacheDir, "extract_tmp_${System.currentTimeMillis()}.zip")
+                tempFile = tmp
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: error("Archive illisible")
+                input.use { src -> tmp.outputStream().use { dst -> src.copyTo(dst) } }
+                tmp
+            }
+            val extracted = dev.endlesssea.app.downloads.ArchiveExtractor.extractZip(sourceFile, destDir)
+            "Archive extraite (${extracted.files.size} fichier(s) · ${extracted.subtitles.size} sous-titre(s) · ${extracted.videos.size} vidéo(s)) dans extracted/$cleanName"
+        }
+        runCatching { tempFile?.delete() }
+        _uiState.value = _uiState.value.copy(
+            notice = outcome.getOrElse { "Extraction impossible : ${it.message}" },
+        )
+    }
+
     private fun localSubtitles(json: String) =
         dev.endlesssea.core.subtitle.decodeSidecars(json)
             .filter { !it.url.startsWith("http") && it.format != "AUDIO" && it.format != "M4A" }
@@ -391,7 +455,10 @@ class DownloadsViewModel @Inject constructor(
     fun pause(id: String) = viewModelScope.launch { engine.pause(id) }
     fun resume(id: String) = viewModelScope.launch {
         engine.resume(id)
-        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context,
+            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+        )
     }
     fun cancel(id: String) = viewModelScope.launch { engine.cancel(id) }
     fun reorder(id: String, up: Boolean) = viewModelScope.launch { engine.reorder(id, up) }

@@ -87,12 +87,30 @@ object HttpClients {
             .retryOnConnectionFailure(true)
             .cookieJar(WebViewCookieJar)
             .addInterceptor { chain ->
+                val ua = EsNet.customUserAgent.trim().ifBlank { USER_AGENT }
                 chain.proceed(
                     chain.request().newBuilder()
-                        .header("User-Agent", USER_AGENT)
+                        .header("User-Agent", ua)
                         .build()
                 )
             }
+        val pType = when (EsNet.proxyType.lowercase()) {
+            "http" -> java.net.Proxy.Type.HTTP
+            "socks", "socks5" -> java.net.Proxy.Type.SOCKS
+            else -> null
+        }
+        val host = EsNet.proxyHost.trim()
+        val port = EsNet.proxyPort
+        if (pType != null && host.isNotBlank() && port in 1..65535) {
+            builder.proxy(java.net.Proxy(pType, java.net.InetSocketAddress.createUnresolved(host, port)))
+            if (pType == java.net.Proxy.Type.HTTP && EsNet.proxyUser.isNotBlank()) {
+                val cred = okhttp3.Credentials.basic(EsNet.proxyUser, EsNet.proxyPassword)
+                builder.proxyAuthenticator { _, response ->
+                    if (response.request.header("Proxy-Authorization") != null) null
+                    else response.request.newBuilder().header("Proxy-Authorization", cred).build()
+                }
+            }
+        }
         // §9 DNS-over-HTTPS (bypass des blocages DNS côté FAI) avec replis sûrs.
         EsNet.dns?.let { builder.dns(it) }
         return builder

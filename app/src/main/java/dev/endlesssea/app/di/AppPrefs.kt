@@ -14,6 +14,9 @@ import javax.inject.Singleton
 @Singleton
 class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
+    val extra: PlayerExtraPrefs
+    val net: NetworkDownloadPrefs
+
     companion object {
         private val PLAYBACK_QUALITY_OPTIONS = setOf("auto", "2160", "1440", "1080", "720", "480", "360")
 
@@ -346,11 +349,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     private val _partsPerTask = MutableStateFlow(p.getInt("parts", 4))
     val partsPerTask: StateFlow<Int> = _partsPerTask
-    fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, 16); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
+    fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, 32); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
 
     private val _parallelTasks = MutableStateFlow(p.getInt("tasks", 2))
     val parallelTasks: StateFlow<Int> = _parallelTasks
-    fun setParallelTasks(v: Int) { val c = v.coerceIn(1, 4); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
+    fun setParallelTasks(v: Int) { val c = v.coerceIn(1, 10); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
 
     // ---------------------------------------------------------------- mises à jour
     private val _updateAutoCheck = MutableStateFlow(p.getBoolean("update_auto_check", true))
@@ -487,22 +490,6 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val _barWide = MutableStateFlow(p.getBoolean("bar_wide", false))
     val barWide: StateFlow<Boolean> = _barWide
     fun setBarWide(v: Boolean) { p.edit().putBoolean("bar_wide", v).apply(); _barWide.value = v }
-
-    private val _hideFab = MutableStateFlow(p.getBoolean("hide_fab", false))
-    val hideFab: StateFlow<Boolean> = _hideFab
-    fun setHideFab(v: Boolean) { p.edit().putBoolean("hide_fab", v).apply(); _hideFab.value = v }
-
-    private val _fabScale = MutableStateFlow(p.getFloat("fab_scale", 1f))
-    val fabScale: StateFlow<Float> = _fabScale
-    fun setFabScale(v: Float) { val c = v.coerceIn(0.8f, 1.8f); p.edit().putFloat("fab_scale", c).apply(); _fabScale.value = c }
-
-    private val _fabLift = MutableStateFlow(p.getInt("fab_lift", 0))
-    val fabLift: StateFlow<Int> = _fabLift
-    fun setFabLift(v: Int) { val c = v.coerceIn(0, 96); p.edit().putInt("fab_lift", c).apply(); _fabLift.value = c }
-
-    private val _fabWide = MutableStateFlow(p.getBoolean("fab_wide", false))
-    val fabWide: StateFlow<Boolean> = _fabWide
-    fun setFabWide(v: Boolean) { p.edit().putBoolean("fab_wide", v).apply(); _fabWide.value = v }
 
     private val _subScale = MutableStateFlow(p.getFloat("sub_scale", 1f))
     val subScale: StateFlow<Float> = _subScale
@@ -1296,11 +1283,6 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val translucentNav: StateFlow<Boolean> = _translucentNav
     fun setTranslucentNav(v: Boolean) { p.edit().putBoolean("translucent_nav", v).apply(); _translucentNav.value = v }
 
-    /** En-tête classique (titre simple) au lieu de l'en-tête immersif des écrans d'accueil. */
-    private val _legacyHeader = MutableStateFlow(p.getBoolean("legacy_header", false))
-    val legacyHeader: StateFlow<Boolean> = _legacyHeader
-    fun setLegacyHeader(v: Boolean) { p.edit().putBoolean("legacy_header", v).apply(); _legacyHeader.value = v }
-
     // ---------------------------------------------------------------- megaskip (segments en ligne)
     /** §megaskip : saut automatique par type de segment (intro, récap, générique, aperçu). */
     private val _skipAutoIntro = MutableStateFlow(p.getBoolean("skip_auto_intro", true))
@@ -1420,11 +1402,12 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("battery_optimization", v).apply(); _batteryOptimization.value = v
     }
 
-    /** Statistiques : autoriser téléchargements, torrents et mises à jour d'extensions sur un réseau facturé. */
-    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", true))
+    /** Statistiques : autoriser téléchargements, torrents et mises à jour d'extensions sur un réseau facturé (désactivé par défaut = Wi-Fi strict). */
+    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", false))
     val allowMobileData: StateFlow<Boolean> = _allowMobileData
     fun setAllowMobileData(v: Boolean) {
         p.edit().putBoolean("allow_mobile_data", v).apply(); _allowMobileData.value = v
+        if (v) setWifiOnly(false)
     }
 
     private val _extensionRepos = MutableStateFlow(loadJsonStringList("extension_repos"))
@@ -1773,8 +1756,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     )
 
     init {
+        extra = PlayerExtraPrefs(p)
+        net = NetworkDownloadPrefs(p)
         // Synchronise le résolveur réseau global dès la création des préférences.
         dev.endlesssea.core.net.EsNet.dnsMode = _dnsMode.value
         dev.endlesssea.core.net.EsNet.customDohUrl = _customDohUrl.value
+        net.syncNetGlobals()
     }
 }

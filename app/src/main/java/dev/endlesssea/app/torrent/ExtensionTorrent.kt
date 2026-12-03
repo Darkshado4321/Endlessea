@@ -19,11 +19,12 @@ object ExtensionTorrent {
             clean.substringBefore('?').endsWith(".torrent", ignoreCase = true)
     }
 
-    /** @return false si les données mobiles sont coupées dans Statistiques. */
+    /** @return false si le réseau Wi-Fi requis ou les données mobiles torrent sont bloqués. */
     fun start(context: Context, url: String, title: String): Boolean {
         if (!MobileData.allowed(context)) return false
-        val allowMobile = context.getSharedPreferences(MobileData.PREF_FILE, Context.MODE_PRIVATE)
-            .getBoolean(MobileData.PREF_KEY, true)
+        val sp = context.getSharedPreferences(MobileData.PREF_FILE, Context.MODE_PRIVATE)
+        val allowMobile = sp.getBoolean(MobileData.PREF_KEY, false) &&
+            sp.getBoolean("torrent_mobile_data", false)
         val clean = url.trim()
         when {
             clean.startsWith("magnet:", ignoreCase = true) ->

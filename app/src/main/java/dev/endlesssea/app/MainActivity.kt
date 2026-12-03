@@ -140,17 +140,12 @@ class MainActivity : ComponentActivity() {
             val historyCardStyle by prefs.historyCardStyle.collectAsState()
             val animationsOn by prefs.enableAnimation.collectAsState()
             val translucentNav by prefs.translucentNav.collectAsState()
-            val legacyHeader by prefs.legacyHeader.collectAsState()
             val borderStrength by prefs.borderStrength.collectAsState()
             val glassEnabled by prefs.glassEnabled.collectAsState()
             val cardScale by prefs.cardScale.collectAsState()
             val posterShape by prefs.posterShape.collectAsState()
             val seasonPosterShape by prefs.seasonPosterShape.collectAsState()
             val localPosterShape by prefs.localPosterShape.collectAsState()
-            val hideFab by prefs.hideFab.collectAsState()
-            val fabScale by prefs.fabScale.collectAsState()
-            val fabLift by prefs.fabLift.collectAsState()
-            val fabWide by prefs.fabWide.collectAsState()
             val showNsfw by prefs.showNsfw.collectAsState()
             val playConfirm by prefs.playConfirm.collectAsState()
             val cardGap by prefs.cardGap.collectAsState()
@@ -159,7 +154,7 @@ class MainActivity : ComponentActivity() {
             val uiBrightness by prefs.uiBrightness.collectAsState()
             val textOutline by prefs.textOutline.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
-                glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, hideFab, fabScale, fabLift, fabWide, showNsfw,
+                glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw,
                 glassVariant, liquidGlass, accentGlassLink, accentName, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
@@ -184,7 +179,6 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateBorders(borderStrength)
                 dev.endlesssea.app.ui.components.UiTuning.updateLayout(glassEnabled, cardScale, cardGap, logoScale)
                 dev.endlesssea.app.ui.components.UiTuning.updatePosterShape(posterShape, seasonPosterShape, localPosterShape)
-                dev.endlesssea.app.ui.components.UiTuning.updateFab(hideFab, fabScale, fabLift, fabWide)
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
                 dev.endlesssea.app.ui.player.PlayConfirm.enabled = playConfirm
                 dev.endlesssea.extensions.loader.AppEnv.preferredAudioLang =

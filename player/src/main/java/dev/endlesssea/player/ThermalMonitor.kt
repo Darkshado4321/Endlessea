@@ -83,5 +83,17 @@ enum class UpscalingLevel(val id: String, val label: String, val scale: Float, v
             val index = (level.ordinal - steps.coerceAtLeast(0)).coerceAtLeast(0)
             return entries[index]
         }
+
+        fun recommendUpscaleTier(requested: Anime4KTier, thermalStatus: Int): Anime4KTier = when {
+            thermalStatus >= 4 -> Anime4KTier.FAST
+            thermalStatus == 3 && requested == Anime4KTier.HIGH -> Anime4KTier.BALANCED
+            else -> requested
+        }
+
+        fun recommendAmbientProfile(requested: AmbientProfile, thermalStatus: Int): AmbientProfile = when {
+            thermalStatus >= 4 -> AmbientProfile.FAST
+            thermalStatus == 3 && requested == AmbientProfile.HQ -> AmbientProfile.BALANCED
+            else -> requested
+        }
     }
 }

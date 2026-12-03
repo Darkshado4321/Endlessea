@@ -49,6 +49,18 @@ data class PlayerControlsState(
     val chapters: List<dev.endlesssea.player.Media3ChapterSegment> = emptyList(),
     val activeEngineLabel: String = "PLAYER",
     val effectiveDecoderLabel: String = "Auto",
+    val hudTheme: dev.endlesssea.app.di.PlayerControlTheme = dev.endlesssea.app.di.PlayerControlTheme.GLASS,
+    val seekbarStyle: Int = 0,
+    val persistentHud: Boolean = false,
+    val hiddenButtons: Set<String> = emptySet(),
+    val abLoop: Pair<Long?, Long?> = null to null,
+    val bookmarks: List<Pair<Long, String>> = emptyList(),
+    val mirrorH: Boolean = false,
+    val flipV: Boolean = false,
+    val danmakuEnabled: Boolean = false,
+    val ambientEnabled: Boolean = false,
+    val flowActiveFps: Int = 0,
+    val thermalLabel: String = "normal",
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -79,6 +91,17 @@ class PlayerControlsActions(
     val onOpenSkipEditor: () -> Unit = {},
     val onSkipSegment: () -> Unit = {},
     val onCustomSkip: (CustomSkipButton) -> Unit = {},
+    val onCaptureScreenshot: () -> Unit = {},
+    val onStepFrame: (Boolean) -> Unit = {},
+    val onSetLoopA: () -> Unit = {},
+    val onSetLoopB: () -> Unit = {},
+    val onClearLoop: () -> Unit = {},
+    val onAddBookmark: () -> Unit = {},
+    val onToggleMirror: () -> Unit = {},
+    val onToggleFlip: () -> Unit = {},
+    val onToggleDanmaku: () -> Unit = {},
+    val onOpenButtonCustomizer: () -> Unit = {},
+    val onEnterPip: () -> Unit = {},
 )
 
 /** Un habillage complet du lecteur. */

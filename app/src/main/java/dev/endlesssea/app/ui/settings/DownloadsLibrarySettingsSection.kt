@@ -190,6 +190,8 @@ internal fun DownloadsSettingsContent(
                 )
             }
         }
+        NetworkAndSharesSettingsSection(viewModel)
+        Spacer(Modifier.height(12.dp))
     }
 }
 

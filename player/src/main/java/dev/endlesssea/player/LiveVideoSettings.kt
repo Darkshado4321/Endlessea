@@ -15,6 +15,12 @@ data class LiveVideoSettings(
     val astraShadowWeight: Float = 0.4f,
     val astraExposure: Float = 0f,
     val gamutMode: Int = 0,
+    val anime4kMode: Int = 0,
+    val anime4kStrength: Float = 1f,
+    val fxMode: Int = 0,
+    val bloomStrength: Float = 0f,
+    val scanlines: Float = 0f,
+    val vignette: Float = 0f,
 ) {
     fun bounded() = copy(
         brightness = brightness.coerceIn(-1f, 1f),
@@ -33,6 +39,12 @@ data class LiveVideoSettings(
         astraShadowWeight = astraShadowWeight.coerceIn(0f, 1f),
         astraExposure = astraExposure.coerceIn(-4f, 4f),
         gamutMode = gamutMode.coerceIn(0, 3),
+        anime4kMode = anime4kMode.coerceIn(0, 6),
+        anime4kStrength = anime4kStrength.coerceIn(0f, 1.5f),
+        fxMode = fxMode.coerceIn(0, 14),
+        bloomStrength = bloomStrength.coerceIn(0f, 1f),
+        scanlines = scanlines.coerceIn(0f, 1f),
+        vignette = vignette.coerceIn(0f, 1f),
     )
 
     fun isIdentity(): Boolean =
@@ -47,7 +59,12 @@ data class LiveVideoSettings(
             debandMode == 0 &&
             hdrToneMapMode == 0 &&
             hdrBoost <= 0.001f &&
-            gamutMode == 0
+            gamutMode == 0 &&
+            anime4kMode == 0 &&
+            fxMode == 0 &&
+            bloomStrength <= 0.001f &&
+            scanlines <= 0.001f &&
+            vignette <= 0.001f
 }
 
 data class VideoFrameBounds(val width: Float, val height: Float)

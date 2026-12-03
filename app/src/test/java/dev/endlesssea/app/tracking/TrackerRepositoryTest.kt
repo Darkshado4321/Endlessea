@@ -34,23 +34,28 @@ class TrackerRepositoryTest {
     private fun seed(dao: MemoryDao, auto: Boolean = true) {
         dao.stored["local:folder"] = TrackerLinkEntity("local:folder", "ANILIST", "42", totalEpisodes = 12, autoMatchEpisodes = auto, autoMatchSeason = 1)
     }
+    private fun mockContext() = org.mockito.Mockito.mock(android.content.Context::class.java).apply {
+        org.mockito.Mockito.`when`(applicationContext).thenReturn(this)
+    }
+    private fun mockPrefs() = org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java)
+
     @Test fun neverCreatesAnUnmatchedRemoteLinkAutomatically() = runBlocking {
         val dao = MemoryDao()
-        val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         assertFalse(repo.markEpisodeWatched("new", "ep1", 1f, 1))
         assertNull(dao.link("new"))
     }
     @Test fun changingTitleDoesNotCopyUnrelatedProgress() = runBlocking {
         val dao = MemoryDao(); seed(dao)
         dao.stored["local:folder"] = dao.stored.getValue("local:folder").copy(progress = 10)
-        val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         assertTrue(repo.link("local:folder", "MAL", TrackerSearchHit("99", "Other", 1000)))
         assertEquals(0, dao.link("local:folder")!!.progress)
     }
     @Test fun bulkProgressUsesOneOperationForLongSeries() = runBlocking {
         val dao = MemoryDao(); seed(dao)
         dao.stored["local:folder"] = dao.stored.getValue("local:folder").copy(totalEpisodes = 1000)
-        val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         repo.setProgress("local:folder", 850)
         assertEquals(850, dao.link("local:folder")!!.progress)
         assertTrue(dao.link("local:folder")!!.pendingSync)
@@ -58,7 +63,7 @@ class TrackerRepositoryTest {
 
     @Test fun offlineProgressIsNumberBasedAndRewatchSafe() = runBlocking {
         val dao = MemoryDao(); seed(dao)
-        val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         assertFalse(repo.markEpisodeWatched("local:folder", "ep3", 3f, 1))
         assertEquals(3, dao.link("local:folder")!!.progress)
         assertTrue(dao.link("local:folder")!!.pendingSync)
@@ -72,7 +77,7 @@ class TrackerRepositoryTest {
     }
     @Test fun disablingMatchingStillAllowsManualProgress() = runBlocking {
         val dao = MemoryDao(); seed(dao)
-        val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         repo.setEpisodeMatching("local:folder", false, 1)
         repo.markEpisodeWatched("local:folder", "ep3", 3f, 1)
         assertEquals(0, dao.link("local:folder")!!.progress)
@@ -83,7 +88,7 @@ class TrackerRepositoryTest {
         assertEquals(1, dao.link("local:folder")!!.progress)
     }
     @Test fun newlyConfirmedLinkIsManualByDefault() = runBlocking {
-        val dao = MemoryDao(); val repo = TrackerRepository(dao, OkHttpClient(), org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val dao = MemoryDao(); val repo = TrackerRepository(dao, OkHttpClient(), mockPrefs(), mockContext())
         repo.link("local:folder", "MAL", TrackerSearchHit("42", "Title", 12))
         assertFalse(dao.link("local:folder")!!.autoMatchEpisodes)
     }
@@ -100,7 +105,7 @@ class TrackerRepositoryTest {
             okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                 .body(payload.toResponseBody("application/json".toMediaType())).build()
         }.build()
-        val repo=TrackerRepository(dao,http,org.mockito.Mockito.mock(dev.endlesssea.app.di.AppPrefs::class.java))
+        val repo=TrackerRepository(dao,http,mockPrefs(),mockContext())
         val pulled=repo.pullLibrary("ANILIST")
         assertEquals(1,pulled.size)
         assertEquals(4,dao.stored.getValue("clean").progress)

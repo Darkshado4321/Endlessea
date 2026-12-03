@@ -1,0 +1,199 @@
+package dev.endlesssea.player
+
+/**
+ * Android GLSL ES sanitizer + Anime4K / Upscaler / Shader / Color Filter / Post-FX / PlayerFlow / Ambient
+ * unified configuration contracts.
+ */
+object GlslSanitizer {
+
+    private val VEC_OP_SCALAR = Regex(
+        """\b(max|min|pow)\(\s*([a-zA-Z_][a-zA-Z0-9_.()]*|\bvec[234]\([^)]*\))\s*,\s*(-?\d+(?:\.\d+)?)\s*\)""",
+    )
+    private val PRECISION_HEADER = Regex("""precision\s+(lowp|mediump|highp)\s+float\s*;""")
+    private val VERSION_DIRECTIVE = Regex("""(?m)^#version\s+\d+.*$""")
+
+    /**
+     * Normalizes desktop mpv/GLSL custom `.glsl`/`.hook` shaders for Android OpenGL ES drivers:
+     * ensures valid float precision, widens scalar literals in vector `max/min/pow`, and strips desktop-only pragmas.
+     */
+    fun sanitizeForAndroid(source: String): String {
+        if (source.isBlank()) return ""
+        var out = source
+            .replace("\r\n", "\n")
+            .replace("//!DESC", "// DESC")
+            .replace("//!HOOK", "// HOOK")
+            .replace("//!BIND", "// BIND")
+            .replace("//!SAVE", "// SAVE")
+            .replace("//!WHEN", "// WHEN")
+            .replace("//!WIDTH", "// WIDTH")
+            .replace("//!HEIGHT", "// HEIGHT")
+            .replace("//!COMPONENTS", "// COMPONENTS")
+
+        out = VEC_OP_SCALAR.replace(out) { m ->
+            val fn = m.groupValues[1]
+            val arg = m.groupValues[2]
+            val scalar = m.groupValues[3].let { if ('.' in it) it else "$it.0" }
+            val vecType = when {
+                "vec4" in arg -> "vec4"
+                "vec3" in arg -> "vec3"
+                "vec2" in arg -> "vec2"
+                else -> null
+            }
+            if (vecType != null) "$fn($arg, $vecType($scalar))" else "$fn($arg, $scalar)"
+        }
+
+        if (!PRECISION_HEADER.containsMatchIn(out)) {
+            val verMatch = VERSION_DIRECTIVE.find(out)
+            out = if (verMatch != null) {
+                out.replaceRange(verMatch.range, "${verMatch.value}\nprecision highp float;")
+            } else {
+                "precision highp float;\n$out"
+            }
+        }
+        return out
+    }
+}
+
+enum class Anime4KMode(val id: String, val label: String, val shaderCode: Int, val description: String) {
+    OFF("off", "Désactivé", 0, "Rendu natif sans reconstruction"),
+    MODE_A("a", "Mode A (Netteté & traits)", 1, "Restaure lignes et textures sur anime compressé"),
+    MODE_B("b", "Mode B (Nettoyage léger)", 2, "Restauration douce des artefacts 720p/1080p"),
+    MODE_C("c", "Mode C (Anti-bruit)", 3, "Lisse le bruit de compression avant agrandissement"),
+    MODE_A_PLUS("a+", "Mode A+ (Ultra A)", 4, "Double passe A : reconstruction et affinage fort"),
+    MODE_B_PLUS("b+", "Mode B+ (Ultra B)", 5, "Double passe B équilibrée pour FHD/4K"),
+    MODE_C_PLUS("c+", "Mode C+ (Ultra C)", 6, "Passe anti-bruit + restauration des contours");
+
+    companion object {
+        fun of(id: String?): Anime4KMode = entries.firstOrNull { it.id == id } ?: OFF
+    }
+}
+
+enum class Anime4KTier(val id: String, val label: String, val sharpenGain: Float) {
+    FAST("fast", "Rapide (éco batterie)", 0.65f),
+    BALANCED("balanced", "Équilibré", 1.0f),
+    HIGH("high", "Haute qualité", 1.35f);
+
+    companion object {
+        fun of(id: String?): Anime4KTier = entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
+enum class ShaderPreset(val id: String, val label: String) {
+    NONE("none", "Aucun"),
+    CAS("cas", "AMD FidelityFX CAS"),
+    FSRCNNX("fsrcnnx", "FSRCNNX"),
+    ARTCNN("artcnn", "ArtCNN"),
+    SSIM_SUPERRES("ssim_superres", "SSimSuperRes"),
+    SSIM_DOWNSCALER("ssim_downscaler", "SSimDownscaler"),
+    CFL("cfl", "Chroma From Luma (CfL)"),
+    ANIME4K("anime4k", "Anime4K"),
+    CUSTOM("custom", "Shader personnalisé (.glsl/.hook)");
+
+    companion object {
+        fun of(id: String?): ShaderPreset = entries.firstOrNull { it.id == id } ?: NONE
+    }
+}
+
+enum class ColorFilterPreset(
+    val id: String,
+    val label: String,
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 0f,
+    val gamma: Float = 1f,
+    val temperature: Float = 0f,
+    val hue: Float = 0f,
+    val sharpness: Float = 0f,
+) {
+    NATURAL("natural", "Naturel"),
+    ANIME_VIVID("anime_vivid", "Anime éclatant", contrast = 1.08f, saturation = 0.24f, sharpness = 0.35f),
+    CINEMA("cinema", "Cinéma", contrast = 1.12f, saturation = -0.06f, gamma = 0.94f, temperature = 0.08f),
+    WARM("warm", "Chaud", saturation = 0.08f, temperature = 0.26f),
+    COOL("cool", "Froid", saturation = 0.05f, temperature = -0.24f),
+    NOIR_WHITE("noir", "Noir & Blanc", contrast = 1.25f, saturation = -1.0f),
+    SEPIA("sepia", "Sépia rétro", contrast = 1.05f, saturation = -0.55f, temperature = 0.42f),
+    PASTEL("pastel", "Pastel doux", brightness = 0.04f, contrast = 0.92f, saturation = -0.18f, gamma = 1.08f),
+    HIGH_CONTRAST("high_contrast", "Contraste fort", contrast = 1.28f, saturation = 0.14f, gamma = 0.92f),
+    VIBRANT_HDR("vibrant_hdr", "HDR éclatant", contrast = 1.14f, saturation = 0.20f, gamma = 0.95f, sharpness = 0.25f),
+    NIGHT_CARE("night_care", "Confort nocturne", brightness = -0.05f, contrast = 0.94f, gamma = 1.10f, temperature = 0.32f),
+    CUSTOM("custom", "Personnalisé");
+
+    companion object {
+        fun of(id: String?): ColorFilterPreset = entries.firstOrNull { it.id == id } ?: NATURAL
+    }
+}
+
+enum class PostProcessingFx(val id: String, val label: String, val shaderMode: Int) {
+    NONE("none", "Désactivé", 0),
+    NATURAL("natural", "Naturel", 1),
+    VIVID("vivid", "Éclatant", 2),
+    ANIME("anime", "Anime", 3),
+    CLEAN("clean", "Clean (débruitage léger)", 4),
+    CEL_SHADED("cel_shaded", "Cel-Shaded", 5),
+    CARTOON("cartoon", "Cartoon", 6),
+    CINEMATIC("cinematic", "Cinématique", 7),
+    DREAMY("dreamy", "Onirique (Bloom doux)", 8),
+    RETRO("retro", "Rétro", 9),
+    BLOOM("bloom", "Bloom lumineux", 10),
+    SCANLINES("scanlines", "Scanlines CRT", 11),
+    WHITE_BALANCE("white_balance", "Balance des blancs", 12),
+    FILM("film", "Grain cinéma", 13),
+    VIGNETTE("vignette", "Vignette", 14);
+
+    companion object {
+        fun of(id: String?): PostProcessingFx = entries.firstOrNull { it.id == id } ?: NONE
+    }
+}
+
+data class PlayerFlowConfig(
+    val enabled: Boolean = false,
+    val targetFps: Int = 60,
+    val quality: Int = 65,
+    val computeApi: String = "auto", // auto | opencl | vulkan
+    val tscale: String = "oversample", // oversample | mitchell | catmull_rom | linear
+) {
+    fun effectiveTargetFps(displayRefreshHz: Float): Int {
+        val rawCap = targetFps.coerceIn(48, 144)
+        if (displayRefreshHz <= 0f) return rawCap
+        val maxHz = displayRefreshHz.toInt().coerceAtLeast(48)
+        return rawCap.coerceAtMost(maxHz)
+    }
+}
+
+enum class AmbientStyle(val id: String, val label: String) {
+    GLOW("glow", "Glow"),
+    YO("yo", "Yo"),
+    CINEMA("cinema", "Cinema"),
+    ECHO("echo", "Echo"),
+    MIRROR("mirror", "Mirror"),
+    AMBILIGHT("ambilight", "Ambilight");
+
+    companion object {
+        fun of(id: String?): AmbientStyle = entries.firstOrNull { it.id == id } ?: GLOW
+    }
+}
+
+enum class AmbientProfile(val id: String, val label: String, val tickMs: Long) {
+    FAST("fast", "Rapide", 180L),
+    BALANCED("balanced", "Équilibré", 110L),
+    HQ("hq", "Haute qualité", 55L);
+
+    companion object {
+        fun of(id: String?): AmbientProfile = entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
+data class AmbientConfig(
+    val enabled: Boolean = false,
+    val style: AmbientStyle = AmbientStyle.GLOW,
+    val profile: AmbientProfile = AmbientProfile.BALANCED,
+    val batterySaver: Boolean = true,
+    val intensity: Float = 0.65f,
+    val saturationBoost: Float = 1.25f,
+    val spread: Float = 0.85f,
+    val blurStrength: Float = 0.75f,
+    val edgeSoftness: Float = 0.6f,
+    val reactSpeed: Float = 0.55f,
+    val minLumaFloor: Float = 0.08f,
+    val cornerGlow: Float = 0.7f,
+)

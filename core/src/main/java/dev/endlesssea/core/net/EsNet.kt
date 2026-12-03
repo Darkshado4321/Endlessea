@@ -25,6 +25,32 @@ object EsNet {
     @Volatile
     var customDohUrl: String = ""
 
+    /** User-Agent personnalisé global (vide = User-Agent par défaut). */
+    @JvmField
+    @Volatile
+    var customUserAgent: String = ""
+
+    /** Proxy global : "none" | "http" | "socks". */
+    @JvmField
+    @Volatile
+    var proxyType: String = "none"
+
+    @JvmField
+    @Volatile
+    var proxyHost: String = ""
+
+    @JvmField
+    @Volatile
+    var proxyPort: Int = 8080
+
+    @JvmField
+    @Volatile
+    var proxyUser: String = ""
+
+    @JvmField
+    @Volatile
+    var proxyPassword: String = ""
+
     /** Résolveur pour le mode choisi ; null = garder le DNS système (défaut OkHttp). */
     val dns: Dns? get() = when (dnsMode) {
         "cloudflare" -> buildDoh("https://cloudflare-dns.com/dns-query", "1.1.1.1", "1.0.0.1")

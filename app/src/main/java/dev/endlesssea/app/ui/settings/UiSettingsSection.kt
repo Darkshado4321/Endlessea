@@ -60,7 +60,6 @@ import dev.endlesssea.app.ui.search.SearchItemUi
 fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part: String = "layout") {
     val enableAnimation by viewModel.enableAnimation.collectAsState()
     val translucentNav by viewModel.translucentNav.collectAsState()
-    val legacyHeader by viewModel.legacyHeader.collectAsState()
     val cardStyle = state.cardStyle
     val historyStyle by viewModel.historyCardStyle.collectAsState()
     val carouselStyle by viewModel.carouselStyle.collectAsState()
@@ -145,12 +144,6 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                 "", "Barre translucide",
                 "La barre de navigation laisse voir le contenu",
                 translucentNav, viewModel::setTranslucentNav,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            SwitchRow(
-                "", "En-tête classique",
-                "Titre simple en haut des écrans d'accueil",
-                legacyHeader, viewModel::setLegacyHeader,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             SwitchRow(

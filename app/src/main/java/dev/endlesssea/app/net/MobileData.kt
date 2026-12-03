@@ -1,21 +1,54 @@
 package dev.endlesssea.app.net
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.BatteryManager
 
-/** Données mobiles : le réglage vit dans Statistiques, clé partagée avec [dev.endlesssea.app.di.AppPrefs]. */
+/** Garde-fous réseau et batterie partagés entre AppModule, Torrents et WorkManager. */
 object MobileData {
     const val PREF_FILE = "endless_sea_prefs"
     const val PREF_KEY = "allow_mobile_data"
+    const val WIFI_ONLY_KEY = "wifi_only"
 
     fun allowed(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(PREF_KEY, true)) return true
-        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-        val network = manager.activeNetwork ?: return true
-        val caps = manager.getNetworkCapabilities(network) ?: return true
+        val wifiOnly = prefs.getBoolean(WIFI_ONLY_KEY, true)
+        val allowMobile = prefs.getBoolean(PREF_KEY, false)
+        if (allowMobile && !wifiOnly) return isNetworkConnected(context)
+        return isUnmeteredWifi(context)
+    }
+
+    fun isNetworkConnected(context: Context): Boolean {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun isUnmeteredWifi(context: Context): Boolean {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
         val unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-        return unmetered
+        val wifiOrEth = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return unmetered && wifiOrEth
+    }
+
+    fun isChargingAndBatteryOk(context: Context, minBattery: Int, requireCharging: Boolean): Boolean {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return true
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        if (requireCharging && !charging) return false
+        if (minBattery <= 0 || charging) return true
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return true
+        val pct = (level * 100) / scale
+        return pct >= minBattery
     }
 }
+

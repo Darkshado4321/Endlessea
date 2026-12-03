@@ -1,0 +1,284 @@
+package dev.endlesssea.app.ui.settings
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.di.NetworkShareConfig
+import dev.endlesssea.app.i18n.t
+import java.util.UUID
+
+@Composable
+internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
+    val net = viewModel.net
+    val allowMobile by viewModel.allowMobileData.collectAsState()
+    val torrentMobile by net.torrentMobileData.collectAsState()
+    val minBattery by net.downloadMinBattery.collectAsState()
+    val requireCharging by net.downloadRequireCharging.collectAsState()
+    val scheduleEnabled by net.downloadScheduleEnabled.collectAsState()
+    val startHour by net.downloadScheduleStartHour.collectAsState()
+    val endHour by net.downloadScheduleEndHour.collectAsState()
+    val autoDeleteWatched by net.autoDeleteWatchedDownloads.collectAsState()
+    val preNextCount by net.preDownloadNextCount.collectAsState()
+
+    val torrUrl by net.torrServerUrl.collectAsState()
+    val dhtOn by net.dhtEnabled.collectAsState()
+    val pexOn by net.pexEnabled.collectAsState()
+
+    val customUa by net.customUserAgent.collectAsState()
+    val proxyType by net.proxyType.collectAsState()
+    val proxyHost by net.proxyHost.collectAsState()
+    val proxyPort by net.proxyPort.collectAsState()
+    val proxyUser by net.proxyUser.collectAsState()
+
+    val shares by net.networkShares.collectAsState()
+    val jellyUrl by net.jellyfinUrl.collectAsState()
+    val jellyKey by net.jellyfinApiKey.collectAsState()
+    val seerrUrl by net.seerrUrl.collectAsState()
+    val navidromeUrl by net.navidromeUrl.collectAsState()
+    val audiobookshelfUrl by net.audiobookshelfUrl.collectAsState()
+    val syncplayServer by net.syncplayServer.collectAsState()
+
+    var showShareDialog by remember { mutableStateOf(false) }
+
+    SettingsSectionTitle("Gardes batterie, horaires & automatisation")
+    SettingsGlassCard {
+        SettingsSwitchRow(
+            title = "Autoriser les torrents sur données mobiles",
+            subtitle = if (allowMobile) "Attention : le pair-à-pair peut consommer rapidement votre forfait" else "Bloqué tant que le mode Wi-Fi strict est actif",
+            checked = torrentMobile,
+            enabled = allowMobile,
+            tag = "net_torrent_mobile_switch",
+            onCheckedChange = net::setTorrentMobileData,
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Uniquement pendant la charge",
+            subtitle = "Met en attente la file WorkManager hors secteur",
+            checked = requireCharging,
+            onCheckedChange = net::setDownloadRequireCharging,
+        )
+        SettingsDivider()
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Batterie minimale : $minBattery %", style = MaterialTheme.typography.bodyLarge)
+            Slider(value = minBattery.toFloat(), onValueChange = { net.setDownloadMinBattery(it.toInt()) }, valueRange = 0f..60f)
+            SettingsDivider()
+            Text("Pré-télécharger les épisodes suivants : $preNextCount", style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..5).forEach { count ->
+                    FilterChip(
+                        selected = preNextCount == count,
+                        onClick = { net.setPreDownloadNextCount(count) },
+                        label = { Text(if (count == 0) t("Aucun") else "+$count", maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Supprimer automatiquement après visionnage",
+            subtitle = "Libère l'espace disque dès qu'un épisode téléchargé est terminé",
+            checked = autoDeleteWatched,
+            onCheckedChange = net::setAutoDeleteWatchedDownloads,
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Planifier une fenêtre horaire",
+            subtitle = if (scheduleEnabled) "Active de ${startHour}h à ${endHour}h" else "Téléchargement autorisé à toute heure",
+            checked = scheduleEnabled,
+            onCheckedChange = net::setDownloadScheduleEnabled,
+        )
+        if (scheduleEnabled) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text("Début : ${startHour}h · Fin : ${endHour}h", style = MaterialTheme.typography.labelMedium)
+                Slider(value = startHour.toFloat(), onValueChange = { net.setDownloadScheduleStartHour(it.toInt()) }, valueRange = 0f..23f)
+                Slider(value = endHour.toFloat(), onValueChange = { net.setDownloadScheduleEndHour(it.toInt()) }, valueRange = 0f..23f)
+            }
+        }
+    }
+
+    SettingsSectionTitle("TorrServer, DHT & Proxy / User-Agent")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = torrUrl,
+                onValueChange = net::setTorrServerUrl,
+                label = { Text("URL TorrServer (ex: http://127.0.0.1:8090)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = dhtOn, onClick = { net.setDhtEnabled(!dhtOn) }, label = { Text("DHT", maxLines = 1, softWrap = false) })
+                FilterChip(selected = pexOn, onClick = { net.setPexEnabled(!pexOn) }, label = { Text("PEX", maxLines = 1, softWrap = false) })
+            }
+            SettingsDivider()
+            OutlinedTextField(
+                value = customUa,
+                onValueChange = net::setCustomUserAgent,
+                label = { Text(t("User-Agent HTTP personnalisé")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("net_custom_ua_input"),
+            )
+            Text(t("Proxy réseau"), style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("none" to "Aucun", "http" to "HTTP", "socks" to "SOCKS5").forEach { (id, label) ->
+                    FilterChip(selected = proxyType == id, onClick = { net.setProxyType(id) }, label = { Text(t(label), maxLines = 1, softWrap = false) })
+                }
+            }
+            if (proxyType != "none") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = proxyHost,
+                        onValueChange = net::setProxyHost,
+                        label = { Text(t("Hôte")) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = proxyPort.toString(),
+                        onValueChange = { raw -> raw.toIntOrNull()?.let(net::setProxyPort) },
+                        label = { Text(t("Port")) },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.5f),
+                    )
+                }
+                OutlinedTextField(
+                    value = proxyUser,
+                    onValueChange = net::setProxyUser,
+                    label = { Text(t("Utilisateur (facultatif)")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    SettingsSectionTitle("Partages réseau (SMB / FTP / WebDAV) & Serveurs")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shares.isEmpty()) {
+                Text(t("Aucun partage réseau configuré."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                shares.forEach { s ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${s.protocol} · ${s.label.ifBlank { s.host }}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${s.host}:${s.port}${s.path}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { net.removeShare(s.id) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Delete, contentDescription = t("Supprimer"), tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { showShareDialog = true }, modifier = Modifier.testTag("net_add_share_button")) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.size(6.dp))
+                Text(t("Ajouter un partage SMB / WebDAV / FTP"))
+            }
+            SettingsDivider()
+            OutlinedTextField(value = jellyUrl, onValueChange = net::setJellyfinUrl, label = { Text("Jellyfin / Emby URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (jellyUrl.isNotBlank()) {
+                OutlinedTextField(value = jellyKey, onValueChange = net::setJellyfinApiKey, label = { Text("Jellyfin API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            }
+            OutlinedTextField(value = seerrUrl, onValueChange = net::setSeerrUrl, label = { Text("Overseerr / Jellyseerr URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = navidromeUrl, onValueChange = net::setNavidromeUrl, label = { Text("Navidrome (Subsonic) URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = audiobookshelfUrl, onValueChange = net::setAudiobookshelfUrl, label = { Text("Audiobookshelf URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = syncplayServer, onValueChange = net::setSyncplayServer, label = { Text("Syncplay serveur (hôte:port)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+    }
+
+    if (showShareDialog) {
+        AddNetworkShareDialog(
+            onAdd = { net.addShare(it); showShareDialog = false },
+            onDismiss = { showShareDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun AddNetworkShareDialog(
+    onAdd: (NetworkShareConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var proto by remember { mutableStateOf("SMB") }
+    var label by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf("") }
+    var portText by remember { mutableStateOf("445") }
+    var username by remember { mutableStateOf("") }
+    var path by remember { mutableStateOf("/") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Nouveau partage réseau")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("SMB" to "445", "WebDAV" to "443", "FTP" to "21", "SFTP" to "22").forEach { (p, defPort) ->
+                        FilterChip(
+                            selected = proto == p,
+                            onClick = { proto = p; portText = defPort },
+                            label = { Text(p, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text(t("Nom (ex: NAS Salon)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text(t("Hôte ou IP")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = portText, onValueChange = { portText = it }, label = { Text(t("Port")) }, singleLine = true, modifier = Modifier.weight(0.45f))
+                    OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(t("Utilisateur")) }, singleLine = true, modifier = Modifier.weight(0.55f))
+                }
+                OutlinedTextField(value = path, onValueChange = { path = it }, label = { Text(t("Chemin / Dossier")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = host.isNotBlank(),
+                onClick = {
+                    onAdd(
+                        NetworkShareConfig(
+                            id = UUID.randomUUID().toString(),
+                            protocol = proto,
+                            label = label.trim().ifBlank { host.trim() },
+                            host = host.trim(),
+                            port = portText.toIntOrNull() ?: 445,
+                            username = username.trim(),
+                            path = path.trim().ifBlank { "/" },
+                        ),
+                    )
+                },
+            ) { Text(t("Ajouter")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Annuler")) } },
+    )
+}

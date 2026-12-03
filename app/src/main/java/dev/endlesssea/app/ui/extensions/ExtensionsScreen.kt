@@ -38,6 +38,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,6 +84,7 @@ private enum class InstalledFilter(val label: String) {
  * Hub CloudStream-style des extensions : dépôts parallélisés, mises à jour en un clic,
  * filtres rapides, copie/rafraîchissement par dépôt et installation directe .esx/.json.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionsScreen(
     onExplore: () -> Unit = {},
@@ -310,20 +313,29 @@ fun ExtensionsScreen(
                     }
                 }
             }
-            if (langs.size > 1) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StoreChip(if (showNsfw) "18+ ON" else "18+ OFF", showNsfw) { viewModel.setShowNsfw(!showNsfw) }
+                if (langs.size > 1) {
                     StoreChip(t("Toutes"), lang == null) { lang = null }
                     langs.forEach { code -> StoreChip(code.uppercase(), lang == code) { lang = code } }
                 }
             }
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            PullToRefreshBox(
+                isRefreshing = state.busy && state.batchProgress == null,
+                onRefresh = {
+                    if (shelf == SHELF_INSTALLED || openRepo == null) viewModel.syncAll()
+                    else viewModel.syncRepo(openRepo.url)
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("extensions_pull_refresh"),
             ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 if (shelf == null && state.repos.isNotEmpty()) {
                     item { Spacer(Modifier.size(1.dp)) }
                 } else if (shelf == SHELF_INSTALLED) {
@@ -419,6 +431,7 @@ fun ExtensionsScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -1,0 +1,205 @@
+package dev.endlesssea.app.ui.details
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.GlassCard
+
+/**
+ * « Paramètres de la fiche » fusionné :
+ * regroupe confidentialité, édition titre/affiche, préférences audio/qualité/saut
+ * propres à ce média, priorité serveurs, et actions rapides.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DetailsParamsSheet(
+    viewModel: DetailsViewModel,
+    onDismiss: () -> Unit,
+    onOpenMetadataLookup: () -> Unit,
+    onOpenServerOrder: () -> Unit,
+    onOpenLocalTool: (String) -> Unit,
+) {
+    val state by viewModel.uiState.collectAsState()
+    val privateOn by viewModel.privatePlayback.collectAsState()
+
+    var titleDraft by remember(state.details?.title) { mutableStateOf(state.details?.title.orEmpty()) }
+    var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
+    var audioPref by remember { mutableStateOf(viewModel.titleChoice("audioPref").orEmpty()) }
+    var qualityPref by remember { mutableStateOf(viewModel.titleChoice("quality").orEmpty()) }
+    var skipPref by remember { mutableStateOf(viewModel.titleChoice("skip").orEmpty()) }
+    var megaPref by remember { mutableStateOf(viewModel.titleChoice("mega").orEmpty()) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.88f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                t("Paramètres de la fiche"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("details_params_sheet_title"),
+            )
+
+            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Lecture privée"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            t("Ne pas enregistrer la progression ni synchroniser les trackers"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = privateOn, onCheckedChange = { viewModel.setPrivatePlayback(it) })
+                }
+            }
+
+            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(t("Lecture propre à ce titre"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Langue audio favorite"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("" to "Défaut", "vostfr" to "VOSTFR", "vf" to "VF", "multi" to "Multi", "vo" to "VO").forEach { (id, label) ->
+                            FilterChip(
+                                selected = audioPref.equals(id, true),
+                                onClick = { audioPref = id; viewModel.setTitleChoice("audioPref", id.ifBlank { null }) },
+                                label = { Text(t(label)) },
+                            )
+                        }
+                    }
+                    Text(t("Qualité vidéo favorite"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("" to "Auto", "1080p" to "1080p", "720p" to "720p", "480p" to "480p").forEach { (id, label) ->
+                            FilterChip(
+                                selected = qualityPref.equals(id, true),
+                                onClick = { qualityPref = id; viewModel.setTitleChoice("quality", id.ifBlank { null }) },
+                                label = { Text(t(label)) },
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = skipPref,
+                            onValueChange = {
+                                val clean = it.filter { ch -> ch.isDigit() }.take(3)
+                                skipPref = clean
+                                viewModel.setTitleChoice("skip", clean.ifBlank { null })
+                            },
+                            label = { Text(t("Saut (s)")) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = megaPref,
+                            onValueChange = {
+                                val clean = it.filter { ch -> ch.isDigit() }.take(3)
+                                megaPref = clean
+                                viewModel.setTitleChoice("mega", clean.ifBlank { null })
+                            },
+                            label = { Text(t("MegaSkip (s)")) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(t("Titre & affiche personnalisés"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { titleDraft = it },
+                        label = { Text(t("Titre affiché")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = coverDraft,
+                        onValueChange = { coverDraft = it },
+                        label = { Text(t("URL / URI de l'affiche")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { viewModel.updateCustomDisplay(null, null); onDismiss() }) {
+                            Text(t("Réinitialiser"))
+                        }
+                        Button(onClick = { viewModel.updateCustomDisplay(titleDraft, coverDraft); onDismiss() }) {
+                            Text(t("Appliquer"))
+                        }
+                    }
+                }
+            }
+
+            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(t("Outils rapides"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onDismiss(); onOpenMetadataLookup() }, modifier = Modifier.weight(1f)) {
+                            Text(t("Métadonnées"), maxLines = 1)
+                        }
+                        if (!viewModel.isLocal) {
+                            OutlinedButton(onClick = { onDismiss(); onOpenServerOrder() }, modifier = Modifier.weight(1f)) {
+                                Text(t("Serveurs"), maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { onDismiss(); onOpenLocalTool("source") }, modifier = Modifier.weight(1f)) {
+                                Text(t("Lier fiche"), maxLines = 1)
+                            }
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { viewModel.markAllWatched(); onDismiss() }, modifier = Modifier.weight(1f)) {
+                            Text(t("Tout marquer vu"))
+                        }
+                        TextButton(onClick = { viewModel.refreshTrailer(); onDismiss() }, modifier = Modifier.weight(1f)) {
+                            Text(t("Bande-annonce"))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

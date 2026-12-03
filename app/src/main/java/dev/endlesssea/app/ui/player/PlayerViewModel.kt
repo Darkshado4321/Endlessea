@@ -111,6 +111,27 @@ class PlayerViewModel @Inject constructor(
     /** §thermique (conversation 1) : surveille la chauffe pendant la lecture. */
     private val thermal = dev.endlesssea.player.ThermalMonitor(context, viewModelScope)
     val thermalStatus: kotlinx.coroutines.flow.StateFlow<Int> = thermal.status
+    val thermalLabel: String get() = thermal.label
+    val extra: dev.endlesssea.app.di.PlayerExtraPrefs get() = prefs.extra
+    val net: dev.endlesssea.app.di.NetworkDownloadPrefs get() = prefs.net
+    val appPrefs: dev.endlesssea.app.di.AppPrefs get() = prefs
+
+    val abLoop = engine.abLoop
+    val mirrorHorizontal = engine.mirrorHorizontal
+    val flipVertical = engine.flipVertical
+
+    private val _bookmarks = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
+    val bookmarks: StateFlow<List<Pair<Long, String>>> = _bookmarks
+
+    private val _danmakuComments = MutableStateFlow<List<DanmakuComment>>(emptyList())
+    val danmakuComments: StateFlow<List<DanmakuComment>> = _danmakuComments
+
+    private val _lyricsResults = MutableStateFlow<List<LyricsTrack>>(emptyList())
+    val lyricsResults: StateFlow<List<LyricsTrack>> = _lyricsResults
+    private val _selectedLyrics = MutableStateFlow<LyricsTrack?>(null)
+    val selectedLyrics: StateFlow<LyricsTrack?> = _selectedLyrics
+    private val _lyricsLoading = MutableStateFlow(false)
+    val lyricsLoading: StateFlow<Boolean> = _lyricsLoading
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState
@@ -253,9 +274,55 @@ class PlayerViewModel @Inject constructor(
                 syncRenderAndEffects()
             }
         }
-        // §sous-titres / §audio (conversation 1) : on réapplique les réglages
-        // retenus (décalage ± des pistes externes, boost jusqu'à 200 %).
-        runCatching { engine.setAudioBoost(prefs.audioBoostPercent.value) }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.extra.anime4kMode, prefs.extra.anime4kTier, prefs.extra.anime4k4k,
+                prefs.extra.postProcessingFx, prefs.extra.shaderPreset,
+            ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect {
+                rebuildEffects()
+            }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.extra.colorBrightness, prefs.extra.colorContrast, prefs.extra.colorSaturation,
+                prefs.extra.colorGamma, prefs.extra.colorTemperature,
+            ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect {
+                rebuildEffects()
+            }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.extra.colorHue, prefs.extra.colorSharpness, prefs.extra.fxBloom,
+                prefs.extra.fxScanlines, prefs.extra.fxVignette,
+            ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect {
+                rebuildEffects()
+            }
+        }
+        // §audio : sync 7-band EQ, 2D Tone Pad, AutoEq, DRC, Spatializer, Pitch Correction & Boost
+        fun pushAudioConfig() {
+            runCatching {
+                engine.applyAudioConfig(prefs.extra.buildAudioProcessingConfig(prefs.audioBoostPercent.value))
+            }
+        }
+        pushAudioConfig()
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.audioBoostPercent, prefs.extra.eqEnabled, prefs.extra.eqPreset,
+                prefs.extra.eqCustomBands, prefs.extra.audioPitchCorrection,
+            ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect { pushAudioConfig() }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.extra.tonePadEnabled, prefs.extra.tonePadX, prefs.extra.tonePadY,
+                prefs.extra.tonePadFocused, prefs.extra.autoEqId,
+            ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect { pushAudioConfig() }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                prefs.extra.autoEqCustomRaw, prefs.extra.audioDrcEnabled, prefs.extra.audioSpatialEnabled,
+            ) { a, b, c -> listOf<Any>(a, b, c) }.collect { pushAudioConfig() }
+        }
+        // §sous-titres / §audio : décalage des pistes externes
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
         // §thermique : pression thermique → réduction automatique de l'upscaling
         // (qualité → performance → auto → désactivé) tant que la garde est active.
@@ -524,6 +591,13 @@ class PlayerViewModel @Inject constructor(
             prefs.hdrToysGamutMapping.value, prefs.boostSdrToHdr.value, prefs.hdrScreenOutput.value,
             prefs.astraShadowWeight.value, prefs.astraExposureValue.value,
             prefs.mpvSharpen.value, prefs.inverseToneMapping.value, prefs.mediacodecEmbed.value,
+            prefs.extra.anime4kMode.value, prefs.extra.anime4kTier.value, prefs.extra.anime4k4k.value,
+            prefs.extra.postProcessingFx.value, prefs.extra.shaderPreset.value,
+            prefs.extra.colorBrightness.value, prefs.extra.colorContrast.value,
+            prefs.extra.colorSaturation.value, prefs.extra.colorGamma.value,
+            prefs.extra.colorTemperature.value, prefs.extra.colorHue.value,
+            prefs.extra.colorSharpness.value, prefs.extra.fxBloom.value,
+            prefs.extra.fxScanlines.value, prefs.extra.fxVignette.value,
         )
     }
 
@@ -559,11 +633,13 @@ class PlayerViewModel @Inject constructor(
             "nuit" -> dev.endlesssea.player.LiveVideoSettings(brightness = .14f, contrast = .95f)
             else -> dev.endlesssea.player.LiveVideoSettings()
         }
-        val target = if (cfg.mediacodecEmbed) 0 else prefs.upscaleTarget.value.let { if (it in setOf(720, 1080, 1440, 2160)) it else 0 }
+        val extraTarget = if (prefs.extra.anime4k4k.value && prefs.upscaleTarget.value == 0) 2160 else prefs.upscaleTarget.value
+        val target = if (cfg.mediacodecEmbed) 0 else extraTarget.let { if (it in setOf(720, 1080, 1440, 2160)) it else 0 }
         val effectiveSharp = maxOf(
             style.sharpness,
             st.filterSharp * .85f,
             cfg.mpvSharpen,
+            prefs.extra.colorSharpness.value,
             if (target > 0) maxOf(st.videoSharpen, 0.45f) else 0f,
         )
         val debandInt = when (cfg.debandMode) {
@@ -578,7 +654,7 @@ class PlayerViewModel @Inject constructor(
             cfg.inverseToneMapping -> 0.45f
             else -> 0f
         }
-        return style.copy(
+        val baseCombined = style.copy(
             brightness = style.brightness + st.filterBrightness / 100f,
             saturation = style.saturation + st.filterSaturation / 100f,
             hue = st.filterHue,
@@ -595,6 +671,27 @@ class PlayerViewModel @Inject constructor(
             astraShadowWeight = cfg.astra.shadowWeight,
             astraExposure = cfg.astra.exposureValue,
             gamutMode = if (cfg.mediacodecEmbed) 0 else hdrGamut,
+        )
+        val mergedExtra = prefs.extra.buildLiveVideoSettings(baseCombined)
+        val guardedTier = if (prefs.thermalGuard.value) {
+            dev.endlesssea.player.UpscalingLevel.recommendUpscaleTier(
+                dev.endlesssea.player.Anime4KTier.of(prefs.extra.anime4kTier.value),
+                thermal.status.value,
+            )
+        } else {
+            dev.endlesssea.player.Anime4KTier.of(prefs.extra.anime4kTier.value)
+        }
+        val allowA4k = !cfg.mediacodecEmbed && !(cfg.gpuNext && !prefs.isVulkanSupported)
+        return mergedExtra.copy(
+            brightness = baseCombined.brightness + prefs.extra.colorBrightness.value,
+            contrast = baseCombined.contrast * prefs.extra.colorContrast.value,
+            saturation = baseCombined.saturation + prefs.extra.colorSaturation.value,
+            gamma = baseCombined.gamma * prefs.extra.colorGamma.value,
+            temperature = baseCombined.temperature + prefs.extra.colorTemperature.value,
+            hue = baseCombined.hue + prefs.extra.colorHue.value,
+            anime4kMode = if (allowA4k) mergedExtra.anime4kMode else 0,
+            anime4kStrength = if (allowA4k) guardedTier.sharpenGain else 0f,
+            fxMode = if (cfg.mediacodecEmbed) 0 else mergedExtra.fxMode,
         ).bounded()
     }
 
@@ -695,6 +792,7 @@ class PlayerViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(title = title, loading = true, error = null)
         this@PlayerViewModel.mediaId = mediaId
         this@PlayerViewModel.episodeId = episodeId
+        refreshBookmarks()
         mediaId?.takeIf { it.isNotBlank() }?.let { id ->
             prefs.titleSkipSeconds(id)?.let { seconds -> _uiState.value = _uiState.value.copy(skipSeconds = seconds) }
             prefs.titleMegaSkipSeconds(id)?.let { seconds -> _uiState.value = _uiState.value.copy(megaSkipSeconds = seconds) }
@@ -1175,6 +1273,168 @@ class PlayerViewModel @Inject constructor(
     fun setBoostSdrToHdr(v: Boolean) = prefs.setBoostSdrToHdr(v)
     fun setHdrScreenOutput(v: Boolean) = prefs.setHdrScreenOutput(v)
     fun currentRenderConfig() = prefs.buildPlayerRenderConfig()
+
+    fun refreshBookmarks() {
+        val key = mediaId?.takeIf { it.isNotBlank() } ?: episodeId ?: "global"
+        _bookmarks.value = prefs.extra.bookmarks(key)
+    }
+
+    fun addBookmarkHere(label: String = "") {
+        val key = mediaId?.takeIf { it.isNotBlank() } ?: episodeId ?: "global"
+        val pos = engine.player.currentPosition.coerceAtLeast(0L)
+        val lbl = label.ifBlank { "Signet · ${dev.endlesssea.app.ui.player.themes.fmtTime(pos)}" }
+        prefs.extra.addBookmark(key, pos, lbl)
+        refreshBookmarks()
+        showBriefToast("Signet ajouté : $lbl")
+    }
+
+    fun removeBookmark(posMs: Long) {
+        val key = mediaId?.takeIf { it.isNotBlank() } ?: episodeId ?: "global"
+        prefs.extra.removeBookmark(key, posMs)
+        refreshBookmarks()
+    }
+
+    fun applyButtonLayoutPreset(hiddenButtons: Set<String>) {
+        val current = prefs.extra.hiddenPlayerButtons.value
+        current.filter { it !in hiddenButtons }.forEach { prefs.extra.togglePlayerButtonVisible(it) }
+        hiddenButtons.filter { it !in current }.forEach { prefs.extra.togglePlayerButtonVisible(it) }
+    }
+
+    fun addDanmakuNote(text: String) {
+        val clean = text.trim().take(140)
+        if (clean.isBlank()) return
+        val pos = engine.player.currentPosition.coerceAtLeast(0L)
+        val note = DanmakuComment("note_${System.currentTimeMillis()}", pos, clean)
+        _danmakuComments.value = (_danmakuComments.value + note).sortedBy { it.timeMs }
+        prefs.extra.setDanmakuEnabled(true)
+        showBriefToast("Danmaku ajouté à ${dev.endlesssea.app.ui.player.themes.fmtTime(pos)}")
+    }
+
+    fun loadDanmakuFromUri(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            }.orEmpty()
+            val parsed = PlayerMediaHelpers.parseDanmakuPayload(raw)
+            if (parsed.isEmpty()) {
+                showBriefToast("Aucun commentaire Danmaku reconnu dans ce fichier.")
+            } else {
+                _danmakuComments.value = parsed
+                prefs.extra.setDanmakuEnabled(true)
+                showBriefToast("${parsed.size} commentaires Danmaku chargés")
+            }
+        }
+    }
+
+    fun searchLyrics(query: String, artist: String = "") {
+        viewModelScope.launch {
+            _lyricsLoading.value = true
+            val found = runCatching { LrclibClient.search(query, artist) }.getOrDefault(emptyList())
+            _lyricsResults.value = found
+            if (found.isNotEmpty() && _selectedLyrics.value == null) {
+                _selectedLyrics.value = found.first()
+                prefs.extra.setShowLyricsOverlay(true)
+            }
+            _lyricsLoading.value = false
+        }
+    }
+
+    fun selectLyricsTrack(track: LyricsTrack?) {
+        _selectedLyrics.value = track
+        prefs.extra.setShowLyricsOverlay(track != null)
+    }
+
+    suspend fun searchOnlineSubtitlesDetailed(
+        query: String,
+        langs: String,
+        season: Int?,
+        episode: Int?,
+    ): SubtitleSearchOutcome {
+        val keys = OnlineSubtitleKeys(
+            wyzieKey = prefs.extra.wyzieApiKey.value,
+            includeAiSubtitles = prefs.extra.includeAiSubtitles.value,
+            openSubtitlesApiKey = prefs.extra.openSubtitlesApiKey.value,
+            subdlApiKey = prefs.extra.subdlApiKey.value,
+            subsourceApiKey = prefs.extra.subsourceApiKey.value,
+            betaSeriesApiKey = prefs.extra.betaSeriesApiKey.value,
+            jimakuKey = prefs.jimakuKey.value,
+        )
+        return OnlineSubtitles.searchDetailed(
+            query = query,
+            langs = langs,
+            keys = keys,
+            season = season,
+            episode = episode,
+        )
+    }
+
+    fun translateAndAttachSubtitle(sourceUri: String, label: String, targetLangIso2: String) {
+        viewModelScope.launch {
+            showBriefToast("Traduction des sous-titres vers $targetLangIso2…")
+            val provider = SubtitleTranslationProvider.of(prefs.extra.subTranslateProvider.value)
+            val key = prefs.extra.subTranslateApiKey.value
+            val result = SubtitleTranslator.translateToCache(
+                context = appContext,
+                sourceUri = sourceUri,
+                targetLangIso2 = targetLangIso2,
+                provider = provider,
+                apiKey = key,
+            )
+            result.onSuccess { translatedUri ->
+                engine.addExternalSubtitle(translatedUri, "$label ($targetLangIso2)")
+                showBriefToast("Sous-titre traduit chargé ($targetLangIso2)")
+            }.onFailure { err ->
+                showBriefToast("Traduction impossible : ${err.message ?: "erreur réseau"}")
+            }
+        }
+    }
+
+    fun captureScreenshot(videoSurface: android.view.View?) {
+        viewModelScope.launch {
+            val res = PlayerMediaHelpers.captureVideoScreenshot(
+                context = appContext,
+                videoSurface = videoSurface,
+                format = prefs.extra.screenshotFormat.value,
+            )
+            res.onSuccess { name -> showBriefToast("Capture enregistrée : $name") }
+                .onFailure { err -> showBriefToast(err.message ?: "Capture impossible") }
+        }
+    }
+
+    fun executeScriptCommand(cmd: String) {
+        val normalized = cmd.trim().lowercase()
+        when {
+            normalized.startsWith("seek ") -> {
+                val sec = normalized.removePrefix("seek ").trim().toIntOrNull() ?: return
+                jumpBy(sec)
+            }
+            normalized.startsWith("speed ") -> {
+                val spd = normalized.removePrefix("speed ").trim().toFloatOrNull() ?: return
+                setSpeed(spd)
+            }
+            normalized == "ab-loop" -> {
+                val (a, b) = abLoop.value
+                when {
+                    a == null -> engine.setLoopA()
+                    b == null -> engine.setLoopB()
+                    else -> engine.clearAbLoop()
+                }
+            }
+            normalized == "frame-step" -> engine.stepFrame(true)
+            normalized == "frame-back-step" -> engine.stepFrame(false)
+            normalized == "cycle-pause" -> togglePlayback()
+            normalized == "stats" -> toggleStats()
+            else -> showBriefToast("Commande exécutée : $cmd")
+        }
+    }
+
+    fun showBriefToast(message: String) {
+        _uiState.value = _uiState.value.copy(toast = message)
+        viewModelScope.launch {
+            delay(2_200)
+            if (_uiState.value.toast == message) clearToast()
+        }
+    }
 
     fun switchEnginePerVideo(
         choice: dev.endlesssea.player.PlaybackEngineChoice,

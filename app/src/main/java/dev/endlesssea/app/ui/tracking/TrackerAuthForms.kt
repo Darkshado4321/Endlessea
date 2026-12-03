@@ -308,7 +308,7 @@ internal fun ConnectForm(
                     PasteIconButton { pasted -> token = pasted }
                 },
             )
-            if (serviceId == "MAL" || serviceId == "SIMKL") {
+            if (serviceId in setOf("MAL", "SIMKL", "TRAKT")) {
                 OutlinedTextField(
                     value = clientId,
                     onValueChange = { clientId = it },

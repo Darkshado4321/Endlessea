@@ -37,10 +37,6 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
     val barScale by viewModel.barScale.collectAsState()
     val barLift by viewModel.barLift.collectAsState()
     val barWide by viewModel.barWide.collectAsState()
-    val hideFab by viewModel.hideFab.collectAsState()
-    val fabScale by viewModel.fabScale.collectAsState()
-    val fabLift by viewModel.fabLift.collectAsState()
-    val fabWide by viewModel.fabWide.collectAsState()
     val subScale by viewModel.subScale.collectAsState()
     val subBg by viewModel.subBgAlpha.collectAsState()
     val subBottom by viewModel.subBottom.collectAsState()
@@ -82,22 +78,6 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
         Slider(barScale, viewModel::setBarScale, valueRange = 0.8f..1.6f)
         Text(dev.endlesssea.app.i18n.t("Hauteur de la barre"), style = MaterialTheme.typography.bodySmall)
         Slider(barLift.toFloat(), { viewModel.setBarLift(it.toInt()) }, valueRange = 0f..64f)
-
-        Text(dev.endlesssea.app.i18n.t("Bouton flottant"), style = MaterialTheme.typography.titleMedium)
-        Box(Modifier.fillMaxWidth().height(72.dp).padding(bottom = fabLift.dp), contentAlignment = Alignment.BottomEnd) {
-            if (!hideFab) Box(
-                Modifier.graphicsLayer { scaleX = fabScale; scaleY = fabScale }
-                    .clip(if (fabWide) RoundedCornerShape(18.dp) else CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(horizontal = if (fabWide) 22.dp else 14.dp, vertical = 14.dp),
-            ) { Text(dev.endlesssea.app.i18n.t("Menu"), color = MaterialTheme.colorScheme.onPrimary, maxLines = 1, softWrap = false) }
-        }
-        SwitchRow("Masquer le bouton flottant", hideFab, viewModel::setHideFab)
-        SwitchRow("Bouton plus large", fabWide, viewModel::setFabWide)
-        Text(dev.endlesssea.app.i18n.t("Taille du bouton"), style = MaterialTheme.typography.bodySmall)
-        Slider(fabScale, viewModel::setFabScale, valueRange = 0.8f..1.8f)
-        Text(dev.endlesssea.app.i18n.t("Monter le bouton"), style = MaterialTheme.typography.bodySmall)
-        Slider(fabLift.toFloat(), { viewModel.setFabLift(it.toInt()) }, valueRange = 0f..96f)
 
         }
         if (part == "playback") {

@@ -37,6 +37,9 @@ data class SearchUiState(
     val selLangs: Set<String> = emptySet(),
     /** §recherche-source : "ALL" ou l'id de l'extension interrogée seule. */
     val sourceFilter: String = "ALL",
+    val discoveryFilter: dev.endlesssea.app.search.AdvancedDiscoveryFilter = dev.endlesssea.app.search.AdvancedDiscoveryFilter(),
+    val discoveryLoading: Boolean = false,
+    val discoveryResults: List<dev.endlesssea.app.search.AdvancedDiscoveryHit> = emptyList(),
 )
 
 /**
@@ -49,6 +52,7 @@ class SearchViewModel @Inject constructor(
     private val registry: ExtensionRegistry,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val searchHistoryDao: SearchHistoryDao,
+    private val http: okhttp3.OkHttpClient,
 ) : ViewModel() {
 
     val searchHistory: StateFlow<List<String>> = searchHistoryDao.observeRecent(25)
@@ -167,6 +171,34 @@ class SearchViewModel @Inject constructor(
             languages = st.selLangs,
         )
         if (st.query.isNotBlank()) _uiState.value = st.copy(loading = true)
+    }
+
+    fun updateDiscoveryFilter(transform: (dev.endlesssea.app.search.AdvancedDiscoveryFilter) -> dev.endlesssea.app.search.AdvancedDiscoveryFilter) {
+        val next = transform(_uiState.value.discoveryFilter)
+        _uiState.value = _uiState.value.copy(discoveryFilter = next)
+    }
+
+    fun discoverCatalog(filter: dev.endlesssea.app.search.AdvancedDiscoveryFilter = _uiState.value.discoveryFilter) {
+        val effective = if (filter.query.isBlank() && _uiState.value.query.isNotBlank()) {
+            filter.copy(query = _uiState.value.query)
+        } else {
+            filter
+        }
+        _uiState.value = _uiState.value.copy(discoveryFilter = effective, discoveryLoading = true)
+        viewModelScope.launch {
+            val hits = runCatching {
+                dev.endlesssea.app.search.AdvancedSearchHelper.discoverAniList(http, effective)
+            }.getOrDefault(emptyList())
+            _uiState.value = _uiState.value.copy(discoveryLoading = false, discoveryResults = hits)
+        }
+    }
+
+    fun clearDiscoveryResults() {
+        _uiState.value = _uiState.value.copy(
+            discoveryFilter = dev.endlesssea.app.search.AdvancedDiscoveryFilter(),
+            discoveryResults = emptyList(),
+            discoveryLoading = false,
+        )
     }
 
     /** Requête fan-out sur les extensions actives, en parallèle, erreurs isolées. */

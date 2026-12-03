@@ -1,0 +1,5080 @@
+# Rapport unique — Tous les paramètres — Android
+
+Juste une liste : noms + valeurs / options + sous-paramètres + défauts.
+
+## 1. Lecteur — Lecture et comportement
+
+- Orientation (player_orientation): Free, Video, Portrait, Reverse Portrait, Sensor Portrait, Landscape, Reverse Landscape, Sensor Landscape; + Intelligente — Video
+- Reprise de lecture (resume_playback_mode): Always resume, Ask every time, Never, Only for longer videos; Toujours reprendre, Demander, Toujours recommencer — Always / Toujours reprendre
+- Reprise auto quand « Demander » (auto_resume_on_ask): — Oui
+- Durée minimale de reprise (resume_minimum_video_duration_seconds): curseur 0–3600 s (visible si « Only for longer videos ») — 100 s
+- Sauvegarder la position en quittant (save_position): — true
+- Seuil « vu » (watched_threshold): curseur 0–100 %; 0 = jamais marqué vu automatiquement; pourcentage 1–100 — 95 %
+- Fermer après la fin de la vidéo (close_after_eof): — true
+- Lecture en arrière-plan vidéo (automatic_background_playback): — continue après Accueil, changement d'app, écran éteint — false
+- Lecture en arrière-plan (background_playback_mode): Toujours, Audio seulement, Vidéo seulement, Jamais — Audio seulement
+- Arrière-plan aussi avec Retour (video_background_on_back): — true
+- PiP automatique à la navigation (auto_pip_on_navigation): — false
+- PiP avec Retour (auto_pip_on_back): — true
+- PiP sur Accueil uniquement (pip_on_home): (Home → PiP, Back ferme le lecteur) — Non
+- PiP uniquement sur geste Accueil (auto_pip_home_gesture_only): — non
+- Mini-lecteur vidéo (enable_video_mini_player, dépend de la lecture en arrière-plan): on/off — non
+- Lire directement dans le mini-lecteur (play_in_mini_player_directly): on/off (lecture « headless » dans la barre inférieure, sans ouvrir le lecteur plein écran) — Non
+- Lecture automatique vidéo suivante (autoplay_next_video): — true
+- Lecture automatique audio suivant (autoplay_next_audio): — true
+- Lecture auto à l'ouverture (autoplay_on_open): — Oui
+- Afficher les contrôles à la lecture (show_controls_on_play): — Non
+- Mode playlist (playlist_mode): — true
+- Vue playlist (playlist_view_mode_list): Liste / Grille — Liste
+- Garder l'écran allumé en pause (keep_screen_on_when_paused): — false
+- Reprise auto après déverrouillage (autoplay_after_screen_unlock): — false
+- Projection sur écran externe (external_display_projection): — false
+- Mémoriser la luminosité (remember_brightness): — false
+- Luminosité par défaut (default_brightness): float, −1 = non définie — −1
+- Afficher MediaInfo dans le sélecteur (enable_mediainfo_intent): — true
+- Liens de flux web (enable_web_stream_link_intents): — true
+- Ouvrir les M3U radio dans la musique (open_radio_m3u_in_music): — oui
+- Vitesse par défaut (default_speed): float — 1.0×
+- Presets de vitesse (default_speed_presets): 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0; + 5.0, 6.0, 7.0, 8.0
+- Préréglages de cycle de vitesse (speed_cycle_presets): ensemble modifiable — 1.0, 1.25, 1.5, 1.75, 2.0
+- Maintenir pour vitesse multiple (hold_for_multiple_speed): 0 (= désactivé), 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4× — 2×
+- Mémorisation de la vitesse au maintien (long_press_speed_memory_mode): Réinitialiser, Globale, Par vidéo — Réinitialiser
+- Mode répétition (repeat_mode): OFF, Repeat All, Repeat One; Off / One / All (valeurs exactes non vérifiées) — OFF
+- Lecture aléatoire (shuffle_enabled): — false
+- Volume affiché en % (display_volume_as_percentage): — true
+- Inverser volume/luminosité (display_volume_on_right): — false
+- Durée double-tap (double_tap_to_seek_duration): presets 3, 5, 10, 15, 20, 25, 30 s + Personnalisé (1–120 s); secondes (entier) — 10 s
+- Durée de seek TV / D-pad (tv_seek_duration): presets 3, 5, 10, 15, 20, 25, 30 s + Personnalisé (1–120 s) — 10 s
+- Afficher les ovales de double-tap (show_double_tap_ovals): — true
+- Afficher le temps pendant le seek (show_seek_time_while_seeking): — true
+- Afficher la plage mise en mémoire tampon (show_buffered_range): — true
+- Afficher les indicateurs de chapitres (show_chapter_indicators): — true
+- Seeking précis (use_precise_seeking): on/off; désactivé si hr-seek imposé par player.conf — false
+- Durée de saut personnalisée (custom_skip_duration): curseur 5–180 s (bouton Custom Skip); secondes — 90 s
+- Inverser la durée affichée (invert_duration): — false
+- Temps restant selon la vitesse (speed_adjusted_remaining_time): (à 2x, une vidéo de 2 min affiche 1 min restante) — Non
+- Tiroir des contrôles (show_controls_drawer): — true
+- Barre d'état système / Barre de navigation système (show_system_status_bar, show_system_navigation_bar): — false
+- Fenêtre zone sûre (safe_area_window): — false
+- Réduire les animations (reduce_motion): — false / Oui / oui
+- Cercle de chargement (show_loading_circle): — true
+- Gestes autorisés dans les panneaux (allow_gestures_in_panels): — false
+- Délai de disparition des contrôles (player_time_to_disappear): téléphone: 500–5000 ms par pas de 500 + Personnalisé (100–1 000 000 000 000 ms); TV: 4000, 4500, 5000, 7500, 10000 ms (min 4000); millisecondes (entier) — 4000 ms
+- Format de l'horloge (player_clock_format): System, 12 hour, 24 hour — System
+- Animation des contrôles (controls_anim_style): Default, Cinematic Scale, Fluid Expand, Gentle Bounce, Minimal Fade, None; Default, Elastic Bounce, Cinematic Scale, Slide Up, Minimal Fade (5 styles, README) — Default
+- Animation d'ouverture vidéo (video_open_animation): Default, Fade from Black, Zoom Burst, Slide Up, Cinema Bars, None — Default
+- Style de navigation (app_nav_style): Fluid (Default), Depth, Fade through, Soft fade, None (désactive aussi les animations d'onglets) — Default
+- Style de mouvement de navigation (navigation_motion_style): Expressive Parallax, Depth Zoom (SharedZ), Classic Slide — Expressive Parallax
+- Vitesse d'animation (animation_speed): 0.25–2.5× (Très rapide <0.6, Rapide <0.9, Normale <1.1, Lente <1.6, Très lente); multiplicateur (0,5 = moitié, 2,0 = double) — 1.0
+- Overlays suivent le zoom vidéo (overlays_follow_video_zoom): — sous-titres + OSD statistiques suivent le zoom — false
+- Zoom vidéo par défaut (default_video_zoom): float — 0
+- Pan & zoom activé (pan_and_zoom_enabled): — false
+- Zoom avancé (advanced_zoom_enabled): (échelle indépendantes) — Non
+- Échelle X / Y par défaut (default_video_scale_x, default_video_scale_y): float — 1,0
+- Décalage horizontal / vertical par défaut (default_video_pan_x, default_video_pan_y): float — 0
+- Toasts de l'app (show_app_toasts): — true
+- Overlays / pastilles (tous, défaut true sauf indiqué): Volume, Luminosité, Vitesse maintenue, Ratio d'aspect, Niveau de zoom, Répétition/aléatoire, Retour d'action (boutons personnalisés, ambiance, glisser de sous-titre, scripts Lua), Indicateur de reprise (avec Recommencer), Statut fournisseur/réseau (défaut false) — true
+- Overlays (pastilles): Pastille volume (show_volume_gesture_overlay), luminosité (show_brightness_gesture_overlay), vitesse maintenue (show_hold_speed_overlay), ratio (show_aspect_ratio_overlay), niveau de zoom (show_zoom_level_overlay), (show_repeat_shuffle_overlay), retour d'action (show_action_feedback_overlay), statut fournisseur/réseau (show_provider_status_overlay, défaut non), ovales de double-tap, temps de seek pendant le seek — oui (sauf statut fournisseur/réseau: non)
+- Aspect (last_video_aspect): Fit Screen, Stretch, Crop (+ ratios personnalisés) — Fit
+- Ratios d'aspect personnalisés (custom_aspect_ratios): ensemble de chaînes — vide
+- Dernier ratio personnalisé (last_custom_aspect_ratio): float, −1 = aucun — −1
+- Mémoriser le ratio vidéo (remember_video_aspect): — Non
+- Mémoriser le ratio par vidéo (remember_video_aspect_per_video): — non
+- Ratio vidéo par défaut (default_video_aspect): Adapter (Fit), Rogner (Crop), Étirer (Stretch) — Adapter
+- Ratio personnalisé par défaut (default_custom_aspect_ratio): float; −1 = aucun — −1,0
+- Recadrage auto des bandes noires (auto_crop_black_bars): — non
+- Opacité du dégradé du lecteur (player_gradient_opacity): float 0–1 — 1,0
+- Afficher l'overlay de vitesse dynamique (show_dynamic_speed_overlay): — Oui
+- Afficher l'indicateur de vitesse (show_speed_indicator_overlay): — Oui
+- Afficher le cercle de recherche par double-tap (show_circular_double_tap_seek): — Oui
+- Seekbar ondulée (use_wavy_seekbar): — Oui / oui
+- Contrôles sous la seekbar (bottom_controls_below_seekbar): — Non
+- Position des contrôles de lecture (playback_controls_position): Centre de l'écran / Barre du bas / Masqués — Centre
+- Afficher la seekbar pendant la recherche (show_seekbar_when_seeking): — Non
+- Seekbar blanche (white_seekbar): — Non
+- Chapitres sur la seekbar (show_seekbar_chapters): (chapitres + signets affichés comme bornes) — Oui
+- Lecture anticipée sur la seekbar (show_seekbar_read_ahead): — Oui
+- Masquer le texte OSD (hide_osd_text_v2): — Non
+- Dernier onglet de la feuille « Plus » (last_more_sheet_tab): entier (onglet mémorisé) — 0
+- Désactiver les boutons multimédias externes (disable_media_buttons): — Non
+- Statistiques — page par défaut (enabled_stats_page): entier (0 = off; pages 1–7; page 7: heure, réseau, batterie, thermique, CPU, mémoire, cache, torrent); 0 Désactivé; 1 Vue d'ensemble (, sync, frames perdues, horloge); 2 Timing des frames (décodage/rendu, scaler); 3 Cache (tampon, cache démultiplexeur, plages seekables); 4 Raccourcis clavier; 5 Liste des pistes; 6 (README) Moniteur système live: FPS, frames perdues, codecs, sparkline réseau, batterie — 0
+- MediaScope — résolution d'analyse (media_scope_analysis_resolution): int — 360
+- MediaScope — fréquence d'images (media_scope_frame_rate): int — 5
+- Minuteur vidéo: aucun minuteur vidéo dans le code (seul un minuteur existe); minuteur d'arrêt (Sleep Timer): presets 15, 30, 45, 60, 90, 120 min; curseur personnalisé 5–180 min (pas de 5 min); minuteur de sommeil: presets / min (README); sélecteur de durée
+- Mini-lecteur connecté à la navigation (connected_mini_player_navigation): on/off — true
+- Lecteur vidéo préféré (player_default_key): Lecteur intégré (défaut, valeur ""),, player, Web Video Cast, Navigateur web — liste des lecteurs détectés sur l'appareil
+- Synchronisation des épisodes (episode_sync_enabled_key / episodeSync): — défaut: oui
+- Priorité des sources (player_source_priority_key): dialogue profils de qualité — sources par défaut, ordre / priorité par qualité
+- Picture-in-picture (pip_enabled_key / pipEnabled): — défaut: oui
+- Redimensionner le lecteur (player_resize_enabled_key / resizeEnabled): oui/non — défaut: oui — modes en lecture: Adapter à l'écran (Fit), Étirer (Stretch), Zoom
+- Vitesse de lecture (playback_speed_enabled_key / speedEnabled, anciennement Eigengravy mode): — défaut: non
+- Compresseur audio (compressor_enabled_key / compressorEnabled): — défaut: non
+- Accélération (speedup_key / tiktokEnabled, titre Speedup): — défaut: non — masqué sur TV / Émulateur
+- Lecture auto de l'épisode suivant (autoplay_next_key / autoPlayEnabled): — défaut: oui
+- Démarrer en pause (startPaused)
+- Sauter l'opening (enable_skip_op_from_database / skipOpEnabled, vidéo skip OP): — défaut: oui — sources: base de données, AnimeSkip
+- Rotation vidéo (bouton) (rotate_video_key / rotateButtonEnabled): — défaut: non — masqué sur TV / Émulateur
+- Rotation auto vidéo (auto_rotate_video_key / autoRotateEnabled): — défaut: oui — masqué sur TV / Émulateur
+- Aperçu sur la seekbar (preview_seekbar_key / previewBarEnabled): — défaut: oui — masqué sur TV
+- Luminosité supplémentaire (extra_brightness_key / extraBrightnessEnabled): — défaut: non
+- Lecture tunnelée (tunneledPlayback)
+- Verrouillage du lecteur (en lecture, mobile uniquement): verrouille boutons + gestes jusqu'au déverrouillage
+- Qualité de lecture (quality_pref_key): valeurs Qualities, ordre inversé, sans Unknown
+- Qualité sur données mobiles (quality_pref_mobile_data_key, code): mêmes valeurs Qualities
+- Vitesse, redimensionnement, rotation, verrouillage, PiP, pistes vidéo / audio / sous-titres, sélection de la source, qualité, synchronisation des sous-titres, Chromecast, aperçu des images sur la seekbar, navigation épisode précédent / suivant, lecture en arrière-plan / notification
+- Marquer comme vu à: 100 %, 95 %, 90 %, 85 %, 80 %, 75 %, 70 % (défaut 85 %)
+- Conserver la position de lecture: (défaut non)
+- Dossier par anime: (défaut non)
+- Sauter les épisodes vus: (défaut non)
+- Sauter les épisodes filtrés: (défaut oui)
+- Lecture auto: (défaut non)
+- Changer de flux en cas d'échec: (défaut oui)
+- Vitesse de lecture: float (défaut 1.0)
+- Vitesse appui long: float (défaut 2.0)
+- Présélections de vitesse: 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0
+- Présélections de vitesse appui long: 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0
+- Seuil haute vitesse: 1.25x (au-dessus: interpolation désactivée, synchro vidéo = audio)
+- Marquer l'épisode comme vu à (pref_progress_preference): 100 %, 95 %, 90 %, 85 % (défaut), 80 %, 75 %, 70 %
+- Conserver la position de lecture sur les épisodes vus (pref_preserve_watching_position): (non)
+- Orientation du lecteur: Libre, Vidéo, Portrait, Portrait inversé, Portrait capteur, Paysage, Paysage inversé, Paysage capteur (défaut: Paysage capteur)
+- Lecture automatique de l'épisode suivant (pref_auto_play_enabled): (non)
+- Vitesse du lecteur (pref_player_speed): 1.0 (défaut)
+- Présélections de vitesse (default_speed_presets): 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0
+- Inverser la durée (invert_duration): (non)
+- Ratio d'aspect (pref_player_aspect_state): Recadrer (Crop), Adapter (Fit, défaut), Étirer (Stretch)
+- Autoriser les gestes dans les panneaux (pref_allow_gestures_in_panels): (non)
+- Afficher le cercle de chargement (pref_show_loading): (oui)
+- Afficher l'indicateur de chapitre actuel (pref_show_current_chapter): (oui)
+- Mémoriser et passer à la dernière luminosité utilisée (pref_remember_brightness): oui/non (non); valeur luminosité (player_brightness_value): -1.0 (défaut)
+- Mémoriser et passer au dernier volume utilisé (pref_remember_volume): oui/non (non); valeur volume (player_volume_value): -1.0 (défaut)
+- Remplacer les sous-titres ASS (pref_override_subtitles_ass): (non) — force si oui, scale si non
+- Échelle des sous-titres (pref_sub_scale): curseur 0–5 (1.0), affichage 2 décimales
+- Position des sous-titres (pref_sub_pos): curseur 0–150 (100)
+- Réinitialiser divers: bouton Réinitialiser
+- Sous-titre concerné: Primaire, Secondaire, Les deux
+- Délai sous-titres (pref_subtitles_delay): ms, pas de 50 ms (0); délai secondaire (pref_subtitles_secondary_delay): ms (0)
+- Vitesse sous-titres (pref_subtitles_speed): 0.1–10.0, pas de 0.01 (1.0) — primaire seulement
+- Voix entendue / texte vu: boutons de mesure en direct (chronomètre, sens positif/négatif)
+- Définir comme défaut / Réinitialiser (délai 0, vitesse 1.0)
+- Vitesse: 1.00x, curseur précis; liste des vitesses: ajouter / retirer, réinitialiser
+- Correction de la hauteur audio
+- Définir comme vitesse par défaut:; réinitialiser = 1.00x
+- Bouton vitesse (barre du haut): tap = +0.25x par tap, appui long = feuille Lecture
+- Minuteur de sommeil: dialogue, la vidéo se met en pause à zéro
+- Filtres vidéo: panneau filtres (voir §2)
+- Mode de décodage matériel: Auto, HW+, HW, SW
+- Page de statistiques par défaut: Off, Page 1, Page 2, Page 3, Page 4, Page 5
+- Boutons personnalisés: liste
+- Canaux audio: voir §5
+- Définir comme couverture: image actuelle = couverture de l'entrée
+- Partager l'image actuelle
+- Enregistrer l'image actuelle
+- Haut: Retour, Sous-titres (tap = feuille, appui long = panneau réglages), Audio (tap = feuille, appui long = panneau délai), Liste vidéo / qualité (absent pour la source locale), Plus, Rotation (paysage / portrait)
+- Bas: +85 s (bouton principal personnalisé), Picture-in-Picture (seulement si PiP supporté et activé), Cycle du mode d'affichage: Fit / Crop / Stretch
+- Chapitres: feuille chapitres, indicateur de chapitre actuel
+- Liste des épisodes: dans le lecteur, respecte les filtres
+- Qualité / hôtes: sélection de la qualité par hôte, saisons, hôtes
+- Sauter les chapitres lus (skip_read): (non)
+- Sauter les chapitres filtrés (skip_filtered): (oui)
+- Sauter les chapitres en double (skip_dupe): (non)
+- Toujours afficher la transition de chapitre (always_show_chapter_transition): (oui)
+- Conserver la position de lecture (pref_preserve_reading_position): (non)
+- Navigation (zones de tap) (reader_navigation_mode_pager): Défaut (0), Gauche (L), Kindle, Bord, Droite et gauche, Désactivé (5)
+- Inversion du tap (reader_tapping_inverted): Aucune (défaut), Horizontale, Verticale, Les deux — désactivé si navigation = Désactivé
+- Type d'échelle d'image (pref_image_scale_type_key): Adapter à l'écran (1, défaut), Étirer, Adapter à la largeur, Adapter à la hauteur, Taille originale, Adapter intelligemment
+- Début du zoom (pref_zoom_start_key): Automatique (1, défaut), Gauche, Droite, Centre
+- Rogner les bordures (crop_borders): (non)
+- Zoom paysage (landscape_zoom): (oui) — actif seulement si échelle = Adapter à l'écran
+- Naviguer vers le panoramique (navigate_pan): (oui) — désactivé si navigation = Désactivé
+- Double page (pref_dual_page_split): (non); inverser la double page (pref_dual_page_invert): (non) — actif seulement si double page
+- Rotation pour adapter (pref_dual_page_rotate): (non); inverser la rotation (pref_dual_page_rotate_invert): (non) — actif seulement si rotation
+- Navigation (zones de tap) (reader_navigation_mode_webtoon): Défaut (0), Gauche (L), Kindle, Bord, Droite et gauche, Désactivé (5)
+- Inversion du tap (reader_tapping_inverted_webtoon): Aucune (défaut), Horizontale, Verticale, Les deux — désactivé si navigation = Désactivé
+- Marge latérale webtoon (webtoon_side_padding): curseur 0–25 % (0 %)
+- Seuil de masquage (reader_hide_threshold): Le plus haut (5), Haut (13), Bas (31, défaut), Le plus bas (47)
+- Rogner les bordures (crop_borders_webtoon): (non)
+- Double page (pref_dual_page_split_webtoon): (non); inverser: (non)
+- Rotation pour adapter (pref_dual_page_rotate_webtoon): (non); inverser: (non)
+- Double-tap pour zoomer: (oui)
+- Désactiver le dézoom (webtoon_disable_zoom_out): (non)
+- Vitesse (speed): 0,25 / 0,5 / 0,75 / 1,0 / 1,25 / 1,5 / 1,75 / 2,0 — défaut: 1,0
+- Vitesse maudite (cursedSpeed): — vitesses: 0,25 / 0,5 / 0,75 / 1,0 / 1,25 / 1,5 / 1,75 / 2,0 / 2,5 / 3,0 / 4,0 / 5,0 / 8,0 / 10,0 — défaut: non
+- Vitesse maintenue (holdSpeed): valeur libre — défaut: 2,0
+- Maintenir pour vitesse (holdToSpeed): — défaut: oui
+- Étape vitesse en lecteur: pas de 0,05, min 0,25, max 4,0 (10,0 si vitesse maudite)
+- Scène collante (stickyStage): — défaut: non
+- Mode redimensionnement (resizeMode): 0 = Fit, 1 = Cover, 2 = Stretch — défaut: 0
+- Durée de saut (skipDuration): 5–300 s — défaut: 85 s
+- Durée de seek (seekDuration): 5–60 s — défaut: 10 s
+- Ouvrir en grand (openBig): — défaut: non
+- Pause si perte de focus (pauseOnBlur): — défaut: non
+- Lecture auto épisode suivant (autoPlay): — défaut: oui
+- Délai lecture auto (autoPlayDelay): 0–15 s, 0 = désactivé — défaut: 5 s
+- PiP auto (autoPip, Android): — défaut: oui
+- Reprendre (resume): — défaut: oui
+- Marqué vu à (watchedAt): 50–100 % — défaut: 80 %
+- Rotation auto (autoRotate): — défaut: oui
+- Orientation (orientation): auto, landscape, portrait — défaut: landscape
+- Volume lecteur (playerVolume): 0,0–1,0+ — défaut: 1,0
+- Réinitialiser réglages lecteur: action
+- Orientation par défaut: landscape (Auto Landscape), auto_full (Auto Full), landscape_left, landscape_right, portrait — défaut: landscape
+- Vitesse de lecture par défaut (dialogue): 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 — défaut: 1.0; guide: aussi 3.0, 5.0, 10.0
+- Mode de redimensionnement (Resize Mode): contain, cover, fill, fitWidth, fitHeight
+- Lecteur externe: (défaut: non) — ouvre les flux vidéo dans une autre app
+- Portrait par défaut
+- Lecture auto (Auto Play): — épisode suivant
+- Sauvegarder la dernière image (Save Last Frame / Enable Screenshot): — capture en aperçu à l'arrêt; nécessite le moteur MediaKit
+- Session média Bluetooth (Media Session Bluetooth): — contrôles Bluetooth + barre de notification; plus de batterie
+- Durée de seek: 10 s
+- Double-tap seek: 5 / 10 / 15 / 30 s (même clé que le seek)
+- Seek TV: 10 s
+- Boutons de seek TV: vrai (TV seulement)
+- Garder l'écran allumé: vrai
+- Orientation du lecteur: landscape — choix: landscape, portrait, system
+- Vidéo portrait bord à bord: faux
+- Confirmation de fermeture: double_back — choix: double_back, confirm, direct
+- Style de téléchargement par lot: classic — choix: classic, minimal
+- Mise à jour automatique des extensions: faux
+- Vitesse par défaut: 1.0 — choix: 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0 (même liste dans la feuille de vitesse du lecteur)
+- Lecture automatique de l'épisode suivant: vrai
+- Codes touches Personnalisé: précédent 0x10004, lecture 0x10005, suivant 0x10006
+- Fichiers éditables: fichiers de configuration du lecteur et scripts (voir §11)
+- Vitesse animation (animationSpeed): 0–3,0, 0 = désactivée — défaut: 1,0
+- Raccourcis — app / lecteur / roman (shortcutsApp, shortcutsPlayer, shortcutsReader): oui/non par groupe — défaut: oui / oui / oui
+- Langue de l'app (App Language / appLanguageCode): sélecteur (locale)
+- Taux de rafraîchissement (Refresh Rate): sélecteur — valeurs Hz de l'appareil (60 / 90 / 120 / 144 Hz, selon l'appareil)
+- Résolution (Resolution): sélecteur — modes d'affichage de l'appareil
+- Fichier central: (boîte Hive playback_prefs, 1 294 lignes).
+- Lecteur: lecteur configurable basé sur player-android
+- Largeur du contour des sous-titres + aperçu en direct dans les réglages du lecteur
+- Lecteurs externes: reçoivent les sous-titres et pistes audio du flux
+- Lecteur configurable: plusieurs visionneuses, sens de lecture
+- Moteurs: moteur Player + moteur Media3, sélection automatique / manuelle, bascule en conservant position, file, sous-titres, pistes audio, rotation
+- Recherche Trakt: suivi, historique, reprise
+- Sélecteur de fichiers système: Vidéos (dossiers contenant des vidéos), Navigateur de fichiers (arborescence complète)
+- Informations: résolution, taille, date, point de reprise
+- Remplissage automatique: titre en cours de lecture
+- Clients lecteur Yo: liste
+- Gestion des tâches: pause / reprise / réessayer / lot / recherche / filtres; historique; carte de vitesse globale; renommage auto
+- Wi-Fi only: — défaut non — « Only download on Wi-Fi; blocks on mobile data »; si activé, le passage en données mobiles met vraiment la tâche en pause et reprend au retour du Wi-Fi (v0.8.0)
+- Run speed test / Cancel: résultat en + + verdict + « ≈ X min per GB »
+- Device (lecture seule): Model / RAM (Mo libres / Mo total) / CPU cores / App version
+- Dossier de sortie — outputPath — défaut dossier Downloads public — sélecteur de dossier (avant Android R); chemin invalide / non inscriptible refusé
+
+- Détection auto du mode: Oui / Non
+- Zoom `ZoomMode`: `FIT_CENTER`, `FIT_HEIGHT`, `FIT_WIDTH`, `KEEP_START`
+- Zoom webtoon `webtoon_zoom`: Oui / Non
+- Numéros de page `pages_numbers`: Oui / Non
+- Préchargement pages `pages_preload`: Oui / Non; 10 pages suivantes; Wi-Fi seulement possible
+- Minuteur défilement auto: vitesse 0,0–1,0; pause au toucher
+- Mode par défaut: Gauche→droite, Droite→gauche, Vertical, Webtoon, Vertical+; défaut Paginé (droite→gauche)
+- Afficher mode lecture: Oui / Non, défaut Oui
+- Superposition zones de tap: Oui / Non, défaut Non
+- Animer transitions de page: Oui / Non, défaut Oui
+- Rotation par défaut: Libre (défaut)
+- Plein écran: Oui / Non, défaut Oui
+- Contenu dans encoche: Oui / Non, défaut Oui
+- Garder écran allumé: Oui / Non, défaut Oui
+- Numéro de page: Oui / Non, défaut Oui
+- E-ink: flash au changement de page, Oui / Non, défaut Non; durée / intervalle / style non relevés
+- Zones de tap: Défaut; modes Défaut, L, Kindlish, Bord, Droite et gauche, Désactivé
+- Inverser zones de tap: Aucune (défaut)
+- Rogner bordures: Oui / Non, défaut Non
+- Diviser pages larges: Oui / Non, défaut Non
+- Pivoter pages larges: Oui / Non, défaut Non; inversion rotation
+- Paginé: type d'échelle Adapter à l'écran (défaut); position zoom Automatique; zoom auto images larges Oui (défaut); pan images larges Oui (défaut); zoom paysage; transitions; type zoom gauche / centre / droite; écart charnière
+- Actions tap long: Oui (défaut); Définir comme couverture, Copier, Partager, Enregistrer
+- Images: JPEG, PNG, GIF, WebP, AVIF, HEIF, JXL, APNG (Android 9+)
+- Réglages du lecteur: nouveau lecteur — activé / désactivé
+- Conserver la position de visionnage (défaut: non)
+- Basculer de vidéo en cas d'échec de chargement (défaut: oui)
+- Hébergeurs: Afficher les hébergeurs en échec (défaut: non); Afficher les hébergeurs vides (défaut: non)
+- Hors écran: Vitesse de lecture (défaut: 1.0; préréglages 0.25 / 0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 1.75 / 2.0 / 2.5 / 3.0 / 3.5 / 4.0); Inverser la durée (défaut: non); Format d'image (Ajuster / Remplir-recadrer / Étirer; défaut: Ajuster); Lecture automatique (défaut: non)
+- Serveur BT: Installer / Démarrer / Arrêter / Mettre à jour / Désinstaller — états: non installé / en cours / arrêté; version installée + version distante affichées
+- Mode de lecture par défaut: Standard (`standard`) / Droite à gauche (`rightToLeft`) / Webtoon (`webTonn`) — défaut: `standard`
+- Désactiver le mini-lecteur: on / off
+- Pause en cas de perte de focus: on / off — défaut: on (`true`)
+- Débandage vidéo: on / off — défaut: off (`false`)
+- Pistes vidéo: sélection
+- Capture d'écran: enregistrer dans le presse-papiers
+- Ajustement vidéo: Remplir (`Fill`) / Ajuster (`Best fit`)
+- Lecture automatique (épisode suivant): on / off — défaut: on (`true`, clé `player_auto_play`)
+- Qualité: 480p / 720p / 1080p (selon les qualités disponibles de l'épisode)
+- Vitesse d'animation du double-clic: Sans animation (1) / Normale (500, défaut) / Rapide (250)
+- Afficher le mode de lecture (défaut: oui)
+- Afficher les zones tactiles (superposition) (défaut: non)
+- Activer les transitions (défaut: oui)
+- Charger à l'avance uniquement en Wi-Fi (défaut: oui)
+- Pages (lecteur paginé): Zones tactiles: Par défaut / En L / Style livre / Bords / Droite et gauche / Désactivées; Inverser les zones tactiles: Aucune (défaut) / Horizontale / Verticale / Les deux (si zones ≠ Désactivées); Type de mise à l'échelle: Ajuster à l'écran (défaut) / Étirer / Ajuster à la largeur / Ajuster à la hauteur / Taille originale / Ajustement intelligent; Position du zoom initial: Automatique (défaut) / Gauche / Droite / Centre; Rogner les bordures (défaut: non); Zoom automatique dans les images larges (défaut: oui, si échelle = Ajuster à l'écran); Panoramique des images larges (défaut: oui, si zones ≠ Désactivées); Diviser les pages larges (défaut: non); Inverser le placement des pages divisées (défaut: non, si division active); Tourner les pages larges pour qu'elles rentrent (défaut: non); Inverser l'orientation des pages larges retournées (défaut: non, si rotation active)
+- Bande continue (webtoon): Zones tactiles: mêmes 6 valeurs (Par défaut); Inverser les zones tactiles: Aucune (défaut) / Horizontale / Verticale / Les deux (si zones ≠ Désactivées); Décalage latéral (curseur 0–25 %; défaut 0 %); Sensibilité pour masquer le menu lors du défilement: Maximale / Élevée / Basse (défaut) / Minimale; Rogner les bordures (défaut: non); Diviser les pages larges (défaut: non); Inverser le placement des pages divisées (défaut: non, si division active); Tourner les pages larges pour qu'elles rentrent (défaut: non); Inverser l'orientation des pages larges retournées (défaut: non, si rotation active); Appuyez deux fois pour zoomer (défaut: oui); Désactiver le zoom arrière (défaut: non)
+- Actions: Afficher les actions en appuyant longuement (défaut: oui); Enregistrer les pages dans des dossiers séparés (défaut: non)
+- Mode de lecture: Mode (5 modes); Rotation (7 valeurs); Type de mise à l'échelle (6 valeurs); Position du zoom initial (4 valeurs); Rogner les bordures; Zoom automatique dans les images larges; Panoramique des images larges; Diviser les pages larges; Inverser le placement des pages divisées; Tourner les pages larges; Inverser l'orientation des pages retournées; (webtoon) Décalage latéral; Rogner les bordures; Diviser les pages larges; Inverser le placement; Tourner les pages larges; Inverser l'orientation; Appuyez deux fois pour zoomer; Désactiver le zoom arrière
+- Bande continue avec espaces: Tapoter par page (défaut: non); Rogner les bordures (défaut: non)
+- Zones de tap plus petites (défaut: non)
+- Forcer la barre de défilement horizontale (défaut: non)
+- Afficher la barre de défilement verticale en paysage (défaut: non)
+- Barre de défilement verticale pour gaucher (défaut: non)
+- Paramètres de la duplication (groupe): Ignorer la file d'attente lors d'une nouvelle tentative (défaut: non)
+- Mode navigation privée (défaut: non — suspend l'historique de lecture)
+- À quel moment marquer l'épisode comme vu: 100 % / 95 % / 90 % / 85 % (défaut) / 80 % / 75 % / 70 %
+- Conserver la position de veille sur les épisodes vus: oui/non, défaut non
+- Basculer la vidéo en cas d'échec de chargement: oui/non, défaut oui
+- Non-préférences (mémorisées par le lecteur): vitesse de lecture (défaut 1,0), presets de vitesse 0,25 / 0,5 / 0,75 / 1,0 / 1,25 / 1,5 / 1,75 / 2,0 / 2,5 / 3,0 / 3,5 / 4,0; aspect vidéo: Rogné / Adapter (défaut) / Étiré; inverser la durée: oui/non, défaut non; lecture automatique: oui/non, défaut non
+
+## 2. Décodeur / Moteur / Rendu
+
+- Profil player (player_profile): Fast, Default, High Quality, GPU HQ, Low Latency, SW Fast — Fast
+- Essayer le décodage matériel (try_hw_dec): — true
+- Décodeur (bouton lecteur / feuille décodeur): Auto (auto-copy), Auto (auto), SW (no), HW (mediacodec-copy), HW+ (mediacodec) — Auto
+- MediaCodec embed (mediacodec_embed): on/off — vidéo directe à l'écran, sans moteur player; force HW ON, Dolby Vision direct ON; bloque gpu-next, Vulkan, deband, YUV420P, Anime4K; sans player: pas de sous-titres ni OSD — false
+- Utiliser gpu-next (gpu_next): on/off (vo=gpu-next); sans Vulkan désactive Anime4K; avertissement écran violet si Vulkan off (correctif: opengl-pbo off dans player.conf) — false / true
+- Vulkan expérimental (use_vulkan):; grisé si incompatible — false / true
+- Import des images Vulkan (vulkan_frame_import): Auto, Direct (direct sampling), Compute (compute shader), Fragment (fragment shader) — Auto
+- Dolby Vision direct (dolby_vision_direct): — DV direct vers MediaCodec, sur overlay — false
+- Dolby Vision Profile 7 (dovi_profile7): Automatic, Preserve (garder enhancement layer), Hdr10 (base HDR10 seule), Profile81 (convertir en 8.1) — Automatic
+- Dolby Vision: Via moteur, selon codecs matériels de l'appareil; routage Auto vers Media3 pour les éléments DV pris en charge
+- Dolby Vision: Absent (vérifié)
+- Garder la dernière image entre fichiers (keep_video_frame_between_files): — true
+- Utiliser le format YUV420P (use_yuv420p): — corrige écrans noirs / plus rapide, qualité réduite; bloqué par MediaCodec embed — false
+- Moteur de lecture (playback_engine): Auto, PLAYER, Native — Auto
+- Routage automatique: Media3 pour Dolby Vision pris en charge et flux HLS/DASH; PLAYER pour les fichiers ordinaires
+- Changement de moteur par vidéo: Bascule PLAYER ↔ Media3/Native depuis les contrôles du décodeur, sans changer la préférence globale; position, piste audio, sous-titres et rotation conservés (handoff)
+- Décodeur demandé (requested_decoder): Auto (auto), Auto-copy (auto-copy), SW (no), HW (mediacodec-copy), HW+ (mediacodec, zéro-copie) — « » (la politique de rendu décide)
+- Smart Render Backend: Auto-sélection et selon le support de l'appareil; gpu-next + Vulkan = seule sortie avec chemin d'import MediaCodec, donc HW+ (zéro-copie) ne s'engage que là; un build sans support Vulkan réinitialise ces réglages sur OpenGL au premier lancement
+- Sous-titres doubles Media3: Pistes dialogue + signes superposées
+- Compatibilité audio Media3: Décodeurs de la plateforme; formats compatibles selon l'appareil
+- Essayer le décodage matériel: (défaut oui)
+- Utiliser gpu-next: (défaut non)
+- Debanding: Aucun (défaut), CPU, GPU
+- Mise à l'échelle haute qualité: (défaut non) — ewa_lanczossharp
+- Mise à l'échelle adaptative des shaders (IA performance): (défaut non) — baisse auto de la qualité Anime4K en cas de frames perdues / retardées
+- Utiliser le format YUV420P: (défaut oui)
+- Décodeur (sélecteur, panneau lecteur): Auto (auto-copy), Auto (auto), SW (no), HW (mediacodec-copy), HW+ (mediacodec)
+- Décodage logiciel — vidéo (software_decoding_key / videoSoftwareDecoding): Automatique (-1), HW+SW (0), SW+HW (2), HW+ (3), HW (1) — écran ancien; nouvel écran: Automatique, Matériel, Logiciel puis Matériel, Matériel puis Logiciel
+- Décodage logiciel — audio (audioSoftwareDecoding): Automatique, Matériel, Logiciel puis Matériel, Matériel puis Logiciel
+- Décodeur interne: Media3 / ExoPlayer, pistes vidéo / audio / sous-titres, DRM
+- Gestionnaire de cache différent: — défaut: non
+- Commentaires / Communauté (Commentum): Open Closet, Leaderboard, Avatar Decorations, Nameplates, Profile Effects, Custom Banners, notifications Comment Replies / Mentions / Votes, Markdown Guide, Privacy & Safety, Help & Support — rendu des décorations / nameplates / effets / bannières: chacun
+- Décodage matériel: Auto, SW, HW, HW+
+- Rendu ASS: résolution des polices, espaces manquants, graisses gras
+- Sous-titres multilignes TV qui se chevauchent: corrigé; repli décodeur natif amélioré
+- Moteurs: Media3, moteur Player (bascule automatique)
+- Moteur de recherche: DuckDuckGo / Google / Bing / Brave
+- Mise à jour: 1×/jour, ~50 Mo
+- Sites: Yo / Facebook / Instagram / TikTok / X + 1000+ sites
+- DRM: jamais supporté
+- Moteurs de recherche — a2_searchEngines + cache searchEngineCache / searchEngineCacheAge — recherche de torrents (service du développeur)
+
+- `/-app` — mobile v2.14.2, TV v1.3.2, ExoPlayer Media3 1.7.1, Android mobile + TV
+- Options player personnalisées: liste vide par défaut; format 1 ligne = 1 option: `key=value`, `#` commentaire, ligne vide ignorée, préfixe `--` accepté, guillemets `\" \"` / `' '` retirés, ligne sans `=` = interrupteur (`key` = `key=yes`, `no-key` = `key=no`); effet bureau uniquement (noyau lecteur)
+- exoPlayerInitEffectGraphInAdvance: on, défaut true (Android, graphe d'effets ExoPlayer préparé à l'avance pour l'amélioration vidéo)
+- VideoResolverSettings: driver: AUTO (défaut), CHROME, EDGE; headless: on, défaut true; resourceExtractionTimeoutSeconds: défaut 8, options 3, 5, 8, 10, 15, 20, 30; dataSourceBrowserConcurrency: défaut 8, options 1, 2, 4, 8, 12, 16, 24, 32
+- GPU nouvelle génération (défaut: non)
+- Utiliser YUV420P (défaut: oui)
+- Dans le lecteur: Décodeur (Auto / Auto-copie / Logiciel / Matériel / Matériel+; valeurs `auto` / `auto-copy` / `no` / `mediacodec-copy` / `mediacodec`); Filtres vidéo: Luminosité, Saturation, Contraste, Gamma, Teinte
+- Si rendu haute qualité activé (WebGPU, voir Avancées): Vue double page: Jamais (défaut) / Toujours / Large; Largeur min. continue 1–100 (défaut 100); Écart continu 1–100 (défaut 10); Mode encoche: Ignorer / Éviter (défaut) / Décaler; Mode encoche double page: Ignorer (défaut) / Éviter / Décaler; Animation de transition: Basique / Retourner / Retourner à gauche / Retourner à droite / Empiler à gauche / Empiler à droite / Empiler vers le haut / Empiler vers le bas / Sphère / Cube intérieur / Cube extérieur / Fondu / Fondu blanc / Aucune; Animation de transition (double page): mêmes 14 valeurs; Rogner au lieu de zoomer; Désactiver les gestes de double-clic; Rendu rapide uniquement; Shaders WGSL importés par l'utilisateur (fichiers `.wgsl`, aucun shader intégré): Filtres d'image (liste, dans l'ordre) / Filtres de tuiles (liste, dans l'ordre) / Upscaler (1 max, sinon défaut) / Downscaler (1 max, sinon défaut), chaque shader avec ses paramètres (`//!PARAM`, valeurs réglables)
+- Lecteur: Utiliser le rendu haute qualité (WebGPU; défaut: non)
+- Vue d'ensemble (hub Lecteur): Lecteur interne, Décodeur, Audio, Boutons personnalisés, Avancé. Sur TV: Lecteur TV (bêta) — lecteur pensé pour la télécommande / lecteur d'origine.
+- Activer gpu-next: oui/non, défaut non
+- Utiliser le format de pixel YUV420P: oui/non, défaut oui
+- Réglages de debanding (panneau vidéo en lecture): Itérations 0–16 (défaut 1), Seuil 0–200 (défaut 48), Plage 1–64 (défaut 16), Grain 0–200 (défaut 32)
+- Filtres vidéo (panneau vidéo en lecture, chacun −100 à +100, défaut 0): Luminosité, Saturation, Contraste, Gamma, Teinte
+
+## 3. Anime4K / Upscaling
+
+- Anime4K (enable_anime4k): on/off; incompatible gpu-next sans Vulkan; bloqué par MediaCodec embed et par player.conf (glsl-shaders, opengl-pbo, opengl-early-flush, vd-lavc-dr, gpu-api, gpu-context); si activé, bascule auto sur le moteur gpu legacy (shaders incompatibles avec gpu-next) — false
+- Mode Anime4K (anime4k_mode): OFF, A, B, C, A+, B+, C+, ARTCNN; OFF, A, B, C, A+, B+, C+ (pas d'ARTCNN) — OFF
+- Chaînes par mode: A: Restore CNN → Upscale CNN x2 → AutoDownscalePre x2 → Upscale CNN x2; B: Restore CNN Soft → Upscale → AutoDownscalePre → Upscale; C: Upscale Denoise CNN x2 → AutoDownscalePre → Upscale; A+: Restore → Upscale → AutoDownscalePre → Restore → Upscale; B+: Restore Soft → Upscale → AutoDownscalePre → Restore Soft → Upscale; C+: Upscale Denoise → AutoDownscalePre → Restore → Upscale; ARTCNN: Ani4Kv2_ArtCNN_C4F32_i2_CMP.glsl seul (après Anime4K_Clamp_Highlights.glsl, toujours en premier)
+- Chaînes par mode: Toujours Anime4K_Clamp_Highlights d'abord; A: Restore → Upscale x2 → AutoDownscalePre x2 → Upscale x2; B: Restore Soft → Upscale x2 → AutoDownscalePre x2 → Upscale x2; C: Upscale Denoise x2 → AutoDownscalePre x2 → Upscale x2; A+: A puis Restore → Upscale; B+: B puis Restore Soft → Upscale; C+: Denoise → AutoDownscalePre → Restore → Upscale
+- Qualité Anime4K (anime4k_quality): FAST (shaders S), BALANCED (M), HIGH (L) — BALANCED / FAST
+- Activer en 4K (anime4k_in_4k): — active Anime4K en (charge ) — false
+- Garde-fou: Désactivation automatique d'Anime4K pour le contenu haute résolution
+- Bridage thermique Anime4K: Rétrogradation automatique de la qualité quand la marge thermique passe sous 40 %
+- Assombrir les lignes (anime4k_darken): — passe Darken après l'upscaler (Anime4K_Darken_Fast / HQ) — false
+- Amincir les lignes (anime4k_thin): — passe Thin (Anime4K_Thin_Fast / HQ) — false
+- Déflouter (anime4k_deblur): — passe DoG Deblur avant (Anime4K_Deblur_DoG.glsl), plus coûteux GPU — false
+- Shaders Anime4K embarqués: 23 fichiers (/anime4k/): Anime4K_Clamp_Highlights, Anime4K_AutoDownscalePre_x2, /L, /L, /L, /L, /VeryFast, /VeryFast, Anime4K_Deblur_DoG, Anime4K_Deblur_Original, Ani4Kv2_ArtCNN_C4F32_i2_CMP — précision mediump (FP16) injectée, sauf passes en highp (FP32); 23 shaders; 15 fichiers (Anime4K_*: Restore_CNN, Restore_CNN_Soft, Upscale_CNN_x2, Upscale_Denoise_CNN_x2, AutoDownscalePre_x2, Clamp_Highlights — chacun en /L)
+- Tailles CNN: S (Small) — le plus rapide, qualité la plus basse; M (Medium) — 2x plus lent que S; L (Large) — 2x plus lent que M; VL (Very Large) — 2x plus lent que L; UL (Ultra Large) — 2x plus lent que VL, qualité la plus haute
+- Restore/: Anime4K_Clamp_Highlights.glsl, //UL.glsl, //UL.glsl, Anime4K_Restore_GAN_UL.glsl, Anime4K_Restore_GAN_UUL.glsl
+- Upscale/: //UL.glsl, //UL.glsl (dossier Upscale+Denoise/),,,, Anime4K_3DGraphics_AA_Upscale_x2_US.glsl, Anime4K_3DGraphics_Upscale_x2_US.glsl, Anime4K_Upscale_DTD_x2.glsl, Anime4K_Upscale_DoG_x2.glsl, Anime4K_Upscale_Deblur_DoG_x2.glsl, Anime4K_Upscale_Deblur_Original_x2.glsl, Anime4K_Upscale_Original_x2.glsl, Anime4K_AutoDownscalePre_x2.glsl, Anime4K_AutoDownscalePre_x4.glsl
+- Denoise/: Anime4K_Denoise_Bilateral_Mean.glsl, Anime4K_Denoise_Bilateral_Median.glsl, Anime4K_Denoise_Bilateral_Mode.glsl
+- Deblur/: Anime4K_Deblur_DoG.glsl, Anime4K_Deblur_Original.glsl
+- Experimental-Effects/: /VeryFast.glsl, /VeryFast.glsl
+- Mode A (HQ): Clamp_Highlights → Restore_CNN_VL → Upscale_CNN_x2_VL → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_M — cibles: la plupart des anime 1080p, certains anime 720p anciens, la plupart des vieux anime SD, fort flou, artefacts de rééchantillonnage, smearing de compression
+- Mode B (HQ): Clamp_Highlights → Restore_CNN_Soft_VL → Upscale_CNN_x2_VL → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_M — cibles: certains anime 1080p, la plupart des anime 720p, anime 1080p→720p downscalés, faible flou, ringing de downsampling
+- Mode C (HQ): Clamp_Highlights → Upscale_Denoise_CNN_x2_VL → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_M — cibles: anime 1080p→480p downscalés, rarement films d'animation 1080p, images sans dégradation, wallpapers, art Pixiv
+- Mode A+A (HQ): Clamp_Highlights → Restore_CNN_VL → Upscale_CNN_x2_VL → Restore_CNN_M → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_M
+- Mode B+B (HQ): chaîne Mode B + second passage Restore (même principe que A+A)
+- Mode C+A (HQ): Clamp_Highlights → Upscale_Denoise_CNN_x2_VL → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Restore_CNN_M → Upscale_CNN_x2_M
+- Modes secondaires: A→A+A, B→B+B, C→C+A — réservés aux ratios d'upscale x2 ou plus — variantes libres: B+A, A+B, B+A+A (non officielles)
+- Modes Fast (GPU modestes) — tailles: Mode A (Fast): Clamp_Highlights → Restore_CNN_M → Upscale_CNN_x2_M → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_S; Mode B (Fast): Clamp_Highlights → Restore_CNN_Soft_M → Upscale_CNN_x2_M → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_S; Mode C (Fast): Clamp_Highlights → Upscale_Denoise_CNN_x2_M → AutoDownscalePre_x2 → AutoDownscalePre_x4 → Upscale_CNN_x2_S — profile=gpu-hq dans ces blocs
+- Raccourcis input.conf documentés: CTRL+1 = Mode A (HQ), CTRL+2 = Mode B (HQ), CTRL+3 = Mode C (HQ), CTRL+4 = Mode A+A (HQ), CTRL+5 = Mode B+B (HQ), CTRL+6 = Mode C+A (HQ), CTRL+0 = off (change-list glsl-shaders clr)
+- Conditions //!WHEN: Anime4K_Upscale_CNN_x2_M: //!HOOK MAIN, //!WHEN OUTPUT.w MAIN.w / 1.200 > OUTPUT.h MAIN.h / 1.200 > * (upscale ≥ 1,2x); Anime4K_Restore_CNN_M: //!HOOK MAIN, sans condition de taille; Anime4K_AutoDownscalePre_x2: //!HOOK MAIN, //!WHEN OUTPUT.w NATIVE.w / 2.0 < OUTPUT.h NATIVE.h / 2.0 < * OUTPUT.w NATIVE.w / 1.2 > OUTPUT.h NATIVE.h / 1.2 > * *; Anime4K_AutoDownscalePre_x4: //!HOOK MAIN, //!WHEN OUTPUT.w NATIVE.w / 4.0 < OUTPUT.h NATIVE.h / 4.0 < * OUTPUT.w NATIVE.w / 2.4 > OUTPUT.h NATIVE.h / 2.4 > * *
+- Android: player ≥ juin 2021 requis; bug connu player-android: max(a, 0) avec a en vec4 ne compile pas → remplacer par max(a, vec4(0)) / max(a, vec4(0.0)), sinon écran bleu; config Android fonctionnelle citée: vo=gpu-next, gpu-api=opengl, gpu-context=android, hwdec=mediacodec-copy, hwdec-codecs=all, vd-lavc-threads=4, dither-depth=auto
+- Fichiers (releases): FSRCNNX_x2_8-0-4-1.glsl (8 filtres), FSRCNNX_x2_16-0-4-1.glsl (16 filtres), FSRCNNX_x2_8-0-4-1_LineArt.glsl (variante LineArt, dataset lignes plates uniquement), FSRCNNX_x2_16-0-4-1_LineArt.glsl (nom cité dans des configs; présence en release non vérifiée); anciens (releases 1.0 et antérieures): FSRCNN_x2_r2_32-0-2.glsl, FSRCNN_x2_r2_16-0-2.glsl, FSRCNN_8-0-2_x2.glsl; version 0-4-1; réseaux entraînés avec --distort=True (réduction de légers artefacts de compression); variante « strong compression artifacts » citée dans la release (fichier séparé, nom non vérifié)
+- Conditions et options: //!WHEN OUTPUT.w LUMA.w / 1.2 > OUTPUT.h LUMA.h / 1.2 > * (upscale ≥ 1,2x); fbo-format=rgba16f (rgba16hf pour Vulkan et d3d11) — requis; profile=gpu-hq; chaîne type: FSRCNNX_x2_8-0-4-1.glsl (luma x2) → SSimDownscaler.glsl (downscale) → KrigBilateral.glsl (chroma); scale=spline36 (ou ewa_lanczos), cscale=spline36, dscale=mitchell, dither-depth=auto, correct-downscaling=yes, linear-downscaling=yes (ou no avec SSimDownscaler), sigmoid-upscaling=yes, deband=yes; pour SSimDownscaler: dscale=lanczos, linear-downscaling=no
+- Modèle: Architecture — Blocs / couches — Filtres — Paramètres — Usage
+- R16F96: R — 16 blocs résiduels — 96 — ~4 M — Reconstruction max, non temps réel
+- R8F64: R — 8 blocs résiduels — 64 — ~926 k — Non temps réel, équilibré
+- C4F32: C — 4 couches — 32 — ~48 k — Temps réel si matériel suffisant
+- C4F16: C — 4 couches — 16 — ~12 k — Temps réel, léger
+- C: convolutions + une longue connexion skip; ONNX + GLSL — R: plus profond, blocs résiduels + short-skip; ONNX uniquement
+- Suffixes: Sans suffixe: doubleur luma neutre 2x; DS: doubleur luma, débruite + accentue (denoise and sharpen); DN: doubleur luma, débruite + adoucit (denoise and soften); Chroma: reconstruction chroma; contenu 4:2:0 BT.709 YCbCr; chroma à upscaler en bilinéaire d'abord; Chroma_DN: reconstruction + débruitage chroma; contenu 4:2:0 BT.709 YCbCr bruité; chroma en bilinéaire d'abord; JPEG444: nettoyage artefacts JPEG; JPEG 4:4:4; modèle 1x RGB; JPEG420: nettoyage artefacts JPEG + corrige le sous-échantillonnage chroma; JPEG 4:2:0; modèle 1x RGB
+- Fichiers GLSL (GLSL/): ArtCNN_C4F16.glsl, ArtCNN_C4F16_DN.glsl, ArtCNN_C4F16_DS.glsl, ArtCNN_C4F32.glsl, ArtCNN_C4F32_DN.glsl, ArtCNN_C4F32_DS.glsl, / (modèles expérimentaux); anciens / Legacy: ArtCNN_Legacy_C4F16_DS_YCbCr.glsl, ArtCNN_Legacy_C4F16_RGB.glsl, ArtCNN_Legacy_C4F16_YCbCr.glsl; modèles ONNX uniquement (pas de GLSL): ArtCNN_R8F64, ArtCNN_R16F96, ArtCNN_R8F64_Chroma, ArtCNN_R8F64_Chroma_DN, ArtCNN_R8F64_JPEG444, ArtCNN_R8F64_JPEG420, ArtCNN_R8F64_JPEG444_YCbCr (expérimental), ArtCNN_R8F64_JPEG420_YCbCr (expérimental); ArtCNN_R16F96_Chroma: retiré (gain insuffisant vs R8F64)
+- Conditions (ArtCNN_C4F16.glsl): Passes: Conv2D, Conv2D-1-ReLU, Conv2D-2-ReLU, Conv2D-3-ReLU (+ passes suivantes); //!HOOK LUMA, //!WIDTH LUMA.w 2.0 *, //!HEIGHT LUMA.h 2.0 *, //!COMPONENTS 4; //!WHEN OUTPUT.w LUMA.w / 1.3 > OUTPUT.h LUMA.h / 1.3 > * (upscale ≥ 1,3x); compute shader; F16 = 16-bit float, F32 = 32-bit float; limite d3d11: seuls les builds C4F16 fonctionnent (C4F32 et _CMP dépassent les limites de constant-buffer / shared memory)
+- player.conf: vo=gpu-next; glsl-shader="path/to/shader/ArtCNN_C4F32.glsl" (un seul modèle à la fois; les combiner n'a pas de sens); mesures citées (2x, image anime): ArtCNN-C4F32 35,63 dB / 7,2 ms; ArtCNN-C4F16 34,42 dB / 2,0 ms (RTX 4090, CuNNy)
+- Conditions: Downscaling I: //!WHEN NATIVE_CROPPED.h OUTPUT.h <; Downscaling II: //!WHEN NATIVE_CROPPED.w OUTPUT.w <; var: //!WHEN NATIVE_CROPPED.h OUTPUT.h <; final pass: //!WHEN NATIVE_CROPPED.h OUTPUT.h < — actif uniquement en upscale (source < sortie)
+- Paramètres: Kernel(x) = MN(0.334, 0.333, abs(x)) — Mitchell, B=0,334, C=0,333 (2 occurrences, passes I et II); taps = 2.0 (passes I et II); spread = 1.0 / 4.0 (passe var); oversharp = 0.5 (final pass); taps = 3.0, Kernel(x) = cos(acos(-1.0)*(x)/taps) — noyau Hann (final pass); Luma(rgb) = dot(rgb*rgb, vec3(0.2126, 0.7152, 0.0722))
+- Options associées: scale=haasnsoft, dscale=mitchell, cscale=ewa_lanczossoft
+- Variantes de Kernel (à éditer dans le fichier, 2 occurrences de #define Kernel(x) MN(0.334, 0.333, abs(x))): Catmull-Rom: MN(0, 0.5, abs(x)); Mitchell: MN(0.334, 0.333, abs(x)); Robidoux: MN(0.3782, 0.3109, abs(x))
+- Conditions: L2 pass 1: //!WHEN NATIVE_CROPPED.h POSTKERNEL.h >; L2 pass 2: //!WHEN NATIVE_CROPPED.w POSTKERNEL.w >; mean & R: //!WHEN NATIVE_CROPPED.h POSTKERNEL.h >; final pass: //!WHEN NATIVE_CROPPED.h POSTKERNEL.h > — actif uniquement en downscale (source > sortie)
+- Paramètres: L2 pass: Kernel(x) = MN(.0,.5, abs(x)) — Catmull-Rom, B=0, C=0,5; taps = 2.0; axis = 1 puis axis = 0; offset = vec2(0,0); variante /23 (deus0ww): Kernel(x) = MN(0.3782157550939987, 0.3108921224530007, abs(x)) — Robidoux; Luma(rgb) = dot(rgb, vec3(0.212655, 0.715158, 0.072187)); mean & R: oversharp = 0.0, sigma_nsq = 10. / (255.*255.), locality = 2.0, Kernel(x) = pow(1.0 / locality, abs(x)), taps = 3.0; final pass: locality = 2.0, Kernel(x) = pow(1.0 / locality, abs(x)), taps = 3.0, Gamma(x) = pow(x, vec3), GammaInv(x) = pow(clamp(x, 0.0, 1.0), vec3(2.0))
+- Options associées: dscale=mitchell, linear-downscaling=no — réglé pour Mitchell + linear-downscaling=no
+- 3 passes: 1. Downscaling Y pass 1; 2. Downscaling Y pass 2; 3. Upscaling UV
+- Conditions (les 3 passes): //!HOOK CHROMA, //!WHEN CHROMA.w LUMA.w < (chroma < luma, ex. 4:2:0)
+- Pass 1: //!BIND LUMA, //!BIND HOOKED, //!SAVE LOWRES_Y, //!WIDTH LUMA.w, axis = 1, offset = vec2(0), Kernel(x) = dot(vec3(0.42659, -0.49656, 0.076849), cos(vec3(0, 1, 2) * acos(-1.) * (x + 1.)))
+- Pass 2: //!BIND LOWRES_Y, //!BIND HOOKED, //!SAVE LOWRES_Y, axis = 0, offset = vec2(0), même Kernel(x)
+- Pass 3 (Upscaling UV): //!BIND HOOKED, //!BIND LUMA, //!BIND LOWRES_Y, //!WIDTH LUMA.w, //!HEIGHT LUMA.h — sigma_nsq = 256.0 / (255.0 * 255.0), N = 8, bitnoise = 1.0 / (2.0 * 255.0), noise = 0.05, chromaOffset = vec2(0.0, 0.0), lumaOffset = (-vec2(0.0, 0.0) * LUMA_size * CHROMA_pt) (pass 1), taps = 3, Kernel(x) = cos(acos(-1.0) * (x) / float(taps)) — noyau Hann, radius = 1.5, localVar, Var = localVar + total.z
+- Options associées: cscale=mitchell, sigmoid-upscaling=yes — remplacé par CfL_Prediction dans classicjazz/player-config (benchmarks supérieurs, pas de problème chromaloc)
+- CfL_Prediction.glsl — auteur: João Chrisóstomo, 2023, MIT — //!HOOK CHROMA, //!WHEN CHROMA.w LUMA.w < — 4 passes: 1. Chroma From Luma Prediction (Hermite 1st step, Downscaling Luma) — //!BIND LUMA, //!BIND HOOKED, //!SAVE LUMA_LOWRES, //!WIDTH CHROMA.w, //!HEIGHT CHROMA.h; 2. Chroma From Luma Prediction (Hermite 2nd step, Downscaling Luma); 3. Chroma From Luma Prediction (Upscaling Chroma) — //!BIND CHROMA, //!BIND LUMA, //!BIND LUMA_LOWRES; 12 pixels chroma, 12 pixels luma, comp_wd (distance); chroma_min / chroma_max (clamp); 4. Chroma From Luma Prediction (Smoothing Chroma) — paramètres //!PARAM: chroma_offset_x — TYPE float, défaut 0.0; chroma_offset_y — TYPE float, défaut 0.0; distance_coeff — TYPE float, MINIMUM 0.0; intensity_coeff — TYPE float, MINIMUM 0.0 (valeurs par défaut de distance_coeff / intensity_coeff: non relevées dans le fichier lu)
+- CfL_Prediction_Lite.glsl — même auteur, version légère — 2 étapes: Downscaling Luma → Upscaling Chroma — //!WHEN CHROMA.w LUMA.w < — paramètres réglables (préréglés dans le fichier, lignes 55-57): ar_strength (force anti-ringing), mix_coeff (balance spatial / statistique), corr_exponent (poids de la corrélation luma-chroma) — valeurs numériques par défaut: non vérifiées — usage cité: anime, sports, systèmes peu puissants
+- //!HOOK OUTPUT, //!BIND HOOKED, //!DESC adaptive-sharpen — conçu pour usage post-resize — exigences: entrée gamma-corrigée, cible de rendu en virgule flottante
+- Paramètres (#define, second pass): curve_height = 1.0 — contrôle principal de la force [>0]; overshoot_ctrl = false — autorise un overshoot plus élevé sur les pixels de bord; curveslope = 0.5 — pente de la courbe d'accentuation; L_compr_low = 0.167 — compression des hautes lumières, défaut (~6x); L_compr_high = 0.334 — compression des hautes lumières, entouré de bords (~3x); D_compr_low = 0.250 — compression des ombres, défaut (4x); D_compr_high = 0.500 — compression des ombres, entouré de bords (2x); scale_lim = 0.1 — changement max absolu avant compression [>0.01]; scale_cs = 0.056 — pente de compression au-dessus de scale_lim; pm_p = 1.0 — exposant de la moyenne de puissance [>0–1.0]
+- Variantes de fichiers citées dans les configs: adaptive-sharpen.glsl, Adaptive-sharpen-0.30.glsl, adasharp_luma.glsl (le nombre = curve_height) — ordre des passes important: ordre inversé ou canal alpha tronqué = écran vert
+- AMD FidelityFX CAS v1.2 (port player par agyild): //!HOOK LUMA (2 passes: linéarisation, upsampling + sharpening); aussi variante //!HOOK OUTPUT — //!PARAM Sharpness — TYPE CONSTANT float, MINIMUM 0.0, MAXIMUM 1.0, défaut 0.0 — //!PARAM BetterDiagonals (plage non relevée) — //!PARAM UsePreciseMath (ancien nom CAS_GO_SLOWER) — //!WHEN OUTPUT.w OUTPUT.h * LUMA.w LUMA.h * > (upscale uniquement) — //!WIDTH / //!HEIGHT: jusqu'à 2x (au-delà, scalers player) — ancienne variante: #define SHARPENING 1.0 (0.0–1.0), #define CONTRAST 0.0 (0.0–1.0)
+- glsl-shader=<fichier> — charge un shader (remplace la liste)
+- glsl-shaders=<fichier1;fichier2;...> — liste de shaders, séparateur; (Unix:: dans input.conf entre guillemets)
+- glsl-shaders-append=<fichier> — ajoute un shader à la liste
+- glsl-shaders-clr — vide la liste
+- glsl-shader-opts=<param=valeur,...> / glsl-shader-opts-append=<param=valeur> — paramètres //!PARAM des shaders
+- profile=<nom> — high-quality, fast; gpu-hq = ancien alias déprécié de high-quality
+- profile-cond=<condition> — profil conditionnel (ex. get("") == "bt.2020", width, height)
+- profile-restore=copy / copy-equal
+- profile-desc=<description>
+- include=~~/hdr-toys.conf
+- Chemins Android player-android: /storage/emulated/0/Android/data/is.xyz.player/files/shaders/
+- Chemins Android génériques: ///shaders/
+- ~~/ = dossier de config player
+- Profils conditionnels (exemples documentés): [4K] — hauteur ≥ 2160: CfL_Prediction + SSimSuperRes; pas de ravu-zoom; [1080p-1440p] — hauteur ≥ 1080 et < 2160: ravu-zoom + CfL_Prediction + SSimSuperRes; profile-cond avec width, height,,, file-format
+- vo=<driver> — gpu, gpu-next (défaut depuis player 0.41), libplayer, mediacodec_embed, vdpau, vaapi, dmabuf-wayland, null, caca, sdl, x11, wayland, drm, kitty, tct
+- gpu-api=<type1,type2,...> — auto (défaut), opengl, vulkan, d3d11
+- gpu-context=<context1,context2,...> — android, d3d11, angle, x11, wayland, dxinterop, drm, x11egl
+- opengl-es=<mode> — auto (défaut), yes (GLES uniquement), no (GL desktop uniquement)
+- fbo-format=<fmt> — rgb8, rgb10, rgb10_a2, rgb16, rgb16f, rgb32f, rgba12, rgba16, rgba16f, rgba16hf, rgba32f
+- spirv-compiler=<compiler> — compilateur SPIR-V (Vulkan / d3d11); gpu-debug=yes; opengl-pbo, opengl-glfinish, opengl-swapinterval
+- hwdec=<api1,api2,...|no|auto|auto-copy|auto-safe|auto-unsafe> — valeurs d'API: mediacodec, mediacodec-copy, mediacodec_embed, vaapi, vdpau, nvdec, d3d11va, d3d11va-copy, dxva2, videotoolbox, vulkan, cuda, drm, rkmpp — mediacodec: requiert vo=gpu --gpu-context=android ou vo=mediacodec_embed (Android uniquement) — mediacodec-copy: copie les frames vers OpenGL — requis pour que les shaders GLSL traitent la vidéo
+- hwdec-codecs=<codec1,codec2,...|all> — ex. h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1; hwdec-extra-frames=<auto|N>; hwdec-image-format=<name>; hwdec-software-fallback=<yes|no|N>; hwdec-threads=<N>; vd-lavc-fast=yes, vd-lavc-skiploopfilter=<skip|nonref|bidir|nonkey|all>, vd-lavc-threads=<N>
+- profile=high-quality — scale=ewa_lanczossharp + ajustements hdr-peak-percentile, hdr-contrast-recovery; profile=fast — scale=bilinear, pas de dithering, pas de linear/sigmoid, pas de détection de pic HDR par frame; gpu-hq — ancien alias déprécié de high-quality; vérification locale: player --show-profile=high-quality
+- scale=<filter> — upscale luma. Défaut: lanczos. Profil fast: bilinear. Profil high-quality: ewa_lanczossharp.
+- cscale=<filter> — upscale chroma. Si non défini, suit scale. Ignoré si image non sous-échantillonnée.
+- dscale=<filter> — downscale. Défaut: hermite.
+- tscale=<filter> — interpolation temporelle (frames), seulement si interpolation=yes. Défaut: oversample.
+- Valeurs documentées (manuel): bilinear, lanczos, ewa_lanczos, ewa_lanczossharp, ewa_lanczos4sharpest, mitchell, hermite, catmull_rom, oversample, linear
+- Valeurs tscale courantes: oversample, linear, catmull_rom, mitchell, gaussian, bicubic (ordre net → flou)
+- Liste complète: player --scale=help, player --tscale=help
+- Détails filtres: mitchell — B=, C=, support rayon 2.0; réglables via scale-param1 / scale-param2; catmull_rom — B=0.0, C=0.5; hermite — B=0.0, support rayon 1.0; ewa_lanczos — alias jinc-windowed jinc; rayon via scale-radius; ewa_lanczos4sharpest — anti-ringing intégré sur vo=gpu-next; lanczos — alias sinc-windowed sinc; taps via scale-radius
+- scale-param1=<value>, scale-param2=<value>, cscale-param1, cscale-param2, dscale-param1, dscale-param2, tscale-param1, tscale-param2 — défaut default
+- scale-blur=<value>, cscale-blur, dscale-blur, tscale-blur
+- scale-clamp=<0.0-1.0>, cscale-clamp, dscale-clamp, tscale-clamp — défaut 0.0, sauf tscale-clamp = 1.0
+- scale-radius=<value>, cscale-radius, dscale-radius, tscale-radius
+- scale-antiring=<value>, cscale-antiring, dscale-antiring, tscale-antiring — défaut 0.0; dscale-antiring désactivé pour filtres séparables
+- scale-taper=<value>, scale-wtaper, dscale-taper, dscale-wtaper, cscale-taper, cscale-wtaper, tscale-taper, tscale-wtaper
+- scale-window=<window>, cscale-window, dscale-window, tscale-window
+- scale-wparam=<window>, cscale-wparam, dscale-wparam, tscale-wparam
+- scaler-resizes-only
+- correct-downscaling=<yes|no>; linear-downscaling=<yes|no>; sigmoid-upscaling=<yes|no>; sigmoid-center=<value>; sigmoid-slope=<value>; linear-upscaling=<yes|no> (option citée dans le manuel, section )
+- dither-depth=<N|no|auto> — défaut auto; no = pas de dithering; 8 = dither 8 bits; dither=<fruit|ordered|error-diffusion|no> — défaut fruit; dither-size-fruit=<2-8> — défaut 6 (matrice 64x64); temporal-dither=<yes|no>; error-diffusion=<kernel> — requiert compute shaders + shared memory; repli fruit si insuffisant
+- Pas de réglage UI pour scale/scaler, dither, dither-depth, sigmoid-upscaling, linear-scaling, correct-downscaling, tone-mapping-mode (hable/mobius…), hdr-peak-percentile: seulement via player.conf (, gamut-mapping-mode cédables)
+- Activer Anime4K: (défaut non)
+- Mode Anime4K: OFF (défaut), A, B, C, A+, B+, C+
+- A: Restore CNN → Upscale CNN x2 → AutoDownscalePre x2 → Upscale CNN x2
+- B: Restore CNN Soft → Upscale CNN x2 → AutoDownscalePre x2 → Upscale CNN x2
+- C: Upscale Denoise CNN x2 → AutoDownscalePre x2 → Upscale CNN x2
+- A+: Restore → Upscale → AutoDownscalePre → Restore → Upscale
+- B+: Restore Soft → Upscale → AutoDownscalePre → Restore Soft → Upscale
+- C+: Upscale Denoise → AutoDownscalePre → Restore → Upscale
+- Toujours en premier
+- Qualité Anime4K: FAST (S), BALANCED (M, défaut), HIGH (L)
+- Shaders copiés: → stockage interne; chaîne jointe par
+- Fichiers utilisés
+- Activer shaders (shaders): — défaut: non
+- Profil shader (shaderProfile): MID-END, HIGH-END, CUSTOM — défaut: MID-END
+- Shader choisi (shader): nom, vide = aucun — défaut: vide
+- Shaders personnalisés (customShaders): liste de fichiers — défaut: vide
+- MID-END — Mode A (Fast)
+- MID-END — Mode B (Fast)
+- MID-END — Mode C (Fast)
+- MID-END — Mode A+A (Fast): Clamp_Highlights, Restore_CNN_VL, Upscale_CNN_x2_VL, Restore_CNN_M, Upscale_CNN_x2_M
+- MID-END — Mode B+B (Fast): Clamp_Highlights, Restore_CNN_Soft_VL, Upscale_CNN_x2_VL, Restore_CNN_Soft_M, Upscale_CNN_x2_M
+- MID-END — Mode C+A (Fast): Clamp_Highlights, Upscale_Denoise_CNN_x2_VL, Restore_CNN_M, Upscale_CNN_x2_M
+- HIGH-END — Mode A (HQ): Clamp_Highlights, Restore_CNN_VL, Upscale_CNN_x2_VL, AutoDownscalePre_x2, AutoDownscalePre_x4, Upscale_CNN_x2_M
+- HIGH-END — Mode B (HQ): Clamp_Highlights, Restore_CNN_Soft_VL, Upscale_CNN_x2_VL, AutoDownscalePre_x2, AutoDownscalePre_x4, Upscale_CNN_x2_M
+- HIGH-END — Mode C (HQ): Clamp_Highlights, Upscale_Denoise_CNN_x2_VL, AutoDownscalePre_x2, AutoDownscalePre_x4, Upscale_CNN_x2_M
+- HIGH-END — Mode A+A (HQ): Clamp_Highlights, Restore_CNN_VL, Upscale_CNN_x2_VL, Restore_CNN_M, AutoDownscalePre_x2, AutoDownscalePre_x4, Upscale_CNN_x2_M
+- HIGH-END — Mode B+B (HQ): Clamp_Highlights, Restore_CNN_Soft_VL, Upscale_CNN_x2_VL, AutoDownscalePre_x2, AutoDownscalePre_x4, Restore_CNN_Soft_M, Upscale_CNN_x2_M
+- HIGH-END — Mode C+A (HQ): Clamp_Highlights, Upscale_Denoise_CNN_x2_VL, AutoDownscalePre_x2, AutoDownscalePre_x4, Restore_CNN_M, Upscale_CNN_x2_M
+- Installation Anime4K: téléchargement zip Anime4K v4.0.1, import, suppression
+- Import shader: fichiers
+- Pas d'autre upscaler embarqué: FSRCNNX, ArtCNN: absents du code
+- Télécharger les shaders: bouton — ~17 Mo, fichier (dépôt, dossier)
+- Activer les shaders (Enable Shaders): (défaut: non) — nécessite le moteur MediaKit; si activé sans choix, mode B sélectionné
+- Supprimer les shaders (Delete Shaders): bouton
+- Profil appareil (Device Performance Tier / Choose Shader Profile): MID-END, HIGH-END — suffixe du shader: (Fast) en MID-END, (HQ) en HIGH-END
+- Mode de shader (Shader Mode): Default (aucun shader), Mode A, Mode B, Mode C, Mode A+A, Mode B+B, Mode C+A — noms des shaders:; A = lignes, B = doux, garde le grain, C = débruitage + upscale, A+A = plus lourd, B+B = lourd, C+A = propre puis net
+- Presets de couleurs (Color Preset / currentVisualProfile): natural (défaut), vivid, cinema, anime_soft (Soft), warm, cool, anime_4k, cinema_hdr, vivid_pop, dark, grayscale — chaque preset: 3 couleurs
+- Raccourcis clavier (Desktop uniquement): CTRL+1 = Mode A, CTRL+2 = Mode B, CTRL+3 = Mode C, CTRL+4 = Mode A+A, CTRL+5 = Mode B+B, CTRL+6 = Mode C+A, CTRL+0 = réinitialiser / effacer les shaders
+- Style Anime4K: off (défaut) — choix: off, a = Sharpen, b = De-blur, c = Denoise
+- Niveau GPU: mid — choix: mid, high
+- Fichiers téléchargés à la demande (~0,8 Mo, dossier, 11 fichiers)
+- Chaînes Mid: Clamp_Highlights → Restore_CNN_M / Restore_CNN_Soft_M / Upscale_Denoise_CNN_x2_M → Upscale_CNN_x2_M
+- Chaînes High (VL): mêmes + AutoDownscalePre_x2, AutoDownscalePre_x4, Upscale_CNN_x2_M
+- Scalers associés: sans amélioration lanczos, dscale hermite; haute qualité spline36, dscale mitchell; sinon bilinear
+- Rendu gpu-next quand l'amélioration est active
+- SubtitleAssOverride: No, Yes, Scale, Force, Strip — menu déroulant 5 voies (v0.5.214)
+
+## 4. HDR / Tone mapping
+
+- Sortie HDR écran (hdr_screen_output): — false
+- Mode HDR écran (hdr_screen_mode): OFF, Linear Passthrough (hdr-toys, défaut à la 1re activation), BT.2100 PQ (HDR10), BT.2100 HLG, BT.2020 (gamut), Linear HDR (natif player, inverse tone mapping = yes verrouillé, tone mapping = clip verrouillé) — Linear Passthrough / Off
+- Dernier mode HDR sélectionné (hdr_last_selected_mode): BT.2100 PQ, BT.2100 HLG, BT.2020, Linear — BT.2020
+- Boost SDR vers HDR (boost_sdr_to_hdr): — pousse le SDR dans la plage HDR (pipeline Linear HDR) — true
+- Chaînes de shaders hdr-toys: BT.2100 PQ: clip_both + pq_inv + astra + bottosson + bt1886; BT.2100 HLG: idem avec hlg_inv; BT.2020: bt1886_inv + bottosson + bt1886; Linear Passthrough: clip_both + pq_inv + astra + pq (sans gamut mapping), contrast_ratio=1000000, reference_white = pic écran (plafonné à 1000 nits, 1000 si non déclaré)
+- Profils hdr-toys internes: BT_2100_PQ (bt.2100-pq, target-prim bt.2020, target-trc pq; clip_both, pq_inv, astra, bottosson, bt1886; auto_exposure_limit_positive=1.02), BT_2100_HLG (hlg_inv, astra, bottosson, bt1886), BT_2020 (bt1886_inv, bottosson, bt1886), LINEAR (bt.2020 / linear)
+- Shaders hdr-toys embarqués: 8 fichiers (/hdr-toys/) / 77 shaders GLSL (/hdr-toys/): gamut-mapping 4, tone-mapping 8, transfer-function 10 (+ 42 profils log), utils 13
+- Liquid Glass en HDR (liquid_glass_in_hdr):, avec avertissement — false
+- Options player possédées par le contrôleur HDR: target-colorspace-hint, target-colorspace-hint-mode, target-prim, target-trc, target-peak, inverse-tone-mapping, tone-mapping, hdr-compute-peak, hdr-reference-white (= 203), tone-mapping-visualize (= no), glsl-shader-opts
+- HdrToys — Activer (enable_hdrtoys): — Non
+- HdrToys — Tone mapping (hdrtoys_tone_mapping): ASTRA, BT2390, Reinhard, Linear — ASTRA
+- HdrToys — Gamut mapping (hdrtoys_gamut_mapping): Bottosson, Clip, Jedypod — BOTTOSSON
+- HdrToys — Fonctionnement: Injecte un profil conditionnel dans player.conf ([bt.2100-pq], profile-cond = primaries bt.2020 et gamma pq) avec la chaîne: clip_both → pq_inv → tone mapping → gamut mapping → bt1886; shaders embarqués: tone-mapping (astra, bt2390, bt2446a, bt2446c, linear, reinhard, st2094-10, false), gamut-mapping (bottosson, clip, jedypod, false), transfer-function (pq, bt1886, bt709, hlg, srgb, log: ACES, Apple Log, ARRI LogC3/C4, Canon CLog2/3, DaVinci, DJI D-Log, Fuji F-Log/2, GoPro, Kodak Cineon, Leica, Nikon N-Log, Panasonic V-Log, RED Log3G10, Sony S-Log2/3), utils (clip, exposure, invert, lut, range, transform…)
+- HDR10+: Via moteur, selon codecs matériels
+- Installation: copier shaders, scripts, hdr-toys.conf dans le dossier de config; ajouter include=~~/hdr-toys.conf à player.conf; ne pas définir target-peak, icc-profile ou options similaires dans player.conf; vo=gpu-next obligatoire; syntaxe.hook (libplacebo)
+- En-tête: target-colorspace-hint=no, tone-mapping=clip, gamut-mapping-mode=clip
+- [bt.2100-pq] — profile-cond=get("") == "bt.2020" and get("") == "pq", profile-restore=copy, target-prim=bt.2020, target-trc=pq — chaîne: → → → → — glsl-shader-opts-append=auto_exposure_limit_positive=1.02
+- [bt.2100-hlg] — profile-cond=... primaries == "bt.2020" and gamma == "hlg", target-prim=bt.2020, target-trc=hlg — chaîne: → → → →
+- [bt.2020] — profile-cond=... primaries == "bt.2020" and gamma == "bt.1886", target-prim=bt.2020, target-trc=bt.1886 — chaîne: → →
+- [linear] — profile-cond=get("file-format") == "exr_pipe" or "hdr_pipe" or "tiff_pipe", profile-restore=copy, vf=format:gamma=linear, deband=no, scale=bilinear, target-prim=bt.2020, target-trc=linear — chaîne: → → → → — glsl-shader-opts-append=spatial_stable_level=0, temporal_stable_duration=0, enable_metering=1 — ( commenté dans ce profil)
+- PTS, min_luma, max_luma, max_cll, max_fall, scene_max_r, scene_max_g, scene_max_b, scene_avg, max_pq_y, avg_pq_y: 0.0
+- reference_white: 1.0 / 1000.0 — 203.0
+- contrast_ratio: 0.0 / 100000000.0 — 1000.0
+- auto_exposure_anchor: 0.0 / 1.0 — 0.6
+- auto_exposure_limit_negative: 0.0 / 5.0 — 2.3
+- auto_exposure_limit_positive: 0.0 / 5.0 — 0.0
+- auto_exposure_limit_input: 0 / 1 — 1
+- exposure_value, exposure_value_offset: −64 / 64 — 0.0
+- shadow_weight: 0.0 / 1.0 — 0.4
+- shadow_overshoot: plage et défaut non relevés
+- Opérateurs tone-mapping/: astra.glsl, bt2390.glsl, bt2446a.glsl, bt2446b.glsl, bt2446c.glsl, false.glsl, linear.glsl, reinhard.glsl, st2094-10.glsl, st2094-40.glsl, st2094-50.glsl, uwa005-1.glsl — dynamic → JzCzhz, pic de frame; bt2390 → ICtCp, pic HDR; bt2446a → YCbCr, pic HDR; bt2446c → xyY, 1000 nits; reinhard → YRGB, pic HDR; hable → YRGB, pic HDR — L_hdr (pic HDR) défaut 1000 nits (set glsl-shader-opts L_hdr=N); L_sdr (pic SDR) défaut 203 nits (set glsl-shader-opts L_sdr=N) — remplacement d'opérateur: remplacer la ligne glsl-shader=~~// par bt2446c.glsl (ou autre)
+- gamut-mapping/: bottosson.glsl, bt2407-annex1.glsl, bt2407-annex2.glsl, bt2407-annex2-zcam.glsl, bt2407-annex3.glsl, bt2407-annex4.glsl, bt2407-annex4-zcam.glsl, bt2407-annex5.glsl, bt2407-annex6.glsl, clip.glsl, false.glsl, jedypod.glsl, xu.glsl — cités README: clip, jedypod, bottosson, lea, toru, false — clip = conversion exacte; les autres = formes de compression — écran non BT.709: remplacer toutes les lignes gamut-mapping/* par
+- transfer-function/: bt1886.glsl, bt1886_inv.glsl, bt709.glsl, bt709_inv.glsl, hlg.glsl, hlg_inv.glsl, pq.glsl, pq_inv.glsl, srgb.glsl, srgb_inv.glsl — sous-dossier log/ — écran: utiliser PQ au lieu de BT.1886, reference_white = pic de l'écran: glsl-shader=~~//, glsl-shader-opts-append=reference_white=1000, glsl-shader-opts-append=contrast_ratio=1000000
+- utils/: clip_alpha.glsl, clip_black.glsl, clip_both.glsl, clip_white.glsl, edge_detection.glsl, exposure.glsl, invert.glsl, iptpqc2.glsl, lut.glsl, pts.glsl, range.glsl, range_inv.glsl, transform.glsl
+- tone-mapping — auto (défaut: bt.2390 sur vo=gpu, spline sur vo=gpu-next), clip, mobius, reinhard, hable, bt.2390, gamma, linear, spline (gpu-next), bt.2446a (gpu-next), st2094-40 (gpu-next), st2094-10
+- tone-mapping-param, tone-mapping-knee-adaptation=0.0..1.0, tone-mapping-knee-minimum=0.0..0.5, tone-mapping-knee-maximum=0.5..1.0, tone-mapping-mode, tone-mapping-max-boost
+- target-peak=auto|nits — défaut auto; SDR = 203 nits; HDR = 203 × pic nominal de la fonction de transfert
+- target-prim, target-trc, target-colorspace-hint=yes|no
+- hdr-compute-peak=auto|yes|no — défaut auto; hdr-peak-percentile=0.0..100.0; hdr-contrast-recovery=0.0..1.0, hdr-contrast-smoothness=0.0..1.0; allow-delayed-peak-detect=yes|no — défaut no (gpu-next)
+- gamut-mapping-mode — auto (défaut), clip, perceptual (gpu-next), relative (gpu-next), saturation (gpu-next), absolute (gpu-next), desaturate, darken (gpu-next), warn, linear (gpu-next)
+- inverse-tone-mapping=yes|no; icc-profile=<fichier>, icc-profile-auto, icc-cache-dir
+- sharpen=<value> — unsharp masking, vo=gpu uniquement; >0 accentue, <0 floute
+
+## 5. Interpolation
+
+- Interpolation de mouvement (motion_interpolation_enabled): on/off — player --motion-interpolation, vo=gpu-next; nécessite Vulkan 1.2 / Android 10+, video-sync display-*; ne tourne pas avec MediaCodec embed — false
+- Cible FPS (motion_interpolation_mode / motion_interpolation_target_fps): AUTO (jusqu'au taux max de l'écran), FIXED: 60, 30, 24 fps (bornes internes 15–240, plafonné au taux écran) — AUTO / 60
+- États affichés: Interpolating, Passthrough, Waiting, Paused, Unsupported, … + source fps → sortie fps · Hz écran
+- Barrières: Build player requis, Vulkan 1.2 requis, gpu-next+Vulkan requis (bouton « Use GPU Next + Vulkan »), playerlib compatible, player.conf ne doit pas définir motion-interpolation, video-sync display-* requis, GPU avec compute requis
+- Bouton lecteur: MOTION_INTERPOLATION (si build compatible)
+- Interpolation (playerflow_frame_interpolation): oui / non — non
+- FPS cible (playerflow_target_fps): 48, 60, 72, 90, 96, 120, 144 — 120
+- Qualité (playerflow_quality): 0–100 — 60
+- API de calcul (playerflow_compute_api): Auto (0), OpenCL (1), Vulkan (2) — Auto
+- Soft Blend (débogage, playerflow_soft_blend_debug): oui / non — non
+- Visibility Resolver (débogage, playerflow_visibility_resolver_debug): oui / non — non
+- FPS effectif: Le FPS demandé est plafonné par la fréquence d'affichage (plus grand palier ≤ fréquence d'écran et ≤ cible)
+- Dimension max d'analyse (interne, selon FPS cible + qualité): ≥144 fps: 288–320; ≥120: 384–448; ≥96: 320–432; ≥72: 384–480; sinon 480–640; interpolé par la qualité, aligné sur 16
+- Rayon de recherche (interne): ≥144: 4 (qualité ≥75) / 3; ≥120: 5 / 4; ≥96: 6 / 5; sinon 8 / 6 (seuil qualité 60)
+- Boutons lecteur: FRAME_INTERPOLATION et FRAME_INTERPOLATION_FPS (FPS cible), ajoutables à la disposition des contrôles; la lecture reprend à la même position
+- Disponibilité: PLAYER: APK arm64-v8a uniquement; aussi disponible dans le lecteur Native/Media3
+- FPS réel: Affiché dans l'écran de statistiques, dans les deux moteurs
+- interpolation=<yes|no>; interpolation-threshold=<0..1,-1> — défaut 0.01; -1 = désactive la logique; interpolation-preserve=<yes|no> — défaut on (gpu-next uniquement)
+- video-sync=<mode> — audio (défaut), display-resample, display-resample-vdrop, display-resample-desync, display-tempo, display-vdrop, display-adrop, display-desync, desync
+- video-sync-max-video-change=<value>; video-sync-max-factor=<value> — défaut 5; display-fps-override=<Hz>; framedrop=<no|vo|decoder|decoder+vo>
+- Interpolation: absente (vérifié: aucune option tscale / video-sync / display-sync)
+- Mouvement fluide: (défaut non)
+- Mode d'interpolation: Anime (oversample, défaut), Cinéma (mitchell), Net (catmull_rom), Basse consommation (linear)
+- Limite FPS d'interpolation: entier (défaut 0 = aucune)
+- Réglages appliqués quand activée: tscale = mode choisi, interpolation = yes, video-sync = display-resample, interpolation-threshold = -1, video-sync-max-audio-change = 0.125, video-sync-max-video-change = 1, correct-pts = yes, gpu-dumb-mode = no, display-fps-override = taux de l'écran; décodage matériel: mediacodec-copy si gpu-next, sinon mediacodec,mediacodec-copy
+- Incompatible: Anime4K + gpu-next (Anime4K ignoré si gpu-next activé)
+- Essayer le décodage matériel (pref_try_hwdec): (oui)
+- Activer gpu-next (pref_gpu_next): (non) — vidéo violette possible si désactivé sur anciens téléphones
+- Debanding (pref_video_debanding): None (défaut), CPU, GPU
+- Utiliser le format YUV420P (use_yuv420p): (oui)
+- Mode de décodage matériel (feuille Plus, en lecture): Auto (auto-copy), Auto (auto), SW (no), HW (mediacodec-copy), HW+ (mediacodec)
+- Codecs matériels (librairie player): H.264, HEVC, MPEG-4, MPEG-2 Video, VP8, VP9, AV1
+- Décodeur (decoder): auto-safe, auto, sw, hw, hw-plus — défaut: auto (Android), sw (Linux), hw (iOS)
+- Mapping décodeur Android: sw = no; hw = mediacodec-copy; hw-plus = mediacodec; auto-safe = auto-safe; auto = auto
+- Sortie vidéo (videoOutput, Android): auto, gpu, gpu-next — défaut: auto
+- Rendu logiciel (softwareRender, hors mobile): — défaut: non
+- Sortie audio (audioOutput): auto + pilotes détectés (liste) — défaut: auto
+- Périphérique audio (audioDevice): auto + périphériques détectés — défaut: auto
+- Canaux audio (audioChannels): auto, stereo, 5.1, 7.1 — défaut: auto
+- Tampon (bufferMb): 16–512 Mo — défaut: 64 Mo
+- Correction de hauteur (pitchCorrection): — filtre scaletempo2=max-speed=8 — défaut: oui
+- Fixe moteur: network-timeout 60; demuxer-lavf-o seg_max_retry=300; cache-pause-initial yes; cache-pause-wait 8; demuxer-max-bytes 256MiB; cache-on-disk no (mobile)
+- Repli logiciel auto: bascule en logiciel après échec
+- Moteur de lecture (Player Engine, mobile uniquement): MediaKit (player) / Native Player — Android: ExoPlayer natif (PiP natif, HDR); iOS: AVPlayer natif (AirPlay, PiP natif, HDR) — défaut: MediaKit
+- Décodeur (Decoder, Android): HW+ (mediacodec-copy), HW (mediacodec), SW (no)
+- Décodeur (autres plateformes, à titre de repère): HW+/HW videotoolbox, SW no; Windows HW+ d3d11va-copy, HW d3d11va, SW no; Linux HW+ vaapi-copy, HW vaapi, SW no
+- Rendu vidéo (Video Renderer): Auto (GPU auto), GPU, GPU Next (Vulkan, expérimental, haute performance), MediaCodec Embed (Android uniquement, rendu direct sur surface)
+- Moteur audio (Audio Engine, Android): Auto (audiotrack), audiotrack, opensles
+- Moteur audio (autres plateformes): Windows Auto (WASAPI) / WASAPI / SDL; Auto (CoreAudio) / CoreAudio; Linux Auto (PulseAudio) / PulseAudio / ALSA / SDL
+- Utiliser Libass pour les sous-titres: (défaut: non) — nécessite le moteur MediaKit
+- Décodeur vidéo: copy (défaut) — choix: copy = Hardware+ (recommandé), direct = Hardware (plus rapide), sw = logiciel, auto
+- Mapping matériel: copy → mediacodec-copy, direct → mediacodec, sw → aucun, auto → auto-safe; anciens hw/hw+ migrés vers copy
+- Reprise avec décodeur logiciel en cas d'échec: oui (v2.3.7)
+- Sortie vidéo: auto — choix: auto, gpu, gpu-next, mediacodec_embed
+- Lecteur Android natif par défaut (v2.3.7), bascule possible vers le lecteur basé sur le moteur player
+- Lecteur TV natif: vrai
+- Mode décodeur TV: hardwareOnly (0), hardwareFirst (1), softwareFirst (2) — défaut effectif hardwareFirst (ancien réglage logiciel = vrai comme repli)
+- Repli automatique vers l'autre lecteur: faux
+- Lecteur externe: paquet externe vide par défaut (lecteur intégré utilisé); identifiant du lecteur Android intégré
+
+## 6. Mode Ambiant
+
+- Mode ambiant (ambient_enabled): — false
+- Style (ambient_style): Glow, Yo, Cinema, Echo, Mirror, Ambilight — Glow
+- Économiseur de batterie ambiant (ambient_battery_saver): — false
+- Profils rapides (par style): Fast / Balanced / High Quality
+- Glow — échantillons de flou (ambient_blur_samples): 4–64 (presets 8 / 18 / 24) — 12
+- Glow — rayon max / portée (ambient_max_radius): presets 0.15 / 0.28 / 0.35 — 0.15
+- Glow — intensité (ambient_glow_intensity): 0.1–4.0 (presets 1.2 / 1.45 / 1.5) — 1.2
+- Glow — saturation (ambient_sat_boost): 0–3 (presets 1.0 / 1.25 / 1.3) — 1.0
+- Glow — vignette (ambient_vignette_strength): 0–1 (presets 0.3 / 0.55 / 0.7) — 0.5
+- Glow — chaleur (ambient_warmth): −1…1 (presets 0.0) — 0.0
+- Glow — courbe de fondu (ambient_fade_curve): 0.2–5 (presets 1.2 / 1.7 / 1.8) — 1.5
+- Glow — opacité (ambient_opacity): 0–1 (presets 0.8 / 1.0 / 1.0) — 1.0
+- Glow — fondu de bord (ambient_glow_edge_blend): 0.005
+- Yo — fondu de bord (ambient_yo_edge_blend): 0.005
+- Ambilight (ambient_ambilight_*): blur 12 (presets /20), spread 0.12 (/0.15), intensité 1.0 (/1.1), saturation 1.0 (/1.05), chaleur 0.0, courbe 2.4, opacité 1.0, vignette 0.0; taps 4–32, vibrance 1.18×sat, échantillonnage B-spline bicubique, courbe double phase
+- Cinema (ambient_cinema_*): blur 14 (/22), spread 0.18 (/0.22), intensité 1.0 (/1.1), saturation 1.0, chaleur 0.0, courbe 1.15, opacité 1.0, vignette 0.0; fond diffusé large rayon, image entière agrandie, intensité ×0.88, vibrance 1.08×sat
+- Echo (ambient_echo_*): blur 9 (/15, forcé impair), spread 0.14 (/0.18), intensité 1.0 (/1.1), saturation 1.0, chaleur 0.0, courbe 1.8, opacité 1.0, vignette 0.0; onde anisotrope 2D, smear tangentiel + diffusion transverse, vibrance 1.15×sat, intensité ×0.85
+- Mirror (ambient_mirror_*): blur 3 (/5, forcé impair), spread 0.06 (/0.08), intensité 1.0 (/1.1), saturation 1.0, chaleur 0.0, courbe 2.0, opacité 1.0, vignette 0.0; réflexion UV repliée, barre du haut atténuée de 30 %, vibrance 0.92×sat, intensité ×0.55, roll-off 0.30
+- Communs aux 5 shaders: dither IGN anti-banding, chaleur multiplicative (R 1+0.12×, G 1+0.05×, B 1−0.15×, noir vrai préservé), roll-off hautes lumières 0.55, noir pur au-delà de la portée; pas de vitesse, pas de zones, pas de couleurs manuelles
+- Géométrie ambiante: panscan, zoom (2^zoom), pan, alignement, recentrage; barres détectées à 1 px près
+- Style d'ambiance (ambient_style): Glow, Cinema, Echo, Mirror, Yo — Glow
+- Détail des styles (code): Glow: halo échantillonné aux bords; Cinema: projection zoomée grand rayon (fond cinéma diffus); Echo: ondulations concentriques; Mirror: reflet façon table de verre; Yo: projection floue douce (type Yo Ambient Mode). Tout sauf Yo est rendu par la pipeline GLSL player
+- Activer l'ambiance (ambient_enabled): oui / non — non
+- Échantillons de flou (ambient_blur_samples): entier — 12
+- Rayon max (ambient_max_radius): flottant — 0,15
+- Intensité du halo (ambient_glow_intensity): flottant — 1,2
+- Boost de saturation (ambient_sat_boost): flottant — 1,0
+- Vignettage (ambient_vignette_strength): flottant — 0,5
+- Chaleur (ambient_warmth): flottant — 0,0
+- Courbe de fondu (ambient_fade_curve): flottant — 1,5
+- Opacité (ambient_opacity): flottant — 1,0
+- Économiseur de batterie ambiance (ambient_battery_saver): oui / non — non
+- Audio: mode ambiant (audio_ambient_mode): oui / non — oui
+- Audio: fond palette pochette (audio_palette_background): oui / non — oui
+- Bouton lecteur: AMBIENT_MODE (ajoutable aux contrôles)
+- Activer (ambient_enabled): Oui / Non — bascule via le bouton « Ambience Mode » du lecteur (pas d'interrupteur dans les Réglages) — Non
+- Fonctionnement (code, non réglable par l'utilisateur): Capture PixelCopy de la surface vidéo toutes les 250 ms (bitmap 32×18); 4 couleurs moyennes des bords (gauche, droite, haut, bas; pixels noirs de letterbox ignorés, seuil > 15); saturation boostée ×1,35 (plafonnée 0,25–1,0), luminosité ×0,95 (plafonnée 0,30–0,80); lueur en dégradé sur les marges uniquement en mode Fit (ou ratio personnalisé), alpha 0,55, transition de couleur 400 ms; suit zoom, pan et ratio en direct; s'estompe si zoom < 0
+- Aucun réglage utilisateur: pas de styles, pas de flou (blur), pas de rayon, pas d'intensité, pas de saturation, pas de vignette, pas de chaleur, pas de courbe, pas d'opacité, pas de presets — ces paramètres n'existent pas dans le code (vérifié dans AmbientController.kt, AmbientGlowOverlay.kt, AmbientColors.kt, PlayerPreferences.kt)
+
+## 7. Filtres vidéo / Couleurs / Post-traitement
+
+- Debanding (debanding): None, CPU, GPU — CPU bloqué en HW+ (HwPlusGuard); CPU = gradfun — None
+- Deband — itérations (deband_iterations): 0–16 — 1
+- Deband — seuil (deband_threshold): 0–200 — 48
+- Deband — portée (deband_range): 1–64 — 16
+- Deband — grain (deband_grain): 0–200 — 32
+- Deband player natif: deband=yes/no, deband-iterations=0..16 (défaut 1; >4 pratiquement inutile), deband-threshold=0..4096 (défaut 48), deband-range=1..64 (défaut 16), deband-grain=0..4096 (défaut 32)
+- Luminosité / Saturation / Gamma / Contraste / Teinte (filter_brightness, filter_saturation, filter_gamma, filter_contrast, filter_hue): entiers −100…+100 — 0
+- Netteté (filter_sharpness): entier −10…+10 (propriété player sharpen); −5…+5 — 0
+- Presets intégrés (12, FilterPreset): None (0,0,0,0,0,0); Vivid (lum 5, sat 25, con 15); Warm Tone (5,10,5,5,15); Cool Tone (0,5,10,0,−15); Soft Pastel (10,−15,−10,5); Cinematic (−5,−10,20,−5,5); Dramatic (−10,15,30,−10); Night Mode (−20,−5,5,−10); Nostalgic (5,−20,10,0,20); Ghibli Style (8,15,−5,5,5); Neon Pop (5,40,20); Deep Black (−15,5,25,−15) — ordre (luminosité, saturation, contraste, gamma, teinte), netteté 0 partout — None
+- Presets personnalisés (filter_custom_presets): nom (max 24 caractères, unicité insensible à la casse) + les 6 valeurs ci-dessus, stockés en JSON — liste vide
+- Post-traitement (pp_enabled): — false
+- Preset (pp_preset, 14): None, Natural, Vivid, Anime, Clean, CelShaded, Cartoon, Cinematic, Dreamy, Retro, Bloom, Scanlines, WhiteBalance, Film — None
+- Chaînes par preset: Natural: NaturalColors; Vivid: NaturalColors+Levels; Anime: Denoise+Sharpen; Clean: Denoise+Deband+Sharpen; CelShaded: CelShading; Cartoon: CartoonSoft; Cinematic: Bloom+FilmicCurve+SplitToning+FilmGrain+Vignette; Dreamy: Blur+Bloom; Retro: ChromaticAberration+CRT+Vignette; Bloom: Bloom; Scanlines: Scanlines; WhiteBalance: WhiteBalance; Film: (FilmGrain et associés)
+- Effets et sous-paramètres (défauts): NaturalColors: luma 1.2, chroma 1.2; Levels: noir entrée 0.0, blanc entrée 1.0, gamma 1.0, noir sortie 0.0, blanc sortie 1.0; Sharpen: quantité 0.6; Bloom: rayon 1.0, quantité 0.6; ColorGrade: saturation 1.0, luminosité 1.0, contraste 1.0, gamma 1.0; Denoise: force 0.1, rayon 1.0, courbe 1.0; CelShading: bandes 4.0, contraste de bande 0.5, bord de bande 0.15, détail 0.6, force contour 0.8, seuil contour 0.18, saturation 1.25; FilmicCurve: exposition 1.0, toe 1.2, shoulder 1.2, quantité 0.7; Blur: rayon 4.0, force 1.0, taille de focus 0.0, douceur de focus 0.4; Cartoon: force des bords 0.5, niveaux 4.0; CartoonSoft: bords 0.45, protection ombres 0.8, niveaux 6.0, lissage 0.75, saturation 1.15; ChromaticAberration: force 1.5, atténuation 2.0; Deband (post-traitement): seuil 0.012, rayon 8.0, grain 0.004; FilmGrain: intensité 0.03, taille 1.0, coloré 0.0; LensDistortion: distorsion 0.1, zoom 1.0; MotionBlur: longueur 5.0, zoom 1.0, panoramique 0.0, angle 0.0, rotation 0.0; Reflections: horizon 0.55, quantité 0.35, atténuation 1.2, perspective 1.0, ondulation 0.0, vitesse d'ondulation 1.0; Scanlines: densité 340.0, intensité 0.5, teinte 1.0; SplitToning: teinte ombres 210.0, force ombres 0.0, teinte hautes lumières 45.0, force hautes lumières 0.0, balance 0.0; Vignette: force 0.6, aspect 1.0; WhiteBalance: température 0.0, teinte 0.0; CRT: densité 272.0, vitesse de défilement 1.0, saignement 1.0
+- Bouton lecteur: POST_PROCESSING (ajoutable aux contrôles)
+- Nom: Valeurs / options — Défaut
+- Sharpen (sharpen): unsharp=5:5:0.8:3:3:0.4 — désactivé
+- Clarity (clarity): unsharp=7:7:0.4:7:7:0.0 — désactivé
+- Denoise (denoise): hqdn3d=3:3:6:6 — désactivé
+- Pop (pop): eq=contrast=1.06:saturation=1.10 — désactivé
+- Bouton lecteur: FX (ajoutable aux contrôles)
+- Luminosité: -100 à +100 (défaut 0)
+- Saturation: -100 à +100 (défaut 0)
+- Contraste: -100 à +100 (défaut 0)
+- Gamma: -100 à +100 (défaut 0)
+- Teinte: -100 à +100 (défaut 0)
+- Netteté: -5 (flou) à +5 (net) (défaut 0)
+- Deband (filtre): itérations 0–16 (défaut 1); seuil 0–200 (défaut 48); portée 1–64 (défaut 16); grain 0–200 (défaut 32)
+- Deband CPU: vf = gradfun=radius=12, deband = no
+- Deband GPU: deband = yes + les 4 valeurs ci-dessus
+- Thèmes de filtres (presets, valeurs luminosité / contraste / saturation / gamma / teinte / netteté)
+- Défaut: 0 / 0 / 0 / 0 / 0 / 0
+- Anime: 0 / 5 / 20 / 0 / 0 / 1
+- Cinéma: -5 / 15 / -10 / -5 / 0 / 0
+- Chaud (Warm): 0 / 0 / 5 / 0 / -5 / 0
+- Froid (Cold): 0 / 0 / -5 / 0 / 5 / 0
+- Nuit (Night): -20 / -10 / 0 / -10 / 0 / 0
+- Niveaux de gris (Grayscale): 0 / 0 / -100 / 0 / 0 / 0
+- Vibrant: 0 / 10 / 30 / 0 / 0 / 0
+- Vintage: 0 / 10 / -30 / -10 / -5 / 0
+- Contraste élevé (HighContrast): -10 / 30 / 0 / 0 / 0 / 0
+- Application d'un thème: réinitialise deband (itérations 0, grain 0, seuil 32, portée 16)
+- Luminosité (brightness): -100 à +100 (0)
+- Saturation (saturation): -100 à +100 (0)
+- Contraste (contrast): -100 à +100 (0)
+- Gamma (gamma): -100 à +100 (0)
+- Teinte (hue): -100 à +100 (0)
+- Bouton Réinitialiser; avertissement affiché si gpu-next désactivé
+- Couleur du texte (pref_text_color_subtitles): blanc (défaut) — Rouge / Vert / Bleu / Alpha, chacun 0–255
+- Couleur de bordure (pref_border_color_subtitles): noir (défaut) — Rouge / Vert / Bleu / Alpha, chacun 0–255
+- Couleur de fond (pref_background_color_subtitles): transparent (défaut) — Rouge / Vert / Bleu / Alpha, chacun 0–255
+- Réinitialiser les couleurs: bouton Réinitialiser, par type de couleur
+- Luminosité personnalisée (pref_custom_brightness_key): (non); valeur (custom_brightness_value): 0
+- Filtre couleur (pref_color_filter_key): (non); valeur (color_filter_value): 0; mode (color_filter_mode): Défaut, Multiplier, Écran, Superposition (Android 9+), Éclaircir (Android 9+), Assombrir (Android 9+)
+- Niveaux de gris (pref_grayscale): (non)
+- Couleurs inversées (pref_inverted_colors): (non)
+- Luminosité (colorBrightness): entier — défaut: 0
+- Contraste (colorContrast): entier — défaut: 0
+- Saturation (colorSaturation): entier — défaut: 0
+- Gamma (colorGamma): entier — défaut: 0
+- Teinte (colorHue): entier — défaut: 0
+- Presets (colorPresets): default (0,0,0,0,0); vivid (saturation 25, contraste 8); pop (saturation 35, contraste 10, gamma 5); soft (contraste -8, saturation -5, luminosité 3); cinematic (contraste 15, saturation -10, gamma -5); bright (luminosité 10, gamma 8); night (luminosité -8, contraste 5, saturation -5); mono (saturation -100); custom — défaut: default
+- Luminosité / Contraste / Saturation / Gamma / Teinte: chacun −100..100, défaut 0
+- Profils ( ordre luminosité, contraste, saturation, gamma, teinte)
+- Natural: 0, 0, 0, 0, 0
+- Cinema: 2, 12, 8, 5, 0
+- Cinema Dark: −12, 18, 6, 12, −1
+- Anime: 10, 22, 30, −3, 3
+- Anime Vibrant: 14, 28, 42, −6, 4
+- Anime Soft: 8, 16, 25, −1, 2
+- Vivid: 8, 25, 35, 2, 1
+- Warm: 3, 10, 15, 2, 6
+- Cool: 1, 8, 12, 1, −6
+- Grayscale: 2, 20, −100, 8
+- Police, taille, style de bordure, décalage d'ombre, couleurs
+- Couleur, contour, fond, police, taille des sous-titres
+- Filtre contenu: filtre adulte
+- Type: movie, series, channel, tv
+- Pagination: extra skip, page de 100 éléments
+- Date: extra date, format AAAA-MM-JJ (guide électronique natif)
+- Filtres côté app: type (films, séries, les deux), genre, année (plage), note IMDb / TMDB, langue, qualité
+- Sous-titres: taille, couleur, gras, fond, contour, aperçu en direct; deuxième ligne dans une autre langue, toujours ou seulement en pause
+- SponsorBlock: défaut oui (true) + filtres
+- Vidéo: intégrer / écrire / automatiques sous-titres; langue sous-titres défaut.*-orig; format sous-titres srt / ass / lrc / vtt; miniature PNG / JPG (défaut jpg); chapitres; format vidéo mp4 / webm / mkv / mov / avi / flv / gif; ré-encodage; vidéo compatible; codec VP9 / HEVC; qualité meilleure / ~2160p / ~1440p / ~1080p / ~720p / ~480p / ~360p / ~240p / pire; preset FFmpeg veryfast–slow; retirer l'audio; télécharger aussi l'audio
+- Couleur du thème: 8 couleurs — défaut vert
+- Filtres principaux — a2_mainFilters — statuts: ACTIVE, PAUSED, WAITING, ERROR, REMOVED, COMPLETE — défaut: tous
+
+- Filtre rapide `KEY_QUICK_FILTER`: Oui / Non, défaut Oui
+- Couleurs 32 bits `enhanced_colors`: Oui / Non
+- Couleur arrière-plan: Noir (défaut)
+- Filtre couleur / luminosité: luminosité, teinte, niveaux de gris, inversion
+- Couleur des indicateurs de statut: oui
+- Affichage: Rotation par défaut: Par défaut / Libre (défaut) / Portrait / Paysage / Portrait forcé / Paysage forcé / Portrait inversé; Couleur de fond: Noir (défaut) / Gris / Blanc / Auto; Plein écran (défaut: oui); Utiliser la zone de l'encoche (défaut: oui, si encoche et plein écran); Garder l'écran allumé (défaut: non); Afficher le numéro des pages (défaut: oui)
+- Filtrer les sources par catégories (défaut: non)
+- État par défaut du filtre de la liste de sélectionné (défaut: non, si actif)
+- Précharger la couleur de la bibliothèque (défaut: non)
+- Précharger la couleur de couverture de la bibliothèque: oui/non, défaut oui
+
+## 8. Sous-titres
+
+- Langues préférées (sub_preferred_languages): texte libre, codes séparés par virgules (ex. en,fr), régional (2–3 lettres); vide = défaut vidéo — vide
+- Désactiver les sous-titres par défaut (sub_disable_by_default): — Non
+- Chargement auto des sous-titres correspondants (sub_autoload_enabled): — true
+- Activer auto les sous-titres (sub_auto_enable): — true
+- Dossier de sauvegarde des sous-titres téléchargés (sub_save_folder): sélecteur; action Effacer les sous-titres téléchargés — vide
+- Dossier de polices (sub_fonts_folder): sélecteur (copie, recharge); boutons Recharger les polices, Effacer le dossier de polices; polices synchronisées vers le stockage interne, extensions././.woff2 — vide
+- Police (sub_font): sans-serif (défaut) + polices Google téléchargées + polices personnalisées importées; import avec validation et détection de doublons, un import unique s'applique immédiatement — vide (= défaut)
+- Taille de police (sub_font_size): int — 55
+- Échelle primaire (sub_scale) / secondaire (secondary_sub_scale): float; secondaire: −1 = suit la piste principale — 1.0 / 1.0; 1.0 / −1
+- Taille de bordure (sub_border_size): int — 3
+- Gras (sub_bold) / Italique (sub_italic): — false
+- Justification (sub_justify): Auto, Left, Center, Right — Auto
+- Position verticale primaire (sub_pos) / secondaire (secondary_sub_pos): int (% de la hauteur); secondaire: −1 = évitement automatique du chevauchement — 100 / 10; 100 / −1
+- Décalage vertical (sub_offset_y / secondary_sub_offset_y, player): int (% hauteur, déplace toute la piste rendue, sous-titres image inclus) — 0
+- Pincer pour zoomer le sous-titre secondaire (secondary_sub_pinch_zoom): — false
+- Couleur du texte (sub_color_text): blanc — blanc
+- Couleur de bordure (sub_color_border): noir — noir
+- Style de bordure (sub_border_style): OutlineAndShadow; OutlineAndShadow / OpaqueBox — OutlineAndShadow
+- Décalage de l'ombre (sub_shadow_offset) / couleur de l'ombre (sub_color_shadow): int / noir — 0 / noir
+- Couleur de fond (sub_color_bg) / rayon des coins du fond (sub_back_radius): transparent / int — transparent / 0
+- Fusionner avec la vidéo (sub_blend_with_video): — false
+- Sous-titres image (PGS, VobSub, DVB) — luminosité (image_subs_brightness): float — 1.0
+- Sous-titres image — recoloration (image_subs_override) + couleur (image_subs_color): + blanc — false / blanc
+- Remplacer les sous-titres ASS (sub_override_ass, = sub-ass-override): — aussi pour le secondaire — false
+- Forcer le sens de lecture (sub_force_ltr): — false
+- Échelle selon la fenêtre (sub_scale_by_window): — Oui / oui / non vérifié
+- Encodage (sub_encoding): texte (auto par défaut) — auto
+- Délai par défaut (sub_default_delay): int (ms) — 0
+- Délai secondaire (sub_secondary_default_delay): ms; MIN_VALUE = suit le principal — MIN_VALUE
+- Vitesse par défaut des sous-titres (sub_default_speed): float — 1.0
+- Vitesse secondaire (sub_secondary_default_speed): float; −1 = suit le principal — −1
+- Dossier du sélecteur (sub_picker_path): chemin — vide
+- Dossier du sélecteur de police (sub_font_picker_path): chemin — vide
+- Dossier de sous-titres personnalisé (sub_custom_folder): chemin — vide
+- Ouvrir le sélecteur à l'emplacement de la vidéo (sub_open_at_video_location): — Non
+- Échelle par fenêtre, délai, vitesse, « voix entendue / texte vu »: libellés de panneau lecteur
+- Sous-titres secondaires: primaire + secondaire avec auto-offset anti-chevauchement, modes ASS override Smart; désactivation explicite: possibilité de couper les sous-titres directement sans parcourir toutes les pistes
+- Génération de sous-titres par la parole (Whisper): expérimental, fournisseurs cloud ou hors-ligne; STT temps réel, voir §22
+- TMDB: recherche média + saisons/épisodes pour sous-titres
+- Recherche en ligne — mode (online_subtitle_search_mode): HYBRID, WYZIE, SUBHUB (alias _SUBTITLE_HUB); Wyzie, SubtitleHub, Hybrid (fusion des deux) — HYBRID / Hybrid
+- SubtitleHub — sources (subtitle_hub_sources): choix multiples + « Toutes »: BetaSeries, Jimaku, SubDL, SubSource, Subs.ro, SubX; all (toutes sans clé), SubtitleCat, MovieSubtitles.org, MovieSubtitlesRT, My Subs, TVSubtitles, BetaSeries, Jimaku, SubDL.com, SubSource.net, Subs.ro, SubX — {all}
+- Clés API stockées: betaseries_api_key, jimaku_api_key, subdl_api_key, subsource_api_key, subs_ro_api_key, subx_api_key, wyzie_api_key — vides
+- Langues de recherche (subdl_languages): choix multiples + « Toutes les langues » — {en}
+- Wyzie — sources (wyzie_sources): {all} par défaut; groupes Gratuites / Payantes (payantes verrouillées sans clé); Toutes, SubDL, Subf2m, OpenSubtitles, Podnapisi, Gestdown, AnimeTosho — {all}
+- Wyzie — formats (wyzie_formats) / encodages (wyzie_encodings): {srt, ass} / {utf-8}; SRT, ASS, SSA, VTT, SUB / ~60 encodages (ISO-8859-x, Cp125x, /GBK, Shift_JIS, /CN, Big5, etc.) — srt, ass / utf-8
+- Wyzie — malentendants (wyzie_hi): — false
+- Wyzie — sous-titres IA (wyzie_ai_subtitles): all, human only, ai only — all
+- Clé API Wyzie (wyzie_api_key): texte — requise pour la recherche (à obtenir sur ) — vide
+- Clé API SubDL (subdl_api_key): texte (clé personnelle) — vide
+- Recherche « plus intelligente »: Meilleure précision pour séries et films; erreurs explicites (clé, limite de débit, erreur réseau, aucun résultat); le champ clé API est en haut de la section Recherche de sous-titres
+- SubtitleHub: Absent (vérifié) — sources en ligne: Wyzie (agrégateur) et SubDL uniquement
+- Traduction des sous-titres (globale, ai_subtitle_translation_enabled_v2): oui / non — non
+- Traduction dans le lecteur (ai_player_subtitle_translation_enabled): oui / non (opt-in séparé; ne s'active jamais automatiquement) — non
+- Fournisseur de traduction intégrée (ai_embedded_subtitle_translation_provider): Google Translate (gratuit), Google Cloud, DeepL, Gemini, OpenAI-compatible — Google Translate
+- Endpoint de traduction intégrée: URL — `
+- Clé API traduction intégrée: « »
+- Modèle de traduction intégrée: — (vide = défaut du fournisseur) — « »
+- Langue cible des sous-titres intégrés (ai_embedded_subtitle_target_language): code de langue — « »
+- Langues de traduction auto (ai_auto_translate_languages): codes séparés par des virgules (ex. en,es,fr) — « »
+- Prompt personnalisé de traduction (ai_custom_subtitle_translation_prompt): texte — « »
+- Prompt personnalisé de formatage (ai_custom_subtitle_format_prompt): texte — « »
+- Formatage des sous-titres par IA (ai_subtitle_format_enabled): oui / non — oui
+- Repli de police automatique pour la traduction (ai_automatic_subtitle_font_fallback): oui / non — oui
+- Génération de sous-titres en temps réel / STT (ai_realtime_subs_enabled): oui / non — oui
+- Génération de sous-titres (format de sortie, ai_subtitle_generation_output_format): srt… — srt
+- Fournisseur STT (ai_stt_provider): OpenCode, Groq, OpenAI, Anthropic, OpenRouter, Together — Groq
+- Modèle STT / langue STT: « »
+- Pincer pour zoomer les sous-titres (pinch_to_zoom_subtitles): — true
+- Déplacer le sous-titre en glissant (move_subtitle_by_dragging): — Oui
+- Pincer pour redimensionner le sous-titre (pinch_to_resize_subtitle): — Oui
+- Indicateur de sous-titres (show_subtitle_indicator): — Non
+- Recherche de sous-titres en ligne: Wyzie, SubtitleHub (6 sources), Hybrid (fusion) — voir §8.1
+- Réglages des sous-titres (subtitle_settings_key)
+- Réglages des sous-titres Chromecast (subtitle_settings_chromecast_key)
+- Couleur du texte (foregroundColor): sélecteur de couleur, curseur alpha — défaut: blanc — appui long: réinitialiser
+- Couleur du contour (edgeColor): sélecteur de couleur, curseur alpha — défaut: noir — appui long: réinitialiser
+- Couleur de fond (backgroundColor): sélecteur de couleur, curseur alpha — défaut: transparent — appui long: réinitialiser
+- Couleur de la fenêtre (windowColor): sélecteur de couleur, curseur alpha — défaut: transparent — appui long: réinitialiser
+- Type de contour (edgeType): Aucun, Contour (Outline, défaut), Enfoncé (Depressed), Ombre portée (Drop Shadow), Surélevé (Raised) — appui long: Outline
+- Taille du contour (edgeSize): Normal (null), 1–60 px — appui long: Normal
+- Taille de la police (fixedTextSize): Normal (null, 25 sp appliqué), 6–60 sp — appui long: Normal
+- Police (font / typefaceFilePath): Normal, Trebuchet MS, Netflix Sans, Google Sans, Open Sans, Futura, Consola, Gotham, Lucida Grande, STIX General, Times New Roman, Verdana, Ubuntu, Comic Sans, Poppins, + polices personnalisées.ttf /.otf du dossier Fonts (fichiers externes de l'app) — appui long: Normal
+- Élévation (elevation): Aucune (0), 10–400 dp par pas de 10 — défaut: 20 dp — appui long: 20 dp
+- Rayon du fond (backgroundRadius): Aucun (null), 5–50 px par pas de 5 — appui long: Aucun
+- Alignement (alignment): Automatique (null), Bas gauche, Bas centre, Bas droite, Milieu gauche, Milieu centre, Milieu droite, Haut gauche, Haut centre, Haut droite
+- Majuscules (upperCase): — défaut: non
+- Gras (bold): — défaut: non
+- Italique (italic): — défaut: non
+- Supprimer les indications sonores (removeCaptions): — défaut: non — supprime le texte entre ,, { }
+- Supprimer le superflu (removeBloat): — défaut: oui
+- Sélection auto de la langue (subs_auto_select, SUBTITLE_AUTO_SELECT_KEY): Aucune, + toutes les langues (tags IETF, triées par nom avec drapeau) — défaut: en — appui long: en
+- Langues de téléchargement (subs_auto_download, SUBTITLE_DOWNLOAD_KEY): multi-sélection, toutes les langues (tags IETF) — défaut: ["en"] — appui long: ["en"]
+- Filtrer par langue des sous-titres (filter_sub_lang_key): — défaut: non
+- Désactiver les sous-titres auto: (défaut non)
+- Langues de sous-titres préférées: champ texte, codes séparés par virgules (vide = défaut)
+- Liste blanche de sous-titres: champ texte
+- Liste noire de sous-titres: champ texte
+- Polices système pour les sous-titres: (défaut non)
+- Barres noires pour les sous-titres: (défaut non)
+- Police des sous-titres: texte (défaut Sans Serif)
+- Taille de police: entier (défaut 55)
+- Échelle des sous-titres: float (défaut 1.0)
+- Taille de bordure: entier (défaut 3)
+- Gras: (défaut non); Italique: (défaut non)
+- Couleur du texte: blanc (défaut); Couleur de bordure: noir (défaut); Couleur de fond: transparent (défaut)
+- Style de bordure: Contour et ombre (OutlineAndShadow, défaut) + autres styles
+- Décalage de l'ombre: entier (défaut 0)
+- Justification: Auto (défaut), Gauche, Centre, Droite
+- Position des sous-titres: entier (défaut 100)
+- Remplacement ASS: Non (défaut), Oui (yes), Échelle (scale), Forcer (force), Dépouiller (strip)
+- Délai sous-titres: entier ms (défaut 0); Vitesse sous-titres: float (défaut 1.0); Délai sous-titres secondaires: entier ms (défaut 0)
+- Inclure les sous-titres dans la capture d'écran: (défaut non)
+- Sous-titres à la demande: chargement de fichiers externes / locaux par URI dans la session active
+- Remuxage des sous-titres téléchargés: (expérimental, v0.5.219) — remuxe les sous-titres dans un seul fichier MKV
+- Langues préférées (pref_subtitle_lang): texte libre, codes 2–3 lettres séparés par virgules, ex. en,eng (vide)
+- Liste blanche (pref_subtitle_whitelist): texte libre, ex. Full Subtitles,Dialog (vide)
+- Liste noire (pref_subtitle_blacklist): texte libre, ex. Signs,Songs (vide)
+- Sélection auto avancée: fichier JSON {lang, blacklist, whitelist} — lang = codes ISO 639 2–3 lettres, blacklist / whitelist = mots-clés insensibles à la casse; premier sous-titre de la première langue correspondante, puis premier avec mot de la liste blanche, sinon premier de la liste filtrée
+- Inclure les sous-titres dans la capture d'écran (pref_screenshot_subtitles): (non)
+- Ajouter des sous-titres externes: fichier de l'appareil
+- Panneau réglages sous-titres; panneau délai sous-titres
+- Liste des sous-titres: #1 = primaire, #2 = secondaire; style désactivé sur le secondaire
+- Afficher sous-titres (showSubtitle): — défaut: oui
+- Langue sous-titres (subtitleLanguage): texte libre, ex. English, Spanish — défaut: English
+- Langue audio (audioLanguage): texte libre, ordre de priorité, ex. Japanese, English — défaut: vide (= défaut)
+- Taille (subtitleSize): 8–80 — défaut: 26
+- Épaisseur (subtitleWeight): 0–8 — défaut: 5
+- Marge basse (subtitleBottomPadding): 0–200 — défaut: 0
+- Police (subtitleFont): police intégrée, police personnalisée — défaut: police intégrée
+- Couleur texte (subtitleColor): couleur — défaut: blanc 0xFFFFFFFF
+- Couleur fond (subtitleBackgroundColor): couleur — défaut: transparent 0x00000000
+- Couleur contour (subtitleOutlineColor): couleur — défaut: noir 0xFF000000
+- Largeur contour (subtitleOutlineWidth): 0–10 — défaut: 3
+- Aperçu sous-titres en direct: dans réglages lecteur
+- Utiliser libass (useLibass): — défaut: non
+- Libass — police Android: Manrope
+- Sélection auto sous-titres: par langue, visible
+- Pistes sous-titres / audio: liste, choix, pistes externes, sous-titres désactivés
+- Langue préférée des sous-titres (Preferred Language): none (désactivé) + toutes les langues du traducteur
+- Traduction auto (Auto Translate): (défaut: non)
+- Traduire vers (Translate To): sélecteur de langue cible — visible uniquement si Traduction auto activée; défaut: en
+- Utiliser Libass: (défaut: non) — nécessite le moteur MediaKit
+- Transition des sous-titres (Transition Subtitle): — fondu à l'
+- Police des sous-titres (Subtitle Font): Default; Latin: Trebuchet, Bahnschrift, Tahoma, Anime Ace 3, Linotte; Japanese: Cinecaption; + polices personnalisées importées (fichiers.ttf /.otf, suppression par appui long); défaut: Poppins (ancien défaut relevé dans un commit)
+- Taille des sous-titres (Subtitle Size): curseur 12–90 — défaut: 16
+- Type de contour (Outline Type): sélecteur
+- Largeur du contour (Outline Width): curseur 1–8
+- Couleur du texte (Subtitle Color): sélecteur; défaut: White
+- Couleur du contour (Outline Color): sélecteur; défaut: Black
+- Couleur de fond (Background Color): sélecteur; défaut
+- Transparence du fond (Subtitle Background Transparency / subtitleBackgroundOpacity): curseur 0.0–1.0
+- Transparence du texte (Subtitle Transparency / subtitleOpacity): curseur 0.1–1.0 (défaut: 1.0)
+- Marge basse (Bottom Margin / subtitleBottomMargin): curseur 0–500 (défaut: 10.0)
+- Aperçu live des sous-titres: carte 16:9 avec police + taille affichées
+- Sous-titres stylisés (libass): faux
+- Échelle: 1.0 — curseur 0.25–5.0 (95 divisions, affiché en %)
+- Délai: 0 s — bornes −60..60 s; décalage en ms dans le lecteur (SRT, WebVTT)
+- Couleur: white (white, yellow, puis hex)
+- Couleur hex: #FFFFFFFF
+- Fond: faux (ancien réglage); opacité du fond 0.0 (0–1)
+- Police: sub_fonts/)
+- Couleur du contour: #000000FF; épaisseur du contour 2.0 (0–8)
+- Type de contour: soft — choix: none, soft, outline, bold, shadow, glow (équivalents libass: bordure / flou / ombre)
+- Opacité du texte: 1.0 (0.1–1.0)
+- Position: 95 (0–100; 0 = haut, 100 = bas; ≥ 50 = bas)
+- Réinitialisation du style aux valeurs par défaut (bouton dans la feuille)
+- Contours réels des sous-titres (v2.3.7)
+- Clé API OpenSubtitles: (vide) — création gratuite sur
+- Langue préférée: (vide = Auto), off = désactivés, ou code ISO-639-1
+- Téléchargement automatique des sous-titres: vrai
+- Traduction automatique: faux; langue cible de traduction: (vide)
+- Langues de sous-titres (kSubtitleLanguages, ~25): en, es, ar, hi, fr, de, pt, it, ru, ja, ko, zh, tr, id, nl, pl, vi, th, ta, te, bn, ml, ur, fa, el
+- Recherche de sous-titres en ligne (OpenSubtitles, v2.3.7), chargement depuis un fichier, traduction dans le lecteur
+- Recherche de sous-titres en ligne: OpenSubtitles, Addic7ed, Index — voir §3
+- Téléchargement multi-pistes: plusieurs sous-titres et audios par épisode
+- AniList: title.romaji, title.english, title.native, title.userPreferred
+- MAL: title, alternative_titles.en, alternative_titles.ja, alternative_titles.synonyms
+- Jikan: title, title_english, title_japanese, title_synonyms
+- Kitsu: titles.en, titles.en_jp, titles.ja_jp, canonicalTitle, abbreviatedTitles
+- TMDB: language — title, overview, tagline traduits — original_language, original_title / original_name — include_image_language=en,null
+- TVDB: traductions par langue — repli anglais
+- AniDB: titres x-jat, en, ja — main, official, short, synonym
+- Simkl: title, en_title, alt_titles
+- Kitsu voix: characters.locale — ja_jp, en — voice_cast — Japanese, English, French, German
+- sous-titres: Auto-Select Language — langues + None
+- OpenSubtitles
+- Addic7ed
+- SubSource
+- Index subtitles — subscene.cyou — not stable (doc officielle)
+- Nom: OpenSubtitles
+- Préfixe id: opensubtitles
+- Connexion in-app: oui
+- Identifiants requis: nom d'utilisateur + mot de passe
+- Création de compte
+- Chemin réglage: Réglages → Compte → OpenSubtitles → Connexion nom d'utilisateur + mot de passe
+- Clé API: en-tête Api-Key (clé intégrée à l'app)
+- User-Agent: 3 v0.2
+- Authentification: POST $ — username + password — jeton JWT — durée de validité 24 h
+- Téléchargement: POST $ — Authorization Bearer <jeton> — file_id
+- imdb_id: si imdbId > 0 — $?imdb_id=<id sans tt>&languages=<tag>
+- sinon: $?query=<texte>&languages=<tag>
+- episode_number: &episode_number=<n> si > 0
+- season_number: &season_number=<n> si > 0
+- year: &year=<n> si > 0
+- languages: tag OpenSubtitles converti depuis le code langue (fromCodeToOpenSubtitlesTag)
+- Résultat retourné
+- name: filename, sinon movieName, title, parentTitle, release, query
+- lang: tag IETF (fromCodeToLangTagIETF)
+- data: fileId
+- type: TvSeries si seasonNumber > 0, sinon Movie
+- epNumber, seasonNumber, year
+- isHearingImpaired: attributes.hearing_impaired
+- Limite: 429 — cooldown 30 000 ms — message Too many requests
+- Nom: SubDL
+- Préfixe id: subdl
+- Endpoint
+- Identifiants requis: e-mail + mot de passe
+- requiresLogin: true
+- Connexion: POST login e-mail + password — réponse apiKey — AuthToken accessToken = apiKey, payload = e-mail
+- query: query.query (texte)
+- epNumber: query.epNumber, défaut 0
+- seasonNumber: query.seasonNumber, défaut 0
+- year: query.year, défaut 0
+- lang: code SubDL (langTagIETF2subdl), sinon query.lang
+- imdb_id: &imdb_id=<id> si imdbId non nul
+- tmdb_id: &tmdb_id=<id> si tmdbId non nul
+- sinon: film_name=<queryText>&languages=<lang>
+- Nom: Addic7ed
+- Fournisseur de sous-titres listé dans AccountManager / subtitleProviders
+- Séries: recherche show id via shows.php, puis ajax_loadShow.php pour la saison demandée
+- Films: résolution movie id via search.php?search=<titre>, puis page movie/<id>
+- Paramètres: série, saison, épisode, année, langue
+- Langue par défaut: 1 (anglais) — identifiant de langue Addic7ed ou locale
+- Sous-titres incomplets (pourcentage): ignorés
+- Authentification: nom d'utilisateur + mot de passe ou cookies — VIP possible
+- Endpoints
+- GET /subtitles — recherche
+- POST /login — authentification
+- POST /logout
+- POST /download — téléchargement
+- GET / — formats
+- GET / — langues
+- GET / — utilisateur authentifié
+- GET //{correlation_id} — statut traduction IA
+- POST /ai-translation — traduction IA
+- Authentification
+- En-tête Api-Key obligatoire pour toutes les requêtes
+- Jeton JWT via /login, en-tête Authorization Bearer
+- En-tête User-Agent obligatoire, format AppName vVersion
+- Clé API: créée dans le profil / section API Consumers
+- Paramètres GET /subtitles
+- query: titre film / épisode
+- imdb_id: ex. tt1375666 / nombre sans tt selon client
+- tmdb_id: ex. 27205
+- parent_imdb_id: série parente
+- parent_tmdb_id: série parente
+- season_number
+- episode_number
+- languages: codes ISO 639-2B séparés par virgules, ex. en,es,fr
+- moviehash: hash fichier vidéo
+- movieHashMatch
+- type: movie, episode
+- hearing_impaired: exclude, include, only
+- ai_translated: exclude, include, only
+- machine_translated: exclude, include, only
+- foreign_parts_only: exclude, include, only
+- trusted_sources: exclude, include, only
+- order_by: language, download_count, new, rating
+- id, uploaderId
+- Champs résultat
+- subtitle_id, language, release, url, files, file_id, file_name
+- hearing_impaired: booléen
+- hd: booléen
+- from_trusted: booléen
+- foreign_parts_only: booléen
+- ai_translated: booléen
+- machine_translated: booléen
+- download_count, new_download_count
+- Ancienne API XML-RPC OpenSubtitles.org
+- Arrêt définitif annoncé 29 janvier 2026 pour les apps tierces
+- Anciens paramètres: sublanguageid, hash, filesize, filename, season, episode, extensions (srt, vtt par défaut), limit (best, all, nombre), imdbid, fps, query, gzip, highdefinition, hearingimpaired, moviereleasename, movieaka, moviefps, movieframes, movietimems, automatictranslation, subauthorcomment, subtranslator, foreignpartsonly
+- Limites: téléchargements plafonnés — gratuit, 1000 VIP (cité côté client Go subapi)
+- Méthode: GET
+- Clé API: gratuite depuis le panneau de compte SubDL
+- Paramètres
+- api_key: obligatoire + au moins un paramètre de recherche (film_name, file_name, sd_id, imdb_id, tmdb_id)
+- film_name: recherche texte par nom de film
+- file_name: recherche par nom de fichier
+- sd_id: recherche par ID SubDL
+- imdb_id: recherche par ID IMDb
+- tmdb_id: recherche par ID TMDB
+- type: movie, tv
+- season_number: séries
+- episode_number: séries
+- year: année de sortie
+- languages: codes séparés par virgules, ex. EN,FR
+- subs_per_page: défaut 10, maximum 30
+- comment: comment=1 — inclure le commentaire d'auteur
+- releases: releases=1 — inclure la liste des releases
+- hi: hi=1 — malentendants seulement; hi=0 — non malentendants seulement; absent — les deux; champ hi présent dans tous les cas
+- unpack: unpack=1 — inclure les fichiers épisode individuels des packs saison complète
+- subtitles.framerate: code (0 = défaut / inconnu)
+- subtitles.fps: ex. 23.976, ou null
+- subtitles.unpack_files (si unpack=1): file_n_id, name, release_name, season, episode, language, hi, format, size, md5, url
+- Téléchargement: URL de la réponse ajoutée à dl.subdl.com — ex.
+- Authentification téléchargement payant: paramètre api_key ou en-tête x-api-key
+- Traduction IA Pro
+- Utilisateurs payants avec quota de traduction — demander un sous-titre dans une langue inexistante
+- Endpoints IA (côté client Go subapi): Translate (nID, targetLang, tone), Transcribe (mediaURL, lang), FilenameSearch (filename → match TMDB, bêta)
+- Traduction IA: 60 traductions / mois sur Plus et Pro (prix observés août 2026: Plus 3 $/mois, Pro 5 $/mois ou 50 $/an; Pro: API, 30 000 requêtes API / jour, 2 000 téléchargements / jour)
+- Base API: — documentation /api-docs
+- Clé API: créée depuis l'onglet API du tableau de bord du compte
+- Lancement: 2 mai 2024 — 2 900 000+ sous-titres, 118 langues, archive Subscene importée
+- GET / — recherche de titre
+- GET /subtitles — liste des sous-titres
+- GET /subtitles/{id}/download — téléchargement
+- Recherche (côté client Bazarr+)
+- Une requête par langue demandée
+- movieId, limit=100, saison + épisode si présents
+- Sous-titres forcés: retournés seulement pour les demandes de langue forcée
+- Malentendants: demande de langue malentendante requiert métadonnées malentendantes ou marqueurs de commentaire
+- Sans clé: HTTP 401 API key required (sonde 2026-05-29)
+- Types de sous-titres (capture d'écran SubSource / )
+- Translated
+- Machine / AI
+- Malentendants: hearing impairment = INCLUDE (option citée)
+- Plateforme: APP (option citée)
+- Production type: AI / Machine Translated — étiqueté sur la page du sous-titre
+- Règle machine / IA: autorisé seulement si ≥ 1 semaine après la sortie, aucun sous-titre humain disponible, mention Machine Translated Subtitle, production type AI / Machine Translated, maximum 5 sous-titres machine-traduits / mois par utilisateur
+- Page sous-titre: flags malentendants et foreign-parts quand définis par l'uploader
+- Clé: obligatoire — gratuite sur — 1 000 requêtes / jour en gratuit; Pro 5 $ une fois pour 2 000 000 requêtes
+- Coût: 1 requête par source exécutée pour une recherche, 1 par téléchargement
+- Endpoint recherche: GET /search
+- Paramètres /search
+- id: TMDB ou IMDb — ex. tt3659388, 286217 — obligatoire sauf id anime
+- season, episode: saison + épisode TV — envoyer les deux
+- language: codes ISO 639-1 ou tags BCP 47 — ex. en,es, pt-BR, zh-TW, es-419 — language=fil retourne aussi tl natif
+- format: ex. srt,ass
+- hi: hi=true — malentendants seulement (sources sans marquage: aucun résultat); sinon malentendants en dernier
+- encoding: ex. utf-8,latin-1
+- release: noms de release / scène — ex. martian,1080p
+- file / fileName: filtres de nom de fichier — alias filename, fileName
+- origin: ex. WEB,BLURAY, DVD
+- key: clé API — obligatoire
+- refresh: refresh=true — ignorer le cache
+- page: numéro de page à partir de 1 — nécessite limit
+- limit: résultats par page, 1 à 200 — défaut: tous en une réponse
+- sort: downloads — plus téléchargés d'abord; quality — meilleur rank d'abord
+- best: best=1 — un seul meilleur objet (jamais une ligne IA; 404 si aucun utilisable; 1 requête); best=file — le meilleur fichier lui-même (2 requêtes)
+- machine: machine=exclude — supprimer toutes les traductions machine avant pagination (fichiers fournisseur + lignes IA; 404 si rien d'autre); défaut include; autre valeur: 400
+- anilist, mal, anidb, kitsu: ids anime à la place de id — ex. /search?anilist=21&episode=5
+- video: nom de fichier vidéo — ex. Show.S01E02.1080p.WEB-DL.x264-NTb.mkv — score et tri, ne filtre pas
+- hash: hash film 16 caractères hex — ex. 8e245d9679d31e12 — sous-titres de ce fichier exact en premier (score 100)
+- legacy_codes: legacy_codes=1 — déprécié — anciens codes pb, zt, ze, zc, ea, sp
+- IDs anime: mapping vers titre IMDb / TMDB; episode seul mappe saison + épisode; saison envoyée prioritaire; en-tête X-Resolved-Id — ex. tt1234567:1:5; erreurs 404 Anime not found, 400 Invalid anime id
+- Repli: rien sur la source par défaut → essai de toutes les sources autorisées (en-tête X-Sources-Widened); rien dans la langue mais quelque chose dans une autre → lignes de traduction IA
+- Données retournées
+- id, url ( avec tok chiffré), flagUrl, format, encoding, display, language (tag BCP 47), media, isHearingImpaired, source, release, releases, fileName, downloadCount, origin, matchedRelease, matchedFilter, ai, machine, match, quality, rank
+- isHearingImpaired: true pour SDH, aussi depuis noms de fichier [CC] ou -HI.
+- ai: true pour une traduction IA
+- machine: true pour traduction machine — flag fournisseur, fichier quebec non anglais, crédit dans release / nom de fichier, vérification de fichier; toujours true sur les lignes IA
+- match / quality / rank: score 0 à 100 + reasons / flags
+- match reasons: hash, group, source, resolution, codec, edition, episode, season_pack, source_close, codec_close, edition_mismatch, wrong_season, wrong_episode
+- quality flags (baissent le score): too_few_cues, overlapping_cues, bad_timing, leftover_ads, wrong_language, machine_translated, encoding_problems; hearing_impaired_tags: note seulement, sans changement de score
+- rank reasons: image_format (pas un format texte SRT, WebVTT, ASS), sdh, not_sdh, machine_translated, unreliable_source, language_variant (ex. portugais brésilien pour pt), release_match, release_partial, release_mismatch, hash, quality, extra_file (-30: chanson, bande-annonce, langue des signes)
+- Tri par défaut: ordre rank, traductions machine et français québécois en dernier; avec video ou hash: release la plus proche d'abord
+- Téléchargement
+- Utiliser url de /search telle quelle + options de téléchargement; tok chiffré cache la clé, valable 60 jours, ouvre seulement ce fichier
+- to: srt, vtt, ass, sub, sbv, ttml, txt, json — défaut format du fichier; vtt pour <track> navigateur; dfxp = alias de ttml; sub (MicroDVD) utilise fps, sinon 25
+- offset: décalage en secondes — ex. -1.5
+- fps: correction de dérive — ex. 25:23.976 — SUBTITLE_FPS:VIDEO_FPS
+- plain: plain=1 — retire le style ({\an8}, <font>), lignes vides et répétées, tri par temps, petits chevauchements
+- shift: ex. -1500ms, +2.5s, 01:02.500 — plage ± 3 600 secondes
+- lines: max caractères par ligne, 10 à 100
+- reflow: reflow=1 — identique à lines=42
+- maxlines: lignes par repère, 1 à 3, défaut 2
+- mindur: durée minimale à l'écran, 0.2 à 10 secondes
+- sdh: sdh=strip — retire texte malentendant [DOOR SLAMS], (sighs), étiquettes JOHN:, notes courtes, ♪ / # paroles
+- clean: clean=1 — masque grossièretés fortes, première lettre conservée (f*) — anglais seulement
+- dual: dual=ja — deuxième langue (ISO 639-1) sous chaque ligne, sur le timing du fichier — 1 requête supplémentaire si trouvée
+- Pro seulement: sdh, clean, dual
+- En-têtes: X-Subtitle-Transforms, X-Ads-Removed, X-Cache (HIT / MISS)
+- Répétition gratuite: même clé + même sous-titre dans 6 h, options non encore servies — X-Wyzie-Cost: 0 — maximum 20 répétitions gratuites par sous-titre par fenêtre
+- Téléchargement en un appel: GET /download — exécute /search (langue par défaut en) et retourne le meilleur fichier — 2 requêtes; préfère SRT, WebVTT, ASS (sauf format défini) et fichiers sans texte malentendant (sauf hi=true); en-têtes X-Subtitle-Release, X-Subtitle-Source, X-Subtitle-Language, X-Subtitle-Url
+- Recherche par lot: POST / — jusqu'à 50 recherches — items = ids ou objets de paramètres /search (id requis); champs de niveau supérieur (language, format, source, hi, best, autres) = défauts; best=true — un subtitle (ou null) par item au lieu de subtitles + count
+- Sources Wyzie (noms de code OTAN, GET /sources, liste live — ne pas coder en dur)
+- charlie — Gratuit — Films et TV
+- delta — Pro — Films et TV
+- foxtrot — Pro — anime — Anime
+- golf — Pro — Films et TV
+- india — Pro — Films et TV
+- juliet — Pro — anime — Anime
+- mike — Pro — anime — Anime
+- oscar — Gratuit — Hébreu seulement
+- papa — Pro — Environ 60 langues
+- quebec — Gratuit — Beaucoup de langues, la plupart traductions machine de l'original
+- romeo — Pro — anime — Anime polonais seulement
+- tango — Pro — Séries TV seulement, pas de films
+- victor — Pro — Films et TV
+- xray — Gratuit — Films et TV
+- zulu — Pro — anime — Anime chinois (simplifié et traditionnel)
+- ai — Pas un scraper — SRT traduit par IA généré à la demande — toutes les clés — 90+ langues cibles — SRT seulement
+- Gratuites: charlie, oscar, quebec, xray — selon la page d'accueil: oscar, quebec, xray en gratuit (charlie listé Free dans /sources)
+- Total: 14 sources + ai
+- Santé: vérification chaque heure (recherche + téléchargement réels); source en échec 2 fois de suite = pausée — exclue de GET /sources et source=all jusqu'à nouveau succès; re-vérification toutes les 15 minutes; statut sur et GET / (listed: false = pausée)
+- Traduction IA Wyzie
+- Toutes les clés, clés navigateur-safe exclues; 1 requête par appel; cache 30 jours (titre, épisode, langue cible)
+- Lignes IA dans /search: ai=true, url vers /translate — une par langue supportée, ou seulement les langues du filtre language=
+- GET /translate?id=<>&target=<langue>&key=<clé> — target: nom (Spanish, Japanese, Portuguese (Brazil)) ou code (es, ja, pt-BR)
+- Réponse: fichier SRT en streaming; charset=utf-8
+- 90+ langues (138 codes, régionaux pt-BR, zh-CN inclus; kurde kurmanji ku et sorani ckb)
+- Source préférée: SRT anglais si disponible; VTT, ASS, SSA, SUB convertis en SRT d'abord; découpage en lots ~3 800 caractères, Google Translate, 4 lots à la fois
+- GET /languages: paires {code, name}, gratuit, sans clé
+- Synchronisation Wyzie (Synced, Pro seulement)
+- POST /sync — coût 60 requêtes si succès; échecs gratuits
+- Paramètres: url (lien /search), id (TMDB / IMDb — essaie les 5 meilleurs sous-titres texte), speech ([[début, fin], …] en secondes)
+- Retour: lien de téléchargement avec correction (décalage constant jusqu'à ±10 minutes + changement fps 23.976, 24 ou 25)
+- Mode de recherche en ligne: Wyzie, SubtitleHub (6 sources agrégées), Hybride (les deux fusionnés)
+- Noms des 6 sources agrégées: non listés dans le README consulté
+- Recherche en temps réel: résultats SubHub et Wyzie diffusés en direct au fur et à mesure des requêtes
+- Recherche sensible à l'épisode: les recherches SubHub conservent le contexte saison + épisode
+- Site SubtitleHub.org (hors apps): formats SRT, SUB, IDX cités; recherche avancée par année et semaine courante
+- Clé API: champ clé API en haut de Recherche de sous-titres (v5.5.1)
+- Échecs expliqués avec prochaine étape au lieu d'un résultat vide silencieux: clé API manquante ou invalide, limite de débit, erreur réseau, aucune correspondance
+- Résultats plus précis pour séries et films (v5.5.1)
+- Recherche de sous-titres plus intelligente (v5.5.1)
+- Recherche en ligne: nécessite une clé API d'un service tiers
+- Traduction IA des sous-titres: avec invites personnalisées
+- Formatage IA des sous-titres: avec invites personnalisées
+- Fournisseurs IA: OpenAI, Anthropic, Groq, OpenRouter, Together, OpenCode Zen
+- Génération parole-vers-sous-titres: expérimentale, depuis l'audio actif, fournisseurs Whisper cloud ou hors ligne supportés
+- Traduction des repères, surcouches de sous-titres traduits, traduction native des sous-titres secondaires
+- Wyzie v1.3.7: champ ai ajouté pour la détection des sous-titres traduits par IA; liste des sources fournisseur mise à jour (subdl, podnapisi, ajatttools retirés; tvsubtitles ajouté)
+- Sous-titres doubles: primaire + secondaire avec décalage automatique anti-chevauchement
+- Sous-titres doubles Media3: pistes dialogue + langue des signes rendues ensemble en couches
+- Modes ASS Override: Smart force / scale pour les sous-titres secondaires
+- Style complet: police, taille, gras, italique, bordure, ombre, couleurs, justification, échelle par fenêtre
+- Gestionnaire de polices de sous-titres: choix d'un répertoire de polices, rechargement des polices, vidage du cache, sélection d'une police par défaut
+- Geste de glissement des sous-titres: appui long au centre pour déplacer verticalement
+- Zoom des sous-titres: pincement pour redimensionner le texte; balayage sur les sous-titres pour naviguer entre les lignes de dialogue
+- Sous-titres explicites Off: désactivation directe sans parcourir toutes les pistes
+- Pistes intégrées et externes: pistes depuis les conteneurs ou fichiers externes de même nom découverts automatiquement
+- Détection automatique de l'encodage des sous-titres (REX v5.3.0) — avec remplacement manuel — rechargement immédiat sans redémarrage de la lecture
+- Pincement pour mettre à l'échelle (REX v5.5.0): glisser les sous-titres vers le haut / bas, pincement à deux doigts pour la taille — bascule dans Réglages
+- Section Sous-titres dédiée dans Réglages (v2.0.0 / v2.5.0)
+- Délai des sous-titres: réglage du timing
+- Traduction dans le lecteur: opt-in lecteur seulement
+- Issue #637: options de sous-titres absentes du lecteur interne, CC disponible sur le site de l'extension — suggestion de recherche en ligne type OpenSubtitles.org
+- Sous-titres
+- Ajout de fichiers de sous-titres externes
+- Délai audio et délai sous-titres (curseurs)
+- Remuxage des sous-titres: bascule expérimentale opt-in pour remuxer les sous-titres téléchargés directement dans un seul fichier Matroska (MKV) (v0.5.219)
+- Sous-titres forcés pour les épisodes doublés
+- Import local de sous-titres
+- Import de police personnalisée pour le style des sous-titres
+- Largeur du trait des sous-titres (v2.9.3)
+- Limite de taille maximale des sous-titres augmentée (v2.9.5)
+- Aperçu de l'apparence des sous-titres
+- Contrôleur de progression des phrases de sous-titres synchronisé
+- Sous-titres affichés même quand Aucun sélectionné: corrigé (v2.8.3)
+- Sélection automatique des sous-titres avec correspondance de langue et sélection visible
+- Téléchargement de plusieurs sous-titres et pistes audio par épisode
+- Pistes par défaut audio et sous-titres sélectionnées explicitement et affichées comme actives
+- Recherche de sous-titres en ligne
+- Timing des sous-titres et contrôles de traduction
+- Téléchargements automatiques des sous-titres
+- Sous-titres des addons utilisables
+- Style et position des sous-titres; taille et position supplémentaires; contours réels des sous-titres
+- TV: choix de sous-titres mémorisés par titre
+- Sélections audio et sous-titres plus fiables entre épisodes
+- Sous-titres conservés après réouverture d'un épisode; contours conservés après recherche
+- Recherche de sous-titres en ligne: OpenSubtitles, SubDL, Wyzie, tout addon ajouté — plus de 100 langues
+- Clés: TMDB requise pour l'identification (clé gratuite); clés OpenSubtitles, SubDL, Wyzie optionnelles
+- Addons de sous-titres personnalisés: jusqu'à 5 — addon 1 pré-rempli avec l'addon officiel OpenSubtitles
+- Recherche automatique des sous-titres: désactivée par défaut — demande quel film d'abord
+- Dépôt communautaire de sous-titres japonais pour anime et live action — jimaku.cc
+- Clé API: obligatoire — compte gratuit sur jimaku.cc — apiKey en texte clair ou apiKeyCommand (commande shell imprimant la clé, délai 10 s)
+- Par titre — résultats = entrées anime (noms japonais et anglais)
+- Onglets Anime / Live action — changement d'onglet relance la recherche
+- Analyse du nom de fichier: titre, saison, épisode — motifs S01E03, 1x03, E03, EP03, Titre - 03 -, saison depuis le dossier parent Season 2 — ignore les tags [SubGroup] et années (2024)
+- Recherche automatique si titre + épisode à haute confiance
+- Fichiers filtrés par épisode détecté — Broaden search (all files) pour tous les fichiers de l'entrée
+- Fichiers: nom, taille, date de dernière modification
+- Préférence de langue: languagePreference — ja, en, none — défaut ja — trie les fichiers tagués en premier
+- maxEntryResults: défaut 10
+- autoOpenWhenPrimarySubtitleMissing: pause et ouverture de la modale quand une vidéo locale n'a pas de piste japonaise
+- API: — documentation developers.betaseries.com
+- Clé API: enregistrement d'une application — clé + secret
+- Locale par défaut: fr
+- Endpoints sous-titres
+- GET / — sous-titres d'une série donnée
+- GET / — derniers sous-titres récupérés
+- GET / — détails d'épisode par ID série, URL, numéro d'épisode, ou sous-titres
+- GET /?file=<nom de fichier> — scraper d'épisode
+- Langues (client jimaku / BetaSeries): en → VO, fr → VF — autres langues: erreur
+- Recherche: par nom de fichier; filtrage des sous-titres par langue (VO / VF)
+- Fournisseurs en ligne: OpenSubtitles (compte requis), SubDL (compte requis), Addic7ed (sans compte)
+- Recherche: Réglages → Lecteur → Sous-titres → langues de téléchargement
+- Langues de téléchargement par défaut: anglais
+- Options: langue de sélection automatique, famille de police, taille, synchronisation (avancer / reculer)
+- Chargement: Lecteur → Source → Charger depuis un fichier, Charger depuis internet
+- Recherche de sous-titres: Audio et sous-titres → Sous-titres → Options → Télécharger les sous-titres; sélection par fichier; recherche selon les métadonnées du titre
+- Sous-titres: intégrés, externes, ASS, DVD, télétexte, sous-titres codés
+- Pistes: audio multiples, sous-titres multiples
+- Sous-titres: SRT, SSA / ASS (style limité), TTML, VTT, DVB
+- Chargement de sous-titres: appui long sur l'ouverture de fichier, dossier vidéo racine, détection par même nom (video.mkv → video.srt), détection HTTP / HTTPS
+- Recherche de sous-titres en ligne: manuelle, automatique quand la langue manque, correspondance par hash du fichier, OpenSubtitles et autres
+- Traduction automatique des sous-titres: quand aucun sous-titre dans la langue n'existe
+- Recherche de sous-titres: plusieurs sources
+- Formats:.srt /.ass /.vtt
+- Options malentendants
+- Sous-titres: langue par défaut en.*,.*-orig; convertir ass / lrc / srt / vtt; automatiques / traduits; intégrer; conserver
+
+- MediaPreference: alliance: null; alliancePatterns: null; resolution: null; fallbackResolutions: [2160p, 1440p, 1080p, 720p] par défaut; subtitleLanguageId: null; fallbackSubtitleLanguageIds: [Chinois simplifié, Chinois traditionnel]; showWithoutSubtitle: off, défaut false; mediaSourceId: null; fallbackMediaSourceIds: null
+- Écran: Langues préférées (liste séparée par virgules, défaut: vide); Liste blanche (défaut: vide); Liste noire (défaut: vide); Sous-titres sur les barres noires (défaut: non); Inclure les polices système (défaut: non)
+- Dans le lecteur: Police (défaut: Sans Serif); Taille (défaut: 55); Échelle (défaut: 1.0); Épaisseur de bordure (défaut: 3); Gras (défaut: non); Italique (défaut: non); Couleur du texte (défaut: blanc); Couleur de bordure (défaut: noir); Style de bordure (Contour et ombre / Boîte opaque / Boîte de fond; défaut: Contour et ombre); Décalage d'ombre (défaut: 0); Couleur de fond (défaut: transparent); Justification (Gauche / Centre / Droite / Auto; défaut: Auto); Position (défaut: 100); Remplacement ASS (Non / Oui / Échelle / Forcer / Retirer; défaut: Non); Délai (défaut: 0); Vitesse (défaut: 1.0); Délai secondaire (défaut: 0); Sous-titres sur capture d'écran (défaut: non)
+- Couleur de police: blanc / noir / rouge / orange / jaune / vert / cyan / bleu / violet — défaut: blanc
+- Opacité du fond: curseur `0`–`1` — défaut: `0.5`
+- Alignement du texte: justifié / gauche / droite / centré — défaut: centré
+- Graisse de police: Normale / Grasse — défaut: Grasse (`bold`)
+- Police de sous-titres par défaut: polices installées sur l'OS — défaut: Roboto Medium (vide = défaut)
+- Trouver les polices de sous-titres manquantes: on / off — défaut: on (`true`)
+- Rendu rapide des sous-titres (désactiver le flou): on / off — défaut: Android on, sinon off
+- Limite de résolution du rendu des sous-titres: Aucune (`0`) / `1440p` / `1080p` / `720p` / `480p` — défaut: Android `720`, sinon `0`
+- Langue de sous-titres préférée: Aucune (``) / `eng` / `jpn` / `chi` / `por` / `spa` / `ger` / `pol` / `cze` / `dan` / `gre` / `fin` / `fre` / `hun` / `ita` / `kor` / `dut` / `nor` / `rum` / `rus` / `slo` / `swe` / `ara` / `idn` — défaut: `eng`
+- Raccourcis clavier (personnalisables, éditeur par glisser-déposer): Capture d'écran, Statistiques, Détails « En cours », Raccourcis, Lecture / Pause, Épisode suivant, Épisode précédent, Débandage vidéo, Muet, Image dans l'image, Plein écran, Saut intro / 90 s, Ajuster vidéo, Cast, Cycle sous-titres, Boost volume, Volume + / −, Vitesse − / + / réinitialiser, Délai sous-titres − / +
+- Lecteur interne — Sous-titres: Langue des sous-titres par défaut: toutes les locales supportées, défaut `en`; Activer les sous-titres: oui/non, défaut oui; Activer libass (rendu des sous-titres natif): oui/non, défaut oui
+- Panneau de réglages en lecture: Sections: Qualité vidéo (une ligne par qualité disponible), Vidéo / Audio (choix des pistes), Vidéo / Sous-titres (choix des pistes), Apparence (sous-titres), Chapitres (marques avec temps), Vitesse de lecture, Filtres vidéo, Ajustement vidéo, Lecture automatique de l'épisode suivant, Shaders, Statistiques, Boutons personnalisés; Vitesse: 0,25 / 0,5 / 0,75 / 1,0 / 1,25 / 1,50 / 1,75 / 2,0; Ajustement vidéo: Contenir, Couvrir, Remplir, Adapter à la hauteur, Adapter à la largeur, Réduire, Aucun; Filtres vidéo (chacun −100 à +100, 0 = neutre): Luminosité, Contraste, Saturation, Gamma, Teinte; Gamma indisponible en sortie logicielle; Shaders (préréglages GLSL): Anime4K Mode A (Rapide), Mode B (Rapide), Mode C (Rapide), Mode A+A (Rapide), Mode B+B (Rapide), Mode C+A (Rapide), Mode A (HQ), Mode B (HQ), Mode C (HQ), Mode A+A (HQ), Mode B+B (HQ), Mode C+A (HQ), AMD FSR, Luma Upscaling, Qualcomm Snapdragon GSR, NVIDIA Image Scaling, Effacer les shaders GLSL; Statistiques: Afficher les statistiques, Page 1, Page 2, Page 3, Page 4, Page 5; Lecture automatique de l'épisode suivant: oui/non; Présentation: feuille basale en portrait, panneau latéral en paysage (largeur ≥ 600); menu popup ancré sur bureau
+- Apparence des sous-titres: Aperçu en direct du texte; Police: Taille: pas de ±1 pt, défaut 45 pt; Gras: oui/non, défaut oui; Italique: oui/non, défaut non; Couleur (texte / bordure / fond): préréglages Blanc, Jaune, Cyan, Vert, Orange, Noir + curseurs RVBA 0–255 par canal + Réinitialiser; Défauts: texte blanc opaque (255, 255, 255, 255), bordure noire opaque (255, 0, 0, 0), fond transparent (0, 0, 0, 0); Remplacer les sous-titres ASS (si libass): oui/non, défaut non; quand il est actif, le style ci-dessus s'applique; sinon il est grisé
+- Dossiers locaux: Dossier local par défaut (celui de l'app) + dossiers ajoutés (nom + chemin, supprimables); Ajouter un dossier local; Réanalyser tous les dossiers locaux maintenant; Structure attendue: `NomManga/cover.jpg` + `Chapitre1/Page1.jpg|jpeg|png|webp`, `Chapitre2.cbz`, `Chapitre3.zip`, `Chapitre4.cbt`, `Chapitre5.tar`; `NomAnime/cover.jpg` + `Episode1.mp4`, `Episode1_subtitles/en.srt|de.srt`, `Episode2.mov`, `Episode3.avi`, `Episode4.flv`, `Episode5.wmv`, `Episode6.mpeg`, `Episode7.mkv`; `NomRoman/cover.jpg` + `NomRoman.epub`; Demander la destination du téléchargement: oui/non, défaut oui
+- 8 sous-écrans: Lecteur interne, Gestes, Décodeur, Sous-titres, Audio, Boutons personnalisés, Éditeur de scripts, Avancé
+- Réglages: Langages préférés: codes de langue séparés par des virgules (2–3 lettres), validation des codes; Liste blanche: première piste contenant un mot de la liste (séparés par des virgules); Liste noire: exclut toute piste contenant un mot de la liste (séparés par des virgules); Afficher les sous-titres sur les barres noires quand c'est possible: oui/non, défaut non; Inclure les polices système: oui/non, défaut non
+- Panneau sous-titres en lecture — Typographie: Gras: oui/non, défaut non; Italique: oui/non, défaut non; Justification: Gauche / Centre / Droite / Auto (défaut Auto); Police: liste des polices, défaut « Sans Serif »; Taille de police: curseur 1–100, défaut 55; Style de bordure: Contour et ombre (défaut) / Boîte opaque / Boîte de fond; Taille de bordure: curseur 0–100, défaut 3; Décalage de l'ombre: curseur 0–100, défaut 0
+- Sous-titres Cast: Taille de police: défaut 20; Couleur du texte: défaut blanc; Couleur de fond: défaut transparent; Rayon de l'ombre: défaut 2; Famille de police: SANS_SERIF (défaut) / SERIF / MONOSPACE / CURSIVE; Style de bordure: NONE (défaut) / autres styles
+
+## 9. Audio
+
+- Langues audio préférées (audio_preferred_languages): texte libre, codes séparés par virgules, minuscules; vide = défaut vidéo — vide
+- Délai audio par défaut (audio_delay_default): ms (entier) — 0
+- Correction de hauteur (audio_pitch_correction): — true
+- Normalisation du volume (audio_volume_normalization): on/off (player af) — false
+- Audio spatial (audio_spatial_audio): on/off (player af) — false
+- Compression de plage dynamique / DRC (audio_drc_enabled): on/off (player af) — false
+- Ignorer le focus audio (ignore_audio_focus): — false
+- Canaux audio (audio_channels): AutoSafe, Auto, Mono, Stereo, ReverseStereo — AutoSafe
+- Plafond du boost de volume (audio_volume_boost_cap): curseur 0–200 (0 = désactivé; player volume-max); %; entier — 30
+- Sortie audio (audio_output): Auto, AudioTrack (audiotrack), AAudio (aaudio, faible latence), OpenSL ES (opensles) — Auto
+- Sortie audio (sélecteur): Haut-parleur, Bluetooth, filaire, USB (une icône par appareil, routes silencieuses masquées)
+- Passthrough surround (audio_passthrough): Off, Dolby Digital (ac3,eac3), Dolby Digital + DTS (ac3,eac3,dts), Tout (ac3,eac3,dts,dts-hd,truehd — incl. TrueHD / DTS-HD); force AudioTrack — Off
+- Passthrough audio: Absent (vérifié)
+- Passthrough audio : Non vérifié — aucun réglage nommé trouvé dans strings.xml ni dans les préférences audio
+- Ouvrir le sélecteur à l'emplacement de la vidéo (audio_open_at_video_location): — Oui
+- Qualité vidéo en ligne (HLS): démarrage sur le rendu de plus haute qualité; changement de rendu depuis Video Quality, y compris live; hls-bitrate dans player.conf prioritaire
+- Badge LIVE (streams live): affiché dans la seekbar
+- Proxy HLS (enable_hls_proxy): oui / non — oui
+- Égaliseur (audio_equalizer_enabled): — false
+- Égaliseur — mode (audio_equalizer_mode): DYNAMIC, MANUAL — DYNAMIC
+- Égaliseur — bandes (audio_equalizer_bands): 7 bandes, gains −12…+12 dB (défaut 0), sérialisées en CSV — 0 partout
+- Égaliseur — bandes: 7 bandes: 31 Hz, 62 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 4 kHz; plage ±15 dB; gains persistés entre sessions — 0,0,0,0,0,0,0
+- Égaliseur — pad Tone (audio_equalizer_tone_x, audio_equalizer_tone_y): Warm / Forward / Bright, Tilt, Contour — 0, 0
+- Égaliseur — Tone pad dynamique: Tone X, Tone Y (0 par défaut), Tone Focused (non); 4 pas × 3 dB; réglages persistés
+- Égaliseur — largeur de bande (audio_equalizer_focused): Broad, Focused — Broad
+- Égaliseur — boost de volume (audio_equalizer_volume_boost) / (audio_equalizer_volume_boost_db): — / dB — 0
+- Égaliseur — presets: Flat, Acoustic, Bass boost, Bass cut, Vocal, Treble boost, Treble cut, Loudness, Spoken word, Electronic, Rock, Hip hop, Jazz, Classical, Small speakers, Late night, Custom — Flat
+- Gains des presets (dB, dans l'ordre des 7 bandes): Flat (0,0,0,0,0,0,0); Acoustic (3,2,1,2,1,2,2); Bass Boost (8,6,4,2,0,0,0); Bass Cut (−8,−6,−4,0,0,0,0); Vocal (−4,−2,1,4,4,2,0); Treble Boost (0,0,0,0,2,4,6); Treble Cut (0,0,0,0,−2,−4,−6); Loudness (7,4,0,−2,0,4,7); Spoken Word (−6,−3,2,4,3,0,−2); Electronic (6,4,1,0,2,4,5); Rock (5,3,−1,−3,1,4,5); Hip Hop (7,5,1,−1,1,2,3); Jazz (4,2,0,1,2,3,4); Classical (4,3,2,0,2,3,4); Small Speakers (6,4,2,0,−1,−2,−2); Late Night (4,2,1,0,−1,−2,−3); Custom (0,0,0,0,0,0,0)
+- Bouton lecteur EQUALIZER: ajoutable aux contrôles
+- AutoEq — profil casque (audio_autoeq_profile): recherche de casque, preset mesuré (« Preamp X.X dB, N filters ») — vide
+- AutoEq — activé (audio_autoeq_enabled): — true
+- AutoEq — cible Harman (audio_eq_target_in_ear): In-ear 2019, Over-ear 2018 — Over-ear (false)
+- AutoEq: Non vérifié — aucun réglage nommé AutoEq trouvé; l'égaliseur propose des presets nommés et un mode dynamique (tone pad)
+- Égaliseur: Absent (vérifié) — aucune occurrence dans le code; AutoEq absent aussi
+- Paroles — récupération auto en ligne (lyrics_auto_fetch_online): — true
+- Paroles — traduction auto (lyrics_auto_translate, hors Play Store): — false / non
+- Paroles — langue cible (lyrics_target_language): liste des langues / code — en
+- Paroles — affichage traduction (lyrics_translation_display_mode): DualLine, Replace — DualLine
+- Paroles flottantes (floating_lyrics_enabled): — nécessite « Display over other apps »; ancrées à droite (floating_lyrics_dock_end, défaut true), position verticale (floating_lyrics_y, défaut 350) — false
+- Artwork haute qualité (high_quality_artwork): — cover Apple Music jusqu'à 3000 px, puis TIDAL, même avec art embarqué; mise en cache — true
+- Visualiseur audio (show_audio_visualizer): oui / non — non
+- Style de visualiseur (audio_visualizer_style): Blob, Galaxy, Cuboid, Particle — Blob
+- Mode veille audio (audio_standby_mode): oui / non — non
+- Délai de veille (audio_standby_delay_seconds): secondes — 5
+- Décodage logiciel audio: voir §2 — Automatique, Matériel, Logiciel puis Matériel, Matériel puis Logiciel
+- Compresseur audio: voir §1 —, défaut: non
+- Piste audio: sélection en lecture parmi les pistes de la vidéo
+- Accélération: voir §1
+- Langues audio préférées: champ texte, codes séparés par virgules (vide = défaut)
+- Correction de la hauteur (pitch): (défaut oui)
+- Canaux audio: Auto (auto-safe), Auto-Safe (auto, défaut), Mono, Stéréo, Stéréo inversée (af pan=[stereo|c0=c1|c1=c0])
+- Plafond du boost de volume: curseur 0–200 (défaut 30, % au-delà de 100 %; boost jusqu'à 200 %)
+- Délai audio: entier ms (défaut 0, panneau lecteur)
+- Langues audio préférées (pref_audio_lang): texte libre, codes 2–3 lettres séparés par virgules, ex. ja,jpn (vide)
+- Correction de la hauteur (pref_audio_pitch_correction): (oui)
+- Canaux audio (pref_audio_config): AutoSafe (défaut), Auto, Mono, Stéréo, Stéréo inversée
+- AutoSafe: layout système, sinon stéréo forcé; Auto: layout d'origine préféré; Mono: 1 canal; Stéréo: 2 canaux; Stéréo inversée: af pan=[stereo|c0=c1|c1=c0]
+- Plafond du boost de volume (pref_audio_volume_boost_cap): curseur 0–200 (30)
+- Délai audio (pref_audio_delay): ms (0) — panneau en lecture, pas de 50 ms, boutons Son entendu / Son repéré, Définir comme défaut / Réinitialiser
+- Feuille pistes audio (en lecture): ajouter un audio externe, panneau délai audio, liste des pistes, « Off » = pas d'audio
+- Qualité par défaut: auto — choix: auto, highest, 1080p, 720p, 480p
+- Catégorie audio par défaut: sub — choix: sub, dub
+- Bande-annonce automatique: vrai
+- Bande-annonce HD: faux
+- Reprise automatique: vrai
+- Demander avant de sauter (épisode): faux
+- Ajout automatique à Ma Liste: vrai
+- Suivi automatique (trackers): vrai
+- Choisir le lien avant de lire: faux
+- Ambiance du lecteur portrait: vrai
+- Boost de volume: 100 — bornes 0–200 (100 = aucun boost; 100–200 réglable dans le lecteur)
+- Normalisation audio: faux (filtre dynaudnorm quand actif, bascule dans le lecteur)
+- Recherche de livres audio: Audiobookshelf, navigation, chapitres, pochettes, recherche dans la timeline
+- Tri: albums audio, séries TV (tri intelligent)
+- Égaliseur: 10 bandes, 31 Hz à 16 kHz
+- Effets: limiteur, gain de sortie, compression dynamique, bass boost dynamique, égaliseur FIR interpolé, égaliseur graphique, ViPER-DDC, convolver (réponses impulsionnelles), LiveProg, modélisation analogique, largeur de scène sonore, crossfeed, pièce virtuelle (réverbération)
+- Audio: M4A / OPUS
+- Qualité audio: meilleure / 192 / 128 / 64 / 32 / la plus basse (kbps)
+- Multi-audio
+- Type de téléchargement initial: Audio / Vidéo / Playlist / Commande — défaut Vidéo
+- Audio: débit jusqu'à 968 kbps; intégrer / rogner la miniature; intégrer les paroles; sauvegarder.lrc; playlist comme album; langue audio ~100 langues; codec M4A / OPUS; format mp3 / m4a / aac / alac / flac / opus / wav / vorbis
+
+- enableHighQualityAudioTimeStretch: on, défaut true
+- playerVolume: 1.0, muet false
+- Navigation: touches volume Non (défaut); inverser touches volume Non (défaut)
+- Affichage: Plein écran (défaut: oui, Android 9+); Masquer les contrôles (défaut: non); Volume en pourcentage (défaut: oui); Barre système (défaut: non); Réduire les animations (défaut: non); Délai de disparition des contrôles (500 / 1000 / 1500 / 2000 / 2500 / 3000 / 3500 / 4000 / 4500 / 5000 ms; défaut: 4000); Opacité des panneaux (curseur 0–100 %; défaut: 60 %)
+- Curseurs: Gestes volume / luminosité (défaut: oui); Inverser volume et luminosité (défaut: non)
+- Correction de la hauteur tonale (défaut: oui)
+- Plafond d'amplification du volume (défaut: 30)
+- Dans le lecteur: Délai audio (défaut: 0)
+- Volume: `0`–`1`, défaut `1`; boost de volume (gain mémorisé par série, `lastBoosted`)
+- Pistes audio: sélection (piste préférée = langue audio préférée, sinon japonais)
+- Audio préféré: `eng` / `jpn` / `chi` / `por` / `spa` / `ger` / `pol` / `cze` / `dan` / `gre` / `fin` / `fre` / `hun` / `ita` / `kor` / `dut` / `nor` / `rum` / `rus` / `slo` / `swe` / `ara` / `idn` — défaut: `jpn`
+- Lecteur interne — Écran: Utiliser le mode plein écran: oui/non, défaut non; Forcer le mode paysage: oui/non, défaut non; Retenir le volume: oui/non, défaut non (reprend le volume de fin de l'épisode précédent); Retenir la luminosité (hors bureau): oui/non, défaut non
+- Langues préférées: codes de langue séparés par des virgules (2–3 lettres), validation des codes
+- Activer la correction de la hauteur de l'audio: oui/non, défaut oui
+- Chaînes audio: Auto (`auto-safe` dans le code), Auto-safe (`auto` dans le code), Mono, Stéréo, Stéréo inversée (`pan=[stereo|c0=c1|c1=c0]`); défaut Auto-safe
+- Limite de l'amplification du volume: curseur 0–200, défaut 30
+
+## 10. Gestes
+
+- Retour haptique (haptic_feedback_enabled): — true
+- Balayages page principale (main_page_swipes_enabled) / onglets imbriqués (nested_tab_swipes_enabled): — true
+- Confirmer Retour pour quitter (confirm_back_to_exit): — false
+- Geste luminosité (gestures_brightness) / geste volume (volume_brightness): — true
+- Pincer pour zoomer (pinch_to_zoom_gesture): — true
+- Glisser horizontal pour seek (horizontal_swipe_to_seek): — true
+- Afficher la seekbar pendant le seek horizontal (show_seekbar_during_horizontal_seeking): — false
+- Sensibilité du glisser horizontal (horizontal_swipe_sensitivity): curseur 0.020–0.100; Faible (<30), Moyen (<55), Élevé; float — 0.05
+- Glisser les sous-titres → dialogue de seek (swipe_subtitles_to_seek_dialog): — true
+- Glisser vers sous-titre suivant/précédent (swipe_to_subtitle_seek): — Oui
+- Inverser la direction du glisser sous-titres (swipe_subtitles_invert_direction): — false
+- Glisser vers le haut au centre (enable_center_swipe_up_gesture): — true
+- Geste vertical au centre = position des sous-titres (center_vertical_subtitle_position_gesture): — true
+- Exiger le double-tap pour chaque seek (require_double_tap_for_every_seek): — false
+- Largeur des zones de double-tap (double_tap_seek_area_width): 20, 25, 30, 35, 40, 45 %; pourcentage (entier) — 35 %
+- Actions par zone (gauche / centre / droite): None, PlayPause, Seek, Custom (Custom = codes Lua DoubleTapLeft / DoubleTapCenter / DoubleTapRight; centre: seulement None, PlayPause, Custom) — gauche Seek, centre PlayPause, droite Seek
+- Geste simple gauche / centre / droite (left_double_tap_gesture, center_drag_gesture, right_drag_gesture): Aucun, Rechercher, Rechercher sous-titre,, Personnalisé, Précédent, Suivant — gauche Rechercher, centre, droite Rechercher
+- Geste double-tap gauche / glisser centre / glisser droit (left_double_tap_gesture, center_drag_gesture, right_drag_gesture): None, Seek, PlayPause, Custom — gauche Seek, centre PlayPause, droite Seek
+- Tap simple au lieu du double-tap (/right): — false
+- Tap simple au centre (use_single_tap_for_center): — Non
+- Tap simple (use_single_tap_for_left_right): — Non
+- Empêcher le tap sur la seekbar (prevent_seekbar_tap): — Non
+- Recherche relative (use_relative_seeking): — Oui
+- Relâcher pour annuler (enable_release_to_cancel): — Oui
+- Inverser le double-tap (reverse_double_tap): — Non
+- Contrôles instantanés (instant_controls_toggle): (off = les contrôles attendent la fenêtre de double-tap; on = bascule immédiate au lever du doigt, peut clignoter pendant une recherche) — Non
+- Touches multimédia Précédent / Lecture / Suivant (media_previous_gesture, media_play_gesture, media_next_gesture): None, PlayPause, Seek, Custom (codes Lua MediaPrevious / MediaPlay / MediaNext; Lecture: seulement None, PlayPause, Custom); Aucun, Rechercher, Rechercher sous-titre,, Personnalisé, Précédent, Suivant; None, Seek, PlayPause, Custom — Précédent Seek, Lecture PlayPause, Suivant Seek
+- Balayage listes vidéo — droite (video_swipe_right) / gauche (video_swipe_left): None, ToggleWatched, AddToPlaylist, PlayNext, AddToQueue, Delete, MarkNew, LastPlayed, Finished, ClearHistory — droite ToggleWatched, gauche AddToPlaylist
+- Balayage listes vidéo — largeur de zone par côté: curseur 1–50 % — 25 %
+- Actions de balayage séparées pour l'audio (separate_audio_swipe_actions):; audio: seulement None, AddToPlaylist, PlayNext, AddToQueue, Delete — false (audio droite None, gauche AddToPlaylist)
+- Toucher la miniature pour sélectionner (tap_thumbnail_to_select): — false
+- Gestes personnalisés (Custom): Définis dans input.conf avec les codes: MBTN_LEFT_DBL (double-tap gauche), MBTN_MID_DBL (centre), MBTN_RIGHT_DBL (droite), PREV, PLAYPAUSE, NEXT
+- Multi-tap continu: tap pour continuer à seeker sans lever le doigt (README)
+- Glisser sous-titres (long-press centre): Déplacer les sous-titres verticalement (README)
+- Boost de volume par geste: Le glisser vertical de volume peut dépasser 100 % jusqu'au plafond de boost (30 %)
+- Fond d'écran — décalages : curseurs −1…1 (glisser) — 0
+- Glisser horizontal pour chercher (swipe_enabled_key / swipeHorizontalEnabled): — défaut: oui
+- Glisser vertical pour changer (swipe_vertical_enabled_key / swipeVerticalEnabled): — défaut: oui — droite: volume, gauche: luminosité
+- Double-tap pour chercher (double_tap_enabled_key / doubleTapToSeekEnabled): — défaut: non
+- Double-tap pour pause (double_tap_pause_enabled_key / doubleTapToPauseEnabled): — défaut: non — double-tap au centre
+- Durée du double-tap (double_tap_seek_time_key / doubleTapTime): curseur 5–60 s, pas de 5 s — défaut: 10 s
+- Gestes: non disponibles sur TV
+- Gestes volume / luminosité: (défaut oui)
+- Échanger volume et luminosité: (défaut non)
+- Geste de zoom vidéo (pincer): (défaut non) — zoom jusqu'à 3x
+- Glisser horizontal pour chercher: (défaut oui)
+- Afficher la seekbar pendant le seek: (défaut non)
+- Longueur d'intro par défaut: dialogue, 0–255 s (défaut 85 s)
+- Longueur de saut: 30, 20, 10 (défaut), 5, 3 s, Désactivé (0)
+- Seek fluide: (défaut non)
+- Afficher les ovales de double-tap: (défaut oui)
+- Afficher l'icône de seek: (défaut oui)
+- Afficher le temps pendant le seek: (défaut oui)
+- Double-tap gauche: Aucun, Chercher (défaut),, Basculer (Switch), Personnalisé
+- Double-tap centre: Aucun, (défaut), Personnalisé
+- Double-tap droite: Aucun, Chercher (défaut),, Basculer, Personnalisé
+- Appui long: Aucun, Vitesse (défaut), Capture d'écran
+- Appui long en pause: Ne rien faire (défaut), Lecture 2x, Capture d'écran
+- Glisser vitesse en appui long: (défaut oui)
+- Touche média Précédent: Aucun, Chercher,, Basculer (défaut)
+- Touche média Lecture: Aucun, (défaut), Personnalisé
+- Touche média Suivant: Aucun, Chercher,, Basculer (défaut)
+- Codes personnalisés (option Personnalisé): DoubleTapLeft 0x10001, DoubleTapCenter 0x10002, DoubleTapRight 0x10003, MediaPrevious 0x10004, MediaPlay 0x10005, MediaNext 0x10006
+- Activer les gestes volume et luminosité (pref_gesture_volume_brightness): (oui)
+- Échanger volume et luminosité (pref_swap_volume_and_brightness): (non) — défaut: droite = volume, gauche = luminosité
+- Double-tap gauche (pref_left_double_tap): Aucun, Chercher (défaut),, Basculer, Personnalisé
+- Double-tap centre (pref_center_double_tap): Aucun, (défaut), Personnalisé
+- Double-tap droite (pref_right_double_tap): Aucun, Chercher (défaut),, Basculer, Personnalisé
+- Codes touches Personnalisé: gauche 0x10001, centre 0x10002, droite 0x10003
+- Ajuster luminosité (adjustBrightness): — défaut: oui
+- Ajuster volume (adjustVolume): — défaut: oui
+- Inverser gestes (swapGestures): — défaut: non
+- Seekbar sans pouce (thumbLessSeekBar): — défaut: non
+- Aperçu de seek (seekPreview): — défaut: oui
+- Double-tap seek, glisser vertical volume/luminosité, appui long vitesse: gestes en lecteur
+- Délai sous-titres / audio en lecteur: sub-delay / audio-delay, valeur live, défaut 0,0 s — défaut: 0,0
+- Thème des contrôles (Player Theme): sélecteur avec aperçu live 16:9
+- Gestionnaire de thèmes JSON (JSON Theme Manager): importer / exporter / créer des thèmes de contrôles en JSON; compteur de thèmes importés
+- Thème des indicateurs de glissement (Swipe Indicator Theme): sélecteur avec aperçu live, bascule Volume / Luminosité; volume 0–2.0, luminosité 0–1.0
+- Style de la seekbar (Progress Slider Style): wavy (Linear Wavy), defaultm3 (Default M3), capsule, ios
+- Forcer le style de seekbar du thème (Override Theme Slider Style): — utilise le style choisi au lieu de celui du thème actif
+- Animer les contrôles (Animate Control Overlay / Animate Controls)
+- Zones de gestes (Gesture Areas): Largeur zone luminosité: 10–45 % (défaut 35 %); Largeur zone volume: 10–45 % (défaut 35 %); Zone centrale : 10–80 % (100 − luminosité − volume); réinitialisation à 35 % / 35 %; réglage par glisser sur l'aperçu 16:9 ou par curseurs
+- Gestes luminosité/volume ( Gestures / Enable Swipe Controls): — glisser vertical gauche = luminosité, droite = volume
+- Maintenir pour accélérer (Hold to Speed Up)
+- Doubler la vitesse actuelle en maintien (Double Current Speed on Hold / relativeHoldSpeed)
+- Glisser pour chercher (Swipe to Seek / Slide to Seek): — glisser horizontal
+- Double-tap pour chercher (DoubleTap Seek / seekDuration): curseur 0–50 s
+- MegaSkip (skipDuration): curseur 0–120 s — défaut code: 85 s (guide)
+- Aperçu de recherche (Seek Preview): — miniature pendant le scrubbing
+- Pause à l'ouverture d'un panneau (Pause on Pane Open)
+- Disposition des boutons (Bottom Controls / Layout Editor): emplacements Top Bar / Bottom Left / Bottom Right / Hidden; réordonnable par glisser-déposer; déplacement par menu (Top Bar, Bottom Left, Bottom Right, Hidden); réinitialiser la disposition par défaut; placement actif uniquement sur le thème de contrôles Default; boutons du guide: Playlist, Shaders, Quality, Subtitles, Audio, Sync Subs, Speed, Orientation, Aspect Ratio, External Player, Watch Together; migrations d'anciens identifiants: server → source, subtitles → tracks, audio_track → audio, quality → source
+- Activer les Tap Zones
+- Mode lecteur: Paged, Webtoon
+- Orientation: Horizontal, Vertical
+- Éditeur de zones: 4 dispositions (Paged, Paged Vertical, Webtoon, Webtoon Horizontal), chacune réinitialisable par défaut; actions par zone: Next Page, Prev Page, Toggle Menu, Scroll Up, Scroll Down, Next Chapter, Prev Chapter, None
+- Contrôles par gestes: vrai — vertical: luminosité à gauche, volume à droite
+- Glisser pour seek (horizontal): vrai
+- Maintien pour vitesse 2×: vrai
+- Verrouillage des contrôles, zoom (cycle de format), carte « Up next » avec compte à rebours
+- Format vidéo (bouton Fit, cycle): Fit (contain) → Fill (cover) → Stretch (fill)
+- Minuteur de sommeil: 5, 15, 30, 45, 60 min
+- Mini-lecteur intégré: vrai
+- PiP automatique: vrai; PiP natif (v2.3.7); mini-lecteur déplaçable (v2.3.7)
+- Contrôles du lecteur — 16 contrôles: speed, tracks, quality, sources, more (épinglé, non masquable), episodes, fit, rotate, cast, info, decoder, enhance, colour, snapshot, sleep, pip
+- Emplacements: top / left / right / hidden; max 5 en haut
+- Défauts: haut = cast, info; gauche = speed, tracks, quality, sources, more; droite = episodes, rotate, fit; le reste masqué
+- Barre supérieure fixe: retour, verrouillage, réglages
+- Feuilles du lecteur: vitesse, pistes, qualité des liens, sources, épisodes, décodeur, amélioration (Anime4K), couleur, capture d'écran (snapshot), sommeil, PiP, Cast
+- Flux (Feed): flux unifié multi-sources, recherches sauvegardées en lignes de flux, sections par catégorie (glisser-déposer), ordre des lignes
+- Gestes de balayage
+- Délai réseau — a2_networkTimeout — SeekBar 1–60 s — défaut 5
+
+- Webtoon: espaces `webtoon_gaps`, geste de tirage `webtoon_pull_gesture`, zoom arrière
+- Vitesse animation double-tap: Sans animation (1), Normale (500), Rapide (250); défaut Normale
+- Bande longue: marge latérale Aucune (défaut); sensibilité masquage menu Faible (défaut); double-tap zoom Oui (défaut); désactiver zoom arrière Non (défaut); rogner bordures; diviser pages; seuil de menu
+- Pas de groupe Zoom / Panoramique / Appui long dans cet écran (ajout propre à)
+- Défilement automatique: Gestes de défilement automatique (défaut: non); Toasts de gestes de défilement automatique (défaut: non, si gestes actifs)
+- Double Tap: Double tap (gauche): Aucun / Chercher (défaut) / Lecture-Pause / Basculer / Personnalisé; Double tap (centre): Aucun / Lecture-Pause (défaut) / Personnalisé; Double tap (droite): Aucun / Chercher (défaut) / Lecture-Pause / Basculer / Personnalisé; Personnalisé: lié via `input.conf`; codes: gauche `0x10001`, centre `0x10002`, droite `0x10003`
+- Contrôles (médias): Précédent: Aucun / Chercher / Lecture-Pause / Basculer (défaut) / Personnalisé; Lecture/Pause: Aucun / Lecture-Pause (défaut) / Personnalisé; Suivant: Aucun / Chercher / Lecture-Pause / Basculer (défaut) / Personnalisé; Personnalisé: lié via `input.conf`; codes: précédent `0x10004`, lecture/pause `0x10005`, suivant `0x10006`
+
+## 11. Disposition / Contrôles / Boutons
+
+- BACK_ARROW (fixe), VIDEO_TITLE (fixe), BOOKMARKS_CHAPTERS, PLAYBACK_SPEED, DECODER, HDR_MODE, SCREEN_ROTATION, FRAME_NAVIGATION, VIDEO_ZOOM, PICTURE_IN_PICTURE, CAST, ASPECT_RATIO, LOCK_CONTROLS, VIDEO_QUALITY, AUDIO_TRACK, SUBTITLES, CLIP, MORE_OPTIONS, CURRENT_CHAPTER, REPEAT_MODE, SHUFFLE, MIRROR, VERTICAL_FLIP, AB_LOOP, CUSTOM_SKIP, BACKGROUND_PLAYBACK, AMBIENT_MODE, POST_PROCESSING, TIME_NETWORK, EQUALIZER, SCOPES, PLAYLIST, MOTION_INTERPOLATION (si build compatible), FRAME_INTERPOLATION, FRAME_INTERPOLATION_FPS, FX, SLEEP_TIMER (feuille Plus), SWITCH_PLAYER_LAYOUT, NONE (réservé).
+- player: 35 types.
+- player: 32 types: BACK_ARROW, VIDEO_TITLE, BOOKMARKS_CHAPTERS, PLAYBACK_SPEED, DECODER, HDR_MODE, SCREEN_ROTATION, FRAME_NAVIGATION, VIDEO_ZOOM, PICTURE_IN_PICTURE, CAST, ASPECT_RATIO, LOCK_CONTROLS, VIDEO_QUALITY, AUDIO_TRACK, SUBTITLES, CLIP, MORE_OPTIONS, CURRENT_CHAPTER, REPEAT_MODE, SHUFFLE, MIRROR, VERTICAL_FLIP, AB_LOOP, CUSTOM_SKIP, BACKGROUND_PLAYBACK, AMBIENT_MODE, TIME_NETWORK, EQUALIZER, FRAME_INTERPOLATION, FRAME_INTERPOLATION_FPS, FX, NONE.
+- player: Retour, Titre vidéo, Signets/Chapitres, Vitesse, Décodeur, Rotation, Navigation par image, Zoom, PiP, Ratio, Verrouiller, Piste audio, Sous-titres, Plus, Chapitre actuel, Répéter, Aléatoire, Miroir, Retournement vertical, Boucle A-B, Saut personnalisé, Lecture en arrière-plan, Mode Ambiant, Minuteur, Qualité vidéo, Aucun.
+- Zone: player — player — player
+- Haut gauche (top_left_controls): BACK_ARROW, VIDEO_TITLE — BACK_ARROW, VIDEO_TITLE — BACK_ARROW, VIDEO_TITLE
+- Haut droite (top_right_controls): CAST, AUDIO_TRACK, SUBTITLES, MORE_OPTIONS — VIDEO_QUALITY, CURRENT_CHAPTER, DECODER, AUDIO_TRACK, SUBTITLES, MORE_OPTIONS — CAST, CURRENT_CHAPTER, DECODER, AUDIO_TRACK, SUBTITLES, MORE_OPTIONS
+- Bas droite (bottom_right_controls): PLAYLIST, ASPECT_RATIO, SWITCH_PLAYER_LAYOUT, CLIP — PICTURE_IN_PICTURE, ASPECT_RATIO — FRAME_NAVIGATION, CLIP, VIDEO_ZOOM, PICTURE_IN_PICTURE, ASPECT_RATIO
+- Bas gauche (bottom_left_controls): LOCK_CONTROLS, PLAYBACK_SPEED — LOCK_CONTROLS, BACKGROUND_PLAYBACK, SCREEN_ROTATION, PLAYBACK_SPEED, REPEAT_MODE, SHUFFLE, AB_LOOP — BACKGROUND_PLAYBACK, LOCK_CONTROLS, SCREEN_ROTATION, PLAYBACK_SPEED, REPEAT_MODE, SHUFFLE, AB_LOOP
+- Rangée portrait (portrait_bottom_controls): CAST, SCREEN_ROTATION, SWITCH_PLAYER_LAYOUT, AUDIO_TRACK, SUBTITLES, PLAYBACK_SPEED, BACKGROUND_PLAYBACK, LOCK_CONTROLS, MORE_OPTIONS, CLIP — VIDEO_QUALITY, DECODER, AUDIO_TRACK, SUBTITLES, PLAYBACK_SPEED, REPEAT_MODE, SHUFFLE, SCREEN_ROTATION, LOCK_CONTROLS, BACKGROUND_PLAYBACK, PICTURE_IN_PICTURE, ASPECT_RATIO — CAST, SCREEN_ROTATION, DECODER, AUDIO_TRACK, SUBTITLES, BOOKMARKS_CHAPTERS, PLAYBACK_SPEED, BACKGROUND_PLAYBACK, REPEAT_MODE, SHUFFLE, VIDEO_ZOOM, FRAME_NAVIGATION, CLIP, ASPECT_RATIO, PICTURE_IN_PICTURE, LOCK_CONTROLS, MORE_OPTIONS
+- Feuille « Plus » (more_sheet_controls): VIDEO_QUALITY, SCREEN_ROTATION, DECODER, AUDIO_TRACK, SUBTITLES, PLAYBACK_SPEED, REPEAT_MODE, SHUFFLE, VIDEO_ZOOM, FRAME_NAVIGATION, ASPECT_RATIO, PICTURE_IN_PICTURE, LOCK_CONTROLS, SLEEP_TIMER
+- « More Sheet »: Accès rapide à tous les boutons et contrôles personnalisés (README)
+- Un bouton = une seule zone paysage à la fois; réorganisation par glisser-déposer (appui long); Réinitialiser par défaut; aperçu en direct.
+- Feuille « Plus » — onglets: Contrôles (boutons configurés dans more_sheet_controls), Esthétique (Verre, Mode Ambiant, etc.), Gestes (Pincer pour zoomer, pincer pour redimensionner le sous-titre, etc.), Réglages (réglages rapides du lecteur), Interaction (interrupteurs d'interaction).
+- Placement de la seekbar : AboveButtons, BelowButtons (séparé ) — AboveButtons
+- Placement des contrôles de lecture : Center, AboveSeekbar, BelowSeekbar (paysage: BelowSeekbar = « With button row ») — portrait Center, paysage BelowSeekbar
+- Position des contrôles de lecture (portrait_playback_controls_position): AboveSeekbar, BelowSeekbar — AboveSeekbar
+- Style de seekbar (seekbar_style): Thick, Normal, Standard, Wavy, Slim, Liquid; Standard, Wavy (ondulée), Thick (épaisse), Circular (circulaire), Simple; Normal, Standard, Wavy, Thick, Slim — Thick / Standard
+- Thème des contrôles (player_controls_theme): Classic, Glass, Glossy — Classic
+- Masquer le fond des boutons (hide_player_buttons_background): on/off — non
+- Forcer le fond sombre des boutons (force_dark_player_buttons_background): on/off — false
+- Afficher le conteneur externe de la seekbar (show_seekbar_outer_container): — non
+- Opacité du fond des boutons (player_buttons_background_opacity): curseur 0–100 % par pas de 5 % — 55 %
+- Badges de format média (show_media_format_badges): — résolution, codec vidéo, bit depth, HDR (HDR10, HDR10+, Dolby Vision), IMAX, 3D, audio (Dolby Atmos, TrueHD, Dolby Digital Plus, DTS:X, DTS-HD MA), canaux, source (Remux, WEB-DL, Blu-ray…) — true
+- Coloriser les badges (colorize_media_format_badges): — couleurs de marque vs symboles couleur thème + logos gris — true
+- Badges médias (show_media_badges): — oui
+- Style de badges vidéo (video_badge_style): text (badges intégrés); packs de badges par marqueurs / packs distants — text
+- HUD persistant dans la vidéo (persistent_status_enabled): — false
+- HUD — ligne de progression (persistent_status_progress_line): — false
+- HUD — position (persistent_status_position): Top, Bottom — Top
+- HUD — emplacements (PersistentStatusSlot): None, PlaybackProgress, CurrentTime, BatteryStatus — gauche défaut CurrentTime, centre BatteryStatus, droite PlaybackProgress (TV: pas de BatteryStatus)
+- HUD — préférer l'heure de fin / afficher la vitesse / micro-batterie: — true / true / true
+- Verrouillage des contrôles: One-Tap Unlock (bouton en haut selon le côté touché), Double-Back Unlock (1er Retour = rappel, 2e rapide = déverrouille)
+- Verrouillage « Slide to Unlock »: Mécanisme de glissement quand les contrôles sont verrouillés (README)
+- Basculer lecteur vidéo/audio (SWITCH_PLAYER_LAYOUT): bouton « Switch to audio / video player », lecture continue
+- Cartes vidéo —: extension (false), durée (false), taille (false), résolution (false), framerate dans résolution (false), indicateur sous-titres (false), indicateur support codec (false), barre de progression (true), miniatures grises si vu (true), titres centrés en grille (true)
+- Chips vidéo: Extension (non), Durée (oui), Taille (oui), Résolution (non), fps dans résolution (non), indicateur sous-titres (non), indicateur support codec (non), barre de progression (oui), titres de grille centrés (oui)
+- Limite du titre (prefer_limit_title_key / limitPlayerTitle): Aucune (0), 16 caractères, 32 caractères, 64 caractères, 128 caractères, Masquer le titre (-1) — défaut: 0
+- Masquer les noms des contrôles (hide_player_control_names_key / hidePlayerControlNames): oui/non — défaut: non — Téléphone / Émulateur uniquement
+- Infos affichées sur le titre (prefer_limit_show_player_info): multi-choix — Nom de la source (défaut: oui), Résolution (défaut: oui), Infos média (défaut: non)
+- Nom de la source (showName)
+- Résolution (showResolution)
+- Infos vidéo (showMediaInfo)
+- Métadonnées du lecteur: voir §6
+- Plein écran: (défaut oui, Android 9+)
+- Masquer les contrôles: (défaut non)
+- Afficher le volume en %: (défaut oui)
+- Afficher la barre de statut système: (défaut non)
+- Réduire les animations: (défaut non)
+- Temps avant disparition des contrôles: 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000 (défaut), 4500, 5000 ms
+- Opacité des panneaux: curseur 0–100 (défaut 60, affiché en %)
+- Inverser la durée affichée: (défaut non)
+- Boutons disponibles (17): BackArrow, VideoTitle, AutoPlay, Cast, SubtitleTracks, AudioTracks, QualityTracks, MoreOptions, PlaybackSpeed, CurrentChapter, LockControls, ScreenRotation, PictureInPicture, AspectRatio, VideoZoom, SkipIntro, CustomButton
+- Zones: Haut droite paysage, Bas gauche paysage, Bas droite paysage, Portrait bas
+- Haut gauche (fixe): BackArrow, VideoTitle
+- Haut droite (défaut): AutoPlay, Cast, SubtitleTracks, AudioTracks, QualityTracks, MoreOptions
+- Bas gauche (défaut): LockControls, ScreenRotation, PlaybackSpeed, CurrentChapter
+- Bas droite (défaut): SkipIntro, CustomButton, PictureInPicture, VideoZoom, AspectRatio
+- Portrait bas (défaut): ScreenRotation, AudioTracks, SubtitleTracks, CurrentChapter, PlaybackSpeed, VideoZoom, SkipIntro, AspectRatio, PictureInPicture, LockControls, MoreOptions
+- Panneaux (feuilles): Vitesse de lecture, Pistes de sous-titres, Pistes audio, Pistes de qualité, Chapitres, Zoom vidéo, Ratios d'aspect, Plus, Capture d'écran
+- Panneaux de réglages: Réglages sous-titres, Délai sous-titres, Délai audio, Filtres vidéo
+- Créer / modifier / supprimer / monter / descendre / bouton principal: oui
+- Champs par bouton: nom (unique), contenu (script au tap), contenu appui long, contenu au démarrage
+- FAQ: lien vers le guide des boutons personnalisés
+- Plein écran (player_fullscreen): oui/non (oui) — Android 9+ seulement
+- Masquer les contrôles à l'ouverture du lecteur (player_hide_controls): oui/non (non)
+- Afficher le volume en pourcentage (pref_display_vol_as_per): (oui)
+- Afficher la barre de statut système avec les contrôles (pref_show_system_status_bar): (non)
+- Réduire les animations du lecteur (pref_reduce_motion): (non)
+- Temps avant masquage des contrôles (pref_player_time_to_disappear): 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000 (défaut), 4500, 5000 ms
+- Opacité des panneaux (pref_panel_opacity): curseur 0–100 % (60 %)
+- Bouton par défaut: +85 s (saut d'intro, durée modifiable par appui long)
+- Ajouter un bouton: bouton Ajouter en bas à droite; modifier: flèches = ordre, tap = définir comme principal / modifier / supprimer
+- Bouton principal: un seul, affiché dans le lecteur; les autres dans la feuille Plus
+- Par bouton: nom, contenu (code Lua au tap), contenu appui long, au démarrage (onStartup)
+- Interface Lua
+- Exemples documentés: +85 s, bascule debanding (appui long = choisir le seuil 0–4096)
+- Dispatch interne: message de script call_button_<id> / call_button_<id>_long; $id, $isPrimary comme placeholders
+- Type de rotation: Défaut, Libre (défaut), Portrait, Paysage, Portrait verrouillé, Paysage verrouillé, Portrait inversé
+- Thème du lecteur (pref_reader_theme_key): Blanc (0), Noir (1, défaut), Gris (2), Automatique (3)
+- Plein écran (fullscreen): (oui)
+- Raccourcir l'encoche (cutout_short): (oui) — actif seulement si plein écran + Android 9+ + encoche présente
+- Garder l'écran allumé (pref_keep_screen_on_key): (oui)
+- Afficher le numéro de page (pref_show_page_number_key): (oui)
+- Flash lors du changement de page (pref_reader_flash): (non)
+- Durée du flash (pref_reader_flash_duration): curseur 1–15 (×100 ms, défaut 100 ms)
+- Intervalle du flash (pref_reader_flash_interval): curseur 1–10 pages (1)
+- Flash avec (pref_reader_flash_mode): Noir (défaut), Blanc, Blanc-Noir
+- Style hero: cinematic — choix: cinematic, parallax
+- Overlay d'infos lecteur: 15 champs possibles — resolution, source, provider, quality, vcodec, acodec, fps, vbitrate, buffer, dropped, decoder, speed, atrack, strack, af — vide par défaut = overlay désactivé
+- Toujours afficher la qualité: faux
+- Badges de qualité: vrai
+- Cartes d'affiches: mise en page portrait / wide (défaut portrait); taille small / standard / large (défaut standard); placement du titre adaptive / inside / below; style du titre text / artwork
+- Badges d'affiche: qualité, audio, score (héritent des badges, défaut vrai), genre = faux, adulte = faux, progression = faux, derrière = vrai
+- Affiche personnalisée: URL d'affiche personnalisée (champ texte, enregistrer / effacer / réinitialiser), utiliser l'affiche personnalisée, masquer les libellés, surfaces: Accueil, Continuer, Collections, Bibliothèque, Recherche, Détails
+- Telegram: bouton; Discord: bouton; Reddit: bouton
+- GitHub: bouton; Contributeurs: bouton; Ko-fi: bouton; Fonctionnalités / Problèmes: bouton; Forks: bouton
+- CGU / Politique de confidentialité (TOS / Privacy Policy): bouton; Politique des commentaires: bouton; Politique Watch Together: bouton
+- Vérifier les mises à jour (Check for Updates): bouton
+- Lecteur (9 sous-écrans): Lecteur interne, Disposition du lecteur, Gestes, Décodeur, Sous-titres, Audio, Boutons personnalisés, Éditeur, Avancé
+- Partager les journaux (Share Logs): bouton — feuille de partage système
+- Dossier des journaux (Log Directory): bouton — défaut: Documents de l'app; dossier personnalisé (customLogDirectory)
+- with_genres: IDs, virgule = ET, barre verticale = OU
+- with_keywords: IDs, virgule = ET, barre verticale = OU
+- Barre de menu: macOS seulement
+- Détection intelligente: nom de fichier depuis Content-Disposition + taille avant démarrage/queue
+
+- Onglets catégories: Oui / Non; nombre d'éléments: Oui / Non; bouton Continuer la lecture: Oui / Non
+- Bouton +1: oui, répétable
+- Bouton traducteur: dans les notes
+- Liste de boutons personnalisés: créer / modifier / supprimer / réordonner / marquer comme favori (primaire); Guide / FAQ
+- Boutons de saut (opening / ending): on / off — défaut: on (`true`, clé `player_skips`)
+- Version de l'app (affichée), Vérifier les mises à jour (bouton)
+- Opening et ending: Boutons de saut (on / off); Saut automatique après 5 s (on / off)
+- Défilement automatique: Afficher les contrôles dans le menu du lecteur (défaut: non); intervalle de défilement auto 1–30 s (défaut 8 s, dans le lecteur)
+- Remplacer le dernier bouton (vue de navigation personnalisée: dernières + navigation; défaut: non)
+- Afficher les boutons (défaut: non)
+- Afficher le bouton Discord (défaut: non)
+- Boutons personnalisés: Liste réordonnable par glisser; bouton « Définir par défaut » (favori); modifier / supprimer; Formulaire: Texte du bouton (requis), Code JS — appui (requis), Code JS — appui long, Code JS — démarrage
+- Chaque raccourci est réassignable (appuyer sur la touche); un raccourci déjà utilisé est signalé; bouton Tout réinitialiser
+
+## 12. Sauts / Segments / Chapitres
+
+- Chapitres Media3: Timeline avec chapitres, actions de segments (intro, récap, outro, crédits)
+- Marqueurs de saut (enable_introdb): — true
+- Fournisseur de segments (intro_segment_provider): IntroDB, TIDB (TheIntroDB v3), AniSkip (Anime v2), Anime Skip, Hybrid (All Providers), SkipDB; IntroDB, TIDB (The IntroDB), AniSkip (Anime), Anime Skip, Hybrid (le plus rapide) — Hybrid
+- Détecter depuis les chapitres (detect_intro_outro_from_chapters): — true
+- Mots-clés d' personnalisés (custom_intro_keywords_enabled + texte, custom_outro_keywords_enabled + texte): + texte libre (ex. « Intro, Opening, OP » / « Outro, Ending, ED ») — off / vide
+- Saut automatique de l'intro / de l'outro (auto_skip_intro, auto_skip_outro): — false
+- Saut en un tap: Segments intro, outro, récap, crédits, aperçu
+- Saut de segments: Absent (chapitres et signets manuels uniquement; pas de détection de segments)
+- Chapitres & signets (feuille Chapitres): Chapitres intégrés + signets manuels fusionnés sur une seule chronologie; toucher = sauter; double-tap saut atterrit aussi sur les signets; signet = position (ms) + titre + date de création
+- Double-tap sur chapitre pour sauter (double_tap_chapter_to_skip): — Non
+- Navigation par image (Frame Review): Image précédente/suivante (frame-back-step / frame-step), affichage image actuelle / totale, capture d'écran
+- Navigation image par image (Frame Review): Bouton FRAME_NAVIGATION; image par image avec affichage du numéro d'image
+- Bouton FRAME_NAVIGATION: ajoutable à la disposition des contrôles
+- Export de clip (ClipExport): Intervalle A–B avec précision ms; Fast (Lossless Copy, copie de flux, démarre à la keyframe la plus proche); Exact Frame (Transcode, précis à l'image)
+- Clips: Créer un clip, rogner et créer un clip, sauvegarder, effacer, export avec progression %
+- Bouton CLIP: ajoutable à la disposition des contrôles
+- Boucle A–B: Points A et B, bouton dédié; boucle avec marqueurs visuels sur la seekbar
+- Compresseur vidéo (FFmpeg): Presets (taille cible en Mo, résolution cible, fps cible, ratio de taille 0–1), presets personnalisés, compression par lot, total d'espace économisé affiché
+- Miroir / retournement vertical: Boutons MIRROR, VERTICAL_FLIP
+- Saut personnalisé: Bouton CUSTOM_SKIP (90 s par défaut)
+- Activer le saut d'intro: (défaut oui)
+- Saut auto AniSkip: (défaut non, dépend du précédent)
+- Saut d'intro style Netflix: (défaut non, dépend du précédent)
+- Temps d'attente AniSkip: 5 (défaut), 6, 7, 8, 9, 10 s (dépend du précédent)
+- Activer AniSkip: (défaut non, dépend du précédent)
+- Désactiver AniSkip sur les chapitres: (défaut oui, dépend des deux précédents)
+- Sauter les épisodes fillers: (défaut non)
+- Activer le saut d'intro (pref_enable_skip_intro): (oui)
+- Saut automatique de l'intro (pref_enable_auto_skip_ani_skip): (non) — actif seulement si saut d'intro activé
+- Style Netflix pour le saut d'intro (pref_enable_netflixStyle_aniskip): (non) — actif seulement si saut d'intro activé
+- Temps d'attente avant saut (pref_waiting_time_aniskip): 5 (défaut), 6, 7, 8, 9, 10 s — actif seulement si saut d'intro activé
+- Activer AniSkip (pref_enable_ani_skip): (non) — actif seulement si saut d'intro activé; nécessite un suivi AniList ou MyAnimeList
+- Désactiver AniSkip sur les chapitres (pref_disabled_ani_skip_chapters): (oui) — actif seulement si saut d'intro + AniSkip activés
+- Désactiver les sauts (disableSkips): — masque les 4 suivants si oui — défaut: non
+- Saut auto opening (autoSkipOpening): — défaut: non
+- Saut auto ending (autoSkipEnding): — défaut: non
+- Saut auto récap (autoSkipRecap): — défaut: non
+- Sauter une seule fois (skipOnce): — défaut: oui
+- Source sauts: AniSkip
+- Nom de soumission AniSkip (aniSkipSubmitter): texte libre — défaut: vide
+- Activer AniSkip (Enable AniSkip): — affiche les boutons sauter intro / outro / récap dans le lecteur
+- Saut auto OP (Auto Skip OP)
+- Saut auto ED (Auto Skip ED)
+- Saut auto Récap (Auto Skip Recap)
+- Saut auto une seule fois (Auto Skip Once Only)
+- Saut auto Filler (Auto Skip Filler)
+- Marquer comme vu (Mark As Watched / markAsCompleted): curseur 0–100 %
+- Bouton sauter l'intro: vrai
+- Guide parental (avertissements de contenu): vrai
+- Saut automatique opening / ending / récap: faux
+- MegaSkip: vrai — durée 85 s, bornes 5–180 s
+- Saut automatique des fillers: faux
+- Mises à jour ignorées (skippedUpdates): liste — défaut: vide
+- Quantité personnalisée, sélection multiple: dans listes épisodes/chapitres
+- Liste d'épisodes par anime, liste de chapitres par manga
+- Tri des chapitres: alphabétique
+- Indicateurs: chapitres manquants, point à côté des chapitres non lus
+- Saut des fillers: automatique, selon les informations de suivi
+- Saut d'intro: base AniSkip, bouton de saut
+- Tri: alphabétique
+- Actions par balayage sur les chapitres
+- Saut d'intro / outro / récap: bases TheIntroDB, IntroDB, invites activées par défaut, saut automatique séparé (désactivé par défaut)
+- Saut d'intro
+- Ignorer la boîte de dialogue WebView — a2_skipWebViewDialog — booléen — défaut non
+
+- autoSkipOpEd: on, défaut true; opEdSkipDuration: 85 s
+- Durée de saut: nombre `1`–`50` s — défaut: `2`
+- Saut automatique intro / outro: on / off — défaut: off (`false`)
+- Saut de l'opening par minuteur: on / off — défaut: on (`true`, clé `player_skips_timer`)
+- Lecteur interne — Lecture: Vitesse de lecture par défaut: 0,25 / 0,5 / 0,75 / 1,0 (défaut) / 1,25 / 1,5 / 1,75 / 2,0; Longueur de saut par défaut (double-clic): 1 / 3 / 5 / 10 (défaut) / 20 / 30 s; Longueur par défaut du passage de l'intro: curseur 1–255 s, défaut 85 s; À quel moment marquer l'épisode comme vu: 70 / 75 / 80 / 85 (défaut du constructeur) / 90 / 95 / 100 % (repli 75 % si valeur nulle — conflit de défauts noté)
+
+## 13. Lecteur externe / Cast / PiP / TV
+
+- Seek TV, interface affichée (android_tv_interface_on_seek_key / tvSeekOnTime): curseur 5–60 s, pas de 5 s — défaut: 30 s
+- Seek TV, interface masquée (tvSeekOffTime): curseur 5–60 s, pas de 5 s — défaut: 10 s
+- Catégorie Android TV: masquée sur Téléphone
+- Activer le Cast: (défaut non)
+- Serveur Cast local — Port: champ entier (service HTTP local, arrêt/redémarrage du service à la modification)
+- Autoriser les gestes dans les panneaux: (défaut non)
+- Afficher le cercle de chargement: (défaut oui)
+- Afficher l'indicateur de chapitre courant: (défaut oui)
+- Mémoriser la luminosité: (défaut non); Valeur de luminosité mémorisée: float, -1 = non définie
+- Mémoriser le volume: (défaut non); Valeur de volume mémorisée: float, -1 = non définie
+- Mémoriser le ratio d'aspect: (défaut non); Dernier ratio d'aspect: float, -1 = aucun; Dernier anime du ratio: id, -1 = aucun
+- Ratios d'aspect personnalisés: ensemble de chaînes (vide)
+- Aspect: Recadrer (Crop), Adapter (Fit, défaut), Étirer (Stretch)
+- Activer PiP: (défaut oui, si l'appareil le supporte)
+- Toasts d'épisode en PiP: (défaut oui, dépend du précédent)
+- PiP à la sortie: (défaut non, dépend du précédent)
+- PiP: remplacer par le précédent: (défaut non, dépend du précédent)
+- Toujours utiliser un lecteur externe: (défaut non)
+- Lecteur externe préféré: Aucun (défaut) + lecteurs installés détectés: Player (interne), lecteurs de la famille Player (KT, KT Preview, Remote, REX, RX, Ex), MX Player, MX Player Free, MX Player Pro,,, Next Player, X Player, Web Video Caster, Amnis
+- Activer le PiP (pref_enable_pip): (oui) — affiché seulement si l'appareil supporte le PiP
+- Afficher les toasts d'épisode en PiP (pref_pip_episode_toasts): (oui) — actif seulement si PiP activé
+- Passer automatiquement en PiP en quittant le lecteur (pref_pip_on_exit): (non) — actif seulement si PiP activé
+- Remplacer par le précédent (pip_replace_with_previous): (non) — actif seulement si PiP activé
+- Toujours utiliser un lecteur externe (pref_always_use_external_player): oui/non (non)
+- Préférence de lecteur externe (external_player_preference): Aucun (défaut, ""), + lecteurs installés détectés
+- Lecteurs externes supportés:, MX Player, MX Player Free, MX Player Pro,, playerKt, playerKt Preview, player Remote, Next Player, XPlayer, Web Video Caster
+- Intent externe: titre Anime - Épisode, position reprise, return_result, headers HTTP, sous-titres (subs,, subtitles_location pour )
+- Lecteur externe — feuille: Copier URL; Sélecteur (Android); Web Video Cast (Android); (bureau/iOS); Player externe (bureau)
+- Lecteur externe — transmis: URL, titre, en-têtes, sous-titres, pistes audio
+- Cast: feuille cast: épisodes, qualité, sous-titres, volume, vitesse
+- Ouvrir fichiers locaux: sélecteur de fichiers
+- Ouvrir dossier local: sélecteur de dossier
+- Flux réseau: URL manuelle
+- Torrent: magnet / fichier, lecture en streaming
+- Ouvrir livre local: sélecteur de livre
+- Lecteur TV natif: vrai; mode décodeur TV: hardwareOnly / hardwareFirst / softwareFirst
+- Seek TV: 10 s; boutons de seek TV: vrai
+- Recherche TV: style new / classic; overlay d'infos lecteur; télécommande TV
+- Auth: clé API + JWT — Authorization: Bearer
+- Recherche: GET /search?query=&type=&language= — type: series, movie, person
+- Série: GET /series/{id}?meta=translations — name, slug, overview, firstAired, lastAired, status: Continuing, Ended — originalCountry, originalLanguage, averageRuntime, episodeCount, seasonCount, image, poster, fanart, banner, genres, networks, studios, airsDays, airsTime, rating, score
+- Épisodes: GET /series/{id}/episodes/{season-type}?season=&page= — season-type: default, dvd, absolute, alternate — episodes — name, overview, aired, seasonNumber, number, absoluteNumber, image, runtime, finaleType
+- Saison: GET /series/{id}/seasons/{season-type} — seasons — number, name, image
+- Personnes: GET /series/{id}/cast, GET /series/{id}/crew — name, character, image, role
+- Traductions: GET /series/{id}/translations/{language} — name, overview
+- Ordres d'épisodes: airdate, DVD, absolute
+- Langue de repli: anglais si traduction manquante
+- with_cast: IDs
+- sort_by: popularity.desc, vote_average.desc, first_air_date.desc, first_air_date.asc
+- with_genres, without_genres
+- with_networks
+- with_keywords, without_keywords
+- with_original_language
+- vote_average_gte, vote_count_gte
+- air_date_gte, air_date_lte
+- first_air_date_gte, first_air_date_lte
+- first_air_date_year
+- include_null_first_air_dates
+- language, page, timezone
+- Recherche réseau: SMB v1 / v2 / v3, NFS, FTP, SFTP, UPnP / DLNA
+- Recherche réseau: SMB, DLNA, TorrServer (réseau local)
+- Recherche de titres: titre, affiche, synopsis, casting, scores
+- Courbe de correction: neutre, cible Harman
+- Réglages: activation par entrée, ajustement fin
+- Égaliseur graphique: 9 bandes
+- Presets: bass boost, réduction des basses, treble boost, réduction des aigus, loudness, vocal boost
+- Mode hérité: si l'interface est vide pendant la lecture (Tidal, Yo, Soundcloud,, Poweramp, autres)
+- Portée: système, musique et vidéo
+- Connexions: 1–32 — défaut 4
+- TLS: aucun / explicite / implicite
+
+- WatchTogetherSettings: enabled: off, défaut false; followHost: on, défaut true; lastRoomName: vide; rememberedSession: null (roomName, password, joinedAt)
+- Pas de groupe Cast dans cet écran (contrairement à)
+- Activer le lecteur externe: on / off — défaut: off (`false`)
+- Lecteur vidéo externe: chemin d'exécutable — défaut: `` (vide)
+- Image dans l'image (PiP): on / off
+- Plein écran, Muet, Cast (indiqué cassé: `Toggle Cast [broken]`)
+- Incrustation vidéo (PiP, si l'appareil le supporte): Permettre l'utilisation du mode PiP: oui/non, défaut oui; Afficher les toasts d'épisode lors du passage d'un épisode à l'autre en mode PiP (si PiP): oui/non, défaut oui; Passer automatiquement en mode PiP en quittant le lecteur (si PiP): oui/non, défaut non; Remplace l'option passer 10 secondes par épisode précédent (si PiP): oui/non, défaut non
+- Serveur de diffusion (Cast): Port du serveur Cast: texte (nombre entier)
+
+## 14. Config player / Scripts / Avancé lecteur
+
+- Emplacement de stockage player.conf (player_conf_storage_location_uri): URI SAF du dossier de config player; vide = stockage interne — vide
+- player.conf: texte (défaut vide); éditeur intégré avec coloration syntaxique, brouillon auto-sauvegardé (800 ms), indicateur « modifications non enregistrées », dialogue d'abandon, aide intégrée (liste des options player); sauvegarde externe + cache interne; texte complet, éditeur intégré (Sora, coloration TextMate); texte libre (éditeur intégré, ConfigEditorScreen) — vide
+- input.conf: texte (défaut vide); même éditeur, aide sur les commandes; (+ externe si configuré); texte complet, éditeur intégré — vide
+- Fichier player.conf / input.conf par défaut dans le repo: AUCUN (seuls des fichiers de coloration syntaxique TextMate existent sous assets/textmate/)
+- Synchronisation du dossier player (PlayerConfigSync): Synchronise player.conf, input.conf, scripts/, script-opts/, shaders/ (.glsl/.hook/.comp), fonts/ (.ttf/.otf/.ttc/.woff/.woff2) depuis le dossier utilisateur vers le stockage interne avant l'init de libplayer; sinon utilise le contenu des préférences
+- Propriété player.conf (player_conf_overrides): ensemble de clés; case à trois états par groupe (tout/rien/partiel) + compteur; alias gérés (sub-back-color/sub-shadow-color, sub-border-color/sub-outline-color, sub-border-size/sub-outline-size, script-opts/script-opts-append); « Tout réinitialiser »; ensemble de catégories ou d'options individuelles cédées à player.conf; les fonctions de l'app concernées se désactivent alors
+- Fonctionnalités désactivées si option cédée: HDR_OUTPUT, ANIME4K, AMBIENT, AUDIO_TRACK_SELECTION (alang), SUBTITLE_TRACK_SELECTION (slang), SUBTITLE_DISCOVERY, VIDEO_ZOOM, VIDEO_ASPECT, HARDWARE_DECODER
+- Activer les scripts Lua (enable_lua_scripts): — false / non
+- Scripts sélectionnés (selected_lua_scripts): ensemble de noms de fichiers.lua /.js (dossier scripts/); activer/désactiver, partager, modifier (éditeur intégré), créer (+); liste inactive sans emplacement de stockage; ensemble de noms de fichiers (.lua/.js, dans le dossier player de l'utilisateur); ensemble — vide
+- Scripts — chargement: Lua (.lua) et JavaScript (.js); éditeur Sora avec coloration TextMate; chargement sans redémarrage; support require via script-modules/; Lua (.lua) et JavaScript (.js); chargement à l'exécution sans redémarrage; support des modules Lua (script-modules/, require); éditeur Sora avec coloration TextMate; écran de gestion + éditeur Lua intégré (LuaScriptEditorScreen)
+- Boutons personnalisés (custom_buttons_json): 8 emplacements (gauche 0–3, droite 4–7); par bouton: id (UUID), title, content (script au tap), longPressContent (appui long, ""), onStartup (au démarrage, ""), enabled (true), scriptLanguage: LUA, JS (défaut LUA); import/export XML; 8 emplacements réordonnables; chaque bouton: titre, commande (tap), commande appui long, commande au démarrage, activé/désactivé; export/import XML; JSON — boutons exécutant du Lua, du JavaScript ou des commandes player —
+- Commandes personnalisées: fichier _CUSTOM_COMMANDS.md présent à la racine du repo
+- Effacer le cache: miniatures (taille affichée), polices (taille + nombre.otf/.ttf), config player.conf+input.conf (taille affichée)
+- Activer les scripts: (défaut non) — demande l'accès à tous les fichiers (Android 11+)
+- player.conf: éditeur intégré, texte (vide par défaut)
+- input.conf: éditeur intégré, texte (vide par défaut)
+- Page de statistiques du lecteur: entier (défaut 0 = désactivée)
+- Exporter les journaux de crash: action
+- Journalisation détaillée: (redémarrage requis)
+- Infos de débogage: écran dédié (infos appareil, workers, schéma de sauvegarde)
+- Guide d'onboarding: écran dédié
+- Gérer les notifications: action (réglages système)
+- Mise à jour auto de l'app: multi-sélection: Wi-Fi uniquement, Réseau non mesuré, En charge, Désactiver le téléchargement auto
+- Téléchargement des mises à jour dans l'app (v0.5.221): — téléchargement dans l'écran, descriptions auto-dépliantes
+- Activité en arrière-plan — Désactiver l'optimisation de la batterie: action; Don't kill my app: lien
+- Données — Invalider le cache de téléchargement: action; Effacer la base de données anime: écran dédié
+- Réseau — Effacer les cookies: action; Effacer les données WebView: action (cache, formulaires, historique, SSL, stockage)
+- DNS over HTTPS: Désactivé (-1), Cloudflare, Google, AdGuard, Quad9, AliDNS, DNSPod, 360, Quad 101, Mullvad, Control D, Njalla, Shecan, LibreDNS (redémarrage requis)
+- User-Agent par défaut: champ texte; Réinitialiser le User-Agent: action (redémarrage requis)
+- Masquer les en-têtes sensibles dans les journaux HTTP détaillés: (redémarrage requis)
+- Bibliothèque — Actualiser les couvertures de la bibliothèque: action
+- Réinitialiser les drapeaux de lecteur par série: action
+- Mettre à jour les titres des animes de la bibliothèque
+- Extensions — Installateur d'extensions: Système, Shizuku, Privé (Privé exclu en release); Révoquer la confiance des extensions: action
+- Outils de développement — Chiffrer la base de données: (confirmation)
+- Performance — Lancer le benchmark de performance (30 s): action, rapport copiable (frames + mémoire)
+- Activer les scripts player (player_scripts, pref_player_user_files): oui/non (non) — scripts Lua dans le sous-dossier de l'emplacement de stockage
+- Éditer le fichier de configuration player (pref_player_conf): texte, fichier
+- Éditer le fichier d'entrée player (pref_player_input): texte, fichier
+- Page de statistiques par défaut (pref_player_statistics_page): entier (0 = désactivée)
+- Pages de statistiques (feuille Plus, en lecture): Off, Page 1 = stats usuelles, Page 2 = timings des frames, Page 3 = stats du cache d'entrée, Page 4 = raccourcis actifs, Page 5 = infos des pistes sélectionnées
+- Éditeur de fichiers player: types Scripts ( dossier scripts), Script-opts ( dossier script-opts); créer / renommer / supprimer un fichier, éditeur de code intégré, nom de fichier validé (unicité insensible à la casse, nom de fichier valide), taille et date de modification affichées
+- Dossier de config player: sous l'emplacement de stockage; sous-dossiers scripts, script-opts
+- Masquer dans les éléments de la bibliothèque anime (hideInAnimeLibraryItems)
+- Masquer dans les éléments de la bibliothèque manga (hideInMangaLibraryItems)
+- Dépôts d'extensions anime: écran dédié, nombre de dépôts
+- Dépôts d'extensions manga: écran dédié, nombre de dépôts
+- Afficher les sources NSFW (showNsfwSource): — redémarrage requis, authentification biométrique
+- Installateur d'extensions (extensionInstaller): liste selon le build; option Privée masquée en version stable; option Shizuku (dialogue si Shizuku absent)
+- Révoquer la confiance des extensions: action (manga + anime, redémarrage requis)
+- Économiseur de données (dataSaver): Désactivé (défaut), Bandwidth Hero, WSRV, Resmush.it
+- Serveur d'économiseur (dataSaverServer): texte — actif seulement si Bandwidth Hero
+- Économiseur pour le téléchargeur (dataSaverDownloader): — actif si ≠ Désactivé
+- Ignorer JPEG (dataSaverIgnoreJpeg): — actif si ≠ Désactivé
+- Ignorer GIF (dataSaverIgnoreGif): — actif si ≠ Désactivé
+- Qualité d'image (dataSaverImageQuality): 10 %, 20 %, 40 %, 50 %, 70 %, 80 %, 90 %, 95 % — actif si ≠ Désactivé
+- Format image JPEG (dataSaverImageFormatJpeg): — actif si ≠ Désactivé et ≠ Resmush.it
+- Couleur noir et blanc (dataSaverColorBW): — actif seulement si Bandwidth Hero
+- Exporter les journaux de crash (dumpCrashLogs): action
+- Journalisation détaillée (verboseLogging): — redémarrage requis
+- Infos de débogage: écran dédié (DebugInfo, WorkerInfo, schéma de sauvegarde)
+- Guide d'accueil: écran d'onboarding
+- Gérer les notifications: réglages système Android
+- Activité en arrière-plan: désactiver l'optimisation de la batterie (action système), « Don't kill my app! » (lien)
+- Données: invalider le cache de téléchargement (action), effacer la base manga (écran), effacer la base anime (écran)
+- Réseau: effacer les cookies (action), effacer les données WebView (action), DNS over HTTPS (dohProvider): Désactivé (-1), Cloudflare, Google, AdGuard, Quad9, AliDNS, DNSPod, 360, Quad 101, Mullvad, Control D, Njalla, Shecan, LibreDNS — redémarrage requis; User-Agent par défaut (defaultUserAgent): texte; réinitialiser le User-Agent: action
+- Bibliothèque: actualiser les couvertures de la bibliothèque (action), réinitialiser les drapeaux du lecteur (action)
+- Lecteur (manga): seuil de bitmap matériel (hardwareBitmapThreshold): liste selon la limite de texture de l'appareil; toujours décoder les longues bandes avec SSIV (alwaysDecodeLongStripWithSSIV):; profil d'affichage (displayProfile): sélecteur de fichier (ICC)
+- Utiliser player.conf (usePlayerConfig renommé: utiliser config player): oui/non — défaut: oui
+- Éditeur player.conf: texte, fichier, lignes clé=valeur, commentaires #, profils [nom] ignorés, préfixe -- retiré, no- = no — défaut: vide
+- Utiliser scripts (useScripts): — défaut: oui
+- Scripts:,, — import, suppression, liste désactivés (disabledScripts) — défaut: vide
+- Réglage fin (tuning): — affiche les réglages suivants — défaut: non
+- Sync vidéo (videoSync, si tuning): audio, display-resample, display-vdrop, desync — défaut: audio
+- Interpolation (interpolation, si tuning): — défaut: non
+- Cache secondes (cacheSeconds, si tuning): 10–1800 s — défaut: 300 s
+- Lecture anticipée (readahead, si tuning): 5–300 s — défaut: 30 s
+- Threads décodeur (decoderThreads, si tuning): 0–16 — défaut: 4
+- Deband (deband, si tuning): — défaut: non
+- Deband itérations (debandIterations, si tuning): 1–8 — défaut: 2
+- Deband seuil (debandThreshold, si tuning): 0–200 — défaut: 64
+- Downscaling correct (correctDownscaling, si tuning): — défaut: oui
+- Upscaling sigmoïde (sigmoidUpscaling, si tuning): — défaut: oui
+- Scale (scale, si tuning): bilinear, spline36, ewa_lanczos, ewa_lanczossharp, mitchell, catmull_rom — défaut: spline36
+- Cscale (cscale, si tuning): mêmes valeurs — défaut: spline36
+- Dscale (dscale, si tuning): mêmes valeurs — défaut: mitchell
+- Tone mapping (toneMapping, si tuning): auto, bt.2390, hable, mobius, reinhard, clip — défaut: auto
+- Pic cible (targetPeak, si tuning): 10–1000 — défaut: 100
+- Activer les réglages expérimentaux: oui/non (défaut: non) — verrouille tout le §3 et la configuration player.conf
+- Synchronisation vidéo (Video Sync): audio (défaut), display-resample, display-vdrop, display-adrop
+- Interpolation d'images (Frame Interpolation): (défaut: non)
+- Correction de hauteur audio (Audio Pitch Correction): (défaut: true)
+- Cache Minutes: curseur 0–60 min — défaut code: 2; guide: 5
+- Demuxer Readahead: curseur 0–120 s — défaut code: 20; guide: 30
+- Demuxer Max Buffer: curseur 16–512 Mo — défaut code: 32; guide: 128
+- Threads décodeur (Decoder Threads): curseur 0–16 — défaut: 4; 0 = auto
+- Algorithme d'upscale (Scaling Algorithm / scale): spline36 (défaut), ewa_lanczossharp, bilinear, bicubic, oversample
+- Scalaire chroma (Chroma Scaler / cscale): spline36 (défaut), ewa_lanczossharp, bilinear, mitchell
+- Algorithme de downscale (Downscaling Algorithm / dscale): mitchell (défaut), bicubic, bilinear, hermite
+- Debanding (Deband): (défaut: true)
+- Tone Mapping: auto (défaut), clip, mobius, reinhard, hable, spline
+- Profondeur de dithering (Dither Depth): auto (défaut), 8, 10, no
+- Taille du tampon (Buffer Size): valeur en octets (registre) — valeur par défaut non vérifiée
+- Utiliser le tampon (Use Buffering)
+- Configuration player.conf: Utiliser player.conf: oui/non (défaut: non); Éditeur player.conf intégré (texte, 85 % de l'écran, chemin du fichier affiché + copie du chemin, bouton Charger le modèle, bouton Effacer); modèle fourni: hwdec=auto, scale=ewa_lanczossharp, cscale=ewa_lanczossharp, dscale=mitchell, correct-downscaling=yes, sigmoid-upscaling=yes, deband=yes, cache=yes, demuxer-readahead-secs=60; aide: une option par ligne, ex.
+- Site de contournement (override_site_key): ajouter / supprimer un site
+- Description
+- Script: — défaut non (bureau seulement)
+
+- Automatic library update; Automatic updates device restrictions (ensemble); Categories (incluses/exclues, exclu gagne); Refresh entry details; Smart update; Auto update interval (défaut 0); Auto update metadata: off, défaut false; Custom update interval per entry (expérimental)
+- Version; Check for updates; Check for updates automatically (max 1/jour à l'ouverture); Check extension updates
+- Allow background work: on/off; Crash logs; Verbose logging: off (redémarrage requis)
+- Load pages in parallel: max 3 pages à la fois
+- Custom update interval per entry
+- Auto-scroll in long strip (+ Scroll speed 1–10, défaut 4)
+- Two pages side by side
+- Trust certificates you installed (redémarrage requis)
+- FullscreenSwitchMode: ALWAYS_SHOW_FLOATING (défaut), AUTO_HIDE_FLOATING, ONLY_IN_CONTROLLER
+- enableFramePreview: on, défaut true
+- VideoEnhancementDefaultMode: OFF (défaut), PERFORMANCE, QUALITY
+- autoMarkDone: on, défaut true
+- hideSelectorOnSelect: défaut false dans le code (migration V2: true pour anciennes installations)
+- autoFullscreenOnLandscapeMode: off, défaut false
+- enableFoldableHoverMode: on, défaut true
+- autoPlayNext: on, défaut true
+- autoSwitchMediaOnPlayerError: on, défaut true
+- enableHlsAdFiltering: on, défaut true; hlsAdFilteringMode: ALL, SMART, OFF (null par défaut)
+- displayModeId: 0
+- fastForwardSpeed: 2.5x
+- playbackSpeed: 1.0; rememberPlaybackSpeed: on, défaut true; minPlaybackSpeed: 0.5; maxPlaybackSpeed: 2.5 (vitesses proposées 0.5–2.5, dont 2.5x + vitesse personnalisée)
+- backgroundBehavior: AUTO_PICTURE_IN_PICTURE (défaut), PAUSE, BACKGROUND_PLAYBACK
+- Description dépliée `KEY_COLLAPSE_DESCRIPTION`: Oui / Non, défaut Non
+- Types de fichiers; fichiers `.lua` / `.conf` et autres: créer / ouvrir-éditer (coloration syntaxique) / renommer / supprimer; taille et date de modification affichées
+- Fichiers utilisateur du lecteur (scripts) (défaut: non)
+- Fichier de configuration du lecteur (éditeur intégré, fichier `player.conf`)
+- Fichier de saisie du lecteur (éditeur intégré, fichier `input.conf`)
+- Partager les rapports de plantage (action)
+- Rapports détaillés (défaut: non, sauf build debug)
+- Masquer les en-têtes sensibles dans les logs (défaut: oui)
+- Informations de débogage (action)
+- Guide de premier lancement (action)
+- Désactiver la fonction d'optimisation de la batterie (action)
+- Don't kill my app! (lien)
+- Effacer la base de données (action: historique des séries hors bibliothèque)
+- Services spéciaux: Discord (connexion: nom d'utilisateur / mot de passe, configuration Discord)
+- Types de fichiers (scripts et options du lecteur), création / renommage / suppression de fichiers, éditeur de code avec coloration syntaxique
+- Utiliser les fichiers du lecteur de l'utilisateur: oui/non, défaut non (dossier `player-config`)
+- Modifier le fichier de configuration du lecteur (`player.conf`): éditeur de texte
+- Modifier le fichier d'entrée du lecteur (`input.conf`): éditeur de texte (affectation du clavier)
+- Discord: configuration Discord RPC (connexion par token, stocké localement, à vos propres risques)
+- Informations de débogage; Ouvrir le menu de débogage (avertissement: peut corrompre la bibliothèque)
+- Effacer les cookies; Effacer la base de données (supprime l'historique des séries hors bibliothèque); Effacer les données WebView
+- Liste d'agents utilisateurs par défaut: texte libre, défaut `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36`; Réinitialiser la liste
+- Actualiser les couvertures de la bibliothèque
+- Réinitialiser les paramètres du lecteur par série (longueur d'intro et diffusion de l'épisode suivant)
+- Installeur d'extensions: Legacy, PackageInstaller, Shizuku, Privé
+- Révoquer les extensions provenant d'un répertoire additionnel
+- Niveau de journal (EHLogLevel): liste des niveaux
+- Chiffrer la base de données: oui/non, défaut non
+
+## 15. Téléchargements
+
+- Streaming P2P torrent (enable_p2p_streaming): (si build torrent); lecture directe de torrents, liens magnet, fichiers.torrent, sélection multi-fichiers, priorisation des pièces, diagnostics de transfert — true / oui
+- Torrents — téléchargement: ouvrir un magnet /.torrent → Download (au lieu de Play); par fichier dans les torrents multi-fichiers; états: en file, téléchargement, à réessayer, téléchargé; dans Downloads; vérification avant apparition dans le sous-dossier Torrents de l'emplacement de téléchargement
+- Signets de dossiers réseau (network_folder_bookmarks): liste {connectionId, path, folderName};, suppression par connexion
+- Favoris de dossiers réseau (network_folder_bookmarks): liste (id de connexion, chemin, nom) —
+- Connexions réseau (champs): name, protocol (défaut « SMB »), host (obligatoire), port (défaut 445, 0–65535), username, password (jamais restauré depuis l'export), path (défaut /), isAnonymous (false), lastConnected (0), autoConnect (forcé false à l'import), useHttps (false)
+- Protocoles réseau intégrés: SMB, FTP, WebDAV (clients intégrés); SFTP (découverte LAN); SMB (port 445), FTP (21), WebDAV (80), SFTP (22); SMB (port 445), FTP (port 21), WebDAV (port 80) — SFTP absent
+- Trouver les serveurs proches (LAN): scan du sous-réseau local: SMB, FTP, SFTP, WebDAV + serveurs annoncés
+- DLNA / UPnP: navigation serveurs, ajout par URL de description
+- Actions sur une connexion: Connecter, Parcourir, Modifier, Connexion auto, Supprimer (appui long)
+- Tri des fichiers réseau: Nom (naturel), date de modification, taille; dossiers d'abord
+- Miniatures réseau: Mises en cache par connexion et par taille (téléchargées une fois)
+- Liens réseau récents (played_network_links): Nom lisible au-dessus de l'URL complète; bouton Tout effacer
+- Lecture d'URL directe: Champ URL + bouton combiné
+- Source musicale (media_server_music_source_provider): LOCAL, JELLYFIN, NAVIDROME, AUDIOBOOKS; Local, Jellyfin, Navidrome — LOCAL
+- Source des livres audio (media_server_audiobook_source_provider): LOCAL, AUDIOBOOKSHELF — LOCAL
+- Jellyfin: liste des serveurs (nom, utilisateur • URL, badge « Actif »); Définir comme actif, Modifier, Déconnecter; Ajouter un serveur; client natif: bibliothèques, recherche films/séries, lecture directe; ligne « Next Up »; affichage auto de l'onglet; retry des appels API; URL du serveur (jellyfin_server_url, chiffré AES256-GCM), identifiant utilisateur (jellyfin_user_id, chiffré), jeton d'accès (jellyfin_access_token, chiffré), identifiant d'appareil (jellyfin_device_id, UUID auto), nom d'utilisateur (username), nom d'appareil (device_name, 32 caractères max, modèle de l'appareil), Activer la cible distante (enable_remote, Non — apparaît dans la liste « Lire sur » de Jellyfin; enregistre le lecteur via / + WebSocket), Connexion / Déconnexion
+- Seerr: seerr_server_url (""), seerr_api_key (""), seerr_use_jellyfin_auth (true), seerr_user_email, seerr_user_display_name, seerr_username, seerr_user_avatar, seerr_user_id (−1), seerr_user_permissions (0), seerr_is_logged_in (false); effacement de session; URL du serveur, clé API, auth Jellyfin (oui par défaut), d'/, connecté (non); découverte, recherche, statut de disponibilité, demandes de saisons, lecture directe du contenu Jellyfin disponible
+- Seerr: Absent (vérifié)
+- Navidrome / Audiobookshelf: liste des serveurs; Ajouter / modifier / supprimer; serveur actif; bibliothèque musicale distante, navigation consciente du serveur; navigation livres audio, chapitres, artwork, recherche dans la timeline
+- Navidrome: Absent (vérifié)
+- Emplacement de téléchargement (download_location_tree_uri, download_location_path, download_location_child_name): URI SAF (vide = dossier privé de l'app); sous-dossier Downloads créé sous le dossier racine
+- Syncplay: Rejoindre une salle Syncplay pour synchroniser pause, reprise, seek et position avec d'autres spectateurs
+- Catalogue Stream: Catalogue intégré + add-ons compatibles, liens directs ouverts dans le lecteur avec le moteur préféré; enrichissement des affiches par clés de métadonnées (v2.1.5)
+- IPTV / radio: Listes IPTV, playlists radio ouvertes dans le lecteur musical avec infos et pochette; playlist Radio dédiée
+- Partage local (WebShare): Serveur HTTP local + QR code pour partager des fichiers avec les appareils proches sur le réseau local
+- Google Cast: Bouton Cast natif, découverte, transfert titre/état/position, cast de fichiers locaux via serveur LAN temporaire tokenisé (byte-range, CORS), cast de flux HTTP(S), retour au téléphone à la position du récepteur
+- Cast: aucun réglage Cast dédié — seul le bouton CAST du lecteur; Google Cast (Default Media Receiver, handoff position, serveur LAN temporaire avec byte-range + CORS, retour au téléphone à la position du récepteur)
+- Playlists M3U: Lecture de playlists M3U locales, en M3U
+- Télécharger uniquement en Wi-Fi
+- Limite de vitesse de téléchargement (expérimental): 0 = désactivé, sinon, pas de 100
+- Emplacements de téléchargement (slots): 1 à 5
+- Téléchargements simultanés (interne): 1 à 100 épisodes à la fois
+- Threads de téléchargement: 1 à 64 connexions par fichier (sources compatibles)
+- Remuxer les sous-titres en fichier annexe: (expérimental)
+- Supprimer après marqué comme vu
+- Supprimer après lecture: Désactivé (-1), Dernier épisode lu (0), Avant-dernier (1), 3e en partant de la fin (2), 4e (3), 5e (4)
+- Supprimer les épisodes en signet
+- Exclure des catégories de la suppression: multi-sélection par catégorie
+- Télécharger les nouveaux épisodes
+- Télécharger uniquement les nouveaux épisodes non vus: (dépend du précédent)
+- Catégories de téléchargement auto: tri-état inclus / exclu par catégorie (dépend du précédent)
+- Téléchargement en avance (pendant la lecture): Désactivé (0), 2, 3, 5, 10 prochains épisodes non vus
+- Utiliser un téléchargeur externe
+- Sélection du téléchargeur externe: Aucun (défaut) + installés détectés: 1DM, 1DM+, ADM Lite, ADM
+- Wi-Fi seulement (downloadOnlyOverWifi)
+- Limite de vitesse de téléchargement (downloadSpeedLimit): 0 = désactivé, pas de 100, affichage
+- Enregistrer les chapitres en CBZ (saveChaptersAsCBZ)
+- Découper les images hautes (splitTallImages)
+- Nombre de téléchargements simultanés (numberOfDownloads): 1, 2, 3, 4, 5
+- Supprimer après lecture: supprimer après marquage comme lu (removeAfterMarkedAsRead):; conserver: Désactivé (-1), Dernier chapitre lu (0), Avant-dernier (1), 3e en partant de la fin (2), 4e (3), 5e (4)
+- Ne pas supprimer les chapitres marqués (removeBookmarkedChapters)
+- Télécharger les éléments marqués (fillermark) (downloadFillermarkedItems)
+- Catégories exclues de la suppression — anime (removeExcludeAnimeCategories): multi-sélection; — manga (removeExcludeCategories): multi-sélection
+- Téléchargement auto — nouveaux épisodes (downloadNewEpisodes):; seulement les non vus (downloadNewUnseenEpisodesOnly):; catégories anime: inclure / exclure
+- Téléchargement auto — nouveaux chapitres (downloadNewChapters):; seulement les non lus (downloadNewUnreadChaptersOnly):; catégories manga: inclure / exclure
+- Téléchargement en avance — en regardant (autoDownloadWhileWatching): Désactivé (0), 2, 3, 5, 10 prochains épisodes non vus
+- Téléchargement en avance — en lisant (autoDownloadWhileReading): Désactivé (0), 2, 3, 5, 10 prochains chapitres non lus
+- Téléchargeur externe: utiliser un téléchargeur externe (useExternalDownloader):; sélection (externalDownloaderSelection): Aucun, 1DM, 1DM+, ADM Lite, ADM
+- Chemin de téléchargement (Download Path): sélecteur de dossier
+- Réinitialiser le chemin (Reset Download Path): bouton
+- Limite de concurrence globale (Global Concurrency Limit): curseur 1–10
+- Segments HLS en parallèle (HLS Parallel Segments): curseur 1–10
+- Chunks par téléchargement (Download Chunks): curseur 1–8
+- Clés présentes: sauvegarder les tâches actives (saveActiveTasks), compression JXL (enableJxlCompression), guide de téléchargement vu (hasSeenDownloadGuide); chemins hors-ligne (watchOfflinePath, watchOfflineDownloadPath + historiques)
+- Recherche dans les réglages (app): champ de recherche, résultats top 10, fil d'Ariane (catégorie > réglage), surbrillance, écrans indexés: Apparence, Bibliothèque, Planning, Téléchargements, Suivi, Connexions, Parcourir, Données, Sécurité, Avancé
+- Chemin de téléchargement (download_path_key / downloadPath, downloadPathVisual): sélecteur de dossier SAF (URI persistante)
+- Téléchargements parallèles (download_parallel_key / parallelDownloads): curseur 1–10 — défaut: 3
+- Connexions simultanées (download_concurrent_key / concurrentConnections): curseur 1–10 — défaut: 3
+- Interface: Apparence, Bibliothèque — Fonctionnalités principales: Planning (Schedule), Téléchargements, Suivi (Tracking), IA — Connexions: Connexions, Parcourir (Browse) — Système: Données et stockage, Sécurité, Avancé — À propos
+- Téléchargements parallèles (downloadParallel): 1, 2, 3, 4 — défaut: 2
+- Connexions (downloadConnections): 1, 2, 4, 8 — défaut: 4
+- Limite de vitesse (downloadSpeedLimit): 0 = illimité, 512, 1, 2, 5 — défaut: 0
+- Wi-Fi seulement (downloadWifiOnly): — défaut: non
+- Données mesurées (downloadMetered): — défaut: non
+- Notifications (downloadNotify): live, done, off — défaut: live
+- Fichier info (downloadInfoFile): — défaut: non
+- Suppression auto (downloadAutoDelete): — défaut: non
+- Téléchargement DASH: choix qualité + audio
+- Emplacement SAF (URI, vide = Téléchargements/ par défaut); libellé d'emplacement
+- Garder les téléchargements privés: faux
+- Téléchargements parallèles: 3 (bornes 1–10)
+- Connexions par téléchargement HLS: 4 (bornes 1–8)
+- Style de téléchargement par lot: classic / minimal
+- Statuts: downloading, paused, finalizing, queued, resolving, failed, unsupported, canceled
+- Onglets: Épisodes, Romans, Manga; recherche dans les téléchargements; tout arrêter; effacer les échecs; supprimer tout
+- Torrents: utiliser les données mobiles pour les torrents = faux (Wi-Fi seulement par défaut,)
+- Settings → Connections → Connect; TV: QR code à scanner (avec l'app, ou navigateur du téléphone)
+- connexion AniList valable 1 an, non renouvelable, nouvelle connexion demandée après 1 an
+- correctif expiration du token AniList (v0.5.219)
+- 0.21.2: correctif connexion Kitsu « Failed to bypass Cloudflare »
+- More > Settings > Tracking > Sign in
+- Téléchargeur multi-thread: découpage par plages d'octets, reprise, 5 tentatives avec délai exponentiel
+- Prise en charge: HLS, DASH, sous-titres VTT / ASS / SRT téléchargés avec la vidéo
+- Couvertures personnalisées: fichier local, URL web
+- Recherche réseau: NAS, partages, HLS, DASH
+- Téléchargement: paroles, téléchargement par lot
+- Parties par téléchargement: 1 / 2 / 4 / 8 — défaut 4
+- Limite de vitesse téléchargement / envoi: Illimitée / 1 / 2 / 5 / 10 / personnalisée 0,1–1000
+- Connexions max par torrent: 10–500
+- Téléchargements actifs max: 1–50
+- Envois actifs max: 1–50
+- Ratio de seed: ×1 / ×1,5 / ×2 / ×3
+- Durée de seed: 1 h / 6 h / 24 h
+- Wi-Fi seul: — défaut oui (vrai)
+- Seed sur données mobiles
+- VPN seul
+- Liste blanche SSID: + SSID autorisés
+- Port d'écoute: 1024–65535
+- LSD (découverte locale)
+- Proxy SOCKS5: + hôte / port / identifiants
+- Filtre IP: + fichier de filtre
+- Télécharger seulement en charge
+- Coupure batterie: Off / 15 % / 20 % / 30 %
+- Planification: règles Pause / Limite (plages horaires)
+- Dossier de téléchargement: défaut; SAF
+- HLS / DASH:.m3u8 /.mpd
+- Flux simultanés max: jusqu'à 6
+- Configurer avant le téléchargement
+- Archive de téléchargement
+- Modifier la carte de téléchargement
+- Compteurs de téléchargement
+- Incognito
+- Carte de téléchargement
+- Téléchargement rapide
+- Empêcher les doublons
+- Délai de téléchargement: 0–0 (plage)
+- Chemin d'archive
+- Réseaux facturés (metered): défaut oui (true)
+- Proxy SOCKS5: + hôte / port
+- Type préféré: Auto / Audio / Vidéo / Commande
+- Fragments simultanés: défaut 1
+- Téléchargements simultanés: défaut 1
+- Limite de débit: + valeur
+- Tampon (buffer): + valeur
+- Timeout socket: + valeur
+- Journal (log)
+- Nettoyer les restes
+- Réessais: + nombre
+- Planificateur: AlarmManager / WorkManager
+- Plage planifiée: 00:00–05:00 (défaut)
+- Audio / vidéo / commande; coupes; rognage; paroles via lrclib.net; SponsorBlock en chapitres; édition en masse; listes de liens.txt; file d'attente; planification; sources observées; vérification de doublons; terminal bash complet; notifications live Android 16; historique; gestionnaire de fichiers; cookies via navigateur intégré
+- Real-Debrid / AllDebrid / Premiumize
+- Clé API: texte
+- Liste des sites
+- Connexions automatiques: — défaut oui (démarre à 4, double si vitesse +10 %/s)
+- Connexions par téléchargement: 1–256 — défaut 8 (le README Android annonce jusqu'à 32 — divergence relevée)
+- Téléchargements simultanés: 1–6 — défaut 3
+- Limite de vitesse: — défaut 0 (illimitée)
+- Règles de planification de vitesse: Lun-Ven 09:00-17:00 300 (format jour + plage + limite)
+- Wi-Fi seul: — défaut non
+- Seulement en charge: — défaut non
+- Pause batterie faible: — défaut non (seuil 15 %)
+- Budget de données: Mo / toutes les X heures — défaut 24 h, plage 1–744 h
+- Liste de blocage torrent: URL https
+- VPN seul: — défaut non
+- Demander avant de télécharger: — défaut oui
+- Pop-up pour les liens partagés: — défaut oui
+- Dossiers par type: — défaut oui
+- Rôle de navigateur par défaut
+- Catégories personnalisées: max 50, avec types / sites / dossier / icône
+- Catégories intégrées: Compressé / Documents / Musique / Vidéo / Programmes / Images / Modèles / Autre — avec listes complètes d'extensions
+- Sauvegarder les sous-titres avec les vidéos: — défaut non
+- Son seul: original / mp3 / opus / flac
+- Reprises manuelles: 0–3
+- Supprimer les fichiers manquants
+- Enregistrer dans: (SAF)
+- Démarrage Plus tard (quotidien): — défaut 02:00
+- Liens; motif de lot file[01-50].jpg, {jpg,png}; filtre Conserver seulement; renommer; qualité max 6 résolutions + audio seul; Démarrer / Plus tard / Annuler; connexion; Importer Copier en cURL; détection de doublons
+- Statuts: QUEUED / DOWNLOADING / PAUSED / LATER / COMPLETE / FAILED
+- bookmarks.txt; Trouvé sur cette page; appui long = télécharger; détection magnet /.torrent /://; Partager → Télécharger avec
+- Nom; URL; activé — défaut oui (true); intervalleMinutes — défaut 30 min (min 15); regex inclure / exclure; qualité; taille min / max Mo — défaut 0; oneOfEachEpisode — défaut non; skipExisting — défaut oui (true); RSS 2.0 / 1.0 / Atom; max 5000 vus
+- Service de premier plan
+- Permissions: INTERNET, ACCESS_NETWORK_STATE, POST_NOTIFICATIONS, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, SCHEDULE_EXACT_ALARM, CAMERA
+- Dossier de téléchargement: chemin
+- Catégories: Program / Video / Music / Document — avec extensions par défaut
+- Catégoriser automatiquement: — défaut non
+- Max en cours: 1–256 — défaut 5
+- Téléchargement direct par défaut: — défaut non
+- Démarrage auto des tâches: — défaut non
+- Torrent auto activé: — défaut non / supprimer après téléchargement: — défaut non
+- Supprimer auto les tâches de fichiers manquants: — défaut non
+- Connexions: 1–256 — défaut 16
+- Connexions: 1–256 — défaut 8
+- Max réessais: 0–30 — défaut 5
+- Timeout: 30 s (modèle Go, pas dans l'interface Réglages)
+- Préchargement: Go — oui (true) / Dart — non (false)
+- URL; Renommer; Connexions — défaut 16; Dossier; Proxy par tâche; En-tête HTTP; Ignorer la vérification de certificat; Torrent auto / supprimer; Extraction auto / mot de passe; Checksum MD5 / SHA-1 / SHA-256; Trackers; sélection de fichiers; protocoles HTTP / HTTPS, FTP / FTPS / FTPES, HLS.m3u8, BitTorrent, ed2k
+- Connexions non facturées uniquement (ex. Wi-Fi, Ethernet): — défaut non
+- Démarrage automatique (relance l'app au démarrage + reprend les téléchargements non mis en pause manuellement): — défaut non
+- Remplacer les téléchargements en double (même URL déjà dans la liste): — défaut oui
+- Connexion auto (connexion auto à l'ouverture du dialogue d'ajout): — défaut oui
+- Téléchargements actifs max: nombre — défaut 3
+- Nombre max de tentatives: nombre — défaut 5; 0 = sans tentative
+- Limite de vitesse par partie: — défaut 0 = sans limite
+- Enregistrer les téléchargements dans: dossier — défaut dossier Téléchargements par défaut
+- Déplacer après téléchargement: — défaut non
+- Déplacer après téléchargement vers: dossier — défaut dossier Téléchargements par défaut
+- Page de démarrage: URL — défaut `
+- Moteur de recherche: Baidu / Bing / DuckDuckGo (défaut) / Google / MetaGer / Oscobo / Qwant / Swisscows / Yahoo / Yandex
+- Autoriser JavaScript: — défaut oui
+- Autoriser les fenêtres popup: — défaut non
+- Activer le cache: — défaut oui + Effacer le cache (action)
+- Activer les cookies: — défaut oui + Supprimer les cookies (action)
+- Do Not Track: — défaut oui
+- Barre d'adresse en bas: — défaut oui
+- Icône du navigateur dans le lanceur: — défaut non
+- Désactiver le navigateur du système (le navigateur ne sera plus dispo pour ouvrir les liens): — défaut non
+- Masquer l'icône du menu (masque l'icône navigateur du menu principal): — défaut non
+- Fonctions relevées dans le code / releases: favoris, page de bureau, zoom par pincement, mode contenu mixte, gestion des URI data:, bouton fermer + bouton page de démarrage, détection de téléchargement depuis les navigateurs externes, téléchargement Google Drive (via navigateur intégré uniquement)
+- URL, nom de fichier, description, dossier de destination, type MIME
+- Nombre de parties: 1 à 256 dans le code (MIN_PIECES = 1, MAX_PIECES = 256); le README annonce « max 16 » (écart relevé)
+- Décompresser l'archive automatiquement: (Android 8.0+) — formats archives: zip, tar, 7z, ar, cpio, dump; formats compresseurs: gzip, bzip2, xz, lzma, Pack200, DEFLATE, DEFLATE64, Z. RAR retiré (release: « RAR decompression support has been removed due to a nonfree license »)
+- Checksum: MD5 (32 caractères hex) / SHA-256 (64 caractères hex), vérification après téléchargement, notification en cas d'erreur de validation
+- En-tête HTTP Referer: champ texte
+- Remplacer le fichier
+- Réessayer (reprise)
+- Connexions non facturées uniquement (par téléchargement)
+- Bouton Presse-papiers dans le dialogue; options sauvegardées à la fermeture du dialogue
+- Pause / reprise (par fichier et Tout mettre en pause / Tout reprendre)
+- Demander la désactivation de l'optimisation batterie: — défaut oui
+- Demander la permission de notification: — défaut oui
+- Safely download a file (téléchargement le plus sûr)
+- Download as several parts (plusieurs parties)
+- Nombre de parties: saisie libre — défaut 2; 1 si fichier < 100 Ko
+- Style: in parallel / one after the other
+- Download a File part (une seule partie d'un fichier)
+- Décalage (offset) + limite (limit), unités GB / MB / KB / bytes
+- Download using 2 (or more) devices (téléchargement multi-appareils, partage des données par QR code)
+- Part de cet appareil, partage des données de téléchargement
+- Resume a failed download (reprise d'un téléchargement échoué, même depuis d'autres apps)
+- Modes d'interface: Mode simple / Mode avancé (SimpleActivity / AdvancedDownload)
+- Dossier de téléchargement par défaut: stockage interne HTTP-Downloads/ (défaut) ou dossier SAF choisi (arborescence de documents)
+- Toujours demander le dossier de téléchargement (promptDownloadName): — défaut oui
+- Téléchargements parallèles max: nombre — défaut 10; min 1; max 99
+- Ajouter en cas de conflit de nom (reprend à la fin du fichier existant et ajoute; sinon renommage auto): — défaut non
+- Réessayer automatiquement au retour de la connexion: — défaut non
+- Désactiver le son de notification: — défaut non
+- Afficher le temps restant dans la notification: — défaut oui
+- Limite de vitesse de téléchargement (globale): curseur logarithmique 0–1000, illimitée par défaut (Int.MAX_VALUE); affichage « Maximum download speed: »
+- Intervalle de rafraîchissement (stream / reconnexion continue): 1 s / 2 s (défaut 2000 ms) / 3 s / 5 s / 8 s / 12 s — visible seulement si le mode serveur de streaming a déjà été montré
+- Effacer la liste des téléchargements (action)
+- Réinitialiser les réglages (action; restaure: dossier interne, 10 parallèles, page d'accueil Google, limite historique 500, tri auto oui, son non, ajout en conflit non)
+- Bloquer les popups: — défaut oui
+- Préférer le mode bureau: — défaut non
+- Ignorer les erreurs SSL: — défaut non; choix au moment de l'activation: « Ignore anyway (unsafe) » / « Remain safe » / « Ignore for this session »
+- User-Agent (Browser environment): Default (défaut) / Windows / Ubuntu / Mac / iPhone / Chrome / FireFox / Custom (saisie libre, exemple Chrome 83 Android 10)
+- Limite de vitesse (par téléchargement; « Use speed limit on Settings » = reprend la limite globale)
+- Planifier ce téléchargement: heure de démarrage (sélecteur d'heure; avertissement: liens expirés, économiseur de batterie, appareil éteint, réseau coupé)
+- Mode serveur de streaming: — visible seulement pour vidéo/audio, non terminé, longueur connue; délai de rafraîchissement 1–12 s
+- Partager les données de téléchargement (QR code; avertissement: peut contenir )
+- Copier l'URL; rafraîchir le lien de téléchargement (nouveau lien pour reprendre)
+- URL, nom de fichier, choisir dossier / choisir fichier existant
+- En-têtes HTTP: champ texte libre personnalisable + affichage des en-têtes requête/réponse
+- Décalage (offset) + limite (limit): valeur + unité GB / MB / KB / bytes
+- Diviser (split): case à cocher; nombre de parties — défaut 2; méthode: in parallel / one after other
+- Créer un fichier vide d'abord: — défaut oui, recommandé
+- Visualisation du téléchargement (parts offset / à télécharger / reste)
+- Avertissement fichier > 4 Go sur FAT32 probable (case « ne plus afficher »); avertissement espace insuffisant; détection espace libre
+- Sauvegarde / restauration (fichier zip portable, compatible v0.4.9+): cases Paramètres de l'app (défaut oui) / Éléments de téléchargement (défaut oui) / Données du navigateur (défaut non)
+- Tri auto du joncteur de fichiers (File Joiner: assembler des parties): — défaut oui
+- Envoyer des données d'usage anonymes: (chaîne useNonPersonalizedAds, défaut « 1 »)
+- Aide / FAQ (site /); signaler un bug (e-mail + journal joint)
+- Aucun réglage trouvé pour: décompression d'archives, thème/apparence, Wi-Fi uniquement, détection de, notifications autres que restant
+- Le drapeau interne isMegaFirstTime existe dans Pref.kt mais aucun écran/réglage MEGA n'a été trouvé — non listé comme réglage.
+- Transfer mode: None (défaut, téléchargements téléphone uniquement) / USB Transfer / Wireless Transfer
+- USB Transfer: câble USB de données, Android Open Accessory, sans réseau local; destination PS4 //
+- Wireless Transfer: Wi-Fi local, TLS à certificat épinglé, appairage SPAKE2
+- Adresse IP PS4 (IPv4 locale, ex. 192.168.1.100, mémorisée last_console)
+- Request Six-Digit Code (demande un code à la PS4)
+- Six-digit code: saisie 6 chiffres affichés sur la PS4
+- Scan PS4 QR code (via QrScanActivity)
+- Prérequis côté PS4: PS4 jailbreakée, GoldHEN actif, PS MTP Explorer 3.0+; dans PS MTP Explorer: Settings → Direct Download, mode correspondant
+- Download folder: Default folder (, défaut) / Choose custom folder (SAF, ACTION_OPEN_DOCUMENT_TREE)
+- Download parts: 1 (défaut) / 2 / 4 / 8 (curseur à paliers SteppedSeekBar); repli automatique en flux unique si le serveur ne supporte pas le multi-parties
+- Catégories automatiques sous (par extension, sinon par MIME)
+- Compressed: zip, rar, 7z, tar, gz, tgz, bz2, xz, zst, cab, iso
+- Packages: pkg, apk, apks, xapk, aab, obb, ipa, deb, rpm, msi
+- Videos: mp4, mkv, avi, mov, webm, wmv, m4v, mpg, mpeg, 3gp, ts
+- Audio: mp3, m4a, wav, flac, aac, ogg, opus, wma, aiff
+- Images: jpg, jpeg, png, gif, webp, heic, avif, svg, bmp, tiff
+- Documents: pdf, txt, doc, docx, xls, xlsx, ppt, pptx, csv, md, rtf, odt, ods, odp, epub, mobi, log
+- Other: le reste
+- Aucun réglage trouvé pour: limite de vitesse, Wi-Fi uniquement, nombre de téléchargements simultanés, décompression d'archives
+- URL, nom de fichier (suggestion auto depuis Content-Disposition + taille détectée avant démarrage), affichage stockage téléphone / PS4 (« Checking PS4 storage… », tapoter pour réessayer)
+- Save File on Phone: — défaut non (le flux passe par la mémoire vers la PS4; copie vérifiée sur Android si activé; désactivé + grisé si Direct PS4 Download activé)
+- Parallel Install: — installe les.pkg compatibles dans l'installateur PS4 pendant que les octets arrivent (USB, sans fil ou Direct); nettoyage auto des données temporaires du paquet
+- Section Advanced (visible si Direct activé)
+- Direct PS4 Download: — envoie le lien HTTPS + en-têtes du navigateur à la console; la console télécharge seule; le téléphone peut se déconnecter après « Sent to PS4 »
+- Boutons: Save to queue (mettre en file) / démarrage; pause, reprise vérifiée, file d'attente, arrêt
+- Menu par tâche: Open phone copy / Share phone copy / Delete / View Error / Stop / Remove from queue / Remove from history
+- Connections per file (segments): curseur 1–16 — défaut 16
+- Files at once (concurrence): curseur 1–4 — défaut 2
+- Max throughput (16 conns × 2 files): préréglage en un tap (16 connexions × 2 fichiers)
+- Reset to defaults: remet segments = 16, concurrence = 2
+- Plafond dur total: 24 connexions (DownloadManager; « 16 × 2 = 32 désirées, mais le DownloadManager plafonne à 24 »)
+- Extract.zip archives: — défaut non — décompression auto des.zip dans le dossier de destination
+- Extraction RAR (RAR4 et RAR5, UnRAR officiel; archives solides et multi-volumes; protégées par mot de passe = conservées telles quelles): proposée par lot, pas un interrupteur de réglage dans l'écran Settings
+- Fichiers staging.part + validation de taille + vérification checksum (calculée pendant le téléchargement); fichiers déjà complets détectés et ignorés; nettoyage auto des partiels orphelins
+- Faster multi-mirror downloads (moteur adaptatif, adaptive_download_engine): — défaut oui depuis v0.7.0 (connexions réutilisées, réparties sur les miroirs Internet Archive); défaut non en /0.5.2 (release v0.5.2: « off by default and experimental », correctif d'échec vers la moitié du téléchargement); désactivé = retour au téléchargeur statique à chemin unique
+- Masquer les métadonnées — a2_hideMetadata — booléen — défaut non — masque les métadonnées ayant déclenché un autre téléchargement
+- Infos affichées sur la carte de téléchargement — a2_customInfo — multi-choix — valeurs: DOWNLOAD_SPEED, UPLOAD_SPEED, REMAINING_TIME, COMPLETED_LENGTH, CONNECTIONS, SEEDERS — défaut DOWNLOAD_SPEED + REMAINING_TIME — SEEDERS exclu si pas un torrent
+- Ajouter les meilleurs trackers aux nouveaux téléchargements — a2_addBestTrackers — booléen — défaut non — sources XIU2 / TrackersListCollection
+- Tri principal — a2_mainSorting — valeurs: NAME, STATUS, PROGRESS, DOWNLOAD_SPEED, UPLOAD_SPEED, COMPLETED_LENGTH, LENGTH — défaut STATUS
+- Utiliser un téléchargeur externe — dd_useExternal — booléen — défaut non — envoie au système / une autre app; dossier impossible en externe
+- Chemin de téléchargement — dd_downloadPath — défaut dossier Downloads public — sélecteur de dossier (ACTION_OPEN_DOCUMENT_TREE avant Android R)
+- Téléchargements simultanés max — dd_maxSimultaneousDownloads — SeekBar 1–10 — défaut 3
+- Reprendre les téléchargements — dd_resume — booléen — défaut oui (true) — reprise des téléchargements en pause au démarrage
+- Les 3 derniers réglages sont masqués/désactivés si dd_useExternal = oui (true)
+- Type: WEB / FTP / SFTP / SMB
+- Web : adresse (addr, URL de base), auth — booléen, nom d'utilisateur, mot de passe (auth Basic), serverSsl — booléen, certificat X509, hostnameVerifier — booléen
+- hôte (hostname), port (défaut 21), chemin (path, défaut /), nom d'utilisateur, mot de passe, serverSsl — booléen, certificat X509, hostnameVerifier — booléen
+- SFTP: hôte, port, chemin (défaut /), nom d'utilisateur, mot de passe, clé d'hôte (hostKey, défaut \"\") — bouton « vérifier la connexion » (première connexion / dépannage)
+- hôte, anonyme — booléen, nom d'utilisateur, mot de passe, domaine (domain), nom du partage (shareName), chemin (défaut /, relatif au partage jusqu'au dossier de téléchargement d')
+- Options par téléchargement — getDownloadOptions(gid) / changeDownloadOptions(gid)
+- Ajouter une URI — addUri; Ajouter un torrent — addTorrent; Ajouter un Metalink — addMetalink
+- Rechercher des torrents — searchTorrent (moteur du développeur)
+- Partage de lien: ajout direct OU ouverture WebView pour intercepter le téléchargement (sites sans URL permanente); mode bureau WebView (desktopMode)
+- Mettre en pause à l'ajout — startPaused (« Pause download when added »)
+- Heure de démarrage — booléen — défaut non (false)
+- Heure de démarrage — sélecteur d'heure — défaut 540 min (9 h 00)
+- Heure d'arrêt — booléen — défaut non (false)
+- Heure d'arrêt — sélecteur d'heure — défaut 1260 min (21 h 00)
+- Activer le Wi-Fi — case à cocher — défaut non (false) — Wi-Fi activé au démarrage planifié, désactivé à l'arrêt planifié
+- Exécuter une seule fois — case à cocher — défaut non (false)
+- Par canal (ajout / modification de canal): nom (optionnel); URL du flux; filtre — mots séparés par | dont l'un doit figurer dans le nom, ou expression régulière, un filtre par ligne; utiliser une expression régulière — feed_use_regex — booléen; téléchargement automatique des torrents — feed_auto_download — désactivé par défaut à la création d'un canal; télécharger immédiatement / ne pas télécharger immédiatement (par article); sauvegarder / restaurer une sauvegarde des canaux; marquer comme lu / non lu
+- GPL-3.0-or-later — v4.0.0 — minSdk 26 — dossier ////.
+- GPL-3.0 — v0.1.1-alpha.4 — Wi-Fi seul: oui.
+- Apache-2.0 — Android 8+ — v0.10.5 — permet de vérifier les interfaces réseau, mais pas de bascule Wi-Fi seul dédiée.
+- GPL-3.0 — Android 3.2.4 build 780 — Wi-Fi seul: oui — vérification partielle.
+- Android — — GPL-2.0-or-later — v1.3.4.3 — vérification partielle.
+- / Transdrone — — GPL-3.0 — v2.5.29 — télécommande de clients torrent distants, ne télécharge pas lui-même — vérification partielle.
+- Android — — AGPL-3.0-only — README seulement.
+- MIT — Tauri v2 + Vue 3 — build Android existant mais APK en releases non confirmé.
+- GPL-3.0 — aperçu Android seulement, compilation depuis la source.
+- GPL-3.0 — Flutter — Android 7+.
+- MIT — v1.4 nov. 2024 — dormant depuis nov. 2024, presque aucun réglage.
+- MIT — v2.6.0 — vérification partielle.
+- MIT — v0.5.2 — compagnon de recherche seulement, ouvre les magnets en externe, ne télécharge pas lui-même.
+- 3 — — v4.6.3 — ~21 600 étoiles — — APK Android 9+ arm64-v8a — vérification partielle.
+- GPL-3.0-or-later — Android 7+ — Wi-Fi seul: oui — 1500+ sites — vérification partielle.
+- Wi-Fi seul confirmé, avec bascule dédiée: (défaut oui); (défaut non, pause réelle sur données mobiles); (« Connexions non facturées uniquement », défaut non, global + par téléchargement); (« Seulement les connexions non facturées », défaut non);;;.
+- Condition de connectivité par profil: (ALWAYS / WIFI / MOBILE / ETHERNET / BLUETOOTH, avec liste SSID).
+- Non vérifié en détail: les autres apps de la section 13.
+
+- Show unread badges: on, défaut true; Show download badges: off, défaut false; Local badge: on, défaut true; Language badge: off, défaut false
+- Chapter on swipe to left / to right: ToggleRead, ToggleBookmark, Download, Disabled
+- Filtres (3 états: off / include / exclude): Downloaded, Unread, Started, Bookmarked, Completed, Custom update interval, Tracked
+- Sélection multiple: Select all, Invert selection, Deselect all, Mark as read, Mark as unread, Download, Move to category, Migrate, Remove from library
+- Only download over Wi-Fi: on, défaut true
+- Pages downloaded at once: 1–15, défaut 5
+- Sources downloaded at once: 1–10, défaut 5
+- Choix téléchargement: Next chapter, Next 5 chapters, Next 10 chapters, Next 25 chapters, Unread, Bookmarked
+- Delete chapters: After manually marked as read: on/off; After reading automatically delete: Disabled, Last read chapter, Second to last read chapter, jusqu'au 5e; Allow deleting bookmarked chapters: off, défaut false; Excluded categories: ensemble
+- Download new chapters: off, défaut false; sous-options: Skip downloading duplicate read chapters, Categories (incluses/exclues)
+- Auto download while reading: Disabled, Next 2, 3, 5, 10 unread chapters
+- Unmatched downloads: liste + Delete; Export downloads; Copy downloads from a folder; Last copy from a folder
+- Save chapters as CBZ files (expérimental): off, défaut false; Split tall images: on, défaut true
+- Storage location: dossier choisi; sous-dossiers `autobackup`, `local`, `downloads`
+- Storage usage: Downloads, Chapter cache, espace libre
+- Downloads not in library: liste + suppression
+- Non sync: réglages, extensions et dépôts, réglages de source, connexions trackers, chapitres téléchargés
+- Download from several sources at once
+- PikPakConfig: enabled: off; username: vide; password: vide; refreshToken: vide; legacyNoticeAnswered: off
+- UpdateSettings: autoCheckUpdate: on, défaut true; releaseClass: STABLE (défaut); autoDownloadUpdate: off, défaut false; inAppDownload: on, défaut true sauf iOS
+- Navigation `KEY_NAV_MAIN`: Historique, Favoris, Explorer, Flux (défaut); choix: `HISTORY`, `FAVORITES`, `EXPLORE`, `FEED`, `DOWNLOADS`, `SUGGESTIONS`, `LOCAL`, `BOOKMARKS`
+- Chapitres / séries hors ligne; CBZ tierces supportées
+- Dossier `KEY_LOCAL_STORAGE`; dossiers locaux supplémentaires `KEY_LOCAL_MANGA_DIRS`
+- Réseau mesuré `KEY_DOWNLOADS_METERED_NETWORK`: `TriStateOption`, défaut `ASK`
+- Format `KEY_DOWNLOADS_FORMAT`: `DownloadFormat`, défaut `AUTOMATIC`, CBZ
+- Nettoyage chapitres lus sauvegardés: manuel et automatique, Réglages → Données et confidentialité
+- Suivi nouveautés: activé (défaut Oui), Wi-Fi seulement (défaut Non), fréquence multiplicateur (défaut 1,0), notifications (défaut Oui), exclure NSFW (défaut Non), téléchargement auto (défaut `DISABLED`), sources suivies (défaut `{"favourites"}`)
+- Badges couverture: interrupteur principal, non lus, téléchargés, langue source
+- Balayage chapitre début / fin: Marquer comme lu, Télécharger, Marquer d'un signet
+- Téléchargement auto nouveaux chapitres: Oui / Non; par catégorie; seulement non lus
+- Télécharger en avance: nombre de chapitres; téléchargement auto pendant la lecture
+- Pages simultanées: limite configurable (valeur non relevée)
+- Diviser images hautes: Oui / Non
+- Enregistrer chapitre en CBZ: Oui / Non
+- Emplacement stockage: sélecteur dossier (SAF); dossier par manga
+- Utilisation stockage: affichage; effacer cache chapitres; effacement auto; invalider cache téléchargement
+- File d'attente: file + téléchargés, annuler, tout annuler, réessayer, supprimer, multi-sélection
+- Mode téléchargés seulement: Oui / Non
+- Sauvegarde: créer / restaurer, `.tachibk`; bibliothèque, chapitres, suivi, catégories; fréquence auto (exemples relevés: 6 heures, 12 heures par défaut selon source); chapitres téléchargés et couvertures non inclus
+- AnimeWorld: regarder en streaming et télécharger des anime depuis différents sites vidéo
+- Notifications, Favoris, Historique, Recherche globale, Listes personnalisées, Menu débogage, Téléchargements de l'application, Scanner QR, Sécurité, Signets: voir et gérer les chapitres marqués — tri: DATE_DESC / DATE_ASC / TITLE_AZ / MANGA_AZ, Ordre des sources, Extensions / Sources, Infos, Plus de réglages
+- Afficher les téléchargements: vrai par défaut
+- Comportement: Glisser début d'épisode (Désactivé / Marquer / Remplir / Marquer comme vu / Télécharger); Glisser fin d'épisode (mêmes valeurs); Marquer les doublons vus (existant / nouveau); Masquer les indicateurs d'épisodes manquants (oui/non)
+- Ignorer les pistes externes cassées (défaut: non)
+- Utiliser le téléchargeur interne (défaut: oui)
+- Nombre de threads (défaut: 4)
+- Téléchargements simultanés de sources (défaut: 5)
+- Supprimer après vu: Activer (défaut: non); créneaux (Désactivé / Dernier épisode vu / Avant-dernier / 3e en partant de la fin / 4e / 5e; défaut: désactivé); Supprimer les épisodes marqués (défaut: non)
+- Télécharger les épisodes marqués (défaut: non)
+- Catégories exclues (suppression)
+- Téléchargement automatique: Nouveaux épisodes (défaut: non); Catégories; Uniquement les épisodes non vus (défaut: non)
+- Téléchargement anticipé (Désactivé / valeurs); Télécharger pendant le visionnage (défaut: 0)
+- Emplacement de stockage (défini / aucun / invalide); Créer une sauvegarde; Restaurer une sauvegarde; Fréquence de sauvegarde (Désactivé / Toutes les 6 heures / Toutes les 12 heures / Tous les jours / Tous les 2 jours / Chaque semaine); Utilisation du stockage; Aperçu du stockage; Vider le cache des téléchargements; Afficher la taille des fichiers d'épisodes téléchargés (oui/non); Exporter (liste des bibliothèques); Migration (données à inclure: titre / auteur / artiste)
+- Données: Réindexer les téléchargements (oui/non); Effacer la base de données (historique hors bibliothèque)
+- Data Saver: Aucun / Bandwidth Hero / Wsrv.nl / Resmush.it (défaut: Aucun)
+- Ignorer JPEG (défaut: non); Ignorer GIF (défaut: oui); Qualité d'image (défaut: 80); Format image JPEG (défaut: non); Serveur Data Saver (chaîne, défaut: vide); Noir et blanc (défaut: non); Sources exclues (ensemble, défaut: vide); Téléchargeur Data Saver (défaut: oui)
+- Apparence, Bibliothèque, Téléchargement, Suivi, Parcourir (dont magasins d'extensions anime et dépôts manga), Données et stockage, Sécurité, Avancé: options détaillées = celles listées pour au §7, à l'exception des options marquées propres à et des ajouts ci-dessus.
+- Téléchargement vidéo: absent — le téléchargement d'un épisode ouvre un lien externe; seul le téléchargement de l'APK de mise à jour existe
+- Action de glisser à gauche: Désactivé / Marquer le chapitre (défaut) / Marquer comme lu / Télécharger
+- Action de glisser à droite: Désactivé / Marquer le chapitre / Marquer comme lu (défaut) / Télécharger
+- Affichage de la bibliothèque (barre d'outils): Mode d'affichage: Grille compacte (défaut) / Grille confortable / Liste / Grille couvertures seules; Tri: Alphabétique (défaut) / Dernière lecture / Dernière mise à jour / Nombre de non lus / Nombre total de chapitres / Dernier chapitre / Date de récupération du chapitre / Date d'ajout / Note moyenne du suivi / Aléatoire — sens: Croissant (défaut) / Décroissant; Colonnes portrait / paysage (0 = automatique); Filtres (3 états: Désactivé / Est / N'est pas): Téléchargé / Non lu / Commencé / Marqué / Terminé / Intervalle personnalisé; Badges: Téléchargement (défaut: non) / Non lu (défaut: oui) / Local (défaut: oui) / Langue (défaut: non); Onglets de catégories (défaut: oui), Nombre d'éléments par catégorie (défaut: non), Bouton « Continuer la lecture »
+- Uniquement en Wi-Fi (défaut: oui)
+- Enregistrer comme archive CBZ (défaut: oui)
+- Téléchargements simultanés de pages (curseur 1–15; défaut 5)
+- Suppression des chapitres: Après avoir été marqué comme lu (défaut: non); Suppression automatique après lecture: Désactivé (défaut) / Dernier chapitre lu / Avant-dernier chapitre lu / Troisième chapitre avant le dernier lu / Quatrième chapitre avant le dernier lu / Cinquième chapitre avant le dernier lu; Permettre la suppression des chapitres marqués d'un marque-page (défaut: non); Catégories exclues (sélection multiple de catégories)
+- Réindexe les téléchargements (action)
+- Téléchargements protégés par mot de passe (défaut: non, si mot de passe CBZ défini — chiffre les archives CBZ)
+- Économiseur de données: Économiseur de données: Désactivé (défaut) / Bandwidth Hero (nécessite un serveur proxy Bandwidth Hero) / wsrv.nl; Serveur Proxy Bandwidth Hero (texte, si Bandwidth Hero); Utiliser l'économiseur de données dans le téléchargeur (défaut: non, si économiseur ≠ Désactivé); Ignorer les images JPEG (défaut: non, si économiseur ≠ Désactivé); Ignorer les animations GIF (défaut: non, si économiseur ≠ Désactivé); Qualité d'image: 10 % / 20 % / 40 % / 50 % / 70 % / 80 % / 90 % / 95 % (si économiseur ≠ Désactivé); Compresser en JPEG (défaut: non, si économiseur ≠ Désactivé); Convertir en noir et blanc (défaut: non, si Bandwidth Hero)
+- La qualité des images téléchargées: Auto / 2400x / 1600x / 1280x / 980x / 780x (si actif)
+- Désactiver le téléchargement des favoris (défaut: non)
+- Téléchargement de pages (groupe): Montant de la précharge du lecteur: 4 / 6 / 8 / 10 / 12 / 14 / 16 / 20 pages; Téléchargement des threads (liste): 0 / 1 / 2 / 3 / 4; Taille du cache du lecteur: 50 Mo / 75 Mo / 100 Mo / 150 Mo / 250 Mo / 500 Mo / 750 Mo / 1 Go / 1,5 Go / 2 Go / 2,5 Go; Charger les pages de manière agressive (défaut: non)
+- Diviser les grandes images (défaut: non)
+- Renouvellement du cache de téléchargement: Manuelle / 1 heure / 2 heures / 6 heures / 12 heures / 1 jour
+- Restrictions de mise à jour auto de l'app (sélection multiple): Uniquement en Wi-Fi / Uniquement sur réseau illimité / En charge / Ne pas télécharger automatiquement la mise à jour (installation auto des mises à jour de l'app)
+- Afficher le bouton de téléchargement (défaut: non)
+- Groupe Lecture / Visionnage: Lecteur (manga), Lecteur de romans, Lecteur vidéo, Raccourcis clavier (bureau seulement), Téléchargements.
+- Répertoire de téléchargement: dossier au choix (défaut: dossier de l'app)
+- Supprimer après la lecture: oui/non, défaut non; Chapitre à supprimer (si activé): Le chapitre qui vient d'être lu (0, défaut), 1 / 2 / 3 / 4 chapitres en arrière; Supprimer aussi les chapitres marqués: oui/non, défaut non
+- File de téléchargement: Autoriser les téléchargements simultanés: oui/non, défaut oui; Téléchargements simultanés (si autorisés): curseur 1–20, défaut 2; Délai de téléchargement: curseur 0–120 s, défaut 0 s
+- Glissé sur chapitre (dans une liste): Glisser vers la droite: Basculer le signet (0, défaut) / Marquer lu-non lu / Télécharger / Désactivé; Glisser vers la gauche: Marquer lu-non lu (1, défaut) / Basculer le signet / Télécharger / Désactivé
+- Filtre (tri-états: tout / inclus / exclu): Téléchargé, Non lu (manga/roman) / Non vu (anime), Commencé, Favori, Terminé, Suivi, Source (choix des sources)
+- Affichage: Mode d'affichage: Grille compacte (défaut manga/anime), Grille confortable (défaut accueil manga et romans), Grille couvertures seules, Liste; Taille de la grille: curseur 0–7; Badges: Chapitres/épisodes téléchargés, Langue, Source, Source locale; Afficher les onglets de catégories: oui/non, défaut non; Afficher le nombre d'éléments: oui/non, défaut non; Afficher le bouton Continuer la lecture: oui/non, défaut non; Source locale: oui/non, défaut non; Filtres par défaut mémorisés par type: téléchargé (0), non lu (0), commencé (0), favori (0), terminé (0), suivi (0)
+- Comportement de l'épisode: Action balayée vers la gauche / vers la droite: Désactivé, Basculer le signet, Basculer le marqueur, Marquer lu/non lu, Télécharger; Marquer les épisodes en double déjà vus comme vus (choix multiples): Après avoir vu un épisode, Après avoir récupéré un nouvel épisode; Masquer les indicateurs d'épisodes manquants: oui/non, défaut non; Afficher les catégories vides lors de la recherche/du filtrage: oui/non, défaut non; Sync anime when adding to library: oui/non, défaut non
+- Tri et filtres (préférences mémorisées): Tri de la bibliothèque: Alphabétique, Dernier vu, Dernière mise à jour, Nombre de non vus, Total d'épisodes, Dernier épisode, Date de récupération de l'épisode, Date d'ajout, Note moyenne des trackers, Heure de diffusion, Liste de tags, Aléatoire; sens croissant / décroissant; Mode d'affichage: Grille confortable, Grille confortable panorama, Grille compacte, Grille couvertures seules, Liste; Colonnes portrait / paysage: 0 = automatique; Filtres par défaut (tri-états: désactivé / inclus / exclu): Téléchargé, Non vu, Commencé, Favori, Terminé, Intervalle personnalisé, Contenu suggestif, Catégories (inclure / exclure), Suivi; Badges: Téléchargement (défaut non), Non vu (défaut oui), Local (défaut oui), Langue (défaut oui), Source (défaut oui), Texte de langue (défaut oui); Onglets de catégories: oui/non, défaut oui; Nombre d'éléments: oui/non, défaut non; Épisodes (par défaut par série): filtre par vu / téléchargé / favori / marqueur; tri par source ou numéro; affichage par nom ou numéro; tri croissant / décroissant; miniatures; résumés; Saisons: filtre par téléchargé / non vu / commencé / terminé / favori / marqueur; tri par source ou numéro; sens; mode grille; taille de grille; surcouches téléchargement / non vu
+- Supprimer les épisodes: Après avoir marqué manuellement comme vu: oui/non, défaut non; Après le visionnage: Dernier épisode vu (0) / 2e / 3e / 4e / 5e au dernier épisode vu (1–4); défaut −1 (désactivé); Permettre la suppression des épisodes favoris: oui/non, défaut non; Catégories exclues: sélection de catégories
+- Intervalle de renouvellement du cache de téléchargement: Manuelle / 1 heure (défaut) / 2 heures / 6 heures / 12 heures / 1 jour (24 h)
+- Afficher la taille du fichier d'épisode téléchargé: oui/non, défaut oui
+- Mise à jour automatique de l'application: oui/non; Restrictions (choix multiples): Uniquement en Wi-Fi, Uniquement sur réseau illimité, Lors de la charge, Ne pas télécharger automatiquement la mise à jour
+- Réindexer les téléchargements (revérifie les épisodes téléchargés)
+- Update library anime titles to match source: oui/non, défaut non (si un anime est renommé, il est retiré de la file de téléchargement)
+- Nettoyer les épisodes téléchargés (supprime les dossiers inexistants, partiellement téléchargés et vus)
+
+## 16. Torrents
+
+- Port du serveur torrent: champ entier
+- Trackers torrent: champ multi-lignes (texte)
+- Réinitialiser les trackers torrent: action (restaure la valeur par défaut)
+- Activer le serveur torrent (torrServerEnable): — dialogue d'avertissement à la première activation; arrêt du service à la désactivation
+- Port du serveur torrent (torrServerPort): entier 0–65535
+- Trackers (torrServerTrackers): texte multi-lignes, une URL par ligne; réinitialiser les trackers: bouton (actif seulement si différent du défaut)
+- Mode proxy (torrServerProxyMode): None, Tracker, Peers, Full
+- URL du proxy (torrServerProxyUrl): http, https, socks4, socks4a, socks5, socks5h — actif seulement si serveur activé et mode proxy ≠ None
+- Streaming torrent: ajouté en v0.18.2.0 (CHANGELOG)
+- Refaire la configuration (redo_setup_key): relance l'écran de configuration initiale (langue)
+- Types de fichiers: éditeur de code intégré, création / renommage / suppression de fichiers, coloration syntaxique
+- Modération: écran — contenu non vérifié
+- Recherche de sources torrent: catalogues multi-sources, métadonnées magnet, sélection de source par épisode, sources classées
+- Sources d'inspiration: Fastlyrics, SongSync, LrcLib, LyricsPlus
+- Catégories
+- Délai d'attente: 5 / 8 / 15 s
+- Limite de résultats: 25 / 50 / 100
+- Masquer les torrents morts
+- Uploadeurs de confiance
+- Filtres adultes
+- RSS: téléchargement automatique
+- Rogner l'illustration
+- Torrents: — défaut non (désactivés par défaut)
+- Magnet /.torrent
+- Sélection de fichiers: priorité 4 / 0
+- Statistiques
+- Liste de blocage
+- Port d'écoute: 0–65535 — défaut 0 (aléatoire)
+- DHT: — défaut oui
+- PEX: — défaut oui
+- Seed conservé: — défaut non / Ratio de seed — défaut 1.0 / Temps de seed — défaut 120 min
+- S'abonner au tracker: / Mise à jour auto des trackers: — défaut oui
+- Ajouter un tracker
+- Définir comme client BT par défaut: Windows seulement
+- bundledWith — drapeau de migration (bundle avec )
+- Général: chemin de sortie; sauvegarder la session; vérifier le certificat; démarrer le service au démarrage; démarrer le service à l'ouverture de l'app; options personnalisées (nombre d'options affiché, ouvre ConfigEditorActivity)
+- RPC: port RPC; token RPC; écouter sur toutes les interfaces; Access-Control-Allow-Origin all
+- Logs: journal en direct (100 lignes max, Ui.MAX_LOG_LINES); effacer les logs; adresses IP des interfaces réseau affichées
+- Vibration — booléen — défaut oui (true) — absent de xml-v26
+- Trackers par défaut — texte multi-lignes — défaut \"\" — un tracker par ligne; ajoutés automatiquement à chaque torrent ajouté; utilisés pour récupérer les liens magnet
+- Paramètres I2P — ouvre la sous-page I2P
+- DHT — booléen — défaut oui (true)
+- LSD (découverte locale) — booléen — défaut oui (true)
+- UPnP — booléen — défaut oui (true)
+- NAT-PMP — booléen — défaut oui (true)
+- Chemin du fichier de filtre — défaut null — formats eMule.dat et PeerGuardian.p2p
+- Utiliser aussi pour les connexions — booléen — défaut oui (true) — trackers, pairs et web-seeds via proxy; DHT non affectée
+- Exiger le proxy pour toutes les connexions — booléen — défaut non (false) — désactive DHT, LSD, UPnP et NAT-PMP tant que le proxy est actif
+- Activer I2P — booléen — défaut non (false) — via pont SAM
+- Hôte du pont SAM — texte — défaut 127.0.0.1
+- Port du pont SAM — nombre — défaut 7656
+- Autoriser les essaims mixtes — booléen — défaut non (false) — pairs classiques dans les essaims I2P
+- Paramètres avancés de tunnel (dépendent d'I2P activé) — curseurs
+- Quantité de tunnels entrants — 1–10, pas 1 — défaut 3
+- Quantité de tunnels sortants — 1–10, pas 1 — défaut 3
+- Longueur des tunnels entrants — 1–7, pas 1 — défaut 3
+- Longueur des tunnels sortants — 1–7, pas 1 — défaut 3
+- Variance de longueur entrante — 0–7, pas 1 — défaut 0
+- Variance de longueur sortante — 0–7, pas 1 — défaut 0
+- Application I2P différée — booléen — défaut non (false) (interne, applyI2p; appliqué après redémarrage)
+- Utiliser le mode anonyme — interrupteur — défaut non (false)
+- Effets (résumé du code): pas de user-agent pour les torrents non privés; trackers uniquement via proxy; sockets d'écoute fermés; connexions entrantes via proxy SOCKS5 ou I2P; NAT-PMP, UPnP, DHT et découverte locale désactivés
+- Gestion automatique — booléen — défaut non (false) — le torrent peut être repris / mis en pause automatiquement (ouvre le dialogue auto-manage)
+- Nombre max de connexions — nombre — défaut 200 (min 2)
+- Nombre max de connexions par torrent — nombre — défaut 40 (min 2)
+- Nombre max de slots d'envoi par torrent — nombre signé — défaut 4 (-1 = sans limite, selon le dialogue)
+- Vitesse max de téléchargement — nombre — défaut 0 (= illimité)
+- Vitesse max d'envoi — nombre — défaut 0 (= illimité)
+- File d'attente des torrents (dialogue auto-manage)
+- Nombre max de téléchargements actifs — défaut 4
+- Nombre max d'envois actifs — défaut 4
+- Nombre max de torrents actifs — défaut 6
+- Actualisation automatique des canaux — booléen — défaut non (false) (ouvre les sous-réglages: activer l'actualisation, intervalle, seulement sur connexions non facturées, roaming)
+- Intervalle d'actualisation — liste (ms): 15 min (900000) / 30 min (1800000) / 1 h (3600000) / 2 h (7200000, défaut) / 6 h (21600000) / 12 h (43200000) / 1 jour (86400000)
+- Seulement sur connexions non facturées — booléen — défaut non (false)
+- Roaming (actualisation) — booléen — défaut oui (true)
+- Conserver les articles — liste (ms): 1 jour (86400000) / 2 jours / 4 jours (345600000, défaut) / 1 semaine / 2 semaines / 1 mois / 2 mois / 3 mois / Indéfiniment (0)
+- Démarrage automatique des torrents — booléen — défaut oui (true)
+- Pas de doublon — booléen — défaut oui (true) — ignore les titres de fichiers déjà présents
+- Activer le streaming — interrupteur — défaut oui (true) — accès aux fichiers d'un torrent par depuis un navigateur ou un lecteur
+- Nom d'hôte — texte — défaut 127.0.0.1 — dépend du streaming activé
+- Port — nombre — défaut 8800 — dépend du streaming activé
+- Ajout de torrent: fichier.torrent, lien HTTP(S), lien magnet, récupération automatique depuis le presse-papiers; dossier de sauvegarde; sélection des fichiers; démarrer le torrent (add_torrent_start_after_add); téléchargement séquentiel (add_torrent_sequential_download); télécharger d'abord les premiers et derniers morceaux (add_torrent_download_first_last_pieces); ignorer le manque d'espace (add_torrent_ignore_free_space)
+- Fichiers d'un torrent: priorité par fichier — Élevée / Normale / Faible (ignorer le fichier) / Mixte; changement de priorité pendant le téléchargement; déplacement des fichiers pendant le téléchargement
+- Détail d'un torrent: téléchargement séquentiel; état, vitesse, téléchargé, ETA, seeds, pairs, leechers, envoyé, ratio de partage, temps actif, temps de seed, morceaux (téléchargés/total, taille de morceau), trackers (état: fonctionne / ne fonctionne pas / mise à jour / pas encore contacté; /partage d'URL); re-vérification (recheck); annonce forcée aux trackers
+- Tri de la liste principale: Nom / Date d'ajout / Taille / Progression / ETA / Popularité / Pas de tri — sens croissant / décroissant; filtres par statut et par date; tags
+- Création de torrent: fichier ou dossier à partager; URLs de trackers (une par ligne, par ordre de priorité); URLs de web-seeds (une par ligne); commentaires; taille des morceaux — Auto / 16 KiB / 32 KiB / 64 KiB / 128 KiB / 256 KiB / 512 KiB / 1 MiB / 2 MiB / 4 MiB / 8 MiB / 16 MiB / 32 MiB; version du torrent — Hybride / V1 seulement / V2 seulement; options: démarrer le seed (option_start_seeding), torrent privé (option_private_torrent); ignorer des fichiers (skip_files, noms séparés par |); dossier de sauvegarde du.torrent
+- Suppression: supprimer avec les fichiers téléchargés — delete_torrent_dialog_delete_with_downloaded_files
+- Permissions / divers: demander l'accès à tous les fichiers (défaut oui (true)); afficher l'avertissement « tous les fichiers » (défaut oui (true)); demander la permission de notification (défaut oui (true)); dernier dossier du gestionnaire de fichiers (pref_key_filemanager_last_dir); Android TV; interface tablette; BitTorrent 2.0 et WebTorrent (libtorrent4j)
+
+- AnitorrentConfig (BitTorrent): downloadRateLimit: Unspecified (illimité); uploadRateLimit: 2 MB (défaut); shareRatioLimit: 2.0; limitUploadOnMeteredNetwork: on, défaut true; extraTrackers: texte, défaut vide
+- TorrentPeerConfig: enableIpFilter: off; enableClientFilter: off; enableIdFilter: off; ipBlackList: []; localRule: Empty; blockInvalidId: on, défaut true
+- Qualité: liste selon la source (aucune valeur fixe dans le code)
+- Vitesse: `0.25` / `0.5` / `0.75` / `1.0` / `1.25` / `1.5` / `2.0` / `3.0` (×)
+- Audio: pistes audio de la vidéo
+- Mode de lecture: Boucle (`loop`) / Unique (`single`) / Aucun (`none`) — libellé: Boucle / Unique / Auto-suivant
+- Reprendre la dernière lecture: oui / non (invite)
+- Contrôles: Lecture / Pause, Précédent, Suivant, Plein écran, Volume, Liste de lecture, Fichiers torrent
+- DNS over HTTPS: on / off — défaut: off (`false`)
+- URL DNS over HTTPS: texte — défaut: `https://cloudflare-dns.com/dns-query`
+- Emplacement de téléchargement des torrents: dossier — défaut: `/tmp` (Android: `/sdcard/` = stockage interne, `/storage/XXXX-XXXX/` = SD externe)
+- Conserver les fichiers: on / off — défaut: off (`false`)
+- Téléchargement diffusé (fichier regardé seul, pas le lot): on / off — défaut: on (`true`)
+- Vérifier les fichiers: on / off — défaut: off (`false`)
+- Limite de vitesse de transfert: nombre `0`–`50` Mo/s — défaut: `5`
+- Port torrent: `0`–`65536` — défaut: `0` (automatique)
+- Port DHT: `0`–`65536` — défaut: `0` (automatique)
+- Désactiver DHT: on / off — défaut: off (`false`)
+- Désactiver PeX: on / off — défaut: off (`false`)
+- Désactiver le chargement automatique au démarrage: on / off — défaut: Android on, sinon off
+- Sélection automatique des torrents: on / off — défaut: on (`true`)
+- Qualité des torrents: `1080p` / `720p` / `540p` / `480p` / `Any` (``) — défaut: `1080`
+- Ordre des torrents: Seeders (`seeders`) / Plus petit (`smallest`) / Plus récent (`new`) / Plus ancien (`old`) / Lot (`batch`) / Meilleur (`best`) — défaut: `seeders`
+- Niveaux de journalisation: Aucun (``) / Tous (`*`) / Torrent (`torrent:*,webtorrent:*,…`) / Interface (`ui:*`) — défaut: ``
+- Devtools torrent / Devtools interface: boutons (hors Android)
+- Serveur Torrent: Port du serveur TorrentServer: texte (nombre entier), défaut `8090`; Traqueurs de torrent: texte multi-lignes, défaut 26 URL (nyaa.tracker.wf, anidex.moe, tracker.anirena.com, tracker.uw0.xyz, share.camoe.cn, t.nyaatracker.com, 47.ip-51-68-199.eu, 9.rarbg.me, 9.rarbg.to, exodus.desync.com, explodie.org, ipv4.tracker.harry.lu, open.stealth.si, opentracker.i2p.rocks, retracker.lanta-net.ru, tracker.cyberia.is, tracker.dler.org, tracker.ds.is, tracker.internetwarriors.net, tracker.openbittorrent.com, tracker.opentrackr.org, tracker.tiny-vps.com, tracker.torrent.eu.org, valakas.rollo.dnsabr.com, www.torrent.eu.org, …); Réinitialiser la chaîne de suivi des torrent par défaut
+
+## 17. Bibliothèque / Listes / Accueil / Dossiers
+
+- Cartes dossier — puces: nombre total de vidéos (true), durée totale (false), taille totale (false), date (false), chemin du dossier (false), miniatures de dossier (false)
+- Extension de fichier (show_file_extension): (affiche l'extension sur les cartes média) — Non
+- Tri des dossiers (folder_sort_type / folder_sort_order): Title, Date, Size, VideoCount; Ascending, Descending; Titre, Durée, Date, Taille, Nombre de vidéos; ordre Croissant/Décroissant mémorisé par critère — Title / Ascending; Titre / Croissant (Durée, Date, Taille, Nombre: Décroissant)
+- Tri des vidéos (video_sort_type / video_sort_order): Title, Duration, Date, Size; Ascending, Descending — Title / Ascending; Titre / Croissant (Durée, Date, Taille: Décroissant)
+- Tri des playlists (playlist_sort_type / playlist_item_sort_type): Original, Name, Location, DateAdded, LastPlayed, ItemCount, Category; Ascending, Descending — Original
+- Tri des récents (recent_sort_type): LastPlayed, Name; ordre Descending — LastPlayed
+- Tri des captures (snapshot_sort_type / snapshot_folder_sort_type): CapturedAt, VideoTitle, Position (Descending); Name, CreatedAt, ItemCount (Ascending) — CapturedAt / Name
+- Tri réseau (network_sort_type, network_layout_mode): Title, Date, Size (Ascending); LIST, GRID; Title, Date, Size / Ascending, Descending; Titre, Date, Taille (dossiers toujours d'abord); ordre par critère — Title / LIST; Title / Ascending; Titre / Croissant (Date, Taille: Décroissant)
+- Tri livres audio (audiobook_sort_type / audiobook_sort_order): Title, Author, Duration, Progress, LastPlayed, DateAdded / Ascending, Descending — Title / Ascending
+- Jellyfin — layout (jellyfin_layout_mode, jellyfin_music_view_mode): LIST, GRID — GRID
+- Navidrome — vue (navidrome_view_mode): LIST, GRID — GRID
+- Mode d'affichage des dossiers (folder_view_mode): AlbumView (Folder View), FileManager (Tree View), MediaLibrary (Media Library) — AlbumView
+- Double volet tablette (dual_pane_for_tablet): — true
+- Colonnes de grille (0 = automatique): dossiers, vidéos, dossiers/vidéos double volet; manual_grid_columns_enabled — false
+- Colonnes grille dossiers portrait / paysage: entier; 1–4 (téléphone) / 1–8 (tablette) — 3 (4 sur tablette) / 5
+- Colonnes grille vidéos portrait / paysage: entier; 1–4 / 1–8 — 2 (4 sur tablette) / 4
+- Colonnes IPTV (portrait / paysage): 1–4 / 1–8 — 2 / 4
+- Colonnes manuelles (manual_grid_columns_enabled, iptv_manual_grid_columns_enabled): — non
+- Mode de disposition (media_layout_mode, folder_view_folder_layout_mode, folder_view_video_layout_mode, separate_folder_video_layout): LIST, GRID, MOSAIC (Mosaic réservé aux captures); Liste, Grille; List, Grid, Mosaic (Mosaic: uniquement la vue des captures) — LIST
+- Dispositions Jellyfin / réseau / livres audio / IPTV: Jellyfin Grid; réseau List; livres audio Grid; IPTV List
+- Vues par page (snapshots, récents, playlists…): chacune: layout, colonnes manuelles, miniatures, lignes de nom illimitées (false), titres centrés (true), extension, durée, taille, résolution, framerate, sous-titres, codec, progression (true), gris si vu (true), date, nombre d'éléments (true), emplacement (true), catégorie (true), détails du stream (true), taille pochette audio (48)
+- Tailles des pochettes: music_cover_art_size (48), music_grid_cover_art_size (145)
+- Défilement auto vers la dernière vidéo lue (auto_scroll_to_last_played): — false
+- Aplatissement de l'arborescence (tree_flatten_depth): Off (0), 1, 2, 3, 4, 5 niveaux, Unlimited — Unlimited
+- Aplatir les dossiers (flatten_folders): (en arborescence: replie les dossiers sans média propre vers leur unique enfant contenant des médias) — Non
+- Inclure l'audio / les images dans le navigateur (include_audio_browser, include_images_in_browser): — false
+- Inclure le navigateur audio (include_audio_browser): — non
+- Afficher les fichiers audio (show_audio_files): — Non
+- Durée audio minimale (minimum_audio_duration_seconds): 0 (curseur 0–120 s, pas de 5 s); secondes — 0
+- Type de médiathèque (media_library_type): Video, Audio — Video
+- Supprimer le dossier avec tout son contenu (delete_folder_all_contents): — false
+- Dossier de stockage racine (base_storage_folder): sélecteur SAF; crée les sous-dossiers Backup, Downloads, fonts, Subtitles, scripts, script-opts, shaders; définit l'emplacement player.conf, le dossier des polices et la sauvegarde des sous-titres — vide
+- Dossiers exclus (blacklisted_folders, blacklisted_audio_folders): liste noire vidéo/audio; portée d'ajout: BOTH, VIDEO_ONLY, AUDIO_ONLY; tout effacer; ensembles; portée Both / Video Only / Audio Only; ensemble de chemins (disparaissent immédiatement de la liste) — vide
+- Liste blanche (whitelist_enabled, whitelisted_folders): + ensemble — false / vide
+- Dossiers épinglés (pinned_folders, pinned_videos)
+- Filtres de scan — durée vidéo minimale (scan_minimum_video_duration_seconds): 0, 5, 15, 30, 60 s (0 = sans limite) — 0
+- Filtres de scan — taille minimale (scan_minimum_media_file_size_bytes): 0, 500 Ko, 1 Mo, 5 Mo — 0
+- Dossiers cachés.nomedia — maître (include_nomedia_folders): — false
+- Inclure le contenu.nomedia (include_no_media_content): — Non
+- Dossiers cachés — scan par vue (/folders): — true
+- Dossiers cachés — politique partagée: marqueurs partagés (true), dossiers point partagés (true), noms de marqueurs (défaut {.nomedia}, /renommage), marqueurs ignorés par vue
+- Marqueurs de dossier masqué (hidden_folder_marker_names): noms de fichiers — {.nomedia}
+- Afficher les fichiers cachés réseau (network_show_hidden_files): (masque aussi les fichiers cachés/système ) — Non
+- Afficher les fichiers cachés (show_hidden_files, navigateur): — Non
+- Afficher le chemin en arborescence (show_tree_view_path): — Non
+- Section Filtres du dialogue de tri dépliée (sort_dialog_filters_expanded): (mémorisé, par vue) — Oui
+- Build Play Store — dossiers SAF (scoped_hidden_folder_uris): autorisations d'arbres SAF; sections dossiers sélectionnés / non autorisés
+- Racines d'analyse de la bibliothèque (library_scan_roots): ensemble de racines SAF autorisées (analyse hybride) — vide
+- Maintenance de la bibliothèque: Forcer une nouvelle analyse; Effacer le cache (métadonnées + miniatures, confirmation)
+- Réanalyser la bibliothèque / Effacer le cache des métadonnées / Effacer l'historique de lecture: actions
+- Dossier sécurisé — PIN (pin_length): 4 ou 6 chiffres (hash salé stocké, jamais en clair); PIN (hash + sel), question de récupération, point d'entrée masquable, biométrie, « ne plus demander » avant déplacer//masquer — 4
+- Dossier sécurisé — question de sécurité: texte + réponse hashée salée (minuscules, sans espaces)
+- Dossier sécurisé — biométrie (secure_folder_biometric_enabled): — false
+- Dossier sécurisé — masquer l'entrée (secure_folder_entry_hidden): (accessible via icône réglages sur l'écran PIN, double-tap sur l'en-tête) — false
+- Dossier sécurisé — ne plus demander: secure_folder_dont_ask_move, secure_folder_dont_ask_restore, secure_folder_dont_ask_delete — false
+- Dossier sécurisé — réinitialisation complète: PIN, question, biométrie, masquage, flags
+- Historique & lecture récente: Activer « Lus récemment » (enable_recently_played, Oui); Supprimer auto les fichiers effacés de l'historique (auto_remove_deleted_from_history, Non); Exclure la lecture externe de l'historique (exclude_external_playback_from_history, Non); Marquer comme (feuille): Vu / Non vu (par élément)
+- Playlists automatiques: Playlist « Ajoutés récemment » (show_recently_added_playlist, Oui); Playlist « Les plus lus » (show_most_played_playlist, Oui)
+- Statistiques de visionnage (enable_watch_statistics):; onglet Profil: 7 derniers jours (tap sur une barre = ce jour), galerie de captures et dossiers, capture d'image — non
+- Collections intelligentes (enable_smart_collections): — non
+- Diagnostics de lecture (enable_playback_diagnostics): — non
+- Rapport de santé de la bibliothèque (enable_library_health_report): — non
+- Filtres de qualité média (enable_media_quality_filters): — non
+- Journal d'activité de la bibliothèque (enable_library_activity_log): — non
+- Historique récent (enable_recently_played): — oui
+- Épingler dossier / vidéo / audio: Action (menu de sélection) — l'élément reste en haut du navigateur, garde son ordre d'épingle quel que soit le tri, suit les renommages, supprimé si le fichier disparaît; badge épingle sur la miniature
+- Épingles séparées par vue (isolatedPreference, clé non vérifiée): Oui / Non — dossiers épinglés isolés entre vue Arborescence et vue Album; les épingles de médias sont toujours partagées entre les vues — Oui
+- Portées d'épingle (PinScope): TREE (arborescence), ALBUM (album), MEDIA (médias, toujours partagée)
+- Signets manuels (Bookmarks): Création de signets sur n'importe quelle vidéo; fusion avec les chapitres intégrés dans la feuille Chapitres; visibles sur la seekbar; bouton toujours disponible même sans chapitres
+- Activer Shorts (enable_shorts): Oui / Non — Oui
+- Défilement auto des Shorts (shorts_auto_swipe): Oui / Non — Non
+- Contrôles Shorts en verre (enable_glass_shorts_controls): Oui / Non (glassmorphisme sur les boutons d'action) — Non
+- Bouton Retour dans Shorts (show_shorts_back_button): Oui / Non — Oui
+- Inclure les vidéos horizontales courtes (shorts_include_horizontal): Oui / Non — Non
+- Durée max des vidéos horizontales (shorts_max_horizontal_minutes): Minutes (entier) — 1 min
+- Dossiers sources des Shorts (shorts_source_folders): Ensemble de dossiers (vide = tous) — Vide
+- Vidéos bloquées (BlockedShortsScreen): Liste des vidéos bloquées, gérable
+- Flux Shorts: Chargement progressif au fil de la découverte (sans analyse complète de la bibliothèque); la vidéo ouverte explicitement est épinglée en tête
+- Recherche de réglages: recherche intégrée en haut de l'écran Réglages (+ recherche dans les réglages du lecteur, avec favoris en cœur); recherche plein texte sur ~186 réglages répertoriés (catégories: Apparence, Lecteur, Disposition du lecteur, Gestes, Audio, Décodeur, Sous-titres, Médias & Bibliothèque, Shorts, Intégrations, Avancé, Dossiers, À propos); recherche dans les réglages (avec suggestions et requêtes récentes)
+- Recherche dans la bibliothèque: recherche titres, dossiers, playlists, récents; surlignage du dernier titre lu; globale (long-press sur un résultat = options); routage de recherche audio→musique / vidéo→vidéo
+- Signets: oui
+- Téléphone et TV: oui
+- Chromecast: oui — contrôleur mini: Retour 30 s, Lecture / Pause, Avance 30 s; contrôleur étendu: mêmes boutons + bouton de saut d'opening
+- Suivi: oui — comptes MAL / Kitsu / AniList / Simkl, voir §8
+- Écran de réglages dédié à la bibliothèque: absent dans les fichiers de réglages lus
+- Modifier les catégories d'anime: écran dédié, compteur de catégories
+- Catégorie par défaut: Défaut + chaque catégorie (liste)
+- Réglages d'affichage par catégorie: (désactiver = réinitialise les drapeaux de catégorie)
+- Afficher les catégories masquées
+- Intervalle de mise à jour de la bibliothèque: Jamais (0), 12 h, 24 h, 48 h, 72 h, Hebdomadaire (168 h)
+- Restrictions de mise à jour de l'appareil: multi-sélection: Wi-Fi uniquement, Réseau non mesuré, En charge (si intervalle > 0)
+- Catégories à mettre à jour: tri-état inclus / exclu par catégorie
+- Mode de mise à jour groupée: Global, Tout sauf non groupé, Tout
+- Actualiser les métadonnées à la mise à jour
+- Mise à jour intelligente: multi-sélection: Avec épisodes non vus, Seulement commencés, Seulement non terminés, Seulement dans la période de diffusion
+- Badge de compteur de mises à jour
+- Bannière de progression de mise à jour
+- Afficher les catégories vides dans la recherche
+- Synchroniser à l'ajout
+- Afficher le résumé d'épisode
+- Afficher la miniature d'épisode
+- Sauter les épisodes en double
+- Masquer les épisodes manquants
+- Regroupement par saison: Désactivé, En-têtes, Onglets
+- Balayage d'épisode — début: Désactivé, Basculer signet, Basculer marqueur filler, Basculer vu, Télécharger
+- Balayage d'épisode — fin: Désactivé, Basculer signet, Basculer marqueur filler, Basculer vu, Télécharger
+- Actualisation auto du planning
+- Fréquence d'actualisation: Tous les 1, 2, 3, 4, 5, 6, 7 jours (défaut 7 jours, dépend du précédent)
+- Sources favorites: multi-sélection (sources installées)
+- Dans la bibliothèque uniquement
+- Synchronisation auto de l'heure de mise en ligne des sources
+- Intervalle de rafraîchissement du délai: Toutes les 30 min, 1 h, 2 h, 6 h, 12 h, Personnalisé, Jamais (manuel)
+- Délai personnalisé (minutes): champ entier, -1440 à +1440 (si intervalle = Personnalisé)
+- Langue de titre préférée: Préférée par l'utilisateur (défaut AniList), Anglais, Romaji, Native
+- Afficher les animes 18+
+- Accorder la permission d'alarme exacte: action (Android 13+)
+- Modifier les catégories anime: écran catégories, nombre de catégories
+- Catégorie anime par défaut (defaultAnimeCategory): liste (Défaut + catégories)
+- Modifier les catégories manga: écran catégories, nombre de catégories
+- Catégorie manga par défaut (defaultMangaCategory): liste (Défaut + catégories)
+- Réglages d'affichage par catégorie
+- Masquer les catégories cachées
+- Étage reprise (watchResumeShelf): — défaut: oui
+- Vue par défaut (watchDefaultView): 0 = liste, 1 = grille, 2 = confortable — défaut: 0
+- Taille paquet épisodes (watchChunkSize): 20, 30, 50, 100 — défaut: 30
+- Afficher description (watchShowDescription): — défaut: oui
+- Marquer appui long (watchMarkOnLongPress): — défaut: oui
+- Correspondance source (watchAutoMatch): closest, exact — défaut: closest
+- Source auto (watchAutoSource): — défaut: oui
+- Qualité bande-annonce (trailerQuality): 1080, 720, 480, 360 — défaut: 1080p
+- Afficher fillers (watchShowFiller): — défaut: oui
+- Flouter non vus (watchBlurUnwatched): — défaut: non
+- Suivi progression anime (trackAnime): ask, always, never, off — défaut: ask
+- Fournisseurs métadonnées épisodes: anizip, kitsu, simkl, anilist, tenrai — ordre réordonnable, activation par fournisseur
+- Effacer cache métadonnées: action
+- Éditeur de disposition: surfaces: lecteur, lecteur manga, novel
+- Regarder ensemble (Together): feuille, session partagée
+- Par média: viewType, reverse (non), sourceId, sourceName, scanlators masqués, matchMode, metaSource, saison
+- Tri liste (ListSort): listOrder, score, title, updated, progress, released, average — défaut: listOrder
+- Tri inversé: — défaut: non
+- Tri anime / manga: préférences séparées
+- Recherche globale: écran recherche, filtres, tri TRENDING_DESC
+- Filtres recherche: non-dans-liste, année de début, autres filtres de service
+- Identification anime par capture: SauceNAO, clé API (sauceNaoKey) — défaut: vide
+- Recherche dans les réglages: recherche plein texte, toutes catégories
+- Recherche de sources: par titre, correspondance
+- Recherche sous-titres en ligne: recherche en ligne, sélection auto par langue
+- Lignes d'accueil: par mode anime / manga / roman / films-TV — afficher / masquer, réordonner, réinitialiser
+- Onglets du dock: Home, My List, Downloads, History, Sources, Search, Profile — défaut: Home, My List, Sources, Profile (Profile épinglé, non masquable); onglet de démarrage configurable
+- Langue des titres: english (défaut) — choix: romaji, english, native
+- Langue de l'app: système + 12 langues (fichiers: ar, de, en, es, fr, id, it, ja, pt, tr, zh, zh_TW)
+- Région de streaming: 20 codes — IN, US, GB, CA, AU, DE, FR, ES, IT, BR, MX, JP, KR, SG, AE, ZA, NL, SE, PL, ID — défaut: région de l'appareil, sinon US
+- Historique: mode incognito (pause le suivi de l'historique et la présence Discord)
+- Modèles accessibles: liste dynamique récupérée selon la clé API
+- Assistant — Ingérer le contexte de la bibliothèque
+- Onglets principaux: Anime, Manga, Mises à jour, Historique, Parcourir, Plus
+- Mode incognito: présent dans les préférences de base (incognitoMode) — historique et progression non enregistrés si activé
+- Contributeurs: écran
+- Recherche de sources: recherche auto (, §19), recherche par mot-clé dans Parcourir, recherche dans les flux sauvegardés, recherche dans la bibliothèque, recherche dans l'historique, recherche dans les mises à jour
+- Stockage (écran): utilisation par catégorie, gestion des fichiers
+- Mises à jour: onglet Mises à jour, badge de compteur, mise à jour auto de la bibliothèque (§14)
+- Historique: onglet Historique, recherche dans l'historique
+- Écritures en attente hors ligne: liste, rejouer
+- Dossier personnalisé (customPath): chemin dossier — défaut: vide
+- Commentaires — tri (commentsSort): newest — défaut: newest
+- Bibliothèque unifiée (Unified Library): (défaut: true) — anime + manga + novel en une seule vue
+- Recommandations communautaires (Community Recommendations): Afficher: (défaut: true); Masquer NSFW:; Masquer par statut de liste:; Masquer Terminés / En cours / Abandonnés / Planifiés / En pause / Re-regardés: chacun (nécessitent « Masquer par statut »)
+- Tri / affichage de la bibliothèque (DynamicKeys): type de tri (librarySortType), ordre (librarySortOrder), taille de grille (libraryGridSize), dernier type / dernier index de liste — valeurs non vérifiées
+- GenreCollection: [String]
+- Tri: 11 tris — averageRating, -averageRating, popularityRank, ratingRank, userCount, favoritesCount, startDate, -startDate, episodeCount, createdAt, -createdAt
+- Endpoints: /anime, /anime/{id}, /anime/{id}/episodes, /anime/{id}/characters, /anime/{id}/staff, /manga, /manga/{id}, /manga/{id}/chapters, /episodes/{id}, /characters/{id}, /people/{id}, /producers/{id}, /genres, /categories, /users/{id}, /users/{id}/libraryEntries, /users/{id}/favorites, /library-entries
+- Détail film: GET /movie/{id}?language=&append_to_response= — belongs_to_collection, budget, revenue, runtime, release_date, status, tagline, overview, title, original_title, original_language, adult, video, popularity, vote_average, vote_count, genres, production_companies, production_countries, spoken_languages, poster_path, backdrop_path, homepage, imdb_id
+- Détail série: GET /tv/{id} — name, original_name, overview, first_air_date, last_air_date, status, type, number_of_seasons, number_of_episodes, networks, created_by, episode_run_time, genres, homepage, in_production, languages, last_episode_to_air, next_episode_to_air, origin_country, original_language, popularity, poster_path, backdrop_path, production_companies, production_countries, seasons — air_date, episode_count, id, name, overview, poster_path, season_number, vote_average — spoken_languages, tagline, vote_average, vote_count
+- listes Simkl: anime, séries et films, avec puces de type; lignes d'accueil Simkl séparées anime / films et séries
+- listes MangaBaka, stacks, rising, news, synchro de bibliothèque, interrupteur privé, sections manga et novels séparées
+- Historique de visionnage
+- Téléchargements: section Téléchargements, qualité au choix
+- Tri: ajouté, tri et inversion d'onglets (anime et manga)
+- Tri dans la bibliothèque et dans l'historique
+- Favoris: anime, manga, novels
+- Listes personnalisées MAL
+- Listes: en cours, terminés, planifiés, abandonnés
+- Indicateur d'épisode vu
+- Recherche dans les épisodes: métadonnées d'épisode, chapitres d'ouverture et de fin
+- Affichage des résultats: grille, liste, bannière
+- Recherche locale: LocalListStore, hors ligne, sans réseau
+- Portée: titres, tags, statuts
+- Compteurs: non lus / non vus, nombre de chapitres récupérés
+- Filtres de listes personnalisées: déplacés dans les onglets
+- Écrans: Accueil, Recherche, Détails, Ma Liste
+- Ma Liste: suivi, progression, historique
+- Synchronisation: listes, progression, historique, entre appareils
+- Catégories: organisation anime et manga, catégories personnalisées
+- Recherche: par titre, auteur, genre
+- Tris: alphabétique, dernière lecture, dernier chapitre, nombre de non lus, score moyen du tracker
+- Affichage: grille compacte, grille confortable, liste, grille couvertures seules
+- Dossiers de bibliothèque: groupes d'anime dans des sous-dossiers repliables, dans les catégories
+- Statistiques de comportement: cartes de chaleur hebdomadaires, affinité de genre, répartition par statut, 30 derniers jours, heures de visionnage préférées, titres les plus vus
+- Distribution des notes: notes locales + trackers synchronisés, moyenne
+- Catégories: Lecture, À lire, Terminé, personnalisées, assignation multiple, réorganisation des onglets
+- Recherche: par nom, auteur, genre
+- Recherche: anti-rebond (délai de frappe)
+- Catégories: organisation de la bibliothèque
+- Lecture locale: contenu téléchargé
+- Migration en masse: bibliothèque, favoris
+- Recherche dans la bibliothèque: nom, auteur, genre; filtres non lus, téléchargés, suivis; tris alphabétique, dernière lecture, dernier chapitre, nombre de non lus
+- Catégories masquées
+- Lignes personnalisées: modifiables sur place, promouvables en collection sur l'accueil
+- Bibliothèque locale: dossiers PC, films et séries
+- Correspondance TMDB: automatique, correction manuelle de la correspondance
+- Recherche: films, séries, par dossier
+- Images héros: Addon (par défaut), TMDB pour tout, TMDB (films) + TheTVDB (séries et anime)
+- Clés: clé API TMDB, clé API TheTVDB v4
+- Genres films: GET //list, language
+- Genres séries: GET //list, language
+- Recherche musique locale: Chansons, Albums, Artistes, Playlists, Dossiers; recherche, tri, pochettes, files d'attente, lecture en arrière-plan
+- Recherche de fichiers: dossiers, listes de lecture de dossiers, pochettes
+- Bibliothèque audio et vidéo: recherche complète, historique
+- Recherche de fichiers: dossiers directs, index média du système
+- Bibliothèque: posters et descriptions TMDB / TVDB, fichiers NFO style Kodi, pochettes à côté des vidéos
+- Tri: année, genre, durée, note, récemment ajouté
+- Recherche de fichiers: stockage interne, carte SD, emplacements réseau, vue unifiée
+- Navigateur: Fichiers, Réseau, Favoris; page d'accueil TV par cartes
+- Dossiers: sans permission, index média du système; Accès à tous les fichiers (Android 11+, Réglages → Navigateur)
+- Tri: 4 façons
+- bibliothèque, dossiers, index média du système
+- Video Player: dossiers locaux, carte SD, réseau
+- Player∞: dossiers, listes de lecture de dossiers
+- bibliothèque locale, dossiers PC
+- Adblock: — 42 000+ domaines (StevenBlack) + listes de blocage
+- Historique
+- Dossier vidéo / dossier audio / dossier de commande: chemins
+- SD via SAF
+- Sous-dossier
+- Titre de playlist (sous-dossier)
+- Dossier privé
+- Modèle de sortie: défaut %(title)s.%(ext)s
+- Restreindre les noms de fichiers
+- Tri de format
+- Afficher par-dessus les apps
+- Destination de démarrage: Accueil / Historique / File / Plus
+- Afficher le terminal
+- Chemins musique / vidéo / commande / cache: + chemins
+- Accès à tous les fichiers
+- Vérifier le stockage
+- Cache d'abord
+- Conserver le cache
+- Modèle de nom de fichier: défaut %(uploader).30B - %(title).170B
+- Sauvegarder le sous-dossier
+- Rogner / restreindre les noms de fichiers
+- Tri de format / importance
+- Vues Tout / Non terminé / Terminé; filtres; recherche; sélection multiple
+- Actualiser le lien
+- Liste de serveurs: défaut 7 serveurs; server.met; nodes.dat
+- Dossier de logs: chemin
+- Pas de widget d'accueil trouvé
+- Catégories (filtre tiroir): Toutes / Other / Archive / Video / Audio / Image / Document
+- Tri: aucun / nom / taille / date d'ajout, sens croissant / décroissant
+- Recherche (inclut la description)
+- Arrêter l'application (menu + action de notification)
+- Notifications d'avancement avec action d'arrêt; notification fermable en pause
+- Page d'accueil du navigateur: URL — défaut `
+- Limite de stockage de l'historique: nombre d'éléments — défaut 500; max 5000; 0 = pas d'historique; > 1000 = avertissement « History may hang on low end devices »
+- Effacer les données de navigation: cases à cocher Historique (coché) / Cache (coché) / Cookies (décoché) / Stockage des sites (décoché)
+- Menu navigateur (par onglet): mode bureau par onglet, forcer le mode onglet unique (redémarre le navigateur, pages perdues), sauvegarder la page (hors-ligne), ouvrir dans un navigateur externe, partager le lien, favoris, historique, scanner QR, paramètres, quitter
+- Recherche: Google (`; suggestions de recherche; favoris; pages sauvegardées; historique
+- Invite à désactiver l'optimisation batterie (écran d'accueil) pour les longs transferts écran verrouillé; service de premier plan, notifications en direct
+- Ad Blocker: — défaut oui — listes embarquées: EasyList, EasyPrivacy, uBlock Origin (easylist.txt.gz, easyprivacy.txt.gz, ublock-2026.txt.gz, ublock-ads.txt.gz, ublock-mobile.txt.gz, ublock-privacy.txt.gz); blocage requêtes, popups, éléments cosmétiques
+- Multi-onglets avec restauration après redémarrage, favoris, historique persistant, tirer-pour-rafraîchir, /recharger
+- Browser Settings → Clear browsing data: cache, cookies, données de sites, historique (les favoris sont conservés; ferme les onglets ouverts)
+- Listes: créer/assembler une sélection, sauvegarder (fichier portable ou import depuis une URL), tri et recherche dans la bibliothèque de listes, date de création, gestion par liste, consoles favorites (étoiles en tête du sélecteur), dernières consoles sélectionnées mémorisées
+- Historique: voir, re-télécharger, copier un nom de fichier; entrées tapotables (ouvrir le dossier / copier le nom)
+- Bibliothèque sur l'appareil: parcourt le dossier de téléchargement, groupé par dossier de catégorie, tailles + total; fichiers « not tracked » signalés; vérification à la demande (re-hachage comparé au checksum du téléchargement)
+- Security scan (après téléchargement, sur l'appareil, best-effort): recherche de hash connu-mauvais, type réel vs déclaré, sécurité d'archive (zip-slip / zip-bomb), heuristiques d'exécutables Windows; badge de sécurité coloré + détails; déplacer les fichiers signalés en Quarantine; ne supprime ni ne bloque jamais automatiquement
+- Notifications: progression en direct (nombre, %, vitesse); contrôles de notification; permission de notification (Android 13+)
+- Mises à jour in-app: notes de correctif + installation en un tap; vérifie l'APK (hôte officiel GitHub + SHA-256 publié); rejet par version possible; rappel doux max 1 fois / 24 h si mise à jour rejetée
+- Journal d'erreurs local (dans About): sur l'appareil, jamais envoyé; consultable, copiable, partageable
+- Assistant de staging de fichiers: guidé, copie uniquement les fichiers choisis par l'utilisateur vers le dossier d'import d'une autre app
+- Reprise après interruption (même crash ou redémarrage); /; service de premier plan en arrière-plan; limitation thermique (réduit les connexions si l'appareil chauffe, puis remonte)
+- Permissions: Internet, notification (Android 13+), SAF (dossier choisi), installation de paquets (pour la mise à jour in-app)
+- Pas de navigateur intégré (navigation dans les collections de l'app, pas de navigateur web); pas de réglage trouvé pour: limite de vitesse en, planification, user-agent, thème autre que /Dark
+- Page d'accueil WebView — webView_homepage — chaîne
+- Ajouter un raccourci WebView à l'écran d'accueil — si ShortcutManager supporté
+- La liste des options n'est PAS codée en dur dans l'app: elle est renvoyée par le serveur via RPC (toutes les options du serveur sont éditables clé/valeur)
+- Afficher les performances — showPerformance — booléen — défaut oui (true) — notification persistante pendant l'exécution du service
+- Écouter sur toutes les interfaces — listenAll — booléen — défaut non (false)
+- Notifications: afficher les performances; intervalle de mise à jour (s)
+- Écran verrouillé/déverrouillé selon l'état du service; permission WRITE_EXTERNAL_STORAGE demandée avant Android 13 (refus = service impossible à démarrer); fichier de session créé dans le dossier de fichiers de l'app (session) si saveSession
+- Non modifiables (écrasent les options personnalisées): --daemon false; --enable-color false; --enable-rpc true; --rpc-secret <RPC_TOKEN>; --rpc-listen-port <RPC_PORT>; --dir <OUTPUT_DIRECTORY>; --rpc-listen-all <RPC_LISTEN_ALL>; --rpc-allow-origin-all <RPC_LISTEN_ALL> — observé dans le code: rpc-allow-origin-all reprend la valeur de listenAll, pas celle de allowOriginAll
+
+- Manual ordering: off, défaut false
+- Default category: catégorie choisie / Always ask, défaut -1
+- Per-category settings for sort: on/off
+- Mode liste `KEY_LIST_MODE`: `LIST`, `DETAILED_LIST`, `GRID`, défaut `GRID`
+- Taille grille `KEY_GRID_SIZE`: 50–150 %, défaut 100 %
+- Taille grille pages `KEY_GRID_SIZE_PAGES`: 50–150 %, défaut 100 %
+- Mode liste Historique / Suggestions / Favoris: hérite de `listMode`
+- Favoris par catégories utilisateur; historique; signets (page précise)
+- Sources alternatives + migration: détails → Alternatives
+- Statistiques lecture `KEY_STATS_ENABLED`: Oui / Non, défaut Non; Réglages → Services
+- Estimation temps lecture `KEY_READING_TIME`: Oui / Non, défaut Oui
+- Actualiser métadonnées auto: Oui / Non
+- Nombre non lus sur icône Mises à jour: Oui / Non
+- Mises à jour groupées par jour; badge d'onglet; calendrier sorties à venir; Statistiques; Récents
+- Demander le score après complétion: oui / non
+- Pas du score: valeurs non relevées
+- Listes personnalisées: ajouter / supprimer
+- Listes terminées divisées: oui / non
+- Passage automatique En pause → En cours: oui / non
+- Total des listes: affiché
+- Afficher le détail de la liste: vrai par défaut
+- Sources; Masquer les séries déjà présentes dans la bibliothèque (oui/non); Magasin d'extensions; Dépôts d'extensions (ajout / suppression)
+- Extensions: activer / désactiver par extension; réglages par extension (texte, bascule, liste)
+- Mode de liste: clé `ListMode` — défaut: `grid`
+- Sources d'extensions: URL (`https://example.com/index.json`, `gh:utilisateur/repo`, `npm:nom_paquet`); activer / désactiver par extension; réglages par extension: texte / mot de passe, bascule, liste déroulante, multi-sélection
+- Modifier les catégories (action)
+- Rendre les réglages de tri propres à chaque catégorie (défaut: non)
+- Mises à jour automatiques: Désactivé (défaut) / Toutes les 12 heures / Tous les jours / Tous les 2 jours / Tous les 3 jours / Chaque semaine
+- Actualiser automatiquement les métadonnées (défaut: non)
+- Masquer les séries déjà présentes dans la bibliothèque (défaut: non)
+- Dépôts d'extensions (liste, ajout/suppression)
+- Mises à jour des catégories dynamiques de la bibliothèque: Toujours lancer des mises à jour globales (défaut) / Lancer des mises à jour globales uniquement pour les entrées non regroupées, lancer des mises à jour par catégorie pour les autres / Lancer des mises à jour de catégorie tout le temps
+- Onglet Dernières: jusqu'à 5 sources épinglées, dernières sorties par source
+- Activer ExHentai (défaut: non)
+- Utiliser des images originales (défaut: non, si actif)
+- Tags Sélectionné (action, si actif); Seuil de filtrage des tags (action, si actif); Seuil des tags sélectionné (action, si actif); Filtrage de la langue (action, si actif)
+- Navigation E/ExHentai améliorée (défaut: non)
+- Temps entre les lots de mise à jour: Ne jamais mettre à jour les galeries / 1 heure / 2 heures / 3 heures / 6 heures / 12 heures / 24 heures / 48 heures
+- Restrictions de mise à jour automatique (sélection multiple): Uniquement en Wi-Fi / En charge
+- Afficher les statistiques du programme de mise à jour (action)
+- Afficher la bannière de progression de mise à jour (défaut: non)
+- Récupérer les métadonnées à l'ajout (défaut: non)
+- Masquer les séries déjà présentes dans le flux de la bibliothèque (défaut: non)
+- Contenu +18: Afficher dans les listes de sources et d'extensions (défaut: non, redémarrage requis)
+- Activer Discord Rich Presence (défaut: non)
+- Statut Discord: Ne pas déranger / Inactif / En ligne
+- Message personnalisé (+ résumé)
+- Afficher la progression (défaut: non)
+- Afficher l'horodatage (défaut: non)
+- Déconnexion (action)
+- Mode navigation privée Discord (défaut: non)
+- Catégories en navigation privée Discord (sélection multiple de catégories)
+- Paramètres d'affichage par catégorie: oui/non, défaut non
+- Onglet Flux: Masquer l'onglet Flux: oui/non, défaut non; Position de l'onglet Flux: en premier ou non, défaut non; Masquer les séries déjà présentes dans la bibliothèque (Flux): oui/non, défaut non; Masquer les séries déjà présentes dans la bibliothèque (Bibliothèque): oui/non, défaut non
+- Services spéciaux: liste des connexions disponibles
+
+## 18. Lecteur manga
+
+- Glisser chapitre — début (swipeChapterStartAction): Désactivé, Marquer, Marquer comme lu, Télécharger
+- Glisser chapitre — fin (swipeChapterEndAction): Désactivé, Marquer, Marquer comme lu, Télécharger
+- Marquer les chapitres en double comme lus (markDuplicateReadChapterAsRead, multi-sélection): existant, nouveau
+- Glisser épisode — début (swipeEpisodeStartAction): Désactivé, Marquer, Marqueur (Fillermark), Marquer comme vu, Télécharger
+- Glisser épisode — fin (swipeEpisodeEndAction): Désactivé, Marquer, Marqueur (Fillermark), Marquer comme vu, Télécharger
+- Marquer les épisodes en double comme vus (markDuplicateSeenEpisodeAsSeen, multi-sélection): existant, nouveau
+- Type de lecteur par défaut (pref_default_reading_mode_key): Gauche à droite, Droite à gauche (défaut), Vertical, Webtoon, Vertical continu
+- Vitesse d'animation du double-tap (pref_double_tap_anim_speed): 1 (instantané), 500 (défaut, normal), 250 (rapide) ms
+- Afficher le mode de lecture (pref_show_reading_mode): (oui)
+- Afficher la navigation au démarrage: (non)
+- Transitions de page (pref_enable_transitions_key): (oui)
+- Thème des contrôles (Control Theme): sélecteur avec aperçu live
+- Disposition (Layout / readingLayout): 0 = Continue (webtoon), 1 = Paginé — défaut: 0
+- Direction (Direction / readingDirection): 0 = Bottom-Up, 1 = Top-Down (défaut), 2 = RTL, 3 = LTR
+- Mode double page (Dual Page Mode): 0 = Standard (défaut), 1 = Auto, 2 = Force
+- Qualité du filtre d'image (Image Filter Quality): 0 = None (Nearest-neighbor), 1 = Low (Bilinear), 2 = Medium (défaut), 3 = High (Bicubic), 4 = Lanczos Pre-scale (meilleure qualité, plus lent)
+- Style des tuiles de chapitres (Chapter Tile Style): compact, detailed (Detailed Classic)
+- Pages espacées (Spaced Pages): (défaut: non) — mode continu uniquement
+- Overscroll (Overscroll to Chapter): (défaut: true) — dépassement vers chapitre précédent/suivant
+- Indicateur de page persistant (Persistent Page Indicator): (défaut: non)
+- Rogner les bordures (Crop Borders): (défaut: non)
+- Ajuster à la largeur d'écran (Fit to Screen Width): (défaut: non)
+- Défilement auto (Auto Scroll): (défaut: non); Vitesse de défilement auto: curseur 1–10 (défaut: 3.0)
+- Touches volume pour naviguer (Volume Keys Navigation): (défaut: non) — Android uniquement
+- Inverser les touches volume (Invert Volume Keys): (défaut: non) — Android uniquement
+- Garder l'écran allumé (Keep Screen On): (défaut: true)
+- Mode webtoon auto (Auto Webtoon Mode): (défaut: non)
+- Toujours afficher la transition de chapitre (Always Show Chapter Transition): (défaut: non)
+- Actions par appui long sur une page (Long Press Page Actions): (défaut: true) — sauvegarder, partager, etc.
+- Clés lecteur présentes dans: largeur d'image (imageWidth), préchargement des pages (preloadPages), luminosité personnalisée (customBrightnessEnabled + valeur), filtre couleur (colorFilterEnabled + valeur + mode), amélioration des couleurs (enhanceColorsEnabled + profil), niveaux de gris (grayscaleEnabled), inversion des couleurs (invertColorsEnabled), rafraîchissement d'affichage (displayRefreshEnabled + durée + intervalle + couleur), upscaling d'image (upscalingEnabled, upscalerShader, upscalerProfile, upscalerSharpness, upscalerDenoise, customGlslShaders), navigation par numéro (navigateByNumber)
+- Listes de lecture mappées sur le statut standard
+- Considering, Paused, Rereading (en plus des statuts standards)
+- 0.21.x: tracker MangaBaka supporté
+- 0 à 100, par pas définis sur le compte MangaBaka (pas de 1, 5, 10, 20 ou 25); lit les pas à la connexion, se reconnecter après un changement sur MangaBaka
+- utilise le système de notation choisi sur le tracker quand le tracker le permet
+- v0.9.95: tracker sans compte, avec sa propre étagère dans la bibliothèque de suivi
+- Champs: statut, progression, score, dates, sur l'appareil seul
+- Services: AniList, MyAnimeList, Simkl
+- Types: anime, manga, novel
+- Recherche avancée (bêta): filtres avancés
+- Filtre adulte: isAdult
+- Filtre direct depuis la page de détails
+- Historique de recherche: par service
+- Recherche de chapitres: sélecteur de scanlator, regroupement de scans (ComicK)
+- Recherche de sources: HiAnime (API), HiAnime (Scraper), Gogoanime, YugenAnime, AniVibe, HiddenLeaf, MangaFire
+- Sources novels: NovelBuddy, Wuxia Click
+- Source de métadonnées: AniList (client AniList uniquement), MyAnimeList (synchronisation)
+- Portée: anime, manga, films, séries
+- Recherche par mot-clé
+- Listes: tendances, populaires, en cours, par score
+- Détails: synopsis, personnages, staff, notes, compte à rebours du prochain épisode
+- Filtres: mot-clé, genre, date de sortie, notes, autres facteurs
+- Organisation de la bibliothèque: genre, année de sortie, popularité
+- Recherche par source: 1 source, avec filtres
+- Recherche globale: toutes les sources actives, en une fois
+- Portée: manga, manhwa, manhua, webtoons, comics
+- Filtres rapides de recherche globale: Épinglé / Toutes les sources, Avec résultats
+- Option: masquer les titres déjà en bibliothèque
+- Scores moyens affichés dans les résultats
+- Portée: manga, webtoons, comics, novels, anime, films
+- Portée: anime, manga
+- Portée: manga, webtoons, comics
+- Type: MANGA
+- Format: MANGA, NOVEL, ONE_SHOT
+- Tag: tag_in, tag_not_in
+- Score: minimum, maximum
+- Tri: POPULARITY_DESC, SCORE_DESC, TRENDING_DESC, FAVOURITES_DESC, START_DATE_DESC, TITLE_ROMAJI, TITLE_ENGLISH, UPDATED_AT_DESC, SEARCH_MATCH
+- language, region, page
+- Pages sombres
+
+- Mark duplicate read chapter as read: on/off
+- Default reading mode: Paged (right to left) (défaut), Paged (left to right), Paged (vertical), Long strip, Long strip with gaps — code: DEFAULT, LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL, WEBTOON, CONTINUOUS_VERTICAL
+- Default rotation: Free, Portrait, Landscape, Locked portrait, Locked landscape, Reverse portrait (+ Default)
+- Double tap animation speed: No animation, Normal, Fast (code: défaut 500)
+- Show reading mode: on, défaut true; Show tap zones overlay: on/off; Animate page transitions: on, défaut true
+- Display: Background color: Black, Gray, White, Auto; Fullscreen: on, défaut true; Show content in cutout area: on, défaut true; Keep screen on: off, défaut false; Show page number: on, défaut true
+- E-Ink: Flash on page change: off, défaut false; Flash duration: défaut 100 ms; Flash every: défaut 1 page; Flash with: Black (défaut), White, White and Black
+- Reading: Skip chapters marked read: off, défaut false; Skip filtered chapters: on, défaut true; Skip duplicate chapters: off, défaut false; Always show chapter transition: on/off
+- Paged: Tap zones: Default, L shaped, Kindle-ish, Edge, Right and Left, Disabled; Invert tap zones: None, Horizontal, Vertical, Both; Scale type: Fit screen, Stretch, Fit width, Fit height, Original size, Smart fit; Zoom start position: Automatic, Left, Right, Center; Crop borders: off, défaut false; Automatically zoom into wide images: on, défaut true; Pan wide images: on, défaut true; Split wide pages: off, défaut false; Invert split page placement: off; Rotate wide pages to fit: off, défaut false; Flip orientation of rotated wide pages: off; Two pages side by side: Never, In landscape (défaut), Always (si expérimental activé)
+- Long strip: Tap zones + Invert tap zones (mêmes valeurs); Side padding: 0–25, défaut 0; Sensitivity for hiding menu on scroll: Highest, High, Low, Lowest; Crop borders: off; Split wide pages / Invert split page placement / Rotate wide pages to fit / Flip orientation of rotated wide pages; Double tap to zoom: on/off; Disable zoom out: off, défaut false; Scroll speed: 1–10, défaut 4 (si auto-scroll activé)
+- Navigation: Volume keys: off, défaut false; Invert volume keys: off; Use vertical chapter navigator in: ensemble, défaut vide; Place vertical navigator on the left side: on/off; Vertical navigator height: défaut 65
+- Actions: Show actions on long tap: on, défaut true; Save pages into separate folders: off, défaut false
+- Feuille réglages lecteur — Custom filter: Custom brightness: on/off, valeur défaut 0; Custom color filter: on/off, valeur, Color filter blend mode: Default, Multiply, Screen, Overlay, Dodge / Lighten, Burn / Darken (3 derniers Android 9+); Grayscale: off; Inverted: off
+- Actions page (long tap): Set as cover, Share, Save, Note; destination sauvegarde: Pictures/ (+ sous-dossier par série si option activée)
+- Divers code: `animatedImageMaxPixels` défaut 16 000 000; `tallImageSplitEnabled` on, défaut true; `parallelPageLoading` off, défaut false
+- Trackers: AniList, MangaBaka, MyAnimeList (affiché « quand ce build offre un tracker »)
+- AniList score type: défaut `POINT_10`; MangaBaka score type: défaut `STEP_1`
+- Source Locale: dossier `local/`, 1 dossier par série, chapitre = dossier d'images ou archive, `cover.jpg`/`cover.png`, `ComicInfo.xml` (titre, auteur, artiste, description, genres, statut); tri Local: Order by Title / Date; formats: images, archives, CBZ, EPUB (non découpé en chapitres)
+- Clear chapter cache on launch: off, défaut false; Clear chapter cache: action immédiate
+- Contenu sync: entrées, notes, ordre manuel, mode de lecture, chapitres, catégories, progression (lu/non lu, page atteinte), historique, bookmarks, notes de page, liens de suivi, filtres scanlator, entrées fusionnées
+- Clear database (+ Keep entries with read chapters); Rebuild library counts; Clear WebView data
+- Refresh library covers; Reset per-series reader settings; Update library manga titles to match source: off, défaut false; Disallow non-ASCII filenames: on/off; Custom hardware bitmap threshold; Revoke trusted unknown extensions
+- Save chapters as CBZ files (dans les sauvegardes)
+- Mode `ReaderMode`: `STANDARD`, `REVERSED`, `VERTICAL`, `WEBTOON`; par manga
+- Boutons zoom `reader_zoom_buttons`: Oui / Non
+- Arrière-plan `ReaderBackground`: `DEFAULT`, `LIGHT`, `DARK`, `WHITE`, `BLACK`
+- Animation `ReaderAnimation`: `DISABLED`, `DEFAULT`, `ADVANCED`
+- Filtre couleur: luminosité, contraste, niveaux de gris, inversion; global ou par manga
+- Double page `reader_double_pages`: Oui / Non; auto sur pliable; sensibilité `reader_double_pages_sensitivity`
+- Orientation `reader_orientation`: `SCREEN_ORIENTATION_UNSPECIFIED`, `SCREEN_ORIENTATION_FULL_SENSOR`, `SCREEN_ORIENTATION_USER_PORTRAIT`, `SCREEN_ORIENTATION_USER_LANDSCAPE`
+- Plein écran `reader_fullscreen`: Oui / Non, défaut Oui
+- Barre d'info `reader_bar`: Oui / Non; transparente; heure, chapitre, page
+- Garder écran allumé `reader_screen_on`: Oui / Non
+- Optimisation `reader_optimize`: Oui / Non
+- Recadrage `reader_crop`: Oui / Non
+- Contrôles bas `ReaderControl`: `PREV_CHAPTER`, `NEXT_CHAPTER`, `SLIDER`, `PAGES_SHEET`, `SCREEN_ROTATION`, `SAVE_PAGE`, `TIMER`, `BOOKMARK`; défaut: 4 premiers
+- Grille tap 3×3: Gauche = page précédente, Droite = page suivante, Centre = basculer interface; actions `PAGE_NEXT`, `PAGE_PREV`, `CHAPTER_NEXT`, `CHAPTER_PREV`, `TOGGLE_UI`
+- Touches volume `reader_volume_buttons`: Oui / Non
+- Navigation inversée `reader_navigation_inverted`: Oui / Non
+- Taps toujours gauche→droite `reader_taps_ltr`: Oui / Non, défaut Non
+- Réglages par manga: mode, filtre couleur, arrière-plan, zoom
+- Modification manga: titre, couverture
+- Flux / mises à jour: notifications nouveaux chapitres, recommandations avec filtres
+- Sauter chapitres lus: Oui / Non, défaut Non
+- Sauter chapitres filtrés: Oui / Non, défaut Oui
+- Sauter chapitres en double: Oui / Non, défaut Non
+- Toujours afficher transition de chapitre: Oui / Non, défaut Oui
+- Enregistrer pages dans dossiers séparés: Non (défaut); un dossier par manga
+- Marquer chapitres en double comme lus: existants / nouveaux
+- Masquer indicateurs chapitres manquants: Oui / Non
+- Préférences par source: miroir / domaine, connexion, qualité préférée, langue chapitres
+- MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi
+- Synchronisation auto à la mise à jour du manga; mise à jour auto quand chapitre marqué lu
+- Par titre: statut, chapitres lus, score, dates début / fin; sens unique (app → service)
+- Statuts anime / manga: En cours / Planifié / Terminé / Abandonné / En pause / Relecture
+- Filtre liste: épisodes / chapitres / durée / volumes
+- Volumes affichés au lieu des chapitres: si applicable
+- Filtres recherche: épisodes / chapitres / durée / volumes / source
+- MangaWorld: lire des manga depuis différents sites manga
+- Nouveau lecteur: vrai par défaut
+- Marge de page: 4 par défaut
+- Type de lecteur: List
+- Barre supérieure du lecteur: oui — avec bouton réglages
+- Types de lecteur: valeurs non relevées au-delà de List
+- Contrôles: Gestes dans les panneaux (défaut: non); Cercle de chargement (défaut: oui); Indicateur de chapitre (défaut: oui); Mémoriser la luminosité (défaut: non; valeur -1); Mémoriser le volume (défaut: non; valeur -1)
+- Saut d'intro: Activer (défaut: oui); Saut automatique AniSkip (défaut: non); Style Netflix (défaut: non); Temps d'attente (5 / 6 / 7 / 8 / 9 / 10 s; défaut: 5); AniSkip (défaut: non); Désactiver AniSkip sur les chapitres (défaut: oui)
+- Type de visionneuse (mode de lecture, valeurs non énumérées); Vitesse d'animation du double appui (1 / 500 / 250: désactivée / normale / rapide); Afficher le mode de lecture (oui/non); Afficher la navigation au démarrage (oui/non); Transitions de page (oui/non)
+- Affichage: Type de rotation (valeurs non énumérées); Thème du lecteur (Fond noir / Fond gris / Fond blanc / Automatique); Plein écran (oui/non); Encoche courte (oui/non, Android 9+ et encoche présente); Garder l'écran allumé (oui/non); Afficher le numéro de page (oui/non)
+- Lecture: Sauter les chapitres lus; Sauter les chapitres filtrés; Sauter les chapitres en double; Toujours afficher la transition de chapitre; Conserver la position de lecture
+- Visionneuse paginée: Navigation par zones (valeurs non énumérées); Inversion de l'appui (Aucune / Horizontale / Verticale / Les deux); Type d'échelle d'image (valeurs non énumérées); Zoom de départ (valeurs non énumérées); Rogner les bordures; Zoom paysage (si échelle = 1); Naviguer vers le panoramique; Double page; Inverser la double page; Rotation pour ajuster; Inverser la rotation
+- Visionneuse webtoon: Navigation par zones; Inversion de l'appui (Aucune / Horizontale / Verticale / Les deux); Marge latérale (curseur, min–max); Seuil de masquage (Très haut / Haut / Bas / Très bas); Rogner les bordures; Double page; Inverser la double page; Rotation pour ajuster; Inverser la rotation; Double appui pour zoomer; Désactiver le dézoom
+- Rendre les images dans les descriptions de mangas (défaut: oui)
+- Mise à jour intelligente (sélection multiple): Exclure s'il reste un/des chapitre(s) à lire / Exclure si lecture pas encore débutée / Exclure si le statut est « Terminé » / Prédiction de la prochaine date sortie
+- Afficher le nombre de chapitres non lus sur l'icône des mises à jour (défaut: oui)
+- Marquer un chapitre dupliqué comme lu (sélection multiple): Après avoir lu un chapitre / Après avoir acquis le chapitre suivant
+- Masquer les indicateurs de chapitre manquants (défaut: non)
+- En cours: Passer les chapitres marqués comme lus (défaut: non); Passer les chapitres filtrés (défaut: oui); Ignorer les chapitres en double (défaut: non); Toujours afficher la transition entre les chapitres (défaut: oui)
+- Général: Couleur de fond (Noir / Gris / Blanc / Auto); Afficher le numéro des pages; Navigateur vertical (modes); Navigateur à gauche; Hauteur du navigateur; Plein écran; Utiliser la zone de l'encoche; Garder l'écran allumé; Afficher les actions en appuyant longuement; Toujours afficher la transition entre les chapitres; Activer les transitions; Flash lors du changement de page + durée + intervalle + couleur (Noir / Blanc / Blanc et Noir)
+- Créer une sauvegarde (contenu cochable) — Bibliothèque: Séries / Chapitres / Suivi / Historique / Catégories / Paramètres hors bibliothèque; Paramètres: Paramètres de l'appli / Dépôts d'extensions / Paramètres des sources / Paramètres privés
+- Effacer le cache des chapitres (action)
+- Vider le cache de chapitre au lancement de l'application (défaut: non)
+- Bibliothèque: Actualiser les couvertures de la bibliothèque; Réinitialiser les paramètres du lecteur par série; Mettre à jour les titres des séries de la bibliothèque pour qu'ils correspondent à la source (défaut: non); Interdire les noms de fichiers non ASCII (défaut: non); Activer le suffixe de hachage du nom de chapitre (défaut: non)
+- Paramètres de la duplication: Conserver la position de lecture sur la série lue (défaut: non); Mode Webtoon automatique (défaut: oui — bascule auto en mode webtoon pour les séries détectées comme bandes longues); Boutons du bas du lecteur (sélection multiple): Voir chapitres / Ouvrir dans la WebView / Ouvrir dans le navigateur / Partager / Mode de lecture / Rotation / Rogner bordures (pages) / Rogner bordures (bande continue avec espaces) / Rogner bordures (webtoon) / Mise en page; Mise en page: Page unique / Double page / Orientation automatique (défaut); Inverser les doubles pages (défaut: non, si mise en page ≠ Page unique); Marge centrale: Aucune / Double page / Page large / Double page et page large; Mode lecteur d'archives: Charger depuis le fichier / Charger en mémoire / Mettre en cache sur disque
+- Sélectionner la série en utilisant les données de la source (défaut: non — sélection auto du bon titre si la source fournit des liens vers le service de suivi; pris en charge par MangaDex)
+- Catégories de la première page (si actif): Doujinshi / Manga / Artist CG / Game CG / Western / Non-H / Image Set / Cosplay / Asian Porn / Misc
+- Source MangaDex préférée (liste des sources MangaDex activées; défaut: 0 = aucune)
+- Couverture panorama dans les infos manga (défaut: non)
+- Récupérer les chapitres à l'ajout (défaut: non)
+- Mangas associés (défaut: non — suggestions de la source); Développer les mangas associés; Mangas associés dans le débordement; Afficher l'accueil sur les mangas associés
+- Inclure le hash de l'URL du chapitre (défaut: non — 6 premiers caractères du hachage MD5 de l'URL dans le nom de fichier/dossier du chapitre)
+- Afficher les titres de chapitres (défaut: non)
+- Discord: Activer Discord RPC: oui/non, défaut oui; Masquer Discord RPC en mode Incognito: oui/non, défaut oui; Afficher le chapitre actuel dans Discord: oui/non, défaut oui; Afficher le titre actuel dans Discord: oui/non, défaut oui; Afficher l'image de couverture actuelle dans Discord: oui/non, défaut oui
+- 4 sections: Mode de lecture, Mise en page et zoom, Navigation, Glissé sur chapitre.
+- Mode de lecture — Affichage: Mode de lecture par défaut: Vertical (défaut), De gauche à droite, De droite à gauche, Vertical continu, Webtoon, Horizontal continu, Horizontal continu (RTL); Type de mise à l'échelle: Adapter à l'écran (défaut), Étirer, Adapter à la largeur, Adapter à la hauteur (l'enum prévoit aussi Taille originale et Adaptation intelligente, non proposés dans l'interface); Couleur de fond: Noir (défaut), Gris, Blanc, Automatique; Plein écran (hors mobile): oui/non, défaut oui; Orientation du lecteur: 0 (défaut); Luminosité de l'écran du lecteur: −1 (défaut); Afficher le numéro de page: oui/non, défaut oui
+- Mise en page et zoom: Découper les pages larges: oui/non, défaut non; Inverser la double page (si découpage): oui/non, défaut non; Rotation pour adapter la double page: oui/non, défaut non; Inverser la rotation double page (si rotation): oui/non, défaut non; Première page simple en double page: oui/non, défaut non; Double page automatique: oui/non, défaut non; Zoom en paysage: oui/non, défaut non; Position de départ du zoom (si zoom paysage): Gauche (0), Droite (1, défaut), Centre (2)
+- Filtre couleur personnalisé (panneau en lecture, onglet Filtre personnalisé): Activer le filtre couleur personnalisé: oui/non, défaut non; Mode de fusion: Aucun (défaut)), Multiplier, Écran, Superposition, Esquive couleur, Éclaircir, Brûler couleur, Assombrir, Différence, Saturation, Lumière douce, Plus, Exclusion; Luminosité du lecteur: 0,0 (défaut); Contraste du lecteur: 1,0 (défaut); Saturation du lecteur: 1,0 (défaut); Inverser les couleurs: oui/non, défaut non; Niveaux de gris: oui/non, défaut non
+- Défilement automatique (panneau en lecture): oui/non; Vitesse: curseur 2–30
+- Nettoyage: Stockage: afficher l'utilisation; Effacer le cache des chapitres et épisodes; Effacer le cache des chapitres ou épisodes au lancement de l'application: oui/non, défaut non; Supprimer les séries de la base de données (sous cet écran)
+- Deux groupes: Lecteur vidéo, Lecteur (manga)
+- Passer l'introduction: Activer le saut de l'intro: oui/non, défaut oui; Activer le passage d'intro automatique (si saut activé): oui/non, défaut non; Activer le mode Netflix (si saut activé): oui/non, défaut non; Délai d'expiration du bouton (si saut activé): 5 (défaut) / 6 / 7 / 8 / 9 / 10 s; Activer AniSkip (si saut activé): oui/non, défaut non; Désactiver AniSkip si la vidéo contient déjà des chapitres (si saut + AniSkip): oui/non, défaut oui
+
+## 19. Lecteur novel
+
+- Mode (mode): auto, rtl, ltr, vertical, webtoon, continuous — défaut: ltr
+- Zones de tap (tapZones): default, lshaped, kindle, edge, off — défaut: default
+- Inverser taps (invertTaps): — défaut: non
+- Échelle (scale): fit, width, height, original, smart — défaut: fit
+- Double page (doublePage): — défaut: non
+- Double-tap zoom (doubleTapZoom): — défaut: oui
+- Animer (animate): — défaut: oui
+- Marge latérale (sidePadding): 0–… — défaut: 0
+- Écart pages (pageGap): 0–… — défaut: 0
+- Rogner bords (cropBorders): — défaut: non
+- Appui long sauvegarder (longPressSave): — défaut: oui
+- Chapitre suivant auto (autoNext): — défaut: oui
+- Préchargement (preload): 1–… — défaut: 3
+- Vitesse défilement auto (autoScrollSpeed): 1–… — défaut: 4
+- Touches volume: — défaut: non
+- Fond (background): black, gray, white, theme — défaut: theme
+- Filtre (filter): none, grayscale, invert, sepia — défaut: none
+- Qualité filtre (filterQuality): none, low, medium, high, lanczos — défaut: medium
+- Assombrir (dim): 0–… — défaut: 0
+- Numéro de page (pageNumber): — défaut: oui
+- Plein écran (fullscreen): — défaut: oui
+- Écran allumé (keepOn): — défaut: oui
+- Orientation (orientation): free, portrait, landscape — défaut: free
+- Sauvegarder progression (saveProgress): — défaut: oui
+- Suivi progression manga (trackManga): ask, always, never, off — défaut: ask
+- Novel — taille (novelSize): … — défaut: 18
+- Novel — hauteur ligne (novelLineHeight): … — défaut: 1,7
+- Novel — marge (novelMargin): … — défaut: 20
+- Novel — paragraphe (novelParagraph): … — défaut: 12
+- Novel — espacement lettres (novelLetterSpacing): … — défaut: 0
+- Novel — thème (novelTheme): theme, light, sepia, dark, black — défaut: theme
+- Novel — justifier (novelJustify): — défaut: non
+- Novel — gras (novelBold): — défaut: non
+- Novel — retrait (novelIndent): — défaut: non
+- Novel — paginé (novelPaged): — défaut: non
+- Novel — tap pour tourner (novelTapPaging): — défaut: non
+- Novel — traduction bilingue (translateBilingual): — défaut: non
+- Novel — traduire vers (translateTo): langue — défaut: vide
+- Novel — voix (speechVoice): voix — défaut: vide
+- Novel — débit voix (speechRate): … — défaut: 100
+- Novel — hauteur voix (speechPitch): … — défaut: 100
+- Thème (Theme): 0 = Light, 1 = Dark, 2 = Sepia, 3 = System (défaut)
+- Opacité du fond (Background Opacity): curseur 0.1–1.0 (défaut: 1.0; guide: 0.3–1.0)
+- Police (Font Family): System (défaut), Serif, Roboto, Open Sans, Lato, Merriweather, Crimson Text, Libre Baskerville
+- Taille de police (Font Size): curseur 12–32 (défaut: 16; guide: 12–24)
+- Hauteur de ligne (Line Height): curseur 1.0–3.0 (défaut: 1.6)
+- Espacement des lettres (Letter Spacing): curseur −1.0–5.0 (défaut: 0.0; guide: −1.0–2.0)
+- Espacement des mots (Word Spacing): curseur −2.0–10.0 (défaut: 0.0; guide: 0–5)
+- Espacement des paragraphes (Paragraph Spacing): curseur 4–36 (défaut: 16; guide: 8–32)
+- Mode lecteur paginé (Page Reader Mode): (défaut: non)
+- Afficher la progression de lecture (Show Reading Progress): (défaut: true)
+- Afficher batterie et heure (Show Battery & Time): (défaut: true)
+- Activer TTS (Enable TTS): (défaut: non) — synthèse vocale
+- Vitesse TTS (TTS Speed): défaut: 0.5
+- Hauteur TTS (TTS Pitch): défaut: 1.0
+- Voix TTS (TTS Voice): sélecteur — valeurs non vérifiées
+- Avance auto TTS (TTS Auto Advance): (défaut: true)
+- Défilement auto (Auto Scroll): (défaut: non); Vitesse: curseur 1–10 (défaut: 3.0)
+- Défilement par touches volume (Volume Key Scrolling): (défaut: non) — Android uniquement
+- Tap pour défiler (Tap to Scroll): (défaut: non)
+- Gestes de balayage (Swipe Gestures): (défaut: true) — balayer pour changer de chapitre
+- Alignement du texte (Text Align): clé présente — valeurs non vérifiées
+- Marges horizontale / verticale (Padding Horizontal / Vertical): clés présentes — valeurs non vérifiées
+- Barre de défilement verticale (Vertical Seekbar): clé présente — valeur non vérifiée
+- Réinitialiser les réglages novel (Reset Settings): bouton — restaure tous les défauts ci-dessus
+- Voix roman:; prononciations roman
+- Taille de police: 16.0; hauteur de ligne: 1.6; thème: dark — dark, black, sepia; marge: 20.0
+- Direction: ltr — ltr, rtl, vertical; fond: black — black, dark
+- Numéro de page: vrai; garder l'écran allumé: vrai; plein écran: vrai
+- Touches volume pour tourner les pages: faux; inverser les touches volume: faux
+- Défilement au-delà du chapitre: vrai; espacement lettres: 0.0; espacement mots: 0.0
+- Webtoon automatique: vrai; opacité fond roman: 1.0
+- Défilement automatique: vitesse 3.0 (échelle 1–10), bouton vrai, position 0.88 / 0.74
+- Préchargement: 6 pages (bornes 1–8)
+- Mode de lecture: ltr — ltr, rtl, vertical_paged, webtoon
+- Ajustement: contain — contain, width, height, original, smart
+- Fond manga: black — black, white, gray, system
+- Double page paysage: faux; recadrer les bords: faux; écart pages webtoon: 0.0
+- Filtre couleur: none — none, grayscale, invert, sepia; filtre personnalisé: faux, couleur 0xFFFFBA55, mode de fusion multiply — default, multiply, screen, overlay, dodge, lighten
+- Traduction manga: langue source ja, cible en, moteur online, fournisseur en ligne google, taille de police 14.0 (bornes 8–32), texte blanc, fond noir, opacité fond 1.0
+- Luminosité: −1.0 (système, bornes −1..1); orientation: system — system, portrait, landscape
+- Police roman: inter — inter, serif, system; texte justifié: faux; espacement paragraphes: 8.0; roman paginé: faux; direction du texte: auto — auto, ltr, rtl
+- Zones de tap par mode de lecture (écran dédié)
+- Romanisations: japonais, chinois, coréen, hindi, pendjabi, cyrillique
+
+- NovelWorld: lire des romans depuis différents sites de romans
+- Réglages spécifiques: non relevés
+- Sections personnalisées: nom + genres + tags — défaut: Romance, Isekai Comedy
+- Navigation: Barre de navigation flottante (si supportée): oui/non, défaut non; Afficher un badge sur l'icône Mises à jour: oui/non, défaut oui; Personnaliser la navigation: réordonner / afficher / masquer chaque destination (Manga, Anime, Roman, Mises à jour, Historique, Parcourir, Plus, Suivi); fusionner la navigation de la bibliothèque sur mobile: oui/non, défaut non; grouper les destinations: oui/non, défaut oui; Accueil TV (bêta, TV seulement): oui/non
+- 3 onglets: Lecteur, Général, TTS (TTS seulement si supporté).
+- Onglet Lecteur: Thème: Sombre, Clair, Noir, Sépia + Couleur de fond personnalisée + Couleur de texte personnalisée; Défauts: thème `#292832`, texte `#CCCCCC`; Alignement du texte: Gauche (défaut), Centre, Droite, Justifié; Affichage: Taille de police: curseur 8–40, défaut 14; Remplissage: curseur 0–50, défaut 16; Hauteur de ligne: curseur 1–3, défaut 1,5; Police: Par défaut + polices Google Fonts; Mode de lecture: Vertical continu, De gauche à droite; Mode de page: Page simple, Double page; Double page automatique: oui/non, défaut non
+- Onglet Général: Garder l'écran allumé: oui/non; Afficher le pourcentage de défilement: oui/non, défaut oui; Défilement automatique: oui/non; Vitesse: curseur 2–30; Supprimer les espaces supplémentaires entre paragraphes: oui/non, défaut non; Utiliser les zones de tap sur la page: oui/non
+- Onglet TTS (synthèse vocale): Vitesse TTS: curseur 0,1–1,0, défaut 0,5; Hauteur TTS: curseur 0,5–2,0, défaut 1,0; Langue TTS: Défaut du système + liste des langues disponibles; Voix TTS: liste des voix disponibles
+- Extensions: Dépôts d'extensions manga: gérer les URL de dépôt; Dépôts d'extensions anime: gérer les URL de dépôt; Dépôts d'extensions romans: gérer les URL de dépôt; Serveur d'extensions Android / proxy (hors Android): configuration du serveur d'extensions; Vérifier les mises à jour des extensions: oui/non, défaut oui; Mises à jour automatiques des extensions (si vérification): oui/non, défaut non; Mode développeur: oui/non, défaut non
+- S'applique par type (manga / anime / roman) et par bibliothèque.
+
+## 20. Sources / Extensions / Parcourir
+
+- IA activée (ai_enabled): oui / non — non
+- Modèle sélectionné (par fournisseur) / modèles disponibles: « » /
+- Renommage de fichiers par IA (ai_rename_enabled): oui / non — oui
+- Prompt personnalisé de renommage (ai_custom_rename_prompt): texte — « »
+- Prompt personnalisé global (ai_custom_prompt_enabled / ai_custom_prompt): oui / non; texte — non / « »
+- Dernière vérification (ai_last_verified): horodatage — 0
+- Intégration IA (hors Play Store): catégorie Réglages
+- Qualité préférée: 1080 (Haute qualité), 720p, 480p, 360p (défaut 1080)
+- Flux par défaut par anime: (défaut oui)
+- Surligner le flux par défaut: (défaut oui, dépend du précédent)
+- Défilement auto vers le flux par défaut: (défaut oui, dépend du précédent)
+- Afficher les hôtes en échec: (défaut non)
+- Afficher les hôtes vides: (défaut non)
+- Effacer les flux par défaut enregistrés: action, compteur d'animes enregistrés
+- Sélecteur de flux par défaut: champ texte (vide)
+- Profil de performance: Automatique (défaut), Performance max, Équilibré, Économie d'énergie
+- Mode de préchargement: Désactivé, Wi-Fi uniquement (défaut), Toujours
+- Limitation réseau intelligente: (défaut oui)
+- Liens auto-réparants: (défaut oui)
+- Transfert de tampon intelligent: (défaut non)
+- Masquer dans les éléments de la bibliothèque anime
+- Masquer les derniers
+- Recherche auto
+- Magasins d'extensions: écran dédié, compteur de dépôts (support protobuf + index v2, v0.5.219)
+- Contenu NSFW — niveau d'avertissement: Sûr, Sûr et Mixte, Tout (authentification requise au changement)
+- Animes liés — Afficher la source
+- Animes liés — Déplier
+- Animes liés — Intelligent
+- Animes liés — Dans le menu débordement
+- Animes liés — Afficher l'accueil
+- Notes MIXED (v0.5.221): option de note MIXED dans les sources; relations officielles pour le filtrage de franchise et l'ordre de visionnage
+- Afficher les hôtes en échec (pref_show_failed_hosters): (non)
+- Afficher les hôtes vides (pref_show_empty_hosters): (non)
+- Gestionnaires d'extensions: par type: anime, manga, novel
+- Réglages par gestionnaire: écran réglages du gestionnaire actif
+- Charger icônes extensions (loadExtensionIcon): — défaut: oui
+- Mise à jour auto runtimes (autoUpdateRuntimes)
+- Addons: JVM, runtime player — installer / mettre à jour / désinstaller, progression
+- Outils de repo débloqués (repoToolsUnlocked): — défaut: non
+- Ordre extensions: par extension et par type, liste — défaut: vide
+- Sources 18+: masquer des flux et du sélecteur (option)
+- Extensions: onglets Anime, Manga, Novel; barre Installées / Disponibles / Mises à jour; liste des extensions installées (nom, version, mettre à jour, supprimer)
+- Ajouter un dépôt (Add Repository): bouton / FAB (+) — URL de dépôt personnalisée
+- Dépôts actifs: Anime, Manga, Novel + dépôts Anime / Manga (activeAnimeRepo, activeMangaRepo, activeNovelRepo,); ordre des extensions (Anime / Manga / Novel); extensions activées (extensionsEnabled); source active par type (activeSourceId, activeMangaSourceId, activeNovelSourceId)
+- Gestionnaire d'extensions (Extension Manager / Plugin): statut du plugin, installation, gestion des versions, rollback
+- Add-ons: liste des add-ons disponibles; vérifier les mises à jour des add-ons (bouton)
+- Mode Bridge / Runtime: bridgeMode, version du runtime hôte installée, useInternalExtensionLoading — valeurs non vérifiées
+- dépôts par code court ou lien
+- addons — ajouter / gérer / activer / réordonner, catalogues, filtres type / catalogue / genre
+- dépôts, filtres de langue, sources adultes, mises à jour
+- /: extensions (: Android 8.0+)
+- Santé des sources, priorité des sources (ordre), région de streaming
+- Fournisseurs de streaming, services connectés
+- Assistant — Intelligence communautaire des extensions (EverythingMoe)
+- Mises à jour auto des extensions (auto_update_plugins_key / autoUpdate): — défaut: oui
+- Serveur HTTP pour les extensions: ajouté en v0.18.2.0
+- Recherche de sources / extensions: écrans Dépôts d'extensions anime / manga, liste des sources installées
+- Recherche d'extensions / sources: onglets Anime / Manga / Novel, dépôts
+- Épisode / source sticky: stickySource, stickyServer, legacyVideoFetcher, progression vidéo hors-ligne (offlineVideoProgress), progression de suivi (watchProgress), titres mappés (mappedMediaTitle)
+- Nom: SubSource
+- Préfixe id: subsource
+- requiresLogin: false
+- imdbId obligatoire — si nul: retour nul — Only supports Imdb Id search for now
+- langue: nom anglais depuis le tag (fromTagToEnglishLanguageName)
+- Étape 1: POST $/search — includeSeasons=false, limit=15, query=imdbId, signal={}
+- Cache: 120 minutes
+- Étape 2: GET $APIURL + link du premier résultat
+- Filtre: releaseType != trailer, language == langue demandée (insensible à la casse)
+- Séries: filtre local sur le nom d'épisode (l'API n'a pas de filtre episode ni langue)
+- Champs sous-titre retournés
+- id, uploadedAt, language, rating, uploadedBy, releaseInfo, commentary, files, size, downloads, comments, productionType, releaseType, episode, hearingImpaired, foreignParts, framerate, preview, userUploaded, downloadToken
+- language, releaseType, releaseInfo, uploadDate, hearingImpaired, caption, rating, uploaderId, uploaderDisplayname, uploaderBadges, link, productionType, lastSubtitle
+- Recherche documentée côté fournisseur (hors )
+- WebVTT — TEXT_VTT — WebvttParser
+- SRT — APPLICATION_SUBRIP — SubripParser
+- SSA / ASS — TEXT_SSA — SsaParser
+- TTML — APPLICATION_TTML — TtmlParser
+- MP4WebVTT — APPLICATION_MP4VTT — Mp4WebvttParser
+- TX3G — APPLICATION_TX3G — Tx3gParser
+- DVB — APPLICATION_DVBSUBS — DvbParser
+- PGS — APPLICATION_PGS — PgsParser
+- Détection: analyse du contenu, repli sur le type MIME
+- Détection automatique de l'encodage: bibliothèque UniversalDetector
+- Spécification manuelle de l'encodage dans les réglages si la détection automatique échoue
+- Suppression de publicité (bloat removal): textes publicitaires courants, ex. OpenSubtitles
+- Formatage: majuscules, gras, italique appliqués à tout le texte
+- Alignement: détection et application de l'alignement du fichier
+- Chemin: Réglages → Lecteur → Sous-titres
+- SaveCaptionStyle: toutes les options d'apparence des sous-titres
+- Polices intégrées: Google Sans, Netflix Sans, Ubuntu, Comic Sans, etc.
+- Sélection automatique
+- Auto-Select Language: sélection automatique selon la langue préférée
+- Download Languages: langues à télécharger en téléchargement automatique
+- Auto-Select Language → None (option citée dans la doc)
+- Synchronisation: Lecteur vidéo → Sync Subtitles → délai positif ou négatif
+- AniListApi, SyncAPI, WatchType.kt
+- KitsuApi.kt v4.9.0
+- SimklApi
+- SimklService, SimklQueries, SimklMedia.dart, /Login.dart
+- issue #499, #502
+- releases v0.9.95+
+- releases v1.2.2
+- service MangaUpdates ajouté (releases)
+- Docs: /tracking
+- Addons: ajout, gestion, activation, réorganisation
+- Catalogues d'addons: navigation sur l'accueil
+- Onglets de recherche: par addon
+- Filtres: type, catalogue, genre
+- Types de catalogue: film, série
+- Recherche globale: héritée d' (toutes les sources, en une fois)
+- Suggestions / recommandations: toutes les sources
+- Recherche globale: héritée de (toutes les sources, en une fois)
+- Addons: catalogues, recherche par addon
+- Calendrier:, Trakt, MDBList, SIMKL
+- Trackers: SIMKL, MDBList, Floppy / Yamtrack (auto-hébergé), Trakt
+- Portée: tous les addons installés
+- Correspondances partielles: oui
+- Recherche par: titre, acteur, réalisateur, mot-clé, année
+- Genre: extra genre, options (liste de genres de l'addon)
+- Catalogues: listes d'éléments méta, dans Tableau, Découvrir, Recherche
+- Types: movie, series
+- Exemples: Tendances, Meilleures notes, Nouveautés, Genres (Action, Comédie, Drame)
+- Addons de métadonnées: IMDb, TMDB, Trakt, Letterboxd
+- Addons agrégateurs: Torrentio, Jackett, Prowlarr
+- Recherche dans les addons / catalogues: manifestes de catalogues personnalisés persistants, plusieurs catalogues d'addons, types de catalogues arbitraires, noms de fournisseurs, IDs de catalogues, rails d'addons, changement de fournisseur
+- Source des formats: + choix
+- Liens d'extension de navigateur
+- Extensions JS; boutique; goja + FFmpeg WASM
+- Token RPC — rpcToken — chaîne (--rpc-secret) — champ obligatoire non vide dans l'interface (erreur invalidToken si vide); valeur par défaut non rapportée ici (chaîne secrète dans le code source, non reproduite)
+- Fournisseur de config nue — bareConfigProvider — nom de classe
+
+- URL du dépôt d'extensions: texte libre — défaut: `https://-repo.0n0.dev`
+- Sélection automatique des fichiers: on / off — défaut: on (`true`)
+- Avertissements de contenu des extensions (sélection multiple): Sûr / Mixte / 18+
+- Appliquer aussi aux extensions installées (défaut: oui)
+- Dossiers cachés de la source locale (défaut: non)
+- Flux: Masquer l'onglet Flux (défaut: non); Position de l'onglet Flux (premier onglet; défaut: non, si Flux affiché)
+- Anime seul (bêta, TV seulement): oui/non
+- Sources NSFW: Afficher les sources NSFW: oui/non, défaut non
+- Nettoyage: Tout effacer les sources (destructeur, confirmation)
+- Suggestions: Afficher les suggestions du site web source: oui/non, défaut oui; Développer les suggestions: oui/non, défaut oui; Afficher les Recommandations dans le menu de débordement: oui/non, défaut non; Accueil des suggestions (icône pour revenir à l'accueil): oui/non, défaut oui
+
+## 21. Metadata
+
+- Recherche média TMDB: recherche de films/séries + saisons/épisodes (sous-titres, enrichissement )
+- Service de suivi: AniList, MyAnimeList, Kitsu, Simkl, Anime-Planet, MangaUpdates, MangaBaka, Trakt, Comick, Extension — défaut: AniList
+- Recherche de titres / métadonnées d'épisodes: sources AniZip, Kitsu, Simkl, AniList, Tenrai, Anify (§14)
+- Recherche dans les listes AniList / MAL / Simkl: via les comptes connectés (§15–16)
+- Service (service): anilist + autres services — défaut: anilist
+- Métadonnées des épisodes (Episode Metadata): sources: AniZip, Kitsu, Simkl, AniList, Tenrai, Anify — ordre et sources activées configurables (episodeMetaOrder, episodeMetaDisabled, selectedEpisodeMetaSource)
+- Gestion des listes (Manage Lists): listes par statut —, Plan to, Completed,, Dropped — par service (AniList, MyAnimeList)
+- Apps couvertes:,,,,,,,,,,,,.
+- Auth: OAuth2 — pas de clé API — limite: 30 requêtes / minute
+- Requête: Page — page, perPage (max 25 pour characters / staff / studios / airingSchedule / trends / reviews / recommendations), pageInfo — currentPage, hasNextPage, perPage
+- Recherche: Media / Page.media — search, id, idMal, type, isAdult
+- Filtres Media
+- season: WINTER, SPRING, SUMMER, FALL
+- seasonYear: Int — requiert season
+- type: ANIME, MANGA
+- format / format_in / format_not / format_not_in: TV, TV_SHORT, MOVIE, SPECIAL, OVA, ONA, MUSIC, MANGA, NOVEL, ONE_SHOT
+- status / status_in / status_not / status_not_in: FINISHED, RELEASING, NOT_YET_RELEASED, CANCELLED, HIATUS
+- source / source_in: ORIGINAL, MANGA, LIGHT_NOVEL, VISUAL_NOVEL, VIDEO_GAME, NOVEL, WEB_NOVEL
+- countryOfOrigin: CountryCode — ISO 3166-1 alpha-2
+- genre / genre_in / genre_not_in
+- tag / tag_in / tag_not_in — minimumTagRank: Int
+- startDate / startDate_greater / startDate_lesser / startDate_like — FuzzyDateInt
+- endDate / endDate_greater / endDate_lesser — FuzzyDateInt
+- episodes / episodes_greater / episodes_lesser
+- duration / duration_greater / duration_lesser
+- chapters / chapters_greater / chapters_lesser
+- volumes / volumes_greater / volumes_lesser
+- averageScore / averageScore_greater / averageScore_lesser / averageScore_not
+- popularity / popularity_greater / popularity_lesser
+- isLicensed: Boolean
+- licensedBy: [Int]
+- onList: Boolean
+- isAdult: Boolean
+- Tri: sort — [MediaSort] — ID, ID_DESC, TITLE_ROMAJI, TITLE_ROMAJI_DESC, TITLE_ENGLISH, TITLE_ENGLISH_DESC, TITLE_NATIVE, TITLE_NATIVE_DESC, TYPE, TYPE_DESC, FORMAT, FORMAT_DESC, START_DATE, START_DATE_DESC, END_DATE, END_DATE_DESC, SCORE, SCORE_DESC, POPULARITY, POPULARITY_DESC, TRENDING, TRENDING_DESC, EPISODES, EPISODES_DESC, DURATION, DURATION_DESC, STATUS, STATUS_DESC, UPDATED_AT, UPDATED_AT_DESC, SEARCH_MATCH, FAVOURITES, FAVOURITES_DESC
+- Champs Media
+- id, idMal, siteUrl
+- title — romaji, english, native, userPreferred
+- type, format, status, description — asHtml: Boolean
+- startDate, endDate — FuzzyDate — year, month, day
+- season, seasonYear, seasonInt
+- episodes, duration, chapters, volumes
+- countryOfOrigin, isLicensed, source, hashtag
+- trailer — id, site, thumbnail
+- updatedAt, coverImage — large, medium, extraLarge, color
+- bannerImage
+- genres, synonyms
+- averageScore, meanScore, popularity, trending, favourites
+- tags — id, name, description, category, rank, isGeneralSpoiler, isMediaSpoiler, isAdult
+- relations — edges — relationType: ADAPTATION, PREQUEL, SEQUEL, PARENT, SIDE_STORY, CHARACTER, SUMMARY, ALTERNATIVE, SPIN_OFF, OTHER, SOURCE, COMPILATION, CONTAINS — node
+- characters — sort: [CharacterSort] — role: MAIN, SUPPORTING, BACKGROUND — page, perPage
+- staff — sort: [StaffSort] — page, perPage
+- studios — sort: [StudioSort] — isMain: Boolean
+- isFavourite, isFavouriteBlocked, isAdult
+- nextAiringEpisode — airingAt, timeUntilAiring, episode
+- airingSchedule — notYetAired: Boolean — page, perPage
+- trends — sort: [MediaTrendSort] — releasing: Boolean — page, perPage
+- externalLinks — id, url, site, siteId, type, language, color, icon, notes, isDisabled
+- streamingEpisodes — title, thumbnail, url, site
+- rankings — id, rank, type, format, year, season, allTime, context
+- mediaListEntry
+- reviews — limit, sort: [ReviewSort] — page, perPage
+- recommendations — sort: [RecommendationSort] — page, perPage
+- stats — scoreDistribution, statusDistribution
+- isLocked, isRecommendationBlocked, isReviewBlocked, autoCreateForumThread, modNotes
+- MediaList
+- id, userId, mediaId, status: CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING
+- score: Float — format: ScoreFormat — POINT_100, POINT_10_DECIMAL, POINT_10, POINT_5, POINT_3
+- progress, progressVolumes, repeat
+- priority, private: Boolean, notes, hiddenFromStatusLists: Boolean
+- customLists: Json
+- advancedScores: Json
+- startedAt, completedAt — FuzzyDate
+- updatedAt, createdAt
+- Character: id, name — first, middle, last, full, native, alternative, alternativeSpoiler — image — large, medium — description — asHtml — gender, dateOfBirth — year, month, day — age, bloodType, isFavourite, isFavouriteBlocked, siteUrl, media — role, favourites
+- Staff: id, name, languageV2, image, description, primaryOccupations, gender, dateOfBirth, dateOfDeath, age, yearsActive, homeTown, bloodType, isFavourite, isFavouriteBlocked, siteUrl, staffMedia, characters, characterMedia
+- Studio: id, name, isAnimationStudio, media, siteUrl, isFavourite
+- AiringSchedule: id, airingAt, timeUntilAiring, episode, mediaId, media
+- Champs — AniListApi.GetSearchMedia: id, idMal, seasonYear, title, startDate, averageScore, meanScore, bannerImage, trailer, nextAiringEpisode, recommendations, relations
+- Champs — AniListApi.Media: id, idMal, season, seasonYear, format, episodes, title, description, coverImage, synonyms, nextAiringEpisode
+- Champs — AniListApi.SeasonMedia: id, title, idMal, format, nextAiringEpisode, relations, coverImage, duration, episodes, genres, synonyms, averageScore, isAdult, trailer, description, characters, recommendations
+- Champs — SyncUtil.Anilist: id, malId, type, title, url, image, category, hentai, createdAt, updatedAt, deletedAt
+- Auth: OAuth2 PKCE — client_id, redirect_uri —://myanimelist-auth
+- Recherche anime: GET /?q={nom}&limit={n} — limite max 100 —: MAL_MAX_SEARCH_LIMIT = 25
+- Champs demandables (fields)
+- id, title, main_picture — medium, large
+- alternative_titles — synonyms, en, ja
+- start_date, end_date, synopsis, mean, rank, popularity, num_list_users, num_scoring_users
+- nsfw: white, gray, black
+- created_at, updated_at
+- media_type: tv, movie, ova, ona, special, cm, pv, music, tv_special
+- status: finished_airing, currently_airing, not_yet_aired
+- genres — id, name
+- my_list_status — status, score, num_watched_episodes, is_rewatching, start_date, finish_date, priority, num_times_rewatched, rewatch_value, tags, comments, updated_at
+- num_episodes, start_season — year, season: winter, spring, summer, fall
+- broadcast — start_time, day_of_the_week
+- source, average_episode_duration, rating: g, pg, pg_13, r, r_plus, rx
+- pictures — medium, large
+- background, related_anime — node, relation_type: sequel, prequel, alternative_setting, alternative_version, side_story, parent_story, summary, full_story
+- related_manga, recommendations — node, num_recommendations
+- studios — id, name
+- statistics — status — watching, completed, on_hold, dropped, plan_to_watch — num_list_users
+- Classement: GET //ranking?ranking_type={type}&limit=&offset=&fields= — ranking_type: all, airing, upcoming, tv, ova, movie, special, bypopularity, favorite
+- Saison: GET //season/{year}/{season}?sort=&limit=&offset=&fields= — season: winter, spring, summer, fall — sort: anime_score, anime_num_list_users — nsfw: Boolean
+- Suggestions: GET //suggestions?limit=&offset=&fields=
+- Liste utilisateur: GET //@?status=&sort=&limit=&offset=&fields= — status: watching, completed, on_hold, dropped, plan_to_watch — sort: list_score, list_updated, anime_title, anime_start_date, anime_id
+- Champs — SyncUtil.Mal: id, type, title, url, image, category, hentai, createdAt, updatedAt, deletedAt
+- Champs — SyncUtil.MalSyncPage: identifier, type, page, title, url, image, hentai, sticky, active, actor, malId, aniId, createdAt, updatedAt, deletedAt, mal, anilist, malUrl
+- Champs — SyncUtil.ProviderPage: url — SyncPages: nineanime, gogoanime, twistmoe — Map<String, ProviderPage>
+- Recherche anime: GET /anime
+- q, page (défaut 1), limit (défaut 25), unapproved: Boolean
+- type: tv, movie, ova, special, ona, music, cm, pv, tv_special
+- score, min_score, max_score
+- status: airing, complete, upcoming
+- rating: g, pg, pg13, r17, r, rx
+- sfw: Boolean (défaut true)
+- genres: IDs — virgule — genres_exclude: IDs — virgule
+- order_by: mal_id, title, type, rating, start_date, end_date, episodes, score, scored_by, rank, popularity, members, favorites
+- sort: desc, asc
+- producers: IDs — virgule
+- start_date, end_date — YYYY-MM-DD — 2022, 2005-05, 2005-01-01
+- Recherche personnages: GET /characters — q, page, limit, letter, order_by: mal_id, favorites, name — sort: desc, asc
+- Endpoints: anime/{id}, anime/{id}/full, anime/{id}/characters, anime/{id}/staff, anime/{id}/episodes, anime/{id}/episode/{n}, anime/{id}/videos, anime/{id}/pictures, anime/{id}/statistics, anime/{id}/recommendations, anime/{id}/relations, anime/{id}/themes, anime/{id}/external, anime/{id}/streaming, anime/{id}/news, anime/{id}/forum, anime/{id}/reviews, anime/{id}/userupdates
+- Saison: GET /seasons/{year}/{season}, GET /, GET /, GET /, GET /
+- Planning: GET /schedules?filter=&page=&limit=&kids=&sfw= — filter: monday, tuesday, wednesday, thursday, friday, saturday, sunday, unknown, other
+- Top: GET /?type=&filter=&rating=&page=&limit= — filter: airing, upcoming, bypopularity, favorite
+- Genres: GET /?filter= — filter: genres, explicit_genres, themes, demographics
+- Champs anime Jikan: mal_id, url, images — jpg — image_url, small_image_url, large_image_url — webp — trailer — yo_id, url, embed_url, images — approved, titles — type, title — title, title_english, title_japanese, title_synonyms, type, source, episodes, status, airing, aired — from, to, prop, string — duration, rating, score, scored_by, rank, popularity, members, favorites, synopsis, background, season, year, broadcast — string, timezone, time, day — producers, licensors, studios, genres, explicit_genres, themes, demographics
+- Auth: OAuth2 — lecture publique sans auth — Accept: +json
+- Recherche: GET /anime?filter[text]={q} — page[limit], page[offset] — sort=, sort=- (desc) — include= — fields[anime]=
+- filter[text]
+- filter[status]: current, finished, tba, unreleased, upcoming
+- filter[subtype]: TV, movie, OVA, ONA, special, music — manga: manga, novel, manhwa, manhua, oneshot, doujin, oel
+- filter[category], filter[genre]
+- filter[season]: winter, spring, summer, fall — filter[seasonYear]
+- filter[year], filter[startYear], filter[endYear] — plage d'années
+- filter[ageRating]: G, PG, R, R18
+- filter[streamers], filter[streamingPlatform]
+- filter[averageRating] — plage d'approbation communautaire
+- filter[userCount] — plage
+- filter[episodeCount], filter[episodeLength] — min / max en minutes
+- filter[chapterCount]
+- filter[nsfw]: Boolean
+- Champs anime
+- slug, canonicalTitle, titles — en, en_jp, ja_jp — abbreviatedTitles
+- synopsis, description
+- averageRating — 0-100 — ratingFrequencies — échelle 20 pas — ratingsCount
+- popularityRank, ratingRank, userCount, favoritesCount
+- status, subtype, ageRating — ageRatingGuide
+- startDate, endDate, nextRelease
+- episodeCount, episodeLength, totalLength
+- posterImage — tiny, small, medium, large, original — coverImage — tiny, small, large, original
+- yoVideoId — bande-annonce
+- categories, genres
+- studios, producers
+- streamingLinks — title, url, subs: [langues], dubs: [langues]
+- mappings — externalSite, externalId —,, anidb, thetvdb, trakt, mangaupdates
+- Relations (include=): genres, categories, episodes, chapters, characters, mediaRelationships, productions, castings, staff, reviews, streamingLinks
+- library-entries: status: current, planned, completed, on_hold, dropped — progress, rating: 1-10 par 0.5 — ratingTwenty — notes, private: Boolean, reconsuming, reconsumeCount, volumesOwned
+- Auth: client_id — header simkl-api-key — OAuth2 / PIN — GET /?client_id= — device_code, user_code, verification_url, expires_in, interval
+- IDs — ids
+- simkl: Int — seul entier — slug: String
+- imdb: tt…, tmdb, tvdb, tvdbslug, traktslug, letterboxd — films
+- mal, anidb, anilist, kitsu — anime
+- mdlslug — MyDramaList
+- Acceptés en requête, non renvoyés: crunchyroll, netflix, hulu, anisearch, animeplanet, livechart, anfo, ann, tvcom, zap2it, mdl, boxd
+- Recherche texte: GET /search/{type}?q=&page=&limit=&extended= — type: movie, tv, anime — page défaut 1 — cap 20 — limit défaut 10 — cap 50 — extended: simple, full — full ajoute all_titles, url, ep_count, rank, status, ratings{simkl,imdb,mal}
+- Recherche par ID: GET /?imdb=&tmdb=&tvdb=&mal=&anidb=&anilist=&kitsu=&livechart=&anisearch=&animeplanet=&type=&title=&year=&client_id=
+- Résolution ID: GET /redirect?to=simkl&simkl=&imdb=&tmdb=&tvdb=&mal=&anidb=&anilist=&kitsu=&livechart=&anisearch=&animeplanet=&crunchyroll=&netflix=&hulu=&title=&year=&season=&episode=&type= — type: movie, tv, anime, show — to: simkl — réponse 301 — header Location
+- Détail: GET /movies/{id}, GET /tv/{id}, GET /anime/{id}, GET //{id}, GET //{id}
+- title, en_title, year, type: anime, anime_type: tv, movie, ova, ona, special
+- rank, droprate
+- poster, fanart
+- overview, genres, network, status: ended, returning, canceled — status_additional
+- first_aired, last_aired, airs — day, time, timezone
+- total_episodes, year_start_end, season_name_year
+- mapped_tvdb_seasons: [Int]
+- alt_titles — name, type
+- trailers — name, yo, size
+- ratings — simkl — rating, votes — imdb, mal
+- recommendations — title, year, ids, poster
+- episodes — season, episode, title, aired, description, img
+- Parcours: GET //{genre}/{type}/{country}/{network}/{year}/{sort}?client_id= — GET //{genre}/{type}/{country}/{network}/{year}/{sort}
+- Recommandations aléatoires: POST /?service=&type=&genre=&rating_from=&rating_to=&rank_limit=&year_from=&year_to=&limit=&client_id=
+- Liste utilisateur: status: watching, plantowatch, completed, hold, dropped — rating: 1-10 — watched_episodes, rewatched
+- Champs — SimklApi.Ids: simkl, slug, imdb, zap2it, tmdb, offen, tvdb, mal, anidb, anilist, traktslug
+- Auth: api_key ou Authorization: Bearer — clé lecture
+- Paramètres communs: language — BCP-47 — en-US, fr-FR, ja-JP — page — 1-500 — region — ISO-3166-1 — include_adult: Boolean — append_to_response
+- Recherche
+- GET /?query=&page=&language=&region=&include_adult=&year=&primary_release_year=
+- GET /?query=&page=&language=&first_air_date_year=&year=
+- GET /?query=&page=&language=
+- GET /?query=&page=&language=&include_adult=
+- GET /?query=&page=
+- Découverte
+- GET /, GET /
+- sort_by: popularity.desc, popularity.asc, vote_average.desc, vote_average.asc, vote_count.desc, vote_count.asc, primary_release_date.desc, primary_release_date.asc, first_air_date.desc, first_air_date.asc, revenue.desc, revenue.asc, original_title.asc, title.asc, name.asc
+- with_genres — IDs — virgule = AND — pipe = OR
+- without_genres
+- with_cast, with_crew, with_people
+- with_companies, with_networks, with_watch_providers + watch_region
+- with_original_language, with_keywords, without_keywords
+- primary_release_year, primary_release_date.gte, primary_release_date.lte, release_date.gte, release_date.lte, first_air_date.gte, first_air_date.lte
+- vote_average.gte, vote_average.lte, vote_count.gte, vote_count.lte
+- with_runtime.gte, with_runtime.lte
+- certification, certification.lte, certification_country
+- include_adult, include_video, include_null_first_air_dates
+- year, region
+- Listes: /, /, /, / — /, /, /, / — /trending/{media_type}/{time_window} — time_window: day, week
+- Saison: GET /tv/{id}/season/{season_number}?language= — episodes — air_date, episode_number, episode_type, id, name, overview, production_code, runtime, season_number, show_id, still_path, vote_average, vote_count, crew, guest_stars
+- Épisode: GET /tv/{id}/season/{n}/episode/{m}?language= — air_date, episode_number, episode_type, name, overview, production_code, runtime, season_number, still_path, vote_average, vote_count, crew, guest_stars
+- Sous-ressources: /credits — cast — id, name, character, profile_path, order — crew — job, department — /videos — key, site: Yo, type: Trailer, Teaser, Clip — /images — backdrops, posters, logos — file_path, width, height, vote_average, iso_639_1 — include_image_language=en,null — /similar, /recommendations, /keywords, /reviews, /release_dates — par pays — certification — / — par région — /external_ids — imdb_id, tvdb_id, facebook_id, instagram_id, twitter_id
+- Genres: GET //list?language=, GET //list?language= — id, name
+- Personne: GET /person/{id} — name, biography, birthday, deathday, place_of_birth, profile_path, known_for_department, popularity, also_known_as — /person/{id}/movie_credits, /person/{id}/tv_credits, /person/{id}/combined_credits, /person/{id}/images
+- Enrichissement dans les apps: — TMDB backdrops for anime — affiches / fonds d'écran — SkyStream (fork ) — TMDB metadata enrichment
+- Mapping: Anime-Lists — anime-list-full.xml, anime-list-master.xml — AniDB ID → TVDB ID — studio — mapping épisodes — TMDB / TVDB ID
+- Recherche: base locale anime-titles.xml.gz — titres toutes langues — correspondance floue
+- Anime — champs
+- aid, titles — type: main, official, short, synonym — lang: x-jat, en, ja — title
+- year, type: TV Series, Movie, OVA, ONA, Special, Music Video, Other
+- nr_of_episodes, highest_episode_number, special_ep_count, special_count, credit_count, other_count, trailer_count, parody_count
+- air_date, end_date, url, picname
+- rating, vote_count, temp_rating, temp_vote_count, average_review_rating, review_count
+- is_18_restricted
+- ann_id, allcinema_id, animenfo_id, anidb_updated
+- description — résumé
+- categories — genres / tags — weight
+- characters — id, name, type: main, secondary, appears — seiyuu
+- creators — id, name, type: Direction, Series Composition, Character Design, Music, Original Work
+- relations — type: sequel, prequel, same setting, alternative setting, alternative version, side story, parent story, summary, full story, other — aid
+- resources — liens externes — type: ANN, MAL, AniList, Official
+- tags — name, weight, localspoiler, globalspoiler
+- Épisode: eid, episode_number, title_eng, title_jap, title_romaji, length, aired, rating, vote_count
+- Limite: 2 requêtes / 5 secondes — cache local obligatoire
+- Mapping: tvdbid, tmdbid, imdbid — via Anime-Lists
+- Comptes — Settings → Account: MAL, Kitsu, AniList, Simkl — sync — SyncRepo
+- Sous-titres — Settings → Account: OpenSubtitles, SubDL — SubtitleRepo — AniSkip — PlainAuthRepo — animeSkipApi
+- Sous-titres — Player → Sources → Subtitles: Load from provider, Load from file, Load from Internet — OpenSubtitles (login requis), Addic7ed, Index Subtitles — Load First Available
+- Sous-titres — Settings → Player → Subtitles: police, taille, couleur, fond — aperçu — Auto-Select Language: None + langues — Sync Subtitles: délai positif / négatif
+- Recherche sync: AniList — GetSearchMedia, Media, SeasonMedia — MAL — search(name) — limite 25 — title, id, url, mainPicture.large / medium
+- IDs croisés: Simkl — simkl, slug, imdb, zap2it, tmdb, offen, tvdb, mal, anidb, anilist, traktslug
+- Services: AniList, MAL, Simkl — première classe — //anilist_data.dart, anilist_queries.dart, anilist_auth.dart
+- Simkl — issue #499 — IDs supportés: simkl, mal, anilist, anidb, kitsu, animeplanet, anisearch, livechart, ann, imdb, tmdb, tvdb — GET /redirect?to=simkl&mal= / &anilist= — GET /anime/{simklId}
+- Sections: Upcoming Anime, Community Recommendations, Underrated Anime — category: anime — type: ItemType.anime
+- Champs: listes, notes, progression épisodes / chapitres, planning, favoris
+- Services: AniList (principal), MAL, Simkl, Kitsu, MangaBaka, MangaUpdates, Anime-Planet (v1.2.1)
+- MediaService — Home, Anime, Manga, Search, listEditor
+- AniList: GraphQL — filtres complexes, calendrier de diffusion, social
+- MAL: OAuth2 — MalToken — Isar
+- Simkl: OAuth2 — Anime, ShowElement, MovieElement — idAnilist, idSimkl, idKitsu, idMAL
+- Enrichissement épisodes: Anify, Jikan, Kitsu, AniSkip — GetMediaIDs — pont AniList ↔ MAL — miniatures d'épisodes + descriptions — Anify, Kitsu — timestamps intro / outro — AniSkip
+- Détails: AniList Missing Sequel rail, released episode count, to refresh, prequel / sequel cards, private-aware list sync, community lists
+- Player: sous-titres — subtitle outline width, live subtitle preview, download several subtitles and audio tracks per episode, external players get stream subtitles and audio tracks
+- Reprise: resume shelf shows episode thumbnail, falling back to cover
+- Modes: Streaming, Manga, Novel — Android, Android TV, iOS (bêta)
+- Trackers: AniList, MyAnimeList, Simkl — sync listes, progression, historique — tracker profile pictures, private AniList entries, live Simkl tracking
+- Metadata: TMDB backdrops for anime, banners, Anime and series details — Overview and Episodes tabs, episode version picker, Anime filler badges, named seasons, each episode's rating, runtime and air date, when the next episode airs, Coming soon
+- addons: Add, manage, enable and reorder, Browse addon catalogues on Home, search tabs and filters for type, catalogue and genre
+- Player: online subtitle search, subtitle timing and translation controls, subtitle styling and positioning, automatic subtitle downloads, intro and outro skipping, seek thumbnails
+- Trackers: MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Simkl, Bangumi
+- Categories to organize your library, Schedule updating your library for new chapters / episodes, Related entries support
+- Player: configurable — options et réglages — player Android
+- Trackers: MyAnimeList, AniList, Kitsu, Simkl, Shikimori, Bangumi
+- Auto 2-way sync progress with trackers
+- Anime Recommendations showing community recommends from Anilist, MyAnimeList
+- Edit Anime Info manually, or fill data from MyAnimeList, Kitsu, Shikimori, Bangumi, Simkl
+- Tracking filter — filter your tracked anime
+- Android TV, Fire TV
+- Trackers: MAL, AniList, Kitsu, Shikimori, Simkl — 5 trackers
+- Series Season Switcher on detail pages, AI-powered recommendations on every detail page, Multi-select library with bulk operations, Library Context Ingestion
+- Client AniList uniquement — stream / download Anime & Manga — AniList: titres, listes, progression, recherche
+- Trackers: MAL, AniList, Kitsu, Shikimori, Bangumi, Hikka, MangaUpdates
+- Fetch details from AniList — manga local — écrit details.json + ComicInfo.xml (+ cover optionnelle)
+- Manga info edit
+- Trackers: MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi
+- Manga recommendations — uses MAL and Anilist, as well as Neko Similar Manga for Mangadex manga
+- Tracking filter — filter your tracked manga
+- Library search engine — includes exclude, quotes as absolute
+- Trackers: MyAnimeList, AniList, SIMKL, Trakt, Kitsu
+- Lecture locale, lecteur configurable, catégories de bibliothèque, thèmes clair / sombre, sauvegarde
+- Intégration TMDB: recherche média complète avec navigation saison / épisode pour les sous-titres
+- Enrichissement TMDB automatisé: affiches, fonds, synopsis, années de sortie, types de média via Wyzie / TMDB
+- v1.3.7: endpoints TMDB corrigés pour inclure l'authentification par clé API
+- / / — TrackStatus: READING, PLAN_TO_READ, COMPLETED, ON_HOLD, DROPPED, REREADING
+- / (chaînes status): PLANNING, CURRENT, COMPLETED, REPEATING, PAUSED, DROPPED
+- / — anime (status_anime): PLANNING, WATCHING, COMPLETED, RE-WATCHING, PAUSED, DROPPED
+- / — manga (status_manga): PLANNING, READING, COMPLETED, RE-READING, PAUSED, DROPPED
+- SyncWatchType: NONE (-1), WATCHING (0), COMPLETED (1), ONHOLD (2), DROPPED (3), PLANTOWATCH (4), REWATCHING (5)
+- (nouveau, shin): score selon le système choisi sur AniList
+- /: stocké sur 100 en interne, affiché selon ScoreFormat de l'utilisateur
+- ScoreFormat: POINT_100, POINT_10_DECIMAL, POINT_10, POINT_5 (étoiles), POINT_3 (smileys)
+- SCORE, suffixe « / 10 »
+- 100 points, 10 points ou 5 étoiles (selon réglage AniList)
+- GetSearchMedia / Media: id, idMal, season, seasonYear, format, episodes, title, description, coverImage, synonyms, nextAiringEpisode, averageScore, meanScore, bannerImage, trailer, recommendations, relations, isAdult, duration, genres
+- Animetail
+- MALApi, supportedWatchTypes: WATCHING, COMPLETED, PLANTOWATCH, DROPPED, ONHOLD, NONE
+- MALApi.Status: watching, completed, onHold, dropped, planToWatch
+- mêmes statuts AniList (PLANNING, CURRENT / WATCHING / READING, COMPLETED, REPEATING / RE-WATCHING / RE-READING, PAUSED, DROPPED)
+- mise à jour auto du statut: Plan to Watch → Watching → Completed → On Hold / Dropped, selon l'activité, configurable
+- /: 0–10, entier
+- MyListStatus: score: Int?
+- SCORE, « / 10 »
+- MyListStatus: status, score, numEpisodesWatched, isRewatching, updatedAt
+- MalAnime: id, title, mainPicture, alternativeTitles, startDate, endDate, synopsis, mean, rank, popularity, numListUsers, numScoringUsers, nsfw, mediaType, status, genres, myListStatus, numEpisodes, startSeason, broadcast, source, averageEpisodeDuration, rating, pictures, background, relatedAnime, relatedManga, recommendations, studios, statistics
+- / — entité Track: lastChapterRead (Double, chapitres partiels / décimaux), totalChapters, status, score, startDate, finishDate (epoch millis, 0 = non défini), remoteUrl, private
+- Statut, Chapitres, Score, date de début, date de fin
+- Recherche: préfixes id:<id>, my:<nom> (recherche dans sa propre liste MAL)
+- /: OAuth2 avec PKCE, API MAL v2 , access token + refresh token
+- OAuth2 sécurisé PKCE
+- Settings → Connections → Connect; TV: QR code
+- import d'une liste MAL / Kitsu vers AniList: export XML via outil externe, puis import
+- MALApi.kt v4.9.0, SyncAPI.kt, AccountManager.kt
+- KitsuApi, supportedWatchTypes: WATCHING, COMPLETED, PLANTOWATCH, DROPPED, ONHOLD, NONE
+- PLANNING, CURRENT / WATCHING / READING, COMPLETED, REPEATING, PAUSED, DROPPED
+- /: échelle interne 20 points, ratingTwenty, affichée 0–5 étoiles par demi-pas
+- KitsuNodeAttributes: ratingTwenty: Int?, progress: Int?, status: String?
+- utilise le système de notation choisi sur le tracker quand le tracker le permet (AniList, Kitsu, MangaBaka)
+- SimklApi: SyncAPI: supportedWatchTypes par défaut = tous les SyncWatchType (NONE, WATCHING, COMPLETED, ONHOLD, DROPPED, PLANTOWATCH, REWATCHING)
+- /: Simkl listé comme tracker supporté (anime)
+- AbstractSyncStatus: status, score, watchedEpisodes
+- suivi Simkl en direct amélioré (v2.3.6)
+- correctif synchro Simkl « last-watched » (v0.5.219)
+- IDs externes Simkl (, issue #499): simkl, mal, anilist, anidb, kitsu, animeplanet, anisearch, livechart, ann, imdb, tmdb, tvdb
+- Résolution ID externe → ID Simkl: GET ou &anilist=<id>` → redirection 302, ID Simkl dans l'URL
+- connexion Simkl via API officielle; demande #499: synchro Simkl des animes regardés via AniList / MAL, fermée comme terminée dans #502 (25 juil. 2026)
+- mapping multi-saisons Trakt amélioré, watchlist, synchro des notes
+- (v1.2.2): intégration tracker Trakt, listes et abonnés Trakt, synchro anime entre Trakt et Simkl
+- auth Trakt avec PKCE (#184)
+- Animetail (cité comme supportant Trakt)
+- 0.0–10.0, décimal
+- Recherche avec préfixe id: ( 0.21.x: recherche id: pour AniList, Bangumi, Kitsu, MangaUpdates, Shikimori, Hikka)
+- Utilise user_rates
+- Codes de statut: 1 = plan / wish, 2 = completed / collect, 3 = reading / do, 4 = on-hold, 5 = dropped
+- 0.21.x: tracker Hikka supporté
+- Recherche avec préfixe id: ( 0.21.x)
+- Champs Track standard: lastChapterRead, totalChapters, status, score, startDate, finishDate, remoteUrl
+- Reading, Completed, On hold, Dropped, Plan to read
+- (service média Comick, profil et statistiques Comick, v1.2.2)
+- iOS: app de suivi de bibliothèque avec comptes Kitsu ou AniList, gratuite, propriétaire, iPhone / iPad, signalée introuvable sur l'App Store
+- Android : 5 trackers fonctionnels: MAL, AniList, Kitsu, Shikimori, Simkl; suivi local; mise à jour auto du statut configurable
+- TMDB: métadonnées films et séries, sans liens de lecture directs
+- Trakt: métadonnées films et séries, sans liens de lecture directs
+- Redirection de synchronisation: CrossTmdbProvider, SyncRedirector
+- Services: AniList, MyAnimeList, Simkl, Kitsu, MangaBaka, MangaUpdates, Anime-Planet
+- Trackers: MAL, AniList, Kitsu, Shikimori, Simkl
+- Trackers: MyAnimeList, AniList, Kitsu, Shikimori, Bangumi
+- Trackers: MyAnimeList, AniList, Kitsu, Simkl, Trakt
+- Recherche Kitsu: saisons au-delà de la première, visuels par saison (Kitsu, puis AniList en repli), sans clé API
+- Types: films, séries, les deux
+- Genres: n'importe lequel, tous
+- Tri: ordre de tri
+- Note minimum: note moyenne
+- Nombre de votes minimum
+- Statut de sortie
+- Langue originale
+- Certification US
+- Durée: plage
+- Année de sortie: plage
+- Sociétés de production
+- Lignes: Parce que vous avez regardé, Terminez ce que vous avez commencé, Plus comme vos favoris, Pépites cachées, Tendances dans vos genres les plus regardés
+- Correspondance anime: base Fribb (numérotation / correspondance automatique), IMDb, MyAnimeList, Kitsu, AniDB, AniList, SIMKL, TMDB, TVDB
+- Correspondance TMDB: automatique par nom de fichier, correction manuelle
+- Clés API: clé TMDB, clé Trakt (à injecter dans donottranslate.xml)
+- Suivi: Simkl
+
+## 22. Trackers / Comptes / Synchronisation
+
+- Comptes de suivi: MyAnimeList, Kitsu, AniList, Simkl — connexion, infos de connexion, déconnexion
+- Comptes de sous-titres: OpenSubtitles, SubDL — connexion (identifiant + mot de passe pour OpenSubtitles)
+- AnimeSkip: connexion simple
+- Ignorer la sélection de compte au démarrage (skip_startup_account_select_key / skipAccountSelection): — défaut: non
+- Biométrie (biometric_key / biometrics): — défaut: non — Téléphone uniquement, verrouillage PIN / mot de passe requis, sauvegarde déclenchée à l'activation
+- Mise à jour auto du suivi
+- Synchronisation auto depuis les trackers
+- Suivre à l'ajout à la bibliothèque
+- Ajout auto du suivi à l'ajout
+- Suivi auto pendant la lecture
+- Afficher l'heure de diffusion du prochain épisode
+- Mise à jour auto du suivi à la marque comme vu: valeurs de (liste)
+- Services: MyAnimeList (connexion navigateur + import), AniList (connexion navigateur + import), Kitsu (email + mot de passe), Shikimori (connexion navigateur), Simkl (connexion navigateur + import), Trakt (connexion navigateur + import), TMDB (clé API + validation), Bangumi (connexion navigateur)
+- Services améliorés: liste des trackers améliorés installés + info (sources acceptées / manquantes)
+- Suivi local (v0.5.221): système de suivi local + dialogue statut / score
+- Discord: connexion (identifiant + mot de passe), déconnexion, écran de réglages Discord dédié
+- Services spéciaux: liste des services de connexion
+- Mise à jour auto du suivi (autoUpdateTrack)
+- Suivre lors de l'ajout à la bibliothèque (trackOnAddingToLibrary)
+- Afficher l'heure de diffusion du prochain épisode (showNextEpisodeAiringTime)
+- Mise à jour auto du suivi lors du marquage comme lu (autoUpdateTrackOnMarkRead): liste selon
+- Services: MyAnimeList (navigateur), AniList (navigateur), Kitsu (email + mot de passe), MangaUpdates (nom d'utilisateur + mot de passe), Shikimori (navigateur), Simkl (navigateur), Bangumi (navigateur)
+- Services améliorés: suivi amélioré manga / anime selon les sources installées
+- Connexion / déconnexion: par service
+- Ordre services (serviceOrder): liste — défaut: vide
+- Services masqués (servicesHidden): liste — défaut: vide
+- Sync désactivée par service (syncDisabled): liste — défaut: vide
+- Sync à l'édition (syncOnEdit): — défaut: non
+- Sync auto (syncAuto): — défaut: non
+- Sync confirmer (syncConfirm): — défaut: oui
+- Sync privée (syncPrivate): ask + autres — défaut: ask
+- Sync ajouter manquants (syncAddMissing): — défaut: oui
+- Sync supprimer (syncDelete): — défaut: non
+- Sync seulement avant (syncOnlyForward): — défaut: oui
+- Sync réglages (settingsSync):, via Gist GitHub privé — défaut: non
+- Catégories sync réglages (settingsSyncCategories): THEME, COMMON, PLAYER, READER, OTHER — défaut: toutes
+- Sync locale (settingsSyncLocal): subtitles, pictureColors
+- Sync titres (settingsSyncTitles): — défaut: oui
+- Gist sync (settingsSyncGist, settingsSyncUser): texte — défaut: vide
+- Jeton GitHub (githubToken): texte protégé — défaut: vide
+- Phrase secrète sync (settingsSyncPassphrase): texte protégé — défaut: vide
+- Dernière sauvegarde (lastBackupAt): horodatage — défaut: vide
+- Sync principale (syncMain): texte — défaut: vide
+- Rich Presence (discordRpc): — défaut: non
+- Navigation (discordBrowsing): — défaut: oui
+- Images (discordImages): — défaut: oui
+- Boutons (discordButtons): — défaut: oui
+- Minuteur (discordTimer): — défaut: oui
+- Masquer titres (discordHideTitles): — défaut: non
+- Activité: auto, playing, watching, listening, competing — défaut: auto
+- Statut (discordStatus): online, idle, dnd, invisible — défaut: online
+- En direct (discordLive): — défaut: non
+- Statut personnalisé (discordCustomStatus): texte — défaut: vide
+- Mode nom (discordNameMode): app, title, custom — défaut: app
+- Nom personnalisé (discordCustomName): texte — défaut: vide
+- Affichage statut (discordStatusDisplay): name, state, details — défaut: name
+- Modèles détails / état (discordDetailsTemplate,): texte, variables — défaut: vide
+- Grande image (discordLargeImage): auto, cover, logo — défaut: auto
+- Petite image (discordSmallImage): auto, none — défaut: auto
+- Style minuteur (discordTimerStyle): auto, elapsed, remaining — défaut: auto
+- Bouton média (discordMediaButton): — défaut: oui
+- Bouton app (discordAppButton): — défaut: oui
+- Bouton personnalisé — libellé / URL (discordButtonLabel, discordButtonUrl): texte — défaut: vide
+- Texte privé (discordPrivateText): texte — défaut: vide
+- Afficher en train de regarder (discordShowWatching): — défaut: oui
+- Afficher en train de lire (discordShowReading): — défaut: oui
+- Aperçu: watching, reading, browsing, live
+- AniList: Connecter (bouton), Gérer (bouton)
+- MyAnimeList: Connecter (bouton), Gérer (bouton)
+- Simkl: Connecter (bouton), Gérer (bouton)
+- Discord Rich Presence (Discord RPC): Activer:; Connexion Discord (bouton), Déconnexion (bouton); Masquer le contenu NSFW / 18+:; Afficher les horodatages:; Phrases d'activité personnalisables: Watching Anime, Viewing Anime Details, Reading Manga, Viewing Manga Details, Reading Novel, Viewing Novel Details, Browsing / Idle
+- Langue des titres (Title Language): Romaji, English, Native
+- Langue des noms du staff (Staff Name Language): Romaji (ordre occidental), Romaji, Native
+- Fenêtre de fusion des activités (Activity Merge Time): 6h, 12h, 1d, 2d, 3d, 1w, 2w, Always
+- Notifications de diffusion (Airing Notifications)
+- Contenu 18+ (18+ Content)
+- Système de notation (Scoring System): 100 Point, 10 Decimal, 10 Point, 5 Star, 3 Smiley
+- Ordre par défaut des listes (Default List Order): Score, Title, Last Updated, Last Added
+- Séparer les anime terminés (Split Completed Anime)
+- Séparer les manga terminés (Split Completed Manga)
+- Listes personnalisées (Custom Lists): éditeur
+- Ordre des sections (Section Order): réordonnable par glisser-déposer
+- Restreindre les messages (Restrict Messages)
+- Fuseau horaire (Timezone): sélecteur
+- À propos / Bio (About / Bio): éditeur (Markdown)
+- Enregistrer (Save): bouton
+- Mode incognito: pause l'historique et la présence Discord
+- Sources NSFW: vrai; métadonnées adultes: faux; sources NSFW affichées: vrai
+- Trackers: AniList, Simkl — connexion / déconnexion, synchronisation automatique (mise à jour du tracker pendant le visionnage)
+- Discord Rich Presence: statut online, idle, dnd (Do Not Disturb), invisible; connexion / déconnexion
+- Notifications: abonnements par titre (alertes nouvel épisode / nouveau chapitre), sauvegarde des notifications
+- Profils: PIN 4 ou 6 chiffres, biométrie, avatar, couleurs par profil
+- Sauvegarde / restauration: cloud (une ligne par compte, table backups), fichier JSON; sauvegarde bibliothèque, réglages, sources, notifications
+- Stockage: vider le cache d'images, vider le cache des fournisseurs (fichiers JS mis en cache)
+- Réglages: Compte, Profils, Télécommande TV, Services connectés, Watch Party, Fournisseurs, Priorité des sources, Région de streaming, Santé des sources, Mises à jour des sources, Lecture, Lecteur , Historique, Téléchargements, Stockage, Torrents, Thème et couleur, Icône/splash/bannière, Cartes d'affiches, Lignes d'accueil, Barre de navigation, Style de recherche, Mise en page de recherche, Style de téléchargement par lot, Langue des titres, Métadonnées, Langue de l'app, Notifications, DNS, Choisir le lien d'abord, Confidentialité, Partager les journaux (envoi du journal avec code de diagnostic), À propos (v2.3.7)
+- Recherche dans les réglages incluse
+- GitHub, Discord, Soutenir: liens
+- Compteur (benene): compteur incrémenté au tap
+- Demander la permission de suivi (Ask for Tracking Permission / shouldAskForTrack): (défaut: true)
+- Notifications de sortie / dons: compteurs de dialogues de don, hasShownHomeDonationDialog, dontShowDonationDialog
+- Synchronisation par appareil: apparence des sous-titres, couleurs d'image, couleurs de thème
+- Sans explication, juste noms + valeurs / options + sous-paramètres. Structuré par tracker.
+- Progression: épisodes regardés, chapitres lus
+- Statut, score
+- Dates: startedAt / completedAt, date de début, date de fin
+- Relecture / rewatch: repeat, REPEATING / RE-WATCHING / RE-READING
+- Privé: suivi privé (private, Track privately / Track publicly —,)
+- libraryId: id d'entrée de liste AniList (distinct de l'id média)
+- remoteId / mediaId, title, remoteUrl
+- AbstractSyncStatus / SyncStatus: status, score, watchedEpisodes
+- GraphQL, requêtes AnilistQueries, mutations AnilistMutations, calendrier de diffusion, favoris, profils, flux d'activité, statistiques, entrées privées (v2.3.6: support des entrées privées AniList, photos de profil des trackers, changement de liste)
+- OAuth2 (token grant), GraphQL graphql.anilist.co, bearer token
+- AniListApi: SyncAPI: connexion dans l'app (dialogue), OAuth2 (login, loginRequest, refreshToken), connexion par PIN / QR code (verificationUrl, vérification périodique du PIN), redirectUrl contenant /redirectUrlIdentifier
+- /: OAuth2, page d'autorisation sur le site du service, le mot de passe n'est jamais vu par l'app
+- OAuth2 via le point d'autorisation officiel AniList
+- /: sens unique, app → tracker; déclencheurs: dernière page d'un chapitre lue, ou chapitre marqué lu (option); statut et dates de début / fin changent auto au début / à la fin; synchro hors-ligne au retour en ligne
+- synchro bidirectionnelle optionnelle (SyncDataJob), un sens ou deux sens: → Tracker ou ↔ Tracker
+- /: synchronisation anime et manga en temps réel avec AniList
+- scrobble auto pendant le visionnage; mode Incognito: pause historique, scrobble et présence Discord
+- AnilistService, listEditor, synchro auto, synchro instantanée manga, index de correspondance inter-services, synchro des comptes via Gist privé GitHub (avec phrase secrète)
+- listes, notes, progression et statut de planification synchronisés dans les deux sens quand l'API le permet
+- MALApi: SyncAPI: connexion dans l'app, OAuth2 (login, loginRequest, refreshToken), connexion par PIN / QR code, redirectUrl contenant /redirectUrlIdentifier
+- /: sens unique, app → tracker; dernière page lue / chapitre marqué lu; synchro hors-ligne au retour en ligne
+- bidirectionnelle optionnelle
+- envoi après lecture d'un chapitre; « Update progress when marked as read »: Always, Ask, Never; premier chapitre envoyé → statut Reading; dernier chapitre connu du tracker → Completed, date de fin = aujourd'hui
+- « Compare with MyAnimeList »: comparaison entrée par entrée, choix du côté à garder, rien ne change avant confirmation; comparaison disponible pour MAL uniquement
+- scrobble auto; mode Incognito: pause historique et scrobble
+- MalService, MalToken persisté via Isar, OAuth2, écrans de listes spécifiques MAL
+- limite de recherche MAL_MAX_SEARCH_LIMIT = 25 (max 100 selon API MAL v2)
+- KitsuNodeAttributes: titles, canonicalTitle, posterImage, synopsis, startDate, endDate, episodeCount, episodeLength, name, location, createdAt, avatar, progress, ratingTwenty, updatedAt, status
+- / — Track: lastChapterRead, totalChapters, status, score, startDate, finishDate, remoteUrl, private (suivi privé supporté)
+- libraryId: id d'entrée de liste Kitsu (distinct de l'id média)
+- /: OAuth2 password grant (e-mail comme nom d'utilisateur), JSON:API (kitsu.app)
+- KitsuApi: SyncAPI, API: connexion dans l'app, OAuth2 (login, loginRequest, refreshToken`), connexion par PIN / QR code
+- limite de recherche KITSU_MAX_SEARCH_LIMIT = 20
+- Épisodes à la demande (: « Useful to get episodes on demand to prevent unnecessary requests »)
+- SimklMedia: conversion Simkl → modèle Media interne; types _fromSimklAnime, _fromSimklSeries, _fromSimklMovies
+- progression des séries Simkl, nombre de saisons compté à partir de la précédente
+- Détails anime: `GET
+- SimklApi: connexion dans l'app, OAuth2 (login, loginRequest, refreshToken), connexion par PIN / QR code
+- OAuth2 Simkl, SIMKL_SECRET (variable d'environnement), redirection://simkl, ouverture `
+- scrobble auto; suivi Simkl en direct; mode Incognito: pause scrobble
+- synchro anime entre Trakt et Simkl; la synchro peut supprimer ce que le service principal n'a pas; Simkl termine les entrées et garde les titres anglais; interrupteurs de synchro par service dans le sélecteur de service principal
+- AniList, MAL et Simkl traités comme services de premier rang, synchro bidirectionnelle quand l'API le permet
+- Pas OAuth: nom d'utilisateur / mot de passe → session token (PUT /), API, nouvelle connexion à l'expiration
+- /: sens unique, app → tracker
+- Recherche avec préfixe id:; recherche affichant auteurs / descriptions
+- OAuth2 authorization-code, shikimori.one, access token + refresh token
+- Données de volumes conservées; fusion des mises à jour de progression pour le même livre dans une courte fenêtre
+- OAuth2 authorization-code, bgm.tv, access token + refresh token; API v0 migrée (token via en-tête, pas en query string)
+- Statut, Chapitres, Score, date de début, date de fin, privé (Track privately / Track publicly)
+- Liaison par adresse de la série sur mangabaka.org, ou recherche id: + numéro de l'adresse
+- More → Settings → Tracking, connexion OAuth sur le site du service
+- sens unique, → trackers; envoi après lecture, « Update progress when marked as read »: Always, Ask, Never
+- scrobble auto vers MangaBaka (site.online: AniList, MyAnimeList, Simkl et MangaBaka)
+- More → Settings → Tracking, connexion sur le site du service
+- Sens unique, → tracker
+- Liaison: recherche id: + ID Comick du titre
+- 0.21: tracker Comick ajouté
+- More > Settings > Tracking > Sign in; sens unique, → trackers
+- More → Settings → Tracking
+- LocalList: SyncAPI (même interface que AniList / MAL / Kitsu / Simkl)
+- status, score, watchedEpisodes via AbstractSyncStatus
+- v0.5.221: système de suivi local ramené, avec dialogue statut + score
+- Suivi local sans dépendre des services externes; dialogue de statut et de score
+- LocalList, AccountManager.kt
+- releases v0.5.221
+- Entité Track: un Track par (manga, service)
+- id, mangaId, trackerId / syncId, remoteId / mediaId, libraryId, title, lastChapterRead (Double), totalChapters, status, score, startDate, finishDate, remoteUrl, private
+- Interface Tracker / BaseTracker: search, add / bind, update(track, didReadChapter), refresh, getScoreList, displayScore, login / logout
+- Capacités: supportsReadingDates, supportsPrivateTracking
+- EnhancedTracker: liaison auto (Komga, Suwayomi, MangaDex / MDList)
+- DeletableTracker: suppression d'une entrée distante supportée
+- Liaison: recherche manuelle, choix du résultat; préfixes MAL id: / my:; MangaDex: liaison auto via liens tracker dans les métadonnées; réglage optionnel « Auto-bind enhanced trackers »
+- Conflit: conservation du chapitre lu le plus élevé
+- Tokens stockés en SharedPreferences non chiffrées ; intercepteurs attachant le bearer token, refresh sur expiration (401), échec du refresh = déconnexion du tracker
+- MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Simkl, Bangumi
+- Synchronisation entre appareils: SyncYomi, Google Drive
+- Trackers: AniList, MyAnimeList, autres (synchronisation avancée)
+- Paroles synchronisées
+- Filtres de / à; mots-clés; secondes min / max; type tout; max — défaut 500, limite 5000; Télécharger maintenant / Ajouter à la file; Trouver des vidéos
+- Dernier profil utilisé — lastUsedProfile
+
+- Update progress after reading: on, défaut true; Update progress when marked as read: ALWAYS, ASK, NEVER
+- Sync service: Google Drive / WebDAV / aucun
+- Google Drive: Sign in with Google, Google account; accès limité au dossier caché de l'app; Sign in again
+- WebDAV: Server address (`https://` obligatoire), User name, Password, Sign in
+- Automatic sync: Off, 1 h, 6 h (défaut), 12 h, 24 h; Sync now; Last sync; Last sync report; Earlier runs; Library fingerprint; Sign out (« Stop syncing this device »); Allow background sync; Save a copy
+- Canaux notification: Sync progress, Sync errors
+- Compte: Bangumi (sync collections / progression), commentaires liés au compte Bangumi
+- Shikimori, AniList, MyAnimeList, Kitsu; OAuth2; statut: Planifié, En cours, Terminé, etc.
+- Discord RPC `KEY_DISCORD_RPC`: Oui / Non, défaut Non; `KEY_DISCORD_RPC_SKIP_NSFW`: Oui / Non, défaut Non; jeton optionnel
+- Synchronisation inter-appareils: historique, favoris, position
+- Expiration de session: corrigée après ~1 an
+- Profil: affichage / édition / statistiques / favoris réordonnables
+- Flux d'activité: filtrer par utilisateurs
+- Partage: bouton partager dans les détails d'activité
+- Widgets écran d'accueil: oui
+- Application Wear OS: oui, version Play Store seulement
+- Synchronisation des favoris: dernière synchronisation affichée
+- Connexion: requise pour OtakuManager et les favoris multi-applications
+- Synchronisation: favoris / épisodes regardés — entre appareils
+- Firebase: synchronisation cloud — mentionnée comme devant être remplacée
+- Serveur local: configuration manuelle documentée
+- Synchronisation automatique des animes (oui/non); Suivre à l'ajout à la bibliothèque (oui/non); Afficher l'heure de diffusion du prochain épisode (oui/non); Synchronisation améliorée (oui/non); Synchronisation intelligente des saisons (oui/non); Mise à jour automatique quand marqué vu (oui/non)
+- Services spéciaux; Discord: Activer Discord Rich Presence (oui/non); Personnalisation Discord; info: jeton stocké localement uniquement
+- Suivi automatique: on / off — défaut: on (`true`)
+- Complétion automatique des épisodes (AniList / MyAnimeList): on / off — défaut: on (`true`)
+- Langue de titre préférée: Japonais (`romaji`) / Anglais (`english`) — défaut: `romaji` (si non connecté AniList)
+- Notifications AniList: Toutes (`all`) / Limitées (`limited`) / Aucune (`none`) — défaut: `all` (si connecté)
+- Annonces Sub / Dub / Hentai: Toutes (`all`) / Suivis (`following`) / Aucune (`none`) — défaut: `none` (Hentai: si contenu adulte = `hentai`)
+- Minuteur d'inactivité: on / off (compte 1 h)
+- Sauts opening / ending: bouton de saut avec compte à rebours
+- Synchroniser la progression après lecture (défaut: oui)
+- Mise à jour de la progression quand marqué comme lu: Toujours (défaut) / Demander / Jamais
+- Services avancés: Komga, Kavita, Suwayomi, Comick (auto-hébergés)
+- Regroupement de la bibliothèque (vue Bibliothèque): Par défaut (défaut) / Par source / Par statut / Par statut de suivi / Non groupé
+- Recherche de bibliothèque: exclure, guillemets = recherche absolue; tri par glisser-déposer; filtre de suivi; recherche du statut de suivi
+- Service: Désactivé (défaut) / SyncYomi / Google Drive
+- Choisir quoi synchroniser (action); Connexion (action); Effacer les données de synchronisation de Google Drive (action); Hôte (texte, SyncYomi); Clé API (action); Synchroniser maintenant (action); Créer des déclencheurs de synchronisation (action)
+- Fréquence de synchronisation: Désactivé (défaut) / Toutes les 30 minutes / Toutes les heures / Toutes les 3 heures / Toutes les 6 heures / Toutes les 12 heures / Tous les jours / Tous les 2 jours / Chaque semaine
+- Outils Développeur: Activer les fonctionnalités hentai intégrées (défaut: oui); Activer les sources déléguées (défaut: non); Log level: Minimal / Extra / Extrême; Activer la liste noire des sources (défaut: non); Chiffrer la base de données (défaut: non, redémarrage requis); Ouvrir le menu de débogage (action)
+- Afficher les notes de synchronisation des favoris (action)
+- Ignorer les erreurs de synchronisation lorsque cela est possible (défaut: non)
+- Forcer la réinitialisation de l'état de synchronisation (action)
+- Suivre à l'ajout dans la bibliothèque (défaut: non)
+- Synchronisation auto de la progression depuis les trackers (défaut: non)
+- Groupe Sources / Services: Parcourir, Suivi, Synchronisation.
+- Thème: Suivre le thème du système: oui/non, défaut non; Mode sombre (si système non suivi): clair/sombre, défaut clair; Sélecteur de thème: palette FlexScheme (index de couleur, défaut 2); Mode noir pur (si thème sombre): oui/non, défaut non; Teinter les surfaces avec la palette: oui/non; Niveau de mélange (si surfaces teintées et pas noir pur): curseur 0–40, défaut 10
+- Lecteur interne — AniSkip: Activer AniSkip: oui/non, défaut non (nécessite un suivi sur MAL ou AniList); Activer le saut automatique (si AniSkip): oui/non, défaut non; Délai du bouton (si AniSkip): 5 (défaut) / 6 / 7 / 8 / 9 / 10 s
+- Mettre à jour la progression après la lecture: oui/non, défaut oui
+- Gérer les trackers: liste, connexion / déconnexion par service
+- Général: Synchronisation automatique: Désactivé (0), 5 minutes (300 s), 10 minutes (600 s), 30 minutes (1800 s), 1 heure (3600 s), 3 heures (10800 s), 6 heures (21600 s), 12 heures (43200 s); Dernière synchronisation: horodatage; Synchroniser / Envoyer / Recevoir: actions manuelles; Statuts: Non configuré, Vérification, Connecté, Non autorisé, Injoignable
+- À propos: obtenir le serveur de synchro
+- Ouvrir le menu de pistes lors d'un ajout à la bibliothèque: oui/non, défaut oui
+- Mettre à jour la progression après avoir regardé: oui/non, défaut oui
+- Smart sync seasons: oui/non, défaut oui (ignore les éléments terminés, s'arrête à l'entrée en cours)
+- Progression de la mise à jour lorsque marquée comme vue: Toujours (défaut) / Demander / Jamais
+- Progression de la synchronisation automatique depuis les trackers: oui/non, défaut oui
+- Type de score AniList: `POINT_10` par défaut
+
+## 23. Apparence / Thème / Interface
+
+- Mode sombre (dark_mode): System, Dark, Light — System
+- Thème de l'app (app_theme): 33 noms: Default, Classic, Dynamic (Material You), Aurora, Cloudflare, Cotton Candy, Doom, Green Apple, Midnight, Mocha, Strawberry, Tidal, Nord, Tako, Yin Yang, Yotsuba, Sapphire, Sunset, Ocean, Forest, Rose Gold, Violet, Amber, Coral, Slate, Dracula, Monochrome, Catppuccin, Gruvbox, Tokyo Night, Kanagawa, Rosé Pine, Lavender; 33 thèmes: Default, Dynamic (Material You dynamique), Catppuccin, Cloudflare, CottonCandy, Doom, GreenApple, Gruvbox, Kanagawa, Lavender, Midnight, Mocha, Strawberry, Tidal, Nord, RosePine, TakoGreen, TokyoNight, YinYang, Yotsuba, Sapphire, Sunset, Ocean, Forest, RoseGold, Violet, Amber, Coral, Slate, Dracula, Monochrome; 32 thèmes: Default, Dynamic (Material You), Catppuccin, Aurora, Cloudflare, CottonCandy, Doom, GreenApple, Gruvbox, Kanagawa, Lavender, Midnight, Mocha, Strawberry, Tidal, Nord, RosePine, TakoGreen, TokyoNight, YinYang, Yotsuba, Sapphire, Sunset, Ocean, Forest, RoseGold, Violet, Amber, Coral, Slate, Dracula, Monochrome — Lavender / Default / Monochrome
+- Préréglage de thème (theme_preset): Default, Warm, Cool, Forest, Rose, Monochrome, Lavender, Ocean, Aurora, Amber, Crimson, Emerald, Mint (styles de palette: VIBRANT / TONAL_SPOT / MONOCHROME / EXPRESSIVE) — « Default »
+- AMOLED noir pur (amoled_mode):; désactivé en mode Light; chaque thème a une variante AMOLED — false
+- Material You (material_you): — Oui
+- Adapter les contrôles du lecteur au thème (match_player_controls_to_theme): on/off — Non
+- Lecteur toujours en mode sombre (player_always_dark_mode): on/off — Oui
+- Thèmes personnalisés (custom_theme, selected_custom_theme_name): créer / modifier / supprimer; thème dérivé du fond d'écran masqué du sélecteur
+- Éditeur de thème personnalisé: modes Light / Dark / Amoled; 4 couleurs de base (hex, clair et sombre): primary, secondary, tertiary, background; surcharges pour tous les autres rôles (OnPrimary, OnSecondary, OnTertiary, PrimaryContainer, OnPrimaryContainer, SecondaryContainer, OnSecondaryContainer, TertiaryContainer, OnTertiaryContainer, Surface, OnSurface, SurfaceVariant, OnSurfaceVariant, OnBackground, SurfaceDim, SurfaceBright, //Highest, Outline, OutlineVariant, SurfaceTint, InverseSurface, InverseOnSurface, InversePrimary, Error, OnError, ErrorContainer, OnErrorContainer, PrimaryFixed, OnPrimaryFixed(Variant), SecondaryFixed, TertiaryFixed, Scrim); aperçu; réinitialisation par rôle
+- Thèmes personnalisés (custom_themes): Thèmes média (image/vidéo): nom, média, overlay, flou, luminosité, saturation, visibilité, opacité de surface (0,94), échelle, décalage, mode d'ajustement (crop), mode d'aspect (screen), texte sombre, vidéo en boucle, muet, couleurs /texte —
+- Thème personnalisé actif (active_custom_theme_id): id — « »
+- Fond d'écran — image (custom_wallpaper_uri): sélecteur; suppression possible
+- Fond d'écran — zoom (custom_wallpaper_zoom): curseur 1–3 (pincement) — 1
+- Fond d'écran — mode d'échelle (custom_wallpaper_scale_mode): Fit, Fill — Fit
+- Fond d'écran — flou (custom_wallpaper_blur): curseur 0–40 — 0
+- Fond d'écran — alpha (custom_wallpaper_alpha): 1
+- Fond d'écran — dériver les couleurs du thème (custom_wallpaper_use_colors): — false
+- Icône de l'app — fonds (23): Black, White, Charcoal, Indigo, Violet, Lagoon, Azure, Lilac, Mint, Ember, Crimson, Rose, Peach, Amber, Lemon, Lime, Forest, Teal, Sky, Cobalt, Plum, Cocoa, Wallpaper — Black
+- Icône de l'app — marques (5): Solid, Gradient, White, Black, Classic — Solid
+- Animations de fond (background_type, 17): NONE, RANDOM, Circles, Rings, Shapes, Grid, Lava, Bokeh, Snow, Rain, Sakura, Fireflies, Bubbles, Space, Aurora, Particles, Constellation — NONE
+- Animation de fond — intervalle aléatoire (random_background_interval): EACH_LAUNCH (défaut; autres valeurs: choix en grille 3 colonnes) — EACH_LAUNCH
+- Animation de fond — parallaxe (background_parallax): — true
+- Animation de fond — par-dessus le fond d'écran (background_over_wallpaper): — true
+- Thèmes saisonniers (seasonal_themes): (défaut true sauf TV) — true
+- Utiliser la police système (use_system_font): — false
+- Police Google (google_font_family, google_font_revision): chaîne vide = Google Sans Flex par défaut — vide / 0
+- Échelle de l'UI (app_ui_scale): curseur 0.5–1.5; redémarrage requis — 0.95
+- Lignes de nom illimitées (unlimited_name_lines): — false
+- Forme des badges de réglages (settings_badge_shape): non vérifié (valeur stockée: nom de forme) — SQUIRCLE
+- Pilule de navigation: Glisser la pilule du bas pour changer d'onglet (README)
+- Ordre de la barre de navigation (bottom_navigation_order): HOME (fixe, premier, obligatoire), MUSIC, NETWORK, JELLYFIN, PROFILE — réordonnable — HOME, MUSIC, NETWORK, JELLYFIN, PROFILE
+- Ordre des onglets (bottom_nav_order): liste ordonnée (texte) — home,shorts,recents,playlists,network,you
+- Visibilité des onglets: show_music_tab (true), show_profile_tab (true), show_network_tab (false), show_jellyfin_tab (false)
+- Onglets affichés: Accueil (show_home_tab, oui), Musique (show_music_tab, oui), Récents (show_recents_tab, oui), Playlists (show_playlists_tab, oui), Réseau (show_network_tab, non), Jellyfin (show_jellyfin_tab, non), Navidrome (show_navidrome_tab, non), Livres audio (show_audiobooks_tab, non), Profil (show_profile_tab, oui)
+- Affichage auto de l'onglet Jellyfin (auto_show_jellyfin_tab): — oui
+- Onglet Vous / Récents / Playlists / Réseau (enable_tab_you, enable_tab_recents, enable_tab_playlists, enable_tab_network): — Oui
+- Sections du profil (profile_section_order, profile_hidden_sections): RECENTS, RECENTLY_ADDED, PLAYLISTS, SNAPSHOTS, STATISTICS — réordonnables, masquables; ordre réorganisable, ensemble masqué
+- Profil — nom / image (profile_name, profile_image_path): texte / chemin — vide
+- Nom de profil personnalisé (custom_profile_name) / Image de profil personnalisée (custom_profile_image_path): texte libre / chemin de fichier — vide
+- Bouton flottant Lecture rapide (show_quick_play_fab, quick_play_fab_direct): — true / false
+- Masquer le bouton Lecture flottant, afficher Lecture dans l'en-tête (hide_play_fab_show_in_header): — Non
+- Barre de navigation — lueur (navigation_bar_glow): — true
+- Barre de navigation — legacy (legacy_navigation_bar): (défaut true sur Android < 12) — true
+- Barre de navigation — flou progressif (progressive_navigation_blur): (incompatible avec la barre legacy) — true sauf bas de gamme
+- Badge « NEW » — afficher (show_unplayed_old_video_label): — true
+- Badge « NEW » — seuil (unplayed_old_video_days): curseur 0–30 jours (0 = illimité); nombre de jours (entier); jours — 7
+- Icône Communauté (show_community_icon): — Oui
+- Afficher les boutons Suivant/Précédent (show_next_previous_buttons): — Oui
+- Animation de rebond (enable_bounce_animation): — Non
+- Afficher les fichiers cachés (show_hidden_files, apparence): — Non
+- Miniatures — afficher (show_video_thumbnails): (false sur TV) — true
+- Miniatures — générateur (thumbnail_generator): Auto, Native, MediaStore — Auto
+- Miniatures — mode (thumbnail_mode): Smart (embedded + 33 %), FirstFrame, FrameAtPosition, EmbeddedThumbnail — Smart
+- Miniatures — position du cadre (thumbnail_frame_position): curseur 0–100 % — 33 %
+- Miniatures — cache non plafonné (thumbnail_cache_uncapped): — false
+- Miniatures réseau (show_network_thumbnails): — false
+- Stratégie de miniature (thumbnail_strategy): FirstFrame (première image), Position (position %) — FirstFrame
+- Position de la miniature (thumbnail_position_percent): 0–100 % — 30 %
+- Qualité des miniatures (thumbnail_quality): Balanced (720p), High (1080p), Ultra (1440p) — High
+- Miniatures de dossiers (show_folder_thumbnails): — non
+- Chips dossier: Nombre total de vidéos (oui), durée totale (non), taille totale (oui), date (non), chemin du dossier (oui)
+- Pastille taille (show_size_chip): — Oui
+- Pastille résolution (show_resolution_chip): — Non
+- Fréquence d'images dans la résolution (show_framerate_in_resolution): — Non
+- Barre de progression (show_progress_bar): — Oui
+- Pastille nombre total de vidéos (show_total_videos_chip): — Oui
+- Pastille durée totale (show_total_duration_chip): — Non
+- Pastille taille totale (show_total_size_chip): — Oui
+- Pastille date (show_date_chip): — Non
+- Chemin du dossier (show_folder_path): — Oui
+- Liquid Glass (liquid_glass_enabled): (opt-in; bascule la vidéo en TextureView; forcé off sur Android ≤ 11) — false
+- Liquid Glass — flou (liquid_glass_blur): curseur 0–2 (20 pas, affiché en %) — 1
+- Liquid Glass — opacité (liquid_glass_opacity): 0–1 — 1
+- Liquid Glass — hauteur de réfraction (liquid_glass_refraction_height): 0–2 — 1
+- Liquid Glass — quantité de réfraction (liquid_glass_refraction_amount): 0–2 — 1
+- Liquid Glass — saturation (liquid_glass_saturation): 0–2 — 1
+- Liquid Glass — contraste (liquid_glass_contrast): 0–2 — 1
+- Liquid Glass — luminosité (liquid_glass_brightness): −1…1 — 0
+- Liquid Glass — effet de profondeur (liquid_glass_depth_effect): — false
+- Liquid Glass — aberration chromatique (liquid_glass_chromatic_aberration): — true
+- Liquid Glass — vibrance (liquid_glass_vibrancy): — true
+- Liquid Glass — style de reflet (liquid_glass_highlight_style): Component, Default, Ambient, Plain — Component
+- Liquid Glass — force / largeur / flou du reflet: curseurs (défaut 1 / 1 / 1); bouton Réinitialiser; aperçu live — 1
+- Surfaces Liquid Glass (liquid_glass_surfaces): — non
+- Opacité du verre (glass_surface_opacity): flottant — 0,88
+- Reflet du verre (glass_surface_highlight): flottant — 0,18
+- Force du givre (glass_frost_strength): flottant — 1,0
+- Force de réfraction (glass_refraction_strength): flottant — 1,0
+- Force de profondeur (glass_depth_strength): flottant — 1,0
+- Intensité du mouvement (glass_motion_intensity): flottant — 1,0
+- Force du liseré lumineux (glass_rim_strength): flottant — 1,0
+- Largeur du liseré (glass_rim_width): flottant — 1,2
+- Douceur du liseré (glass_rim_softness): flottant — 0,5
+- Réfraction de lentille (lens_refraction): flottant — 1,0
+- Profondeur de lentille (lens_depth): flottant — 1,0
+- Bord coloré de lentille (lens_colour_edge): — oui
+- Contrôles du lecteur en verre — Liquid Glass (enable_glass_player_controls): on/off (style glassmorphisme sur les boutons) — Non
+- Fond de seekbar en verre (enable_glass_seekbar_background): (glassmorphisme sur la piste de progression) — Non
+- Contrôles Shorts en verre (enable_glass_shorts_controls): (glassmorphisme sur les boutons d'action) — Non
+- Couleur principale (primary_color_key / primaryColor): Normal, Dandelion Yellow, Carnation Pink, Orange, Dark Green, Maroon, Navy Blue, Grey, White, Cool Blue, Brown, Cool, Fire, Burple, Green, Apple, Banana, Party, Pink Pain, Lavender, Material You, Material You (Secondary) — valeurs: Normal, DandelionYellow, CarnationPink, Orange, DarkGreen, Maroon, NavyBlue, Grey, White, CoolBlue, Brown, Blue, Red, Purple, Green, GreenApple, Banana, Party, Pink, Lavender, Monet, Monet2 — Monet / Monet2 retirés sous Android 12
+- Thème de l'app (app_theme_key / theme): Dark, Gray, Amoled, Flashbang, System, Material You, Dracula, Lavender Dreams, Silent Blue — valeurs: AmoledLight, Black, Amoled, Light, System, Monet, Dracula, Lavender, SilentBlue — Monet retiré sous Android 12, System retiré sous Android 10
+- Disposition de l'app (app_layout_key / layout): Automatique (-1), Téléphone (0), TV (1), Émulateur (2)
+- Titre en bas (bottom_title_key / bottomTitle): — défaut: oui
+- Surbalayage TV (overscan_key / overscanDp): curseur 0–100 dp — défaut: 0 — TV uniquement
+- Taille des affiches (poster_size_key / posterSize): curseur 0–15 — défaut: 0
+- Affichage des affiches (poster_ui_key): multi-choix — Note, Épisode, Titre, HD, Doublé, Sous-titré — tous
+- Recherche avancée (advanced_search): — défaut: oui
+- Suggestions de recherche (search_suggestions_enabled / searchSuggestions): — défaut: oui
+- Afficher les bandes-annonces (show_trailers_key / trailersEnabled): — défaut: oui
+- Affiches Kitsu (show_kitsu_posters_key / kitsuPostersEnabled): — défaut: oui
+- Afficher le casting (show_cast_in_details_key / castEnabled): — défaut: oui
+- Afficher les fillers (show_fillers_key / fillersEnabled): — défaut: non
+- Overlay des métadonnées du lecteur (show_player_metadata_key / showMetadataOverlay): oui/non — défaut: oui
+- Horloge TV (tv_layout_clock_key / showClock): — défaut: non — TV uniquement
+- Bouton aléatoire (random_button_key / randomButtonEnabled): — défaut: non
+- Confirmer avant de quitter (confirm_exit_key / confirmExit): Automatique (-1), Afficher (0), Ne pas afficher (1)
+- Filtre de qualité de recherche (pref_filter_search_quality_key / filterQuality): multi-sélection — BluRay, Cam, CamRip, DVD, HD, HQ, HdCam, Telecine, Telesync, WorkPrint, SD, 4K, UHD, SDR, HDR, WebRip
+- Afficher doublé / sous-titré (display_sub_key / displayDubSub): multi-sélection — Aucun, Doublé, Sous-titré
+- Mode de thème: Clair, Sombre, Système
+- Thème de l'app (22 palettes): Défaut, Monet (Material You), Personnalisé, Cloudflare, CottonCandy, Doom, Green Apple, Lavender, Matrix, Midnight Dusk, Mocha, Sapphire, Nord, Strawberry Daiquiri, Tako, TealTurquoise, Tidal Wave, YinYang, Yotsuba, Golden, Monochrome (+ Dark Blue, Hot Pink, Blue — dépréciés)
+- Couleur personnalisée: écran de sélection (si thème = Personnalisé)
+- Noir pur AMOLED: (désactivé en mode Clair)
+- Langue de l'app: écran dédié (sélecteur de langue)
+- Mode UI tablette: Automatique, Toujours, Paysage, Jamais
+- Écran de démarrage: Bibliothèque, Flux (Feed), Mises à jour, Historique, Parcourir
+- Réglages de la navigation du bas: écran dédié (voir §13)
+- Format de date: Défaut (vide), /yy, /yy, yyyy-MM-dd, dd MMM yyyy, MMM dd, yyyy
+- Heure relative
+- Thème dynamique anime: — couleurs de l'app adaptées à la couverture de l'anime courant
+- Thème dynamique lecteur: — couleurs du lecteur adaptées à la couverture (dépend du précédent)
+- Couverture panorama
+- Style de conteneur: multi-sélection: Bibliothèque, Mises à jour, Historique, Réglages, Parcourir
+- Précharger la couleur de couverture de la bibliothèque: (Avancé)
+- Effet verre (Haze): — flou verre sur les barres de navigation haut et bas
+- Onglets visibles / masqués: réordonnables par glisser-déposer, max d'onglets, onglets requis non masquables
+- Style des libellés: liste (valeurs de NavLabelVisibility)
+- Toujours afficher la barre de navigation: (désactive le masquage au défilement)
+- Masquer les onglets cachés de Plus
+- Afficher le flux dans Parcourir
+- Navigation adaptative (bêta):; Suggestions hors ligne:; Suggestions tard le soir:; Heure de début: 0–23 h; Heure de fin: 0–23 h
+- Journaux d'usage locaux: (données locales uniquement)
+- Presets: Défaut, Minimal, Power; Réinitialiser la disposition; Copier la chaîne de disposition; Importer une chaîne de disposition (format); Galerie de navigation
+- Police (pref_subtitle_font): « Sans Serif » (défaut) + polices / du dossier des polices
+- Taille de police (pref_subtitles_font_size): curseur 1–100 (55)
+- Gras (pref_bold_subtitles): (non)
+- Italique (pref_italic_subtitles): (non)
+- Justification (pref_sub_justify): Auto (défaut), Gauche, Centre, Droite — Auto = sub-ass-justify désactivé
+- Style de bordure (pref_border_style_subtitles): OutlineAndShadow (défaut), OpaqueBox, BackgroundBox
+- Taille de bordure (pref_sub_border_size): curseur 0–100 (3)
+- Décalage de l'ombre (sub_shadow_offset): curseur 0–100 (0)
+- Réinitialiser la typographie: bouton Réinitialiser
+- Mode du thème (themeMode): Clair, Sombre, Système
+- Thème de l'app (appTheme): Défaut, Monet, Cloudflare, CottonCandy, Doom, GreenApple, Lavender, Matrix, Midnight Dusk, Mocha, Sapphire, Nord, Strawberry Daiquiri, Tako, TealTurquoise, Tidal Wave, YinYang, Yotsuba, Monochrome; dépréciés: Dark Blue, Hot Pink, Blue
+- Noir pur AMOLED (themeDarkAmoled): — désactivé en mode Clair; recrée l'activité au changement
+- Langue de l'app: écran dédié (liste des langues)
+- Mode UI tablette (tabletUiMode): Automatique, Toujours, Paysage, Jamais — redémarrage requis
+- Écran de démarrage: Anime, Manga, Mises à jour, Historique, Parcourir — redémarrage requis
+- Style de navigation (navStyle): déplacer Manga vers Plus, déplacer Mises à jour vers Plus, déplacer Historique vers Plus, déplacer Parcourir vers Plus
+- Format de date (dateFormat): Défaut (""), /yy, /yy, yyyy-MM-dd, dd MMM yyyy, MMM dd, yyyy
+- Heure relative (relativeTime)
+- Lire avec les touches de volume (reader_volume_keys): (non); inversées (reader_volume_keys_inverted): (non) — actif seulement si volume activé
+- Lire avec un appui long (reader_long_tap): (oui)
+- Créer un dossier par manga (create_folder_per_manga): (non)
+- Thème (theme): oriax,, rosePine, catppuccin, oneDark, gruvbox, nord, dracula, tokyoNight, github, everforest, kanagawa, monokai, solarized — défaut: oneDark
+- Mode thème (themeMode): system, light, dark — défaut: system
+- Couleur personnalisée (customColor): hex — défaut: 0xFF6200EE
+- Utiliser couleur personnalisée (useCustomColor): — défaut: non
+- Material You (useMaterialYou): — défaut: non
+- Suivre pochette (followCover): — défaut: non
+- Suivre pochette médias seulement (followCoverMediaOnly):, si suivre pochette — défaut: non
+- Thème JSON (useJsonTheme, Linux): — défaut: non
+- Taux de rafraîchissement élevé (highRefreshRate, Android): — défaut: oui
+- Noir OLED (isOled): — défaut: non
+- Mode verre (useGlassMode): — défaut: non
+- Cadre étagère (shelfFrame): — défaut: oui
+- Fond verre (glassBackgroundUrl): URL / fichier — défaut: vide
+- Style de carte (cardStyle): cozy + options JSON (coins, compteurs, badges) — défaut: cozy
+- Police personnalisée (useCustomFont, customFontPath): + chemin — défaut: non / vide
+- Mode de thème (Theme Mode): Light, Dark, System
+- Thème par défaut (Default Theme): (bascule exclusive)
+- Material You: (bascule exclusive) — couleurs depuis le fond d'écran, Android 12+
+- Thème personnalisé (Custom Theme): (bascule exclusive) — couleur de base au choix (liste colorMap, couleur par défaut DeepPurple) + sélecteur de couleur personnalisée: teinte 0–360, saturation 0–1, luminosité 0–1, code hex (défaut #FFFFFF)
+- Palette (Palette / Scheme Variant): variantes Material — clés
+- Bloom: — désactivé automatiquement en Liquid Mode
+- Texture de grain (Grain Texture Overlay):; Intensité du grain: 0.03 = Low, 0.07 = Medium, 0.15 = High
+- Mode OLED (Oled Mode): — noir pur #000000
+- Mode Liquide (Liquid Mode): — fond animé liquide; désactive Bloom
+- Fond liquide (Liquid Background): bouton — choisir / importer un fond animé
+- Conserver la couleur d'origine (Retain Original Color): — visible uniquement en Liquid Mode
+- Utiliser la couleur de l'affiche (Use Poster Color): — teinte du fond avec la couleur dominante de l'affiche
+- Réinitialiser l'image par défaut (Reset to Default Picture): bouton
+- Animation du logo (Logo Animation): sélecteur avec aperçu live — types LogoAnimationType
+- Activer les animations (Enable Animation)
+- Activer Ken Burns: — zoom sur les bannières
+- Barre de navigation translucide (Translucent Nav): — flou
+- Utiliser l'ancien en-tête (Use Legacy Header)
+- Mode immersif (Immersive Mode): — masque les barres système; Android / iOS uniquement
+- Style des cartes (Card Style): sélecteur
+- Style des cartes d'historique (History Card Style): sélecteur
+- Style du carrousel (Carousel Style): sélecteur
+- Style de la barre de navigation (Nav Bar Style): sélecteur
+- Réorganiser les onglets de navigation (Reorder Navigation Tabs): ordre par glisser-déposer, au moins 2 visibles — onglets: Home, Anime, Manga, Library, Novel, Extensions
+- Police de l'app (Font Family): Linotte, Outfit, Inter, Poppins, Montserrat, Lato, Lexend, Ubuntu, JetBrains Mono
+- Échelle globale des polices (Global Font Scaling / appFontScale): curseur — valeurs non vérifiées
+- Multiplicateur de lueur (Glow Multiplier): curseur 0–5.0
+- Multiplicateur de rayon (Radius Multiplier): curseur 0–3.0
+- Multiplicateur de flou (Blur Multiplier): curseur 0–5.0
+- Arrondi des cartes (Card Roundness): curseur 0–5.0
+- Durée d'animation des cartes (Card Animation Duration): curseur 0–1000 ms
+- Marge de la barre de navigation basse (Bottom Nav Bar Margin): curseur 0–100
+- Page Détails: Utiliser la couleur de l'affiche; Mode de flou de l'affiche (Poster Blur Mode: calculé / live / baked); Portée du flou (Poster Blur Scope: plein écran / en-tête seul); Source du fond (Backdrop Source: affiche / couverture / fond); Teinte du flou (Blur Color Tint); Quantité de flou (Blur Amount); Luminosité du fond (Backdrop Brightness) — valeurs exactes non vérifiées
+- Afficher Continuer à regarder sur l'accueil (Show Continue Watching on Home)
+- Échelle globale des polices (Global Font Scaling): curseur
+- Famille de police (Font Family): sélecteur (voir §12)
+- Importer une police personnalisée (Import Custom Font): fichiers.ttf /.otf
+- Accents: Coral (défaut), Blue, Violet, Emerald, Amber, Rose, Cyan, Crimson + couleur personnalisée (roue chromatique, sans alpha)
+- Material You: faux (Android 12+ seulement)
+- Fond noir pur AMOLED: faux
+- Couleur de fond: teinte / saturation / luminosité (luminosité max 0.42)
+- Couleur adaptative (teinte d'après l'affiche): oui
+- Logo de titre: vrai
+- Police de l'app: System, Nunito, Inter, Noto Sans (intégrées), Rubik, Open Sans, Source Sans 3, Montserrat, Roboto (téléchargées au premier usage)
+- Animer les listes: vrai; style d'animation: rise / fade / zoom
+- Inverser la liste d'épisodes: faux par défaut (DetailPrefs)
+- Icône d'app (Android seulement): plusieurs icônes au choix, confirmation avant changement
+- Splash: Bankai, Wordmark
+- Bannière d'accueil: Edge (pleine largeur), Card (carte encadrée), Panels (planche manga)
+- Langue de l'app (locale_key / locale): toutes les langues de l'app, avec drapeaux — redémarrage de l'activité au changement
+- Langue app (appLocale): 40+ langues, code langue — défaut: en
+- Thème automatique: par couverture
+- Thème automatique: par couverture (Subtil, Vif)
+- Thème: OLED / Dim / Clair / Système
+- Couleurs d'accent: + choix
+- Polices: Clean / Retro / Mono
+- Thème sombre: système / activé / désactivé
+- Contraste élevé
+- Couleur dynamique
+- Couleur de base (seed color): + choix
+- Palette: TonalSpot / Spritz / FruitSalad / Vibrant / Monochrome
+- Langue: + choix
+- Thème: Système / Sombre / Clair
+- Icône: + choix
+- Couleur d'accent: Material You + couleurs
+- Langue de l'app pour les métadonnées: + choix
+- Langue: système + 110 langues
+- Apparence: système / clair / sombre
+- Schémas de couleurs: Ocean / Forest / Midnight / Contraste élevé / personnalisé (Sombre, Accent, Arrière-plan, avertissement contraste < 3:1)
+- Police: système / sans / serif / mono
+- Taille du texte: 85 / 100 / 115 / 130 / 150 %
+- Tailles: binaire / iec / décimal
+- Vitesses: octets / bits
+- Dates: absolues / relatives
+- Thème: système / clair / sombre
+- Thème: Light (0, défaut) / Dark (1) / Black (2)
+- Theme: System (défaut) / Light / Dark
+- App Language: English (défaut) / Français / العربية (RTL complet) / Español / Русский / 简体中文 / हिन्दी
+- Theme: System (défaut) / Light / Dark (puces FilterChip)
+- Thème — liste: Système (valeur 0, défaut) / Clair (1) / Sombre (2) — le libellé « Noir » (valeur 3) existe dans strings.xml mais n'est pas dans la liste; le noir pur passe par le commutateur « Fonds noirs »
+- Langue — liste — défaut system (défaut système) — 35+ langues
+- Couleurs dynamiques — booléen — défaut oui (true)
+- Fonds noirs — booléen — défaut non (false) — fonds noirs en thème sombre
+- Notifications
+- Notification de fin de torrent — booléen — défaut oui (true)
+- Jouer un son — booléen — défaut oui (true) — absent de xml-v26
+- Son de notification — sélecteur de sonnerie — défaut sonnerie de notification système — absent de xml-v26
+- Indicateur LED — booléen — défaut oui (true) — absent de xml-v26
+- Couleur de la LED — sélecteur de couleur — défaut couleur de marque (branding_color) — absent de xml-v26
+- Notification de premier plan
+- Filtre de statut — liste: Tous (0) / En téléchargement (1, défaut) / Téléchargé (2) / Téléchargement des métadonnées (3) / Erreur (4)
+- Tri — liste (valeurs 0–12): Nom (A–Z / Z–A) / Date d'ajout (plus récent / plus ancien) / Taille (plus petit / plus grand) / Progression (plus petite / plus grande) / ETA (plus petit / plus grand) / Popularité (plus petite / plus grande) / Pas de tri — défaut Progression décroissante (7)
+- Bouton pause combiné — booléen — défaut non (false) — combine pause tout / reprendre tout en un interrupteur
+
+- Light and dark: Follow system (défaut), Light, Dark
+- Pure black in dark mode: on/off, défaut off
+- Two pane layout: Automatic (défaut), Always, Landscape, Never
+- Date format: texte libre, défaut vide; Relative timestamps: on, défaut true
+- ThemeSettings: darkMode: AUTO (défaut), LIGHT, DARK; useDynamicTheme: off, défaut false (Android SDK 31+); useBlackBackground: off, défaut false; alwaysDarkInEpisodePage: off; useDynamicSubjectPageTheme: off; seedColorValue: couleur graine; enableAnimatedGradientSubjectPage: off; enableFrostedGlassEffect: off
+- UISettings: appLanguage: null (système); mainSceneInitialPage: Exploration (défaut); myCollections.enableListAnimation1: on, défaut true;
+- Thème `KEY_THEME`: Suivre le système (défaut), Clair, Sombre
+- Schéma de couleurs `KEY_COLOR_THEME`: Dynamique, Miku, Asuka, etc.
+- Thème AMOLED `KEY_THEME_AMOLED`: Oui / Non, défaut Non
+- Langue app `KEY_APP_LOCALE`: Système (défaut)
+- Libellés navigation `KEY_NAV_LABELS`: Oui / Non, défaut Oui
+- Barre épinglée `KEY_NAV_PINNED`: Oui / Non, défaut Non
+- Bouton « Continuer la lecture » `KEY_MAIN_FAB`: Oui / Non, défaut Oui
+- Thèmes nommés: Tako, Yin & Yang, Green Apple, etc.
+- Noir pur: Oui / Non
+- Mode tablette `pref_tablet_ui_mode`: forcer / désactiver deux volets
+- Format date `pref_date_format`; format relatif `pref_relative_format`: Aujourd'hui / Hier vs absolu
+- Couleurs noires: activé / désactivé
+- Couleur de l'application: couleur personnalisée
+- Mode couleur de l'application: valeurs non relevées
+- Langue par application: Android 13+
+- Icônes animées: barre de navigation
+- Onglet d'accueil par défaut: Découvrir / Suivant
+- Onglet d'accueil: utiliser le dernier onglet
+- Affichage: Langue de l'application (écran dédié); Mode tablette (`TabletUiMode`, liste — valeurs non énumérées); Format de date (Par défaut / `MM/dd/yy` / `dd/MM/yy` / `yyyy-MM-dd` / `dd MMM yyyy` / `MMM dd, yyyy`); Format de l'heure (`TimeFormat`, liste — valeurs non énumérées); Durées relatives (oui/non)
+- Entrée: Afficher les images dans la description (oui/non); Mode d'affichage des relations (`RelationDisplayMode`, liste — valeurs non énumérées)
+- Discord Rich Presence: Full (`full`) / Limited (`limited`) / Disabled (`disabled`) — défaut: `full` (bureau seul)
+- Variables CSS: texte libre — défaut: `` (ex. `--accent-color: #e5204c;`)
+- Bouton de don: on / off — défaut: on (`true`, hors Android)
+- Barre latérale extensible: on / off — défaut: off (`false`)
+- Type de cartes: Petites (`small`) / Complètes (`full`) — défaut: `small`
+- Aperçu des cartes: on / off — défaut: on (`true`, Android + cartes petites)
+- Audio des cartes: on / off — défaut: off (`false`)
+- Préférer les doublages: on / off — défaut: off (`false`)
+- Contenu adulte: Aucun (`none`) / Adulte (`adult`) / Hentai (`hentai`) — défaut: `none`
+- Bannière Hentai: on / off — défaut: off (`false`, si `hentai`)
+- Backend ANGLE: Default (`default`) / D3D9 (`d3d9`) / D3D11 (`d3d11`) / Warp [Software D3D11] (`warp`) / GL (`gl`) / GLES (`gles`) / SwiftShader (`swiftshader`) / Vulkan (`vulkan`) / Metal (`metal`) — défaut: `default`
+- Notifications système: on / off — défaut: on (`true`)
+- Notifications des sorties: statuts de liste, ajoutables — Watching (`CURRENT`) / Planning (`PLANNING`) / Paused (`PAUSED`) / Completed (`COMPLETED`) / Dropped (`DROPPED`) / Rewatching (`REPEATING`) / Not on List (`NOTONLIST`) — défaut: `[]`
+- Notifications des flux RSS: mêmes statuts — défaut: [`CURRENT`, `PLANNING`]
+- URL RSS par défaut: texte — défaut: `https://feed.animetosho.org/` (si extensions, sinon ``)
+- Masquer mes anime: on / off — défaut: off (`false`, si connecté)
+- Flux RSS: liste nom + URL — défaut: [[`New Releases`, `SubsPlease`]] (si extensions); préréglages: SubsPlease, Erai-raws [Multi-Sub], Yameii [Dubbed], Judas [Small Size]
+- Sections et ordre (accueil): Subbed Releases, Dubbed Releases, Continue Watching, Sequels You Missed, Planning List, Popular This Season, Trending Now, All Time Popular + flux RSS + sections personnalisées (glisser-déposer)
+- Thème de l'appli (liste): Par défaut, Monet, Catppuccin, Green Apple, Lavender, Midnight Dusk, Nord, Strawberry Daiquiri, Tako, Teal Turquoise, Tidal Wave, Yin Yang — avec mode Clair / Sombre / Système (défaut: Système)
+- Mode noir pur (interrupteur, visible hors thème clair; défaut: non)
+- Langue de l'application (liste des langues)
+- Mode tablette: Automatique (défaut) / Toujours / Paysage / Jamais
+- Format d'heure: Suivre la langue (défaut) / Suivre le système / 24 heures / 12 heures
+- Durées relatives (défaut: oui)
+- Développez tous les filtres de recherche par défaut (défaut: non)
+- Afficher les Recommandations (dans le menu de débordement plutôt que sur la page des séries; défaut: non)
+- Fusionner les débordements (bouton Fusionner dans le menu de débordement; défaut: non)
+- Aperçu du nombre de lignes (curseur 0–10; défaut: 4)
+- Afficher les mises à jour dans la navigation (défaut: non)
+- Afficher l'historique dans la navigation (défaut: non)
+- Toujours afficher les étiquettes de navigation (défaut: non)
+- Palette Personalizer (sélecteur de couleur personnalisée, action)
+- Style de thème personnalisé: Tonal / Neutre / Vibrant / Expressif / Arc-en-Ciel / Salade de fruits / Monochrome / Fidélité / Contenus
+- Thème basé sur la couverture (défaut: non — couleur du thème selon la couverture de la série)
+- Style du thème basé sur la couverture: mêmes 9 styles (Tonal / Neutre / Vibrant / Expressif / Arc-en-Ciel / Salade de fruits / Monochrome / Fidélité / Contenus)
+- Aligner la couverture en haut (défaut: non)
+- Couverture panorama dans le flux (défaut: non)
+- Groupe Application: Général, Apparence, Sécurité (sauf Linux).
+- Poids des recommandations (curseurs 0–100, défauts entre parenthèses): Similarité de genre (30), Similarité de cadre (15), Similarité d'histoire (40), Similarité de thème (20); bouton Réinitialiser
+- Interface: Échelle de l'interface: curseur 0,85–1,25 (par pas de 0,05), défaut 1,00 (100 %); Langue de l'application: toutes les locales supportées (ar, as, de, en, es, es_419, fa, fr, hi, id, it, ja, ko, pt, pt_BR, ru, th, tr, zh); Police: Par défaut + toutes les polices Google Fonts (recherche)
+- Horodatage: Horodatages relatifs: Désactivé (0), Court (1: Aujourd'hui, Hier), Long (2, défaut: « il y a n jours »); Format de date: `M/d/y` (défaut), `MM/dd/yy`, `dd/MM/yy`, `yyyy-MM-dd`, `dd MMM yyyy`, `MMM dd, yyyy`
+
+## 24. Réseau / Proxy / DNS / Serveurs
+
+- User-Agent personnalisé (User-Agent / customUserAgent): champ texte; User-Agent récupéré (fetchedUserAgent)
+- Vérifier les certificats TLS (Verify TLS certificates)
+- DNS-over-HTTPS (DNS-over-HTTPS / enableDoh):; URL DNS personnalisée (customDnsUrl) — fournisseurs: Cloudflare, Google, AdGuard
+- Proxy (Proxy / proxyUrl): champ — HTTP, SOCKS5
+- Effacer les cookies (Clear cookies): bouton
+- Entrées liées: support ajouté en v0.18.2.0
+- Soutien (Support): don UPI, don PayPal
+- DNS (dns_key / dns): Aucun (0), Google (1), Cloudflare (2), AdGuard (4), DNS.WATCH (5), Quad9 (6), DNS.SB (7), Canadian Shield (8)
+- Proxy jsDelivr (jsdelivr_proxy_key / jsdelivrProxy): — défaut: non
+- User-Agent personnalisé (customUserAgent): texte — défaut: vide (= défaut)
+- User-Agent récupéré (fetchedUserAgent): texte, WebView — défaut: vide
+- DNS personnalisé (customDnsUrl): URL DoH, ex. ` — défaut: vide (= défaut)
+- Proxy (proxyUrl): http, socks5 — hôte, port, utilisateur, mot de passe, test de connexion — défaut: vide (= aucun)
+- Vérifier TLS (verifyTls): — défaut: oui
+- Effacer cookies: action
+- certification, certification_country, certification_lte
+- Recherche Jellyfin: films, séries, bibliothèques du serveur, navigation par serveur
+- Recherche Seerr: découverte, recherche, disponibilité, demandes de saisons, lecture directe du contenu Jellyfin disponible
+- Import: courbe de correction
+- Limite de débit: défaut 1000
+- Téléchargement sur mobile: défaut non (false)
+- Proxy: + hôte / port
+- Fragments simultanés: 1 / 8 (défaut) / 16 / 32
+- Forcer IPv4
+- Cookies: profils via WebView
+- Pas de vérification de certificat
+- En-tête User-Agent: + texte
+- Rapports de crash locaux
+- User-Agent: défaut Chrome 116
+- Utiliser le ctime du serveur: — défaut non
+- Ports TCP / UDP: 0–65535 — défaut 0
+- Proxy: aucun / système / personnalisé (HTTP / HTTPS / SOCKS5, hôte / port / utilisateur / mot de passe)
+- Miroir GitHub: — défaut oui; miroirs jsdelivr ghProxy
+- Roaming activé: — défaut oui
+- Garder le CPU éveillé: — défaut non
+- Télécharger seulement en charge: — défaut non
+- Contrôle batterie (pause tout si batterie sous le seuil; seuil ignoré pendant la charge): — défaut non
+- Pourcentage batterie personnalisé: — défaut non
+- Valeur du pourcentage personnalisé: nombre % (défaut = niveau « batterie faible » du système Android)
+- Timeout: millisecondes — défaut 20 000 ms; 0 = infini
+- User-Agent: liste prédéfinie de 6 + saisie libre
+- (Linux; U; Android 4.1; en-us; DV ) (défaut, 1er de la liste)
+- (compatible; MSIE 10.0; Windows NT 6.1; )
+- (Windows NT 6.1; Win64; x64) (KHTML, like Gecko)
+- (Windows NT 6.1; WOW64; rv:54.0)
+- (Windows NT 6.1)
+- (Macintosh; Intel Mac OS X 10_12_6) (KHTML, like Gecko)
+- Effacer les cookies WebView — webView_clearCookies — booléen — défaut oui (true)
+- Export des options (fichier); avertissement: options non permanentes, réinitialisées au redémarrage
+- Port RPC — rpcPort — entier — défaut 6800 — validé 1–65535
+- Vérifier le certificat — checkCertificate — booléen — défaut non (false) — vérification des pairs via autorités de certification
+- Modifiables par les options personnalisées: --save-session-interval 30 (si saveSession); --async-dns true + --async-dns-server <net.dns1,net.dns2 système>; --check-certificate true + --ca-certificate <cacerts> (si checkCertificate, sinon --check-certificate false)
+- Seulement les connexions non facturées — booléen — défaut non (false) — Wi-Fi / Ethernet uniquement
+- Roaming — booléen — défaut oui (true)
+- Démarrage automatique — booléen — défaut non (false) — lance l'app au démarrage de l'appareil
+- Gestion de l'alimentation
+- Rester en cours d'exécution — booléen — défaut oui (true) — laisse l'app en arrière-plan
+- Fermer après la fin de tous les téléchargements — booléen — défaut non (false)
+- Garder l'appareil éveillé — booléen — défaut non (false)
+- Télécharger et envoyer seulement en charge — booléen — défaut non (false) — met tous les torrents en pause hors chargeur
+- Contrôle de la batterie — booléen — défaut non (false) — dépend de « seulement en charge » — met en pause si batterie sous le seuil (seuil ignoré en charge)
+- Pourcentage de batterie personnalisé — booléen — défaut non (false) — dépend du contrôle de batterie
+- Valeur du pourcentage personnalisé — curseur, pas de 5 — défaut niveau d'alerte batterie basse du système (config_lowBatteryWarningLevel)
+- Paramètres du proxy — ouvre la sous-page Proxy
+- Mode anonyme — ouvre la sous-page
+- µTP — booléen — défaut oui (true)
+- Afficher les erreurs NAT — booléen — défaut non (false)
+- Connexions sortantes pour le seed — booléen — défaut oui (true)
+- Valider les certificats des trackers HTTPS — booléen — défaut oui (true)
+- Utiliser un port aléatoire — booléen — défaut oui (true) — port de départ aléatoire dans [37000, 57000], port de fin = début + 10
+- Plage de ports (désactivée si port aléatoire): début — défaut 37000; fin — défaut 57010
+- Chiffrement
+- Connexions entrantes — liste: Préférer (0, défaut) / Exiger (1) / Désactivé (2)
+- Connexions sortantes — liste identique — défaut Préférer (0)
+- Filtrage IP
+- Filtrage IP — booléen — défaut non (false)
+- Type de proxy — liste: (Aucun) (0, défaut) / SOCKS4 (1) / SOCKS5 (2) / HTTP (3)
+- Adresse — texte — défaut \"\"
+- Port — nombre — défaut 8080
+- Nécessite une authentification — booléen — défaut non (false)
+- Nom d'utilisateur — texte — défaut \"\" — dépend de l'authentification
+- Mot de passe — mot de passe — défaut \"\" — dépend de l'authentification; mot de passe enregistré en fichier classique
+- Application du proxy différée — booléen — défaut non (false) (interne, applyProxy)
+
+- Default user agent string + Reset default user agent string
+- Update extensions automatically (1/jour, Wi-Fi / réseau non mesuré)
+- ProxySettings: default: MediaSourceProxySettings.Default; preset Disabled: mode DISABLED
+- MediaSourceProxySettings: enabled: off, défaut false; mode: DISABLED, SYSTEM, CUSTOM (SYSTEM si activé sans mode personnalisé)
+- ProxyConfig: url: `http://127.0.0.1:7890`; authorization: null (username, password)
+- DNS-over-HTTPS `KEY_DOH`: `NONE` (défaut), `GOOGLE`, `CLOUDFLARE`, `ADGUARD`, `ZEROMS`
+- Proxy images `KEY_IMAGES_PROXY`: -1 (défaut), wsrv.nl, 0ms.dev
+- Contournement SSL `KEY_SSL_BYPASS`: Oui / Non, défaut Non
+- Miroir auto `KEY_MIRROR_SWITCHING`: Oui / Non, défaut Non
+- Captures d'écran `KEY_SCREENSHOTS_POLICY`: `ALLOW` (défaut), `BLOCK_NSFW`, `BLOCK_INCOGNITO`, `BLOCK_ALL`
+- Mot de passe app; clavier numérique (défaut Non); biométrie (défaut Oui)
+- Notifications: son (système), vibration (défaut Non), LED (défaut Oui)
+- Suggestions: activées (défaut Non), Wi-Fi seulement, exclure NSFW, inclure sources désactivées, notifications, liste noire de tags
+- Avancé: confirmation sortie (défaut Non), raccourcis dynamiques (défaut Oui), mises à jour instables (défaut Non), blocage pubs WebView (défaut Non)
+- Mises à jour auto: intervalle configurable (exemple relevé: 12 heures); Wi-Fi seulement; restrictions en charge, réseau non mesuré
+- Mises à jour: Mises à jour automatiques (Désactivé / Toutes les 12 heures / Tous les jours / Tous les 2 jours / Tous les 3 jours / Chaque semaine); Restrictions (Uniquement en Wi-Fi / Uniquement sur réseau illimité / Lors de la charge); Catégories incluses / exclues; Mises à jour dynamiques par catégorie (Toujours globales / Globales sauf non groupées / Toujours par catégorie); Actualiser automatiquement les métadonnées (oui/non); Exclure si lecture pas encore débutée (oui/non); Exclure si statut « Terminé » (oui/non); Prédiction de la prochaine date de sortie (oui/non); Mise à jour intelligente (oui/non); Badge d'onglet (oui/non); Ne mettre à jour que les séries entièrement vues (oui/non); Saisons: actualiser les saisons (oui/non), mettre à jour les saisons (oui/non)
+- Réseau: Effacer les cookies; Effacer les données WebView; DNS sur HTTPS (DoH, redémarrage requis); Liste d'agents utilisateurs par défaut (modifier); Réinitialiser la liste d'agents utilisateurs
+- Cast: Activer (défaut: oui, redémarrage requis); Proxy (défaut: oui); Port du serveur (défaut: 8091; ports non privilégiés 1025–65535)
+- User-Agent WebView — Android, défaut: `Mozilla/5.0 (Linux; Android 13; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.43 Mobile Safari/537.36`
+- Moteur réseau du lecteur: Système (`SYSTEM`) / OkHttp (`OKHTTP`) / Cronet (`CRONET`) — défaut: `OKHTTP`; visible en debug seulement, release forcée à `OKHTTP` (clé `player_transport`)
+- Décodeur: ExoPlayer Media3 1.7.1, HLS; source de données OkHttp / Cronet / Système (voir Moteur réseau)
+- Cache lecteur: `PlayerCacheDataSourceProvider` / `PlayerDataSourceProvider` (aucun réglage exposé)
+- Restrictions matérielles pour les mises à jour automatiques (sélection multiple, si intervalle > 0): Uniquement en Wi-Fi / Uniquement sur réseau illimité / En charge
+- Utiliser le Réseau Hentai@Home: Tout client (Recommandé) / Port clients par défaut uniquement (si ExHentai actif)
+- DNS sur HTTPS (DoH): −1 (défaut, désactivé); fournisseurs: Cloudflare, Google, AdGuard, Quad9, AliDNS, DNSPod, 360, Quad101, Mullvad, ControlD, Njalla, Shecan, LibreDNS
+
+## 25. Données / Stockage / Sauvegarde / Mises à jour
+
+- Langue de l'app (AppLanguage): SystemDefault, English (en), Arabic (ar), German (de), Spanish (es), French (fr), Hindi (hi), Japanese (ja), Portuguese Brazil (pt-BR), Russian (ru), Simplified Chinese (zh-CN), Ukrainian (uk); redémarrage requis — System
+- Langue de l'app (app_language): Liste des locales prises en charge: en, ar, az, bn-rBD, de, es, fa, hi, in, pt-rBR, ru, tr, uk, zh-rCN, zh-rTW (+ français via réglage langue) — Système (chaîne vide)
+- Sauvegarde automatique (auto_backup_enabled):; écrit le XML dans Backup quand les réglages changent; conservation des 7 derniers fichiers — false
+- Export / import des réglages: Export XML (_settings_AAAAMMJJ_HHMMSS.xml); Import XML (statistiques importés/ignorés/version/erreurs; mots de passe réseau jamais restaurés; redémarrage requis)
+- Exporter les réglages: Action → fichier XML (toutes les préférences + connexions réseau; horodatage d'export)
+- Importer les réglages: Action ← fichier XML (restauration)
+- Sauvegarde / restauration des réglages: Export XML (playerSettings): préférences + base de données + connexions réseau; import
+- Récemment lus (enable_recently_played): — true
+- Effacer l'historique de lecture: confirmation, compteur d'éléments récents
+- Vider le cache des miniatures / de configuration / Supprimer les polices mises en cache: actions (confirmation pour les miniatures)
+- Journalisation verbeuse (verbose_logging): — true sauf en release; Oui en build debug, Non sinon; non (opt-in; avertissements et erreurs toujours visibles)
+- Taille du journal de débogage (debug_log_size_mb): curseur 1–10 Mo — 3
+- Exporter les journaux: infos appareil + tampon de log (limité par debug_log_size_mb); copie les logs à partager avec les développeurs (Dump logs)
+- Mise à jour bêta (update_use_ci_builds): — builds CI (« Beta builds may contain bugs »)
+- Vérification automatique des mises à jour (ui_auto_check_for_updates): — « Check on startup » (masqué si builds CI)
+- Télécharger et installer automatiquement (update_auto_install): — Android S+ seulement (masqué si builds CI)
+- Vérifier les mises à jour maintenant: bouton (écran À propos)
+- Canaux distincts: ABSENTS — seul le basculement bêta/CI existe; canal Experimental supprimé en v3.1.1
+- Vérification auto des mises à jour (auto_update): (vérification au démarrage) — Oui
+- Vérifier les mises à jour: action manuelle (toujours exécutée); intervalle de vérification auto: 1 heure minimum entre deux vérifications automatiques (les versions ignorées restent ignorées; une mise à jour connue s'affiche quand même à la réouverture) — 1 h
+- Journal des modifications des builds preview: Commits entre le build actuel et le plus récent, liens cliquables, note « N commits de plus » au-delà de 20
+- Mise à jour intégrée: Vérification auprès des releases GitHub (canaux stable / preview), version ignorable, vérification au démarrage; sélection de l'APK par architecture
+- Écran Codecs (CodecCapabilitiesScreen): capacités de décodage de l'appareil
+- Informations codec: Écran en lecture seule (codecs disponibles)
+- Écran À propos: version, Hall of Fame, bibliothèques open source (nom, artefact, licence, description, lien)
+- Activer l'activité Media Info (enable_media_info_activity): (apparaît dans le sélecteur d'intentions système; Media Info liste aussi les dates du fichier) — Non
+- Style de notification (notification_style): None (aucune), Media (MediaStyle classique), Progress (centré progression + chapitres, Android 16+ / SDK 36+) — Media
+- Onboarding: Flux de permissions au premier lancement; tutoriel de démonstration optionnel
+- Syncplay: aucun réglage trouvé dans le code
+- Compression vidéo (FFmpeg): aucune occurrence dans le code (seule la compression PNG des captures 0–9 et la qualité existent)
+- Tampon disque (video_buffer_disk_key / bufferDiskMB): Automatique (0), 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 350, 400, 450, 500 Mo — défaut: 0
+- Tampon RAM (video_buffer_size_key / bufferRamMB): mêmes valeurs — défaut: 0
+- Durée du tampon (video_buffer_length_key / bufferTimeSec): Automatique (0), 1 min, 1 min 30 s, 2 min, 2 min 30 s, 3 min, 3 min 30 s, 4 min, 5 min, 6 min, 7 min, 8 min, 9 min, 10 min, 15 min, 20 min, 30 min — valeurs 0, 60, 90, 120, 150, 180, 210, 240, 300, 360, 420, 480, 540, 600, 900, 1200, 1800 s — défaut: 0
+- Vider le cache vidéo (video_buffer_clear_key): action, taille du dossier cache affichée
+- Emplacement de stockage: sélecteur SAF (arborescence de documents)
+- Sauvegarde — Créer: action; Restaurer: action (sélecteur de fichier)
+- Intervalle de sauvegarde auto: Désactivé (0), 6 h, 12 h, 24 h, 48 h, Hebdomadaire (168 h)
+- Nombre de sauvegardes: 1, 2, 3, 4, 5 (si intervalle > 0)
+- Afficher la bannière de progression de restauration
+- Utilisation du stockage: écran d'infos de stockage
+- Afficher la taille des épisodes téléchargés
+- Stockage: écran de stockage
+- Effacer le cache des chapitres: action, taille affichée
+- Effacer auto le cache des chapitres
+- Service de synchronisation: Aucun, SyncYomi, Google Drive
+- SyncYomi — Hôte: champ texte; Clé API: champ texte
+- Google Drive — Connexion / Compte: connexion, déconnexion; Purger les données de synchro: action
+- Synchroniser maintenant: action; Options de synchronisation: écran dédié
+- Intervalle de synchronisation auto: Désactivé (0), 30 min, 1 h, 3 h, 6 h, 12 h, 24 h, 48 h, Hebdomadaire (10080 min)
+- Emplacement de stockage (baseStorageDirectory): sélecteur de dossier (SAF)
+- Créer une sauvegarde: action; Restaurer une sauvegarde: action (sélecteur de fichier)
+- Fréquence de sauvegarde automatique (backupInterval): Désactivé (0), 6 h, 12 h, 24 h, 48 h, Hebdomadaire (168 h)
+- Contenu de la sauvegarde: titres, catégories, épisodes vus / chapitres lus, suivi, historique, infos des séries, extensions, réglages; non inclus: épisodes/chapitres téléchargés, couvertures personnalisées, historique hors bibliothèque
+- Utilisation du stockage: infos de stockage; Stockage: écran dédié
+- Effacer le cache des chapitres: action, taille affichée; Effacer auto le cache des chapitres (autoClearItemCache)
+- Exporter la bibliothèque (CSV): colonnes Titre, Type, Auteur, Artiste (cases à cocher); fichier
+- Cache temporaire de l'app (Temporary App Cache): taille affichée (images, flux, fichiers temporaires)
+- Seuil d'effacement auto (Auto-clear Threshold / imageCacheThresholdGb): curseur 0–8 Go
+- Effacer le cache maintenant (Clear App Cache Now): bouton — types: Cached Images, Torrent Stream Cache, Novel Snapshots, Other Temporary Files
+- Réinitialisation d'usine (Factory Reset): bouton — efface toutes les données (réglages, bibliothèque, téléchargements), irréversible
+- Créer une sauvegarde (Create Backup): bouton — options: Utiliser un mot de passe, Inclure les réglages (défaut: oui), Inclure les jetons d'authentification (défaut: non)
+- Restaurer les données (Restore Data): bouton — redémarrage requis après restauration
+- Tableau de bord de la bibliothèque (Library Dashboard): statistiques par statut, type et service de suivi
+- Sync cloud (Cloud Sync): synchronisation automatique de la bibliothèque vers GitHub Gist (jeton GitHub, nom d'utilisateur, suppression auto des terminés, notifications de sync à la sortie — clés)
+- Preset taille de tampon: default — choix: low, default, high
+- Taille max: low 32 Mio, default 128 Mio, 512 Mio
+- Tampon arrière: low 16 Mio, default 48 Mio, high 128 Mio
+- Preset longueur de tampon: default — choix: low, default, high, max
+- Longueurs: low 15 s, default 60 s, high 120 s, max 300 s
+- Tampon personnalisé: faux — si actif: min 50 s (5–1200), max 60 s (5–1200), début 3 s (1–30), après blocage 5 s (1–60), arrière 30 s (0–120), mémoire 128 Mo (32–2000; max 512 côté player)
+- Cache natif téléphone: faux — 128 Mo, bornes 32–2000
+- Cache disque téléphone: faux — 2 Go, bornes 1–20
+- Analyses avancées — Résumé des données
+- Vérifier les mises à jour (manual_check_update_key): action, version actuelle affichée
+- Mises à jour auto de l'app (auto_update_key / showAppUpdates): — défaut: oui
+- Sauvegarde (backup_key): action Sauvegarder
+- Fréquence de sauvegarde auto (automatic_backup_key): Aucune (0), 3 h (3), 6 h (6), 12 h (12), 24 h (24), 3 j (72), 7 j (168) — valeurs en heures
+- Chemin de sauvegarde (backup_path_key /,): sélecteur de dossier SAF
+- Journal (show_logcat_key): afficher le logcat
+- Intervalle de mise à jour de la bibliothèque (autoUpdateInterval): Jamais (0), 12 h, 24 h, 48 h, 72 h, Hebdomadaire (168 h)
+- Restrictions de mise à jour (autoUpdateDeviceRestrictions, multi-sélection): Wi-Fi seulement, Réseau non facturé, En charge — actif seulement si intervalle > 0
+- Catégories anime à mettre à jour: inclure / exclure (dialogue à 3 états)
+- Catégories manga à mettre à jour: inclure / exclure (dialogue à 3 états)
+- Actualiser les métadonnées (autoUpdateMetadata)
+- Mise à jour intelligente (autoUpdateItemRestrictions, multi-sélection): seulement les entrées complètement lues, seulement les entrées commencées, seulement les non terminées, seulement dans la période de sortie
+- Afficher le nombre de non vus / non lus sur l'onglet Mises à jour (newShowUpdatesCount)
+- Mettre à jour les saisons lors de l'actualisation (updateSeasonOnRefresh)
+- Mettre à jour les saisons lors de la mise à jour de la bibliothèque (updateSeasonOnLibraryUpdate)
+- Vérifier mises à jour (checkForUpdates): — défaut: oui
+- Canal mise à jour (updateChannel): stable, prerelease, alpha — défaut: stable
+- Fichier journal: partager
+- Activer les mises à jour bêta (Enable Beta Updates)
+- Optimisation de la batterie (battery_optimisation_key / batterOptimization): dialogue de demande d'exemption — Téléphone uniquement
+- Statistiques: heatmaps hebdomadaires, affinité par genre, répartition par statut, activité 30 jours, heures de visionnage préférées, titres les plus vus, débit, latence, topologie, santé des extensions, rapport d'extensions (export presse-papiers)
+- Sauvegarde / restauration: feuille sauvegarde, mot de passe si protégée
+- Écrire les journaux dans un fichier (Write Log to File)
+- Export / import: fichier -discover-catalog, liste statique MDBList, IDs pour BingeCat, fichier de collection
+- Recherche de catalogue Stream: recherche par nom, annulation des recherches obsolètes, état de recherche conservé, chargement progressif, mise en cache, actualisation
+- Mises à jour: demander / télécharger / automatique
+- Sauvegarde: réglages / sources / flux / planification / assistant / torrents / téléchargements — clés API jamais exportées
+- Assistant optionnel
+- Intervalle de mise à jour: quotidien / hebdomadaire (défaut) / mensuel
+- Notification de mise à jour
+- Intégrer les métadonnées
+- Mise à jour auto de l'app: défaut oui (true)
+- Canal de mise à jour: Stable / Pre-release
+- Mettre à jour pendant le téléchargement
+- Mise à jour de l'app
+- Ignorer les mises à jour
+- Bêta / nightly
+- Paquets: Python / NodeJS / Deno / FFmpeg / c
+- Méthode d'installation APK: système / shizuku / externe
+- Vérification de mise à jour en arrière-plan
+- Sauvegarde automatique: défaut oui (true)
+- Catégories: réglages / résultats de recherche / téléchargements / file / planifiés / annulés / en erreur / sauvegardés / cookies / modèles / raccourcis / historique de recherche / sources observées
+- Effacer cookies / cache / historique: actions
+- Supprimer le fichier en cas d'erreur: — défaut non
+- Pré-allouer l'espace disque: — défaut oui; Android 5.0+
+- Automatic Check for Updates: (bascule)
+- Check for Updates (action)
+- Download folder: stockage privé de l'app (défaut) / dossier personnalisé SAF
+- Change folder… (sélecteur SAF) / Use default folder (si dossier personnalisé)
+- Dossiers par liste: chaque liste sauvegardée peut avoir son propre dossier de destination (menu de la liste → « Set download folder »; effaçable)
+- Dossiers de sortie par catégorie, fusion insensible à la casse (ex. psp existant réutilisé)
+- Taux de mise à jour — a2_updateRate — SeekBar 1–10 s — défaut 1
+- Nom du multi-profil — name — notifications activées par profil — notificationsEnabled
+- Importer les profils — fichier */* (limite 10 Mo); Exporter les profils — fichier -profiles-<5 car. aléatoires>.json dans Downloads externe
+- Connexion
+- Méthode de connexion — connectionMethod: HTTP / WEBSOCKET
+- Adresse — address (adresse / nom d'hôte, drapeau pays via GeoIP)
+- Port — port (entier)
+- Endpoint — endpoint — défaut /jsonrpc
+- Chiffrement — encryption / serverSsl — booléen — http→https, ws→wss
+- Certificat personnalisé — certificate (X509) — si chiffrement
+- Désactiver la vérification du nom d'hôte — hostnameVerifier — booléen
+- Adresse complète calculée affichée: <protocole>://<adresse>:<port><endpoint>
+- Méthode: NONE / TOKEN / HTTP
+- Token — serverToken — obligatoire si TOKEN
+- Nom d'utilisateur — serverUsername — obligatoire si HTTP
+- Mot de passe — serverPassword — obligatoire si HTTP
+- Condition de connectivité — un UserProfile par condition dans un même multi-profil
+- Type: ALWAYS / WIFI / MOBILE / ETHERNET / BLUETOOTH
+- SSID Wi-Fi — ssids (liste, séparés par) — seulement si WIFI
+- Profil par défaut — isDefault — booléen
+- Profil « In-App downloader » ( local intégré)
+- localhost, port aléatoire 2000–8000, token aléatoire 8 caractères, endpoint /jsonrpc, méthode WEBSOCKET, notifications oui (true)
+- États: service démarré / non démarré / non configuré; démarrage impossible sans permission d'écriture stockage
+- Délai de mise à jour des notifications — updateDelay — entier (secondes) — défaut 1
+- Sauvegarder la session — saveSession — booléen — défaut oui (true)
+- Importer une configuration (depuis un fichier); exporter la configuration; exporter le fichier de session
+- Stockage JSON dans les préférences; appliquées au démarrage du service, après les paramètres codés en dur modifiables, avant ceux non modifiables
+- Service: bouton Démarrer/Arrêter (icônes ), activité TV dédiée (TvActivity, Leanback), menu principal: Options personnalisées / Import-Export / Préférences; binaire embarqué (libc.so)
+- disque POSIX — booléen — défaut non (false) — pour certains systèmes de fichiers de carte SD / pas d'espace d'adressage 64 bits
+- Enregistrer les torrents dans — sélecteur de dossier — défaut dossier de téléchargement par défaut (file://…)
+- Déplacer après le téléchargement
+- Déplacer après le téléchargement — booléen — défaut non (false)
+- Déplacer après le téléchargement dans — sélecteur de dossier — défaut dossier de téléchargement par défaut
+- Enregistrer les fichiers.torrent
+- Enregistrer les fichiers.torrent — booléen — défaut non (false) — enregistrés au démarrage du téléchargement
+- Enregistrer les fichiers.torrent dans — sélecteur de dossier — défaut dossier de téléchargement par défaut
+- Dossier surveillé
+- Dossier surveillé — booléen — défaut non (false) — les.torrent du dossier sont ajoutés automatiquement
+- Dossier à surveiller — sélecteur de dossier — défaut dossier de téléchargement par défaut
+- Supprimer le fichier.torrent après l'ajout — booléen — défaut non (false)
+- Activer le journal — booléen — défaut SESSION_LOGGING (build)
+- Taille max du journal — entier — défaut 10000
+- Nombre max d'entrées de journal stockées — pref_journal_max_stored_entries
+- Filtres du journal: session — défaut oui (true); DHT — défaut non (false); — défaut non (false); — défaut non (false); torrent — défaut non (false)
+- Enregistrer le journal dans — pref_journal_save_log_to; démarrer / arrêter l'enregistrement
+
+- Automatic backup interval: Off, 12 h, 24 h — 12 h sur nouvelle installation; Create backup; Last automatically backed up; sauvegardes conservées: 4 plus récentes; format `.tachibk`; onglets Backup Create / Restore
+- MediaSelectorSettings: showDisabled: on, défaut true; hideSingleEpisodeForCompleted: on, défaut true; preferSeasons: on, défaut true; autoEnableLastSelected: on, défaut true; preferKind: null; fastSelectWebKind: on, défaut true; fastSelectWebLowTierToleranceDuration: 5 s; enableImageCaptchaAutoSolve: on, défaut true; webSearchCacheTtl: 6 h; rememberManualSelection: on, défaut true
+- Sauvegarde page: dossier configurable; demander à chaque fois; JPEG ou PNG
+- Cacher les scores: oui / non
+- Verrouillage biométrique (Jamais / Toujours); Verrouiller en cas d'inactivité (oui/non); Cacher le contenu des notifications (oui/non); Mode discret (oui/non; cache le contenu au changement d'appli, bloque les captures d'écran)
+- Intervalle de saut (bureau seul, pas 1 s / 0,1 s) — défauts stockage: Touche I `10.0`; Touche J `-10.0`; Flèche gauche `-2.0`; Flèche droite `2.0`
+- Réinitialiser: Notifications / Historique / Caches (redémarrage forcé) / Réglages
+- Restaurer une sauvegarde (fichier)
+- Fréquence de sauvegarde: Désactivé / Toutes les 6 heures / Toutes les 12 heures (défaut) / Tous les jours / Tous les 2 jours / Chaque semaine
+- Exporter la liste des librairies (action)
+- Cacher le contenu des notifications (défaut: non)
+- Sauvegarde et restauration: Créer une sauvegarde; Restaurer une sauvegarde (formats,,,); Fréquence de sauvegarde: Désactivé, Toutes les 6 heures, Toutes les 12 heures, Quotidiennement, Tous les 2 jours, Hebdomadairement; Emplacement de sauvegarde automatique: dossier au choix; Chiffrer les sauvegardes: oui/non, défaut non (mot de passe); Niveau de compression: curseur 0–9, défaut = niveau par défaut de la bibliothèque (Deflate)
+- Maintenance de la bibliothèque: actions de maintenance
+- Affichage: Ignorer les entailles en plein écran: oui/non, défaut oui (Android 9+); Cacher les contrôles à l'ouverture du lecteur: oui/non, défaut non; Afficher le volume en pourcentage: oui/non, défaut oui; Afficher la barre d'état avec les contrôles: oui/non, défaut non; Réduire les animations du lecteur: oui/non, défaut non; Délai avant de cacher les contrôles du lecteur: 500 / 1000 / 1500 / 2000 / 2500 / 3000 / 3500 / 4000 (défaut) / 4500 / 5000 ms; Opacité du panneau: curseur 0–100 %, défaut 60 %
+- Désactiver la fonction d'optimisation de la batterie: action (facilite les MAJ et sauvegardes en arrière-plan)
+
+## 26. Sécurité / Confidentialité
+
+- Verrouiller avec la biométrie: (si authentification supportée)
+- Verrouiller quand inactif: Toujours (0), 1, 2, 5, 10 min, Jamais (-1) (dépend du précédent)
+- Masquer le contenu des notifications
+- Écran sécurisé: liste des modes
+- Verrouiller avec la biométrie (useAuthenticator): — actif seulement si authentification supportée
+- Verrouiller quand inactif (lockAppAfter): Toujours (0), 1, 2, 5, 10 min, Jamais (-1) — actif seulement si biométrie activée
+- Masquer le contenu des notifications (hideNotificationContent)
+- Écran sécurisé: liste selon
+- Verrouillage app (appLockHash): code PIN, hash — défaut: vide
+- Verrouillage biométrique (appLockBiometric):, si code défini — défaut: non
+- Délai verrouillage (appLockDelay): 0, 1, 2, 5, 10, never (minutes) — défaut: 1
+- Mode incognito (incognito): — défaut: non
+- Bloquer modifications incognito: — défaut: non
+- Masquer le contenu adulte (Hide Adult Content): (défaut: true)
+- Mode incognito (Incognito Mode): clé présente — valeur non vérifiée
+- Bloquer les cookies tiers: — défaut oui
+- Moteur de recherche: DuckDuckGo / Google / Bing / Brave / Startpage / Ecosia
+- Page d'accueil: URL
+
+- Require unlock: biométrie, off, défaut false; Lock when idle: `lock_app_after`, défaut 0; Hide notification content: on/off; Secure screen: ALWAYS, INCOGNITO, NEVER
+- Incognito global `KEY_INCOGNITO_MODE`: défaut Non; auto NSFW `KEY_INCOGNITO_NSFW`: `TriStateOption`, défaut `ASK`
+- Incognito; écran sécurisé; verrouillage app
+- Export bibliothèque: CSV / liste, titre / auteur / artiste
+- Analyses et rapports d'erreur: Oui / Non
+- Agent utilisateur: personnalisable, réinitialisable
+- Effacer données WebView; effacer cookies
+- Journalisation détaillée; infos débogage; vider journaux d'erreur; infos version / appareil
+- Optimisation batterie; lien Don't-kill-my-app
+- Profil affichage ICC; seuil bitmap matériel; interdire noms fichiers non ASCII; décoder bandes longues avec SSIV2
+- Maintenance: actualiser couvertures bibliothèque, réinitialiser indicateurs lecteur, mettre à jour titres bibliothèque
+- Réinitialiser réglages; guide onboarding
+- Notes par entrée; couverture personnalisée; partage d'entrée
+- Minuteur d'inactivité: on / off — défaut: off (`false`, clé `player_inactive_timer`); verrouille l'écran après 1 h sans activité
+- Nécessite un déverrouillage (biométrie, si prise en charge; défaut: non)
+- Verrouiller en cas d'inactivité: Toujours (défaut) / 1 / 2 / 5 / 10 minutes / Jamais (si verrouillage actif)
+- Mode discret: Toujours / Mode navigation privée (défaut) / Jamais
+- Envoyer les logs de crash (défaut: oui)
+- Autoriser l'analyse (défaut: oui)
+- Type de chiffrement: AES-256 / AES-128 / Chiffrement ZIP standard (si protection active)
+- Définir / changer le mot de passe CBZ (actions)
+- Verrouillage de l'application: oui/non (demande l'authentification biométrique ou de l'appareil pour changer); Délai du verrouillage (si activé): Immédiatement (0 min, défaut), 1 / 2 / 5 / 10 minutes, Au lancement seulement (−1)
+- Jours de verrouillage biométrique: tous les jours par défaut (`0x7F`); Modifier les heures de verrouillage (plages horaires par jour)
+- Chiffrer la base de données: oui/non, défaut non (redémarrage requis; mot de passe SQL)
+- Analyses et logs de crash (Firebase): Crashlytics oui/non, Analytics oui/non
+
+## 27. Notifications
+
+- Notifications par service: réglages propres à chaque service
+- Alertes sources (sourceAlerts)
+- Ignorer non commencées (sourceSkipUnstarted)
+- Ignorer non vues (sourceSkipUnseen)
+- Gérer abonnements sources: liste abonnements
+- Vérifier maintenant: action
+- Commentaires — alertes: — défaut: oui
+- Commentaires — intervalle: minutes — défaut: 5
+- Commentaires — activés (commentsEnabled): — défaut: oui
+- Commentaires — alertes (commentsAlerts): — défaut: oui
+- Alertes activité (activityAlerts): — défaut: non
+- Portée: médias et jeux (pas les appels, sonneries, notifications)
+- Notifications de progression / fin
+- Fin / échec: — défaut oui
+- Vibration: — défaut oui
+- Heures silencieuses: 22:00-07:00
+- Notification permanente de premier plan
+- Fenêtre de progression / notification: bureau seulement
+- Service de premier plan Android: canal _service, LOW, autoRunOnBoot oui (true), allowWakeLock / WiFiLock oui (true), notification Android 13+, API 21
+- Notification de progression: — défaut oui
+- Notification de fin: — défaut oui
+- Notification en attente: — défaut oui
+- Jouer un son: — défaut oui
+- Son de notification: sonnerie système par défaut (modifiable)
+- Voyant LED: — défaut oui
+- Couleur du voyant LED: couleur primaire de l'app (défaut)
+- Activer le service de notification — a2_enableNotifications — booléen — défaut oui (true)
+- Types de notification — a2_selectedNotifications — multi-choix — valeurs: START (début), PAUSE, STOP, COMPLETE, ERROR, BTCOMPLETE (torrent terminé) — défaut: tous
+- Démarrer le service de notification au démarrage — a2_enableNotificationsAtBoot — booléen — défaut oui (true)
+- Service de premier plan (id notification 42, canal foreground), action « Arrêter le service »; mode par téléchargement (GID) via Messenger
+- Sur Android 26+, les sous-réglages son / sonnerie / LED / vibration de la notification de fin disparaissent (canaux de notification système)
+
+- NotificationSettings: showAnnouncementDot: on, défaut true; showReportResults: on, défaut true; showAccountSecurity: on, défaut true; showCommentReplies: on, défaut true; excludedTypes: ensemble de types exclus
+- Notifications: nouveaux épisodes / activités
+- Notifications push: intervalles de vérification — valeurs non relevées
+- Marquer comme lues automatiquement: oui / non
+- Tout marquer comme lu: bouton
+- Raison du changement de données média: affichée
+- Image d'aperçu: dans les notifications système
+- Partager les rapports de plantage (oui/non); Rapports détaillés (oui/non, redémarrage requis); Masquer les en-têtes sensibles dans les journaux (oui/non, redémarrage requis); Informations de débogage; Guide de premier lancement; Notifications; Désactiver l'optimisation de la batterie (oui/non)
+- Image dans l'image (PiP, si l'appareil le permet): Activer (défaut: oui); Notifications d'épisode en PiP (défaut: oui); PiP à la sortie (défaut: non); Remplacer par le précédent (défaut: non)
+- Générales (nouvelles séries, vidéos YouTube): on / off — défaut: on (`true`, clé `notifications.all`)
+- Service (projet, mise à jour de l'app): on / off — défaut: on (`true`, clé `notifications.service`)
+- Guide de premier lancement; Notifications (gestion des notifications)
+
+## 28. IA
+
+- Recherche de modèles IA: liste des modèles par fournisseur (OpenAI, Anthropic, Groq, OpenRouter, Together, OpenCode Zen, OpenAI-compatible custom); modèle sélectionné (par fournisseur) / modèles disponibles
+- Fournisseur (ai_provider): OpenCode, Groq, OpenAI, Anthropic, OpenRouter, Together — OpenCode
+- Clés API par fournisseur: ai_opencode_api_key, ai_groq_api_key, ai_openai_api_key, ai_anthropic_api_key, ai_openrouter_api_key, ai_together_api_key — « »
+- URL de base OpenAI (ai_openai_base_url): vide = endpoint officiel OpenAI — « »
+- Fournisseurs IA: OpenAI, Anthropic, Groq, OpenRouter, Together, OpenCode Zen, OpenAI-compatible custom (liste des modèles par fournisseur)
+- Traduction IA des sous-titres: voir §8.2
+- Génération de sous-titres par la parole (Whisper): expérimental, fournisseurs cloud ou hors-ligne
+- Activer les fonctions IA
+- Fournisseur de modèle IA: Google Gemini, DeepSeek V4 (officiel), OpenCode Zen, LiteRouter, TokenReply, OpenAI (ChatGPT), Anthropic (Claude), OpenRouter, Together AI, Groq
+- Clé API du fournisseur actif: champ texte (Gemini: plusieurs clés séparées par virgules, rotation)
+- Modèle personnalisé (override): champ texte (sauf Gemini)
+- Assistant de diagnostic — Activer l'assistant
+- Assistant — Ingérer les journaux d'erreurs
+- Assistant — Prompt système personnalisé: champ multi-lignes (vide = défaut)
+- Précédent (pref_media_previous): Aucun, Chercher,, Basculer (défaut), Personnalisé
+- (pref_media_playpause): Aucun, (défaut), Personnalisé
+- Suivant (pref_media_next): Aucun, Chercher,, Basculer (défaut), Personnalisé
+- Commentaires — intervalle (commentsPollMinutes): minutes — défaut: 5
+- Intervalle activité (activityPollMinutes): minutes — défaut: 4
+- AI Picks: recommandations IA
+- Recherche de modèles: découverte dynamique de modèles (, voir section 7;: correctif AI Picks documenté)
+- Sélecteur de processeur LLM: Gemini, Groq (inférence rapide), autres
+- Assistant IA: conversationnel, lit les journaux d'erreurs et les traces, analyse la bibliothèque, recommandations personnalisées, résumés de versions (Groq, Gemini)
+- Recommandations IA: sur chaque page de détails
+- Fournisseurs: OpenAI, Anthropic, OpenAI-compatible, OpenRouter, Groq, Ollama, LM Studio
+- Clé: stockée localement, jamais synchronisée
+- Envoi: titres regardés, par nom uniquement, après consentement
+- Correspondance: contre TMDB, titres inventés écartés
+- Recherche de sous-titres: traduction IA des sous-titres (Gemini, DeepL, OpenAI-compatible, Google Translate, Google Traduction gratuite)
+
+## 29. Outils de recherche
+
+- Outil: Détail
+- Recherche floue (FuzzySearch): Recherche approximative dans les réglages et les médias
+- Recherche de fichiers: sélecteur de fichiers (TV: télécommande, grandes lignes, focus visible, Retour = dossier parent; Search filtre le dossier courant; Grant access / System picker)
+- Recherche de casque AutoEq: « Headphone or measurement source », recherche, « No matching headphones », « Choose headphones »
+- Recherche de paroles en ligne: LRCLIB (+ sources locales/embarquées); qualité d'horodatage: Word-synced, Partly word-synced, Line-synced, Plain text
+- Recherche: Globale; recherche dans les réglages; recherche dans la timeline (Audiobookshelf)
+- Installer la pré-release (install_prerelease_key): action — version stable uniquement
+- Installateur APK (apk_installer_key / apkInstaller): Installateur de paquets (0), Legacy (1)
+- Restaurer (restore_key): action Restaurer
+- Forks: écran
+- Supprimer journaux: action
+- Recherche dans les réglages: écrans, recherche plein texte des réglages
+- Recherche avancée:, défaut: oui — voir §6
+- Suggestions de recherche:, défaut: oui — voir §6
+- Filtre de qualité de recherche: 16 qualités, voir §6
+- Recherche d'extensions: texte + filtres langue / type, voir §7
+- Tester les extensions: voir §7
+- Recherche dans les réglages du lecteur: même recherche, écrans indexés: Lecteur interne, Gestes, Décodeur, Sous-titres, Audio, Avancé
+- Recherche de modèles IA: liste dynamique par fournisseur (§18)
+- Recherche dans le planning: recherche d'anime dans les sources depuis le planning
+- Filtres de recherche (sources): filtres par source, recherche sauvegardée en flux, tri des résultats
+- Activer le geste de recherche horizontale (pref_gesture_horizontal_seek): (oui)
+- Afficher la seekbar pendant la recherche (pref_show_seekbar): (non)
+- Durée d'intro par défaut (pref_default_intro_length): 0–255 s (85 s); 0 = bouton +85s désactivé
+- Durée de saut (pref_skip_length_preference): 30, 20, 10 (défaut), 5, 3, 0 s (0 = désactivé)
+- Recherche fluide (pref_player_smooth_seek): oui/non (non)
+- Recherche dans les réglages: icône Recherche en haut de l'écran Réglages; recherche dans les réglages du lecteur (icône Recherche, écran Lecteur)
+- Recherche globale: onglet Parcourir — recherche globale sur les sources
+- Recherche dans la bibliothèque: filtres et tri par onglet Anime / Manga (détail des filtres non lu dans les fichiers de préférences)
+- Recherche d'épisodes / chapitres: liste des épisodes dans le lecteur, liste des chapitres dans l'entrée
+- Recherche dans les réglages: recherche plein texte, toutes catégories, recherche par catégorie
+- Recherche globale: écran recherche, filtres, tri
+- Recherche de sources: correspondance closest / exact, source auto
+- Identification anime par capture: SauceNAO, clé API
+- Recherche de sous-titres en ligne: recherche en ligne, sélection auto par langue
+- Recherche dans la bibliothèque: tri listOrder / score / title / updated / progress / released / average, inversé
+- Recherche de modèles / services: sélecteur de service, ordre et masquage des services
+- Recherche dans les réglages: recherche plein texte sur toutes les catégories — chaque réglage a des tags de recherche
+- Recherche dans la bibliothèque: titres, dossiers, playlists, récents; historique de recherche (searchHistory)
+- Recherche de sous-titres en ligne: langue préférée + traduction auto (§6)
+- Recherche de casque / polices: non — absent
+- Mise en page: vertical (défaut = grille) — choix: vertical, horizontal
+- Source actuelle seulement: vrai
+- Style de recherche TV: new — choix: new, classic
+- Filtres mémorisés: type de contenu, audio, statut, tri, genre; décennie conservée mais inutilisée
+- Filtre contenu: all, anime, movies & series
+- Filtre audio: any, subbed, dubbed
+- Filtre statut: any, ongoing, completed
+- Tri: best match, newest, title A–Z, title Z–A
+- Portées de recherche: library , sources
+- Filtres de métadonnées (browse): type, genre, statut, tri popularity / score / trending / newest / title
+- Mention légale (legal_notice_key): texte
+- Mode hors ligne (offlineMode): auto, off, always — défaut: auto
+- Action fermeture (closeAction, bureau): quit, whenBusy, always — défaut: whenBusy
+- Navigation manette (gamepadNav): — défaut: oui
+- Partager analyses (shareAnalytics): — défaut: oui
+- Ouvrir liens dans l'app: réglages liens système
+- Commentaires — règles vues (commentsRulesSeen): — défaut: non
+- Types activité muets (activityMutedKinds): texte — défaut: vide
+- Mode Bridge (Bridge Mode): JNI, Sidecar — Desktop uniquement; redémarrage requis
+- SubtitleHub (6 sources agrégées)
+- Hybride (les deux fusionnés)
+- Champ de recherche de sous-titres en ligne modifiable
+- Résultats en temps réel (fusion SubHub + Wyzie)
+- Recherche sensible à l'épisode (saison + épisode conservés dans le pipeline de lecture)
+- Piste secondaire affichable
+- Formats: SRT, ASS, WebVTT, TTML, SAMI, SubViewer, MicroDVD, MPL2 — dans le fichier ou à côté — y compris VTT dans MKV / WebM
+- Recherche globale: 1 requête, tous les fournisseurs installés, en simultané
+- Recherche par fournisseur: 1 fournisseur sélectionné
+- Portée: films, séries, anime, dessins animés, direct, sports
+- Résultats: affiche, description, épisodes, regroupés par extension
+- Types de médias: films, séries, anime, autres
+- Filtres: genre, année de sortie, popularité, numéro d'épisode, numéro de saison
+- Liste d'épisodes par titre, avec numéro d'épisode et de saison
+- Filtre: numéro d'épisode, numéro de saison
+- Genres: inclusion, exclusion
+- Tags: inclusion, exclusion, rang minimum de tag
+- Format: TV, TV_SHORT, MOVIE, SPECIAL, OVA, ONA, MUSIC, MANGA, NOVEL, ONE_SHOT
+- Statut: FINISHED, RELEASING, NOT_YET_RELEASED, CANCELLED, HIATUS
+- Saison: WINTER, SPRING, SUMMER, FALL
+- Année: année de saison, année de début, plage de dates de début
+- Pays d'origine: JP, KR, CN, TW
+- Score: minimum, maximum, moyenne
+- Épisodes: minimum, maximum
+- Durée: minimum, maximum
+- Chapitres: minimum, maximum
+- Volumes: minimum, maximum
+- Sur la liste: onList (oui / non)
+- Licencié: isLicensed, licensedBy
+- Tri: POPULARITY_DESC, SCORE_DESC, TRENDING_DESC, FAVOURITES_DESC, START_DATE_DESC, START_DATE, TITLE_ROMAJI, TITLE_ENGLISH, EPISODES_DESC, UPDATED_AT_DESC, SEARCH_MATCH
+- Recherche dynamique des réglages
+- Cartes de personnages
+- Plus de 40 langues
+- Réglage: Réglages → Contenu et préférences → Langue
+- Types de recherche: ANIME, MANGA, CHARACTER, STAFF, STUDIO, USER
+- Saisie: anti-rebond 500 ms après la frappe
+- Historique récent: persistant, effaçable
+- Pagination: défilement infini
+- Tri: options de tri AniList
+- Année: année de saison
+- Pays: JP, KR, CN, TW
+- Genres: inclusion, exclusion, avec recherche dans les pastilles
+- Tags: inclusion, exclusion, avec recherche dans les pastilles, genres / tags en cache
+- Contenu adulte: oui / non
+- Filtre: pas dans la liste (not-in-list, AniList)
+- Application: réinitialise la page à 1, relance la requête
+- Personnages: par nom
+- Staff: par nom (réalisateurs, scénaristes, animateurs, doubleurs)
+- Studios: par nom (studios d'animation, producteurs)
+- Utilisateurs: par nom d'utilisateur
+- Fiches: personnages (description, sexe, date de naissance, médias, doubleurs), staff (biographie, métiers, médias, personnages doublés), studios (studio d'animation oui / non, œuvres populaires)
+- Calendrier de diffusion: calendrier de sortie manga, calendrier anime
+- Compteur non vus sur les cartes
+- Prochain épisode: date et heure de diffusion
+- Identification d'anime à partir d'une capture d'écran
+- Utilisateurs: recherche par nom
+- Personnages: recherche par nom
+- Studios: recherche par nom
+- Staff: recherche par nom, informations staff étendues
+- Calendrier de diffusion en temps réel
+- Notifications: nouveaux épisodes / chapitres
+- Modes: Streaming, Manga, Novel (sources et lecteur propres à chaque mode)
+- Portée: anime, films, séries, manga, light novels
+- Calendrier: disponible depuis Recherche
+- Onglets de détails: Aperçu, Épisodes
+- Sélecteur de version d'épisode
+- Page de visionnage portrait: vidéo, liste d'épisodes, description, contrôles
+- Réglages → Vérifier les mises à jour (vérifie les releases GitHub, mise à jour directe)
+- Recherche globale: toutes les sources installées, en une fois
+- Recherche par source: 1 source
+- Portée: anime, manga, dessins animés, séries
+- Onglets: Anime, Manga, Mises à jour, Parcourir, Plus
+- AnimeFilter.Header: en-tête, sans état
+- AnimeFilter.Separator: séparateur, sans état
+- AnimeFilter.Select: sélection unique, état = index
+- AnimeFilter.Text: texte libre, état = chaîne
+- AnimeFilter.CheckBox: case à cocher, état = booléen
+- AnimeFilter.Group: groupe de filtres
+- Exemples: genres, statut, types
+- Passage: getFilterList, puis searchAnimeRequest avec l'état des filtres
+- Filtres: non lus, téléchargés, commencés, suivis
+- Filtre: scanlator
+- Recherche unifiée: plusieurs sources en simultané
+- Portée: anime, films
+- Lignes par défaut: Populaire, Récent (depuis les sources)
+- Recherche enregistrée: voir 7.2
+- Recherches sauvegardées: requête mot-clé + configuration de filtres, épinglée en ligne de flux auto-actualisée
+- Filtres de ligne: genre, année, état, type
+- Tri des lignes: glisser-déposer
+- Emplacement: onglet principal, section de navigation
+- Catégories de flux: sections personnalisées, ordre par glisser-déposer
+- Onglet Flux unifié: dernières entrées, recherches enregistrées, plusieurs sources
+- Filtrage de franchise: strict, préserve l'ordre de visionnage
+- Relations officielles: intégrées, filtrage et ordre de visionnage
+- Note MIXED: option de note dans les sources
+- Pré-chargement de l'épisode suivant: résolution des liens en arrière-plan
+- Mémoire du flux préféré: hébergeur et qualité préférés par anime
+- Fournisseurs multiples: multi-provider
+- Découverte dynamique des modèles
+- Architecture de bascule 3 niveaux
+- Invite système personnalisée: remplace le comportement par défaut de l'assistant
+- Calendrier À venir: sorties à venir
+- Mise à jour planifiée: par catégorie, Wi-Fi uniquement (option)
+- Recherche multi-sources: manga, anime, novel
+- Recherche par source: filtres AnimeFilter (Select, Text, CheckBox, Group)
+- Onglet Flux: recherches enregistrées, lignes
+- Fusion d'entrées: titres fusionnés
+- Base: / SY
+- Écran Recherche: mode accueil, champ dans la barre de navigation, carrousel héros, lignes de catalogue
+- Portée: films, séries, anime
+- Préparation des flux à l'avance: recherche des flux à l'ouverture de la page de détails, à la mise en surbrillance d'un élément Continuer à regarder, expiration configurable
+- Recherche: extra search, isRequired (faux / vrai)
+- Requête: search=terme, transmise au gestionnaire de catalogue
+- Texte: search
+- Tag: tag_in, tag_not_in, catégorie de tag, rang minimum de tag
+- Année de saison: seasonYear
+- Année de début: startDate, plage de dates de début
+- Score: averageScore, averageScore_greater, averageScore_lesser, minimum, maximum
+- Popularité: minimum, maximum
+- Durée d'épisode: minimum, maximum
+- Licencié: isLicensed, licensedBy, service de streaming
+- Adulte: isAdult
+- Sur la liste: onList
+- Texte: par nom
+- Fiche: description, sexe, date de naissance, médias, doubleurs
+- Fiche: biographie, métiers, médias, personnages doublés
+- Fiche: studio d'animation oui / non, œuvres populaires
+- Texte: par nom d'utilisateur
+- Listes publiques: statut, score, progression, relectures, dates de début / fin, notes, listes personnalisées
+- Statistiques: par genre, tag, format, année, studio, staff, doubleur
+- Calendrier de diffusion: horaires des épisodes
+- Filtres: épisodes à venir, 1 anime, fenêtre de temps
+- Tri: le plus proche d'abord
+- Recherche films: query, page, language, region, include_adult, year
+- Recherche séries: query, page, language, first_air_date_year, include_adult
+- Recherche personnes: query, page, language, include_adult
+- Recherche collections: query, page, language
+- Recherche multi: query, page, language, include_adult; media_type (movie, tv, person)
+- sort_by: popularity.desc, popularity.asc, vote_average.desc, vote_average.asc, primary_release_date.desc, primary_release_date.asc, revenue.desc, revenue.asc, title.asc, title.desc
+- without_genres: IDs
+- with_crew: IDs
+- with_companies: IDs
+- without_keywords: IDs
+- with_people: IDs
+- with_original_language: code ISO 639-1
+- vote_average_gte, vote_average_lte
+- vote_count_gte, vote_count_lte
+- primary_release_year
+- primary_release_date_gte, primary_release_date_lte
+- release_date_gte, release_date_lte
+- with_release_type
+- include_adult, include_video
+- Recherche globale: options par appui long dans les résultats
+- Recherche vocale
+- Sections: films, séries groupées par série et saison
+- Recherche de bandes-annonces: onglet Bandes-annonces (Yo)
+- Modes d'accès aux fichiers: Storage Access Framework, MediaStore, accès hérité
+- Affichage fichiers: lignes, tuiles avec image fixe, colonnes sur écran large
+- Recherche par nom de fichier: sur tout l'appareil
+- Recherche AutoEq: par modèle de casque
+- Base AutoEq: 2 000+ modèles, 5 000+ profils (selon la source)
+- Recherche AutoEq: par modèle de casque, via aeq.timschneeberger.me
+- Recherche de paroles: Genius
+- Partage: paroles
+- Recherche de paroles: NetEase Cloud Music, Musixmatch, LRCLIB, Spicy Lyrics, Apple Music (connexion requise)
+- Aperçu: avant application
+- Paroles mot à mot: NetEase Cloud Music, Kugou, QQ Music
+- Détection: média en cours, paroles synchronisées flottantes
+- Recherche de paroles: par auteur, titre, quelques mots de la chanson
+- Recherche: titre en cours d'écoute sur l'appareil
+- Sauvegarde: locale
+- téléchargements, section Téléchargements
+- source locale, fichiers sur l'appareil
+- source locale, dossier sélectionné
+- source locale AnimeLocalSource
+- / Just+ Player: navigateur de fichiers, MediaStore, Storage Access Framework
+- Zoom texte: 80–200 %
+- Mode bureau
+- Politique pop-up
+- Navigation privée
+- Commande personnalisée
+- Miniature
+- Mode débogage
+- Mode privé
+- Désactiver l'aperçu
+- Playlist
+- SponsorBlock
+- Convertir: MP3 / M4A
+- Vidéo: Qualité / Compatibilité
+- Résolution vidéo: meilleure / 2160p / 1440p / 1080p / 720p / 480p / 360p / la plus basse
+- Intégrer la miniature
+- Remuxer MKV
+- Clip vidéo
+- Modèles de commande personnalisée: + texte libre
+- Masquer les miniatures
+- Clé API Yo: texte
+- Locale: 238 pays
+- Moteur de recherche: ytsearch / ytsearchmusic / scsearch / bilisearch / etc.
+- Vérification du presse-papiers
+- Suggestions de recherche
+- Commandes supplémentaires: + texte
+- Forcer les images clés (keyframes)
+- PO tokens
+- Arguments d'extracteur: + texte
+- disable.info.json
+- Pas de playlist plate (no flat playlist)
+- Réinitialiser les préférences: action
+- Langue: système + 23
+- Lancer au démarrage: Windows / Linux seulement
+- Arrière-plan iOS: iOS seulement
+- À propos
+- Analytique: — défaut oui (true)
+- Notifier les nouvelles versions: — défaut oui (true)
+- Extraction auto: Go — défaut non / modèle Dart — défaut oui
+- Supprimer après extraction
+- Réessais illimités: — défaut non / Max réessais 0–100 — défaut 5
+- Activer: — défaut non
+- Écoute: 127.0.0.1:9999; tcp; token
+- MCP: — défaut non
+- Webhook: — défaut non
+- ExtraConfig: + texte
+- Pas de navigateur intégré
+- Guide (ouvre le projet GitHub); About nueex; version affichée (ex. v1.0)
+- Desktop Site: — défaut non
+- Search engine: Google / Bing / DuckDuckGo
+- Mode nuit — nightMode — booléen — défaut non (false)
+- Vérifier la version au démarrage — a2_runVersionCheckAtStartup — booléen — défaut oui (true)
+- Options rapides — a2_quickOptionsMixed (actif), a2_globalQuickOptions / a2_quickOptions (dépréciés) — sous-ensemble d'options choisi par l'utilisateur, affiché en tête
+- Options globales — getGlobalOptions / changeGlobalOptions
+- Options rapides — sous-ensemble défini par l'utilisateur
+- Mode nuit — nightMode — booléen
+- Démarrer au démarrage — startAtBoot — booléen — défaut non (false) — BootCompletedReceiver (ACTION_BOOT_COMPLETED)
+- Démarrer à l'ouverture de l'app — startWithApp — booléen — défaut non (false)
+- Début de la session courante — currentSessionStart — horodatage (durée de session affichée)
+- Autoriser l'origine « * » — allowOriginAll — booléen — défaut non (false) — en-tête Access-Control-Allow-Origin: *
+- Options personnalisées — customOptions — objet JSON clé/valeur (sans valeur par défaut)
+- Ajouter / modifier / supprimer une option — paire clé + valeur (le préfixe -- est retiré à la saisie)
+- Si saveSession: --input-file <fichier session> + --save-session <fichier session>
+
+- Open shared text and search requests
+- OneshotActionConfig: deleteSearchTagTip: on, défaut true; horizontalScrollTip: on, défaut true; metadataMigratedFor408: off; metadataMigratedFor411: off; needReLoginAfter500: on, défaut true
+- Bibliothèque / Recherche: collections (Mes collections), recherche avec mode NSFW ci-dessus, progression épisodes, titres originaux
+- NSFW `KEY_DISABLE_NSFW`: Oui / Non, défaut Non
+- Navigateur interne, Cloudflare / CAPTCHA, connexion aux sources
+- Multi-sélection, recherche, ouvrir une entrée au hasard; historique (suppression par entrée, tout effacer)
+- Recherche globale toutes sources; requêtes sauvegardables (1.10.0)
+- Recherche bibliothèque; en-têtes catégories avec nombre filtré
+- Parcourir: sources, sources épinglées, Populaire / Derniers, filtre langue, masquer résultats déjà dans bibliothèque
+- Filtres par source: genre, statut, tri; filtre par équipe de scanlation; masquer source au balayage
+- Extensions: installées / mises à jour disponibles / disponibles; installer, mettre à jour, tout mettre à jour; filtre langue; drapeau NSFW; confiance par extension, révocation
+- Dépôts extensions: ajouter, activer, supprimer; `index.min.json` / `index.pb`
+- Installation extensions: ancienne, installateur paquet, Shizuku, privée; contournement onboarding si Shizuku installé
+- Source locale: dossier appareil; CBZ, ZIP, RAR, CBR, EPUB; dossiers d'images
+- Migration: source → source, éléments à conserver, révision correspondances; migration auto par lot
+- Recherche dans la liste: oui
+- Explorer: recherche / saison / tendance / recommandations
+- Tri recherche: par date de fin
+- Filtre StaffDetails: type de média
+- Recommandations: ajouter une recommandation
+- Détails média: tags repliables / activité récente / chooser service de musique pour OP / ED
+- Double appui: Gauche (Aucun / Rechercher / Lecture-Pause / Basculer / Personnalisé; défaut: Rechercher); Centre (Aucun / Lecture-Pause / Personnalisé; défaut: Lecture-Pause); Droite (Aucun / Rechercher / Lecture-Pause / Basculer / Personnalisé; défaut: Rechercher)
+- Commandes multimédias: Précédent (défaut: Basculer); Lecture/Pause (défaut: Lecture-Pause); Suivant (défaut: Basculer); options par touche: Aucun / Rechercher / Lecture-Pause / Basculer / Personnalisé; touches personnalisées: double appui gauche `0x10001`, centre `0x10002`, droite `0x10003`, média précédent `0x10004`, média lecture `0x10005`, média suivant `0x10006`
+- Bibliothèque: Continue Watching, Planning List, sections d'accueil, calendrier de diffusion sub / dub, flux de sorties
+- Années: puces multi-sélection
+- Saisons: puces multi-sélection
+- Terminés seulement: on / off — défaut: off (`false`, `onlyCompleted`)
+- Favoris: liste, recherche dans les favoris, suppression, raccourci, badge de mise à jour des épisodes
+- Afficher les titres japonais dans les résultats de recherche (défaut: non, si actif)
+- Afficher les catégories vides dans la recherche (défaut: non)
+- À propos. Recherche de paramètres intégrée.
+- Autre: Ouvrir les liens externes avec: Défaut du système + navigateurs installés (Linux seulement); Afficher l'astuce de recherche par double appui: oui/non, défaut oui; Afficher l'utilisation de la mémoire: oui/non; Afficher l'écran de bienvenue: relance l'onboarding
+- Recherche en cours: Activer le geste de recherche horizontale: oui/non, défaut oui; Afficher la barre de recherche lors de la recherche: oui/non, défaut non; Longueur par défaut du saut d'intro: roue 0–255 s, défaut 85 s; Durée de saut par double tap: 30 / 20 / 10 (défaut) / 5 / 3 s, Désactiver (0); Activer la recherche précise: oui/non, défaut non (ne se limite pas aux images-clés: plus précis, plus lent)
+
+## 30. Captures / Thermique / Divers
+
+- Captures — format (screenshot_format): PNG, WEBP; PNG, JPG, JPEG, WebP; PNG player_snapshot_<horodatage>.png dans — PNG
+- Captures — inclure les sous-titres (include_subtitles_in_snapshot): — false
+- Captures — modèle de nom (screenshot_template): texte, variables: %f titre/fichier, %p position (s), %Y %m %d, %H %M %S, %wH %wM %wS %wT heure murale — player_snapshot_%Y%m%d_%H%M%S
+- Captures — qualité (screenshot_quality): 1–100; 0–100 — 90
+- Captures — compression PNG (screenshot_png_compression): 0–9; entier — 7
+- Captures — WebP sans perte (screenshot_webp_lossless, si WEBP): — false
+- Captures — dossier (last_snapshot_folder_id) / (screenshot_folder_uri): sélecteur de dossier, −1 = aucun; URI — −1 / « »
+- ThermalMonitor: Échantillonne la marge thermique toutes les 10 s pendant la lecture
+- Budget shader ambiant adaptatif: Marge ≥ 0,80: sans plafond; 0,60–0,80: max 12; 0,40–0,60: max 8; < 0,40: max 4 (Éco); toujours ≤ budget configuré par l'utilisateur (ex. 24)
+- Bridage Anime4K: Rétrogradation/désactivation quand la marge thermique < 40 %
+- Optimisation sondage arrière-plan: Intervalle de sondage de position doublé quand les contrôles sont masqués (−50 % de réveils JNI)
+- Sondage des stats: Boucle de 1 s → 2 s quand la lecture est en pause
+- Taux de rafraîchissement dynamique: Adapte le taux de rafraîchissement de l'écran au fps de la vidéo (README) — non vérifié (aucun réglage nommé trouvé)
+- Garde thermique automatique pour Anime4K: Pas de garde thermique automatique dans le code (seul un avertissement textuel en 4K); pas de limitation automatique autre que anime4k_in_4k off par défaut
+- Raccourcis clavier: éditables par groupe et par action
+- Ignorer la batterie
+- Médiathèque
+- Widget: titre; vitesse totale; Tout mettre en pause; Ajouter le lien copié; actualisation max 1×/s
+- `open-ani/` — v6.4.1, 2026-11-18, AGPL-3.0, 22 276 étoiles, Android / iOS / Windows / macOS / Linux
+- `null2264/` — v1.10.2, Apache-2.0, Android 8.0+
+- `axiel7/-android` — v1.6.3, 2026-09-26, GPL-3.0
+- `jakepurple13/` — nightly 2026-10-01, Apache-2.0
+- `-project/-app` (le repo `-project/` n'existe pas) — v1.8.1+39, release v1.8.1, 2024-01-19, Android / Windows / Web
+- `RockinChaos/` — v6.1.4, fork v5.5.10, Windows / Mac / Linux / Android 7.0+ / Android TV 7.0+
+- `jobobby04/` — 1.13.2, 2026-07-13, Android 8.0+
+- `-app/` — v1.14.1, 2026-07-17, Android 8.0+
+- `kodjodevf/` — code lu 0.9.97+130, release v0.9.97, 2026-11-20, Flutter, Android / iOS / macOS / Linux / Windows
+- DebugSettings / AnalyticsSettings: fichiers présents, aucun réglage utilisateur listé
+- AnimeWorldTV: Android TV seulement
+- OtakuManager: voir tous les favoris des applications — connexion requise — Jetpack Compose pur, sans XML
+- Mode AMOLED: faux par défaut
+- Utiliser la palette: activé / désactivé — colore l'écran de détails si possible
+- Afficher tout l'écran: activé / désactivé
+- Ignorer SSL: activé / désactivé
+- Clé API TMDB: texte libre — défaut: `` (vide)
+- Langue: `be` / `en` / `es` / `fr` / `hu` / `hi` / `id` / `ja` / `pl` / `ru` / `ryu` / `uk` / `zh` / `zhHant` — défaut: `en`
+- Vérifier automatiquement les mises à jour: on / off — défaut: on (`true`)
+- NSFW: on / off — défaut: off (`false`)
+- Enregistrer le journal: on / off — défaut: on (`true`)
+- Exporter le journal: fichier `.log`
+- Fenêtre du journal d'extension: on / off (bureau seul)
+- Taille de fenêtre (bureau): défaut: `1280,720`
+- À propos: vérification de mise à jour (version affichée), liens Github / Telegram / Site web / F-Droid, contributeurs
+- Données locales (Isar): Favoris, Historique, TMDB, détails — pas d'écran de réglage dédié
+- Action de fermeture: Invite (`Prompt`) / Réduire (`Minimize`) / Fermer (`Close`) — défaut: `Prompt` (hors Android)
+- Complexité des requêtes: Complexe (`Complex`, lent) / Simple (`Simple`, rapide) — défaut: `Complex`
+- Gestion des réglages: Importer depuis le presse-papiers (JSON) / Exporter vers le presse-papiers / Réinitialiser par défaut
+- Niveaux de toasts: Tous (`All`) / Avertissements / Succès (`Warnings / Successes`) / Erreurs (`Errors`) / Aucun (`None`) — défaut: `All`
+- Infos app et appareil: copier dans le presse-papiers
+- Sortie du journal: copier (hors Android)
+- Ordre inversé des épisodes: on / off — défaut: off (`false`, clé `episodes_is_reverse`)
+- Qualité vidéo: 480p (`SD`) / 720p (`HD`) / 1080p (`FULLHD`) — défaut: `SD` (480p, clé `player_quality`)
+- Version (stable / aperçu), Nouveautés, Licences open source
+
+
+## 31. Danmaku / Commentaires en surimpression
+
+- pauseVideoOnEditDanmaku: on, défaut true
+- DanmakuSettings: useGlobal: null; sendColor: `0xFFFFFF` (blanc); sendLocation: NORMAL (défaut)
+- Affichage: Position: Top, Floating (défilement), Bottom (interrupteurs); Display Area: 0.25–1.0; Font Size: échelle 0.4–2.0; Speed: 0.5–2.0; Opacity: 0.2–1.0; Style: NORMAL, OUTLINED; Color: danmaku colorés on/off; Regex Filters: interrupteur principal + gestion des filtres
+- Sources danmaku: serveur danmaku public + sources réseau; filtrage cloud
+- MediaCacheSettings: enabled: off, défaut false; maxCountPerSubject: 1; mostRecentOnly: off, défaut false; mostRecentCount: 8; saveDir: null; danmakuCacheStrategy: DON_NOT_CACHE, CACHE_ON_COLLECTION_DOING_MEDIA_PLAY, CACHE_ON_MEDIA_CACHE (défaut)
+

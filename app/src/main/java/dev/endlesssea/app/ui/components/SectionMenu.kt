@@ -29,19 +29,17 @@ val LocalSectionMenu = staticCompositionLocalOf { SectionMenuActions() }
 @Composable
 fun SectionMenuButton(icon: ImageVector? = null, home: Boolean = false) {
     val actions = LocalSectionMenu.current
-    val hide by UiTuning.hideFab.collectAsState()
-    val scale by UiTuning.fabScale.collectAsState()
-    val lift by UiTuning.fabLift.collectAsState()
-    val wide by UiTuning.fabWide.collectAsState()
     var expanded by remember { mutableStateOf(false) }
-    if (hide) return
-    Box(Modifier.padding(bottom = lift.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
-        Box(Modifier
-            .then(if (wide) Modifier.height(48.dp).width(84.dp) else Modifier.size(48.dp))
-            .clip(if (wide) androidx.compose.foundation.shape.RoundedCornerShape(18.dp) else CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .testTag("section_menu_button")
-            .clickable { expanded = true }, contentAlignment = Alignment.Center) {
+    Box {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .testTag("section_menu_button")
+                .clickable { expanded = true },
+            contentAlignment = Alignment.Center,
+        ) {
             if (home) {
                 Image(
                     painterResource(actions.logo),

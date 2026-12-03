@@ -97,6 +97,7 @@ class ExtensionsViewModel @Inject constructor(
         prefs.setLanguagePriority(languages)
     }
     val showNsfw = prefs.showNsfw
+    fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)
 
     private val _uiState = MutableStateFlow(ExtensionsUiState())
     val uiState: StateFlow<ExtensionsUiState> = _uiState

@@ -76,7 +76,13 @@ class TorrentService : Service() {
                     else -> error("Aucun torrent fourni")
                 }
                 val preferred = magnet?.let { runCatching { parseMagnet(it).fileIndex }.getOrNull() }
-                session.run(meta, allowMobile, isWifi(this@TorrentService), preferred) { progress ->
+                session.run(
+                    meta = meta,
+                    allowMobile = allowMobile,
+                    onWifi = isWifi(this@TorrentService),
+                    preferredFileIndex = preferred,
+                    isNetworkAllowed = { allowMobile || isWifi(this@TorrentService) },
+                ) { progress ->
                     TorrentHub.update(progress)
                     val label = progress.error ?: "${progress.phase} · ${percent(progress)}"
                     val manager = getSystemService(NotificationManager::class.java)

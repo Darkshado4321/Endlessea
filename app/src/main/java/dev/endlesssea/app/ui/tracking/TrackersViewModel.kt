@@ -209,6 +209,24 @@ class TrackersViewModel @Inject constructor(
         }
     }
 
+    fun connectLocal() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(busy = true, notice = null, isErrorNotice = false)
+            val res = repo.connectDetailed(id = "LOCAL")
+            val name = res.getOrNull()
+            _uiState.value = _uiState.value.copy(
+                busy = false,
+                editing = null,
+                notice = if (name != null) {
+                    "LocalList activé ($name)."
+                } else {
+                    res.exceptionOrNull()?.message ?: "Activation LocalList impossible."
+                },
+                isErrorNotice = name == null,
+            )
+        }
+    }
+
     fun verifyAccount(id: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(verifyingService = id, notice = null)

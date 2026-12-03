@@ -36,6 +36,10 @@ data class PublicMediaMetadata(
 object MetadataEnricher {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private const val UA = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+    private const val CACHE_TTL_MS = 15L * 60L * 1000L
+
+    private data class CachedMeta(val meta: PublicMediaMetadata, val timestamp: Long)
+    private val resolveCache = java.util.concurrent.ConcurrentHashMap<String, CachedMeta>()
 
     suspend fun resolve(
         http: OkHttpClient,
@@ -45,6 +49,11 @@ object MetadataEnricher {
         needEpisodes: Boolean = true,
     ): PublicMediaMetadata? = withContext(Dispatchers.IO) {
         val cleanTitle = dev.endlesssea.app.skip.cleanPlaybackTitle(title).ifBlank { title.trim() }
+        val cacheKey = "${cleanTitle.lowercase()}|${existingIds["anilist"]}|${existingIds["mal"]}|${existingIds["imdb"]}|$needMediaMeta|$needEpisodes"
+        val now = System.currentTimeMillis()
+        resolveCache[cacheKey]?.takeIf { now - it.timestamp < CACHE_TTL_MS }?.let { cached ->
+            return@withContext cached.meta
+        }
         var anilistId = existingIds["anilist"]?.toIntOrNull()
             ?: existingIds["anilist_id"]?.toIntOrNull()
         var malId = existingIds["mal"]?.toIntOrNull()
@@ -183,7 +192,10 @@ object MetadataEnricher {
             rating = rating,
             trailerUrl = trailerUrl,
             episodes = episodes,
-        )
+        ).also { resolved ->
+            if (resolveCache.size > 200) resolveCache.clear()
+            resolveCache[cacheKey] = CachedMeta(resolved, System.currentTimeMillis())
+        }
     }
 
     suspend fun searchAniList(http: OkHttpClient, query: String): List<TrackerSearchHit> = withContext(Dispatchers.IO) {
@@ -308,10 +320,20 @@ object MetadataEnricher {
             .header("Accept", "application/json")
             .header("User-Agent", UA)
             .build()
-        val body = http.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) return null
-            res.body?.string()
-        } ?: return null
+        val body = runCatching {
+            repeat(2) { attempt ->
+                http.newCall(req).execute().use { res ->
+                    if (res.code == 429 && attempt == 0) {
+                        val waitMs = (res.header("Retry-After")?.toLongOrNull() ?: 1L).coerceIn(1L, 3L) * 1000L
+                        Thread.sleep(waitMs)
+                        return@use
+                    }
+                    if (res.isSuccessful) return@runCatching res.body?.string()
+                    return@runCatching null
+                }
+            }
+            null
+        }.getOrNull() ?: return null
         val data = JSONObject(body).optJSONObject("data") ?: return null
         data.optJSONObject("Media")?.let { return it }
         val pageArr = data.optJSONObject("Page")?.optJSONArray("media") ?: return null
@@ -332,9 +354,17 @@ object MetadataEnricher {
             .header("Accept", "application/vnd.api+json, application/json")
             .header("User-Agent", UA)
             .build()
-        http.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) null else res.body?.string()
+        repeat(2) { attempt ->
+            http.newCall(req).execute().use { res ->
+                if (res.code == 429 && attempt == 0) {
+                    val waitMs = (res.header("Retry-After")?.toLongOrNull() ?: 1L).coerceIn(1L, 3L) * 1000L
+                    Thread.sleep(waitMs)
+                    return@use
+                }
+                return@runCatching if (!res.isSuccessful) null else res.body?.string()
+            }
         }
+        null
     }.getOrNull()
 
     private fun cleanDescription(raw: String?): String? {

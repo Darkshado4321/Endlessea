@@ -317,7 +317,7 @@ private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiSt
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Police de l'application"), style = MaterialTheme.typography.bodyLarge)
             Text(
-                t("Polices téléchargées à la volée (Google Fonts) — nécessite Internet au 1er affichage."),
+                t("Polices embarquées adaptées à l'écran (aucun téléchargement réseau requis)."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

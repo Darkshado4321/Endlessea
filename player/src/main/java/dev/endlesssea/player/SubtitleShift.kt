@@ -16,15 +16,15 @@ import java.io.File
  */
 internal object SubtitleShift {
 
-    /** Lit un fichier local (content:// ou file://). */
+    /** Lit un fichier local (content:// ou file://) avec détection automatique d'encodage. */
     fun readText(context: Context, uri: String): String? = runCatching {
         val u = Uri.parse(uri)
-        when (u.scheme) {
-            "content" -> context.contentResolver.openInputStream(u)
-                ?.bufferedReader()?.use { it.readText() }
-            "file", null -> File(u.path ?: uri).takeIf { it.isFile }?.readText()
+        val bytes = when (u.scheme) {
+            "content" -> context.contentResolver.openInputStream(u)?.use { it.readBytes() }
+            "file", null -> File(u.path ?: uri).takeIf { it.isFile }?.readBytes()
             else -> null
-        }
+        } ?: return@runCatching null
+        dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
     }.getOrNull()
 
     /**

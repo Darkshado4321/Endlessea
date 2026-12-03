@@ -1,0 +1,660 @@
+package dev.endlesssea.app.ui.home
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import dev.endlesssea.app.SafeAsyncImage
+import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.MediaCard
+import dev.endlesssea.app.ui.components.UiTuning
+import dev.endlesssea.app.ui.details.LanguageMatch
+import dev.endlesssea.app.ui.local.LocalVideoThumbnail
+import dev.endlesssea.app.ui.search.SearchItemUi
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun HomeQuickShortcutsRow(
+    onOpenForYou: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenTrackers: () -> Unit,
+    onOpenExtensions: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HomeShortcutChip(t("Pour vous"), Icons.Filled.AutoAwesome, "home_chip_foryou", onOpenForYou)
+        HomeShortcutChip(t("Calendrier"), Icons.Filled.CalendarMonth, "home_chip_calendar", onOpenCalendar)
+        HomeShortcutChip(t("Historique"), Icons.Filled.History, "home_chip_history", onOpenHistory)
+        HomeShortcutChip(t("Trackers"), Icons.Filled.BookmarkAdded, "home_chip_trackers", onOpenTrackers)
+        HomeShortcutChip(t("Extensions"), Icons.Filled.Extension, "home_chip_extensions", onOpenExtensions)
+    }
+}
+
+@Composable
+private fun HomeShortcutChip(
+    label: String,
+    icon: ImageVector,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+        leadingIcon = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        },
+        label = {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            labelColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = false,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+    )
+}
+
+@Composable
+internal fun FeaturedBanner(
+    items: List<SearchItemUi>,
+    autoScroll: Boolean,
+    onClick: (String) -> Unit,
+    onPlay: (String) -> Unit,
+    onAdd: (String) -> Unit,
+) {
+    val pager = rememberPagerState(pageCount = { items.size })
+
+    LaunchedEffect(autoScroll, items.size) {
+        if (!autoScroll || items.size < 2) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(310.dp)
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(26.dp)),
+    ) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            val item = items[page]
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = item.bannerUrl ?: item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clickable { onClick(item.id) },
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.14f),
+                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.90f),
+                                ),
+                            ),
+                        ),
+                )
+                LanguageMatch.shortBadge(item.subtitle)?.let { badge ->
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xCC0A0E18),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    ) {
+                        Text(
+                            badge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        t(item.title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
+                    if (!blurb.isNullOrBlank()) {
+                        Text(
+                            blurb,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.90f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { onPlay(item.id) },
+                            modifier = Modifier.testTag("home_banner_play_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("Ouvrir"), maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { onAdd(item.id) },
+                            modifier = Modifier.testTag("home_banner_add_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xBD0A0E18),
+                                contentColor = Color.White,
+                            ),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("Ajouter"), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            repeat(items.size.coerceAtMost(8)) { i ->
+                Box(
+                    Modifier
+                        .width(if (i == pager.currentPage) 18.dp else 7.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.42f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PosterPeekCarousel(items: List<SearchItemUi>, onClick: (String) -> Unit) {
+    val pager = rememberPagerState(pageCount = { items.size })
+    HorizontalPager(
+        state = pager,
+        contentPadding = PaddingValues(horizontal = 48.dp),
+        pageSpacing = 12.dp,
+    ) { page ->
+        val item = items[page]
+        Column(Modifier.fillMaxWidth().clickable { onClick(item.id) }) {
+            Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp))) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Text(
+                t(item.title),
+                Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PortraitCarousel(items: List<SearchItemUi>, onClick: (String) -> Unit) {
+    val cardGap by UiTuning.cardGap.collectAsState()
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(cardGap.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        items(items, key = { it.id }) { item ->
+            MediaCard(item = item, onClick = { onClick(item.id) })
+        }
+    }
+}
+
+@Composable
+fun MediaRow(
+    title: String,
+    items: List<SearchItemUi>,
+    onMediaClick: (String) -> Unit,
+    iconUrl: String? = null,
+    onSeeAll: (() -> Unit)? = null,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                if (iconUrl != null) {
+                    SafeAsyncImage(
+                        url = iconUrl,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    t(title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (onSeeAll != null) {
+                TextButton(onClick = onSeeAll) {
+                    Text(t("Tout voir"), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(UiTuning.cardGap.collectAsState().value.dp),
+        ) {
+            items(items, key = { it.id }) { item ->
+                MediaCard(item = item, onClick = { onMediaClick(item.id) })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EmptyHome(onBrowseExtensions: () -> Unit) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(24.dp),
+    ) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.size(32.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                t("Aucune extension installée"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                t("Endless Sea ne contient aucune source en dur. Ajoutez un dépôt d'extensions pour commencer."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = onBrowseExtensions,
+                modifier = Modifier.testTag("home_empty_extensions_button"),
+            ) {
+                Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(t("Ouvrir Extensions"), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProviderRow(
+    title: String,
+    subtitle: String,
+    iconUrl: String? = null,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (iconUrl != null) {
+                SafeAsyncImage(url = iconUrl, contentDescription = null, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.padding(8.dp))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    t(title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    t(subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ContinueWatchingRow(
+    items: List<ContinueItemUi>,
+    onContinue: (ContinueItemUi) -> Unit,
+    onOpenDetails: (ContinueItemUi) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+) {
+    var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
+    Column {
+        Text(
+            t("Reprendre la lecture"),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        val cardStyle by UiTuning.historyCardStyle.collectAsState()
+        if (cardStyle == "bootiful") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(UiTuning.cardGap.collectAsState().value.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    ContinueWatchingCard(
+                        item = item,
+                        onOpenDetails = { onOpenDetails(item) },
+                        onPlay = { onContinue(item) },
+                        onRequestDelete = { pendingDelete = item },
+                    )
+                }
+            }
+        } else {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
+                    ContinueWatchingLine(
+                        item = item,
+                        frosted = cardStyle == "frosted",
+                        onOpenDetails = { onOpenDetails(item) },
+                        onPlay = { onContinue(item) },
+                        onRequestDelete = { pendingDelete = item },
+                    )
+                }
+            }
+        }
+    }
+    pendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(t("Supprimer de l’historique ?")) },
+            text = { Text("« ${item.title} » sera retiré de l’historique. Le fichier ou l’épisode ne sera pas supprimé.") },
+            confirmButton = {
+                TextButton(onClick = { onDeleteHistory(item.episodeId); pendingDelete = null }) {
+                    Text(t("Supprimer"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(t("Annuler")) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ContinueWatchingCard(
+    item: ContinueItemUi,
+    onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    var menuOpen by remember(item.id) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Box {
+        Column(Modifier.width(116.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(162.dp)
+                    .clip(shape)
+                    .combinedClickable(onClick = onOpenDetails, onLongClick = { menuOpen = true }),
+            ) {
+                when {
+                    !item.thumbUrl.isNullOrBlank() -> AsyncImage(
+                        model = item.thumbUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    item.localVideoUri != null -> LocalVideoThumbnail(
+                        uri = item.localVideoUri,
+                        bytes = 0L,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                val percent = (item.progress * 100).toInt().coerceIn(0, 100)
+                if (percent in 1..99) {
+                    Text(
+                        "$percent%",
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.68f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { item.progress },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.25f),
+                    drawStopIndicator = {},
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                t(item.title),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = onPlay,
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.fillMaxWidth().height(34.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, t("Lire"), Modifier.size(16.dp))
+                val episode = episodePill(item.subtitle)
+                if (episode.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(episode, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (item.mediaId.isNotBlank()) {
+                DropdownMenuItem(text = { Text(t("Ouvrir la fiche")) }, onClick = { menuOpen = false; onOpenDetails() })
+            }
+            DropdownMenuItem(text = { Text(t("Supprimer de l’historique")) }, onClick = { menuOpen = false; onRequestDelete() })
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingLine(
+    item: ContinueItemUi,
+    frosted: Boolean,
+    onOpenDetails: () -> Unit,
+    onPlay: () -> Unit,
+    onRequestDelete: () -> Unit,
+) {
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenDetails)
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(width = 72.dp, height = 40.dp).clip(RoundedCornerShape(8.dp))) {
+                when {
+                    !item.thumbUrl.isNullOrBlank() -> AsyncImage(item.thumbUrl, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    item.localVideoUri != null -> LocalVideoThumbnail(item.localVideoUri, 0L, Modifier.fillMaxSize())
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t(item.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(item.remainingLabel, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, t("Lire"), tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = onRequestDelete) { Icon(Icons.Filled.Delete, t("Supprimer"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    if (frosted) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) { rowContent() }
+    } else {
+        rowContent()
+    }
+}
+
+private fun episodePill(subtitle: String): String {
+    val season = Regex("(?i)\\bS(\\d+)").find(subtitle)?.groupValues?.get(1)
+    val episode = Regex("(?i)épisode\\s*(\\d+)").find(subtitle)?.groupValues?.get(1)
+        ?: Regex("(?i)\\bE(\\d+)").find(subtitle)?.groupValues?.get(1)
+    return when {
+        season != null && episode != null -> "S$season E$episode"
+        episode != null -> "E$episode"
+        else -> ""
+    }
+}

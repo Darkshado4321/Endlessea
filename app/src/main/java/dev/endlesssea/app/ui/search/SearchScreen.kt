@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -98,6 +99,7 @@ fun SearchScreen(
             androidx.compose.runtime.mutableStateOf(false)
         }
         var imageSearch by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var showDiscoveryDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
         val history by viewModel.searchHistory.collectAsState()
         GlassCard(
@@ -116,7 +118,7 @@ fun SearchScreen(
                         if (state.query.isNotEmpty()) {
                             IconButton(
                                 onClick = { viewModel.onQueryChange("") },
-                                modifier = Modifier.testTag("search_clear_button"),
+                                modifier = Modifier.size(48.dp).testTag("search_clear_button"),
                             ) {
                                 Icon(Icons.Filled.Clear, contentDescription = t("Effacer"))
                             }
@@ -134,13 +136,13 @@ fun SearchScreen(
                 )
 
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     IconButton(
                         onClick = { imageSearch = true },
-                        modifier = Modifier.testTag("search_image_button"),
+                        modifier = Modifier.size(48.dp).testTag("search_image_button"),
                     ) {
                         Icon(Icons.Filled.Image, contentDescription = t("Depuis une image"))
                     }
@@ -149,6 +151,13 @@ fun SearchScreen(
                             viewModel.onQueryChange(title)
                         }
                     }
+                    androidx.compose.material3.FilterChip(
+                        selected = showDiscoveryDialog || state.discoveryResults.isNotEmpty(),
+                        onClick = { showDiscoveryDialog = true },
+                        leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("search_discovery_button"),
+                        label = { Text(t("Découverte"), maxLines = 1, softWrap = false) },
+                    )
                     androidx.compose.material3.AssistChip(
                         onClick = { showSourcePicker = true },
                         modifier = Modifier.testTag("search_sources_chip"),
@@ -156,6 +165,8 @@ fun SearchScreen(
                             Text(
                                 if (excluded.isEmpty()) t("Sources : toutes")
                                 else "${t("Sources")} : ${excluded.size} désactivée(s)",
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         },
                     )
@@ -247,6 +258,27 @@ fun SearchScreen(
             }
         }
 
+        if (showDiscoveryDialog) {
+            SearchDiscoveryDialog(
+                filter = state.discoveryFilter,
+                onUpdateFilter = viewModel::updateDiscoveryFilter,
+                onDiscover = { viewModel.discoverCatalog() },
+                onReset = viewModel::clearDiscoveryResults,
+                onDismiss = { showDiscoveryDialog = false },
+            )
+        }
+
+        SearchDiscoveryResultsStrip(
+            loading = state.discoveryLoading,
+            hits = state.discoveryResults,
+            onSelectTitle = { title ->
+                viewModel.onQueryChange(title)
+                viewModel.submitQuery(title)
+                keyboard?.hide()
+            },
+            onClear = viewModel::clearDiscoveryResults,
+        )
+
         if (state.loading) {
             if (state.results.isEmpty()) dev.endlesssea.app.ui.components.CatalogLoadingSkeleton()
             else dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.padding(8.dp))
@@ -323,7 +355,7 @@ fun SearchScreen(
                             )
                             IconButton(
                                 onClick = { viewModel.onQueryChange(pastQuery) },
-                                modifier = Modifier.size(40.dp).testTag("search_history_fill_$index"),
+                                modifier = Modifier.size(48.dp).testTag("search_history_fill_$index"),
                             ) {
                                 Icon(
                                     Icons.Filled.NorthWest,
@@ -334,7 +366,7 @@ fun SearchScreen(
                             }
                             IconButton(
                                 onClick = { viewModel.removeHistoryQuery(pastQuery) },
-                                modifier = Modifier.size(40.dp).testTag("search_history_remove_$index"),
+                                modifier = Modifier.size(48.dp).testTag("search_history_remove_$index"),
                             ) {
                                 Icon(
                                     Icons.Filled.Close,

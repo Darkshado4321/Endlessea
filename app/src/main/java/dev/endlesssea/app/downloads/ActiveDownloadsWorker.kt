@@ -46,13 +46,20 @@ object DownloadWorkCoordinator {
     internal fun engine(): DownloadEngine? = engineRef?.get()
     internal fun dao(): DownloadsDao? = daoRef?.get()
 
-    fun enqueueOrRefresh(context: Context) {
+    fun enqueueOrRefresh(context: Context, wifiOnly: Boolean = true) {
         runCatching {
+            val constraints = androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(
+                    if (wifiOnly) androidx.work.NetworkType.UNMETERED
+                    else androidx.work.NetworkType.CONNECTED,
+                )
+                .build()
             val request = OneTimeWorkRequestBuilder<ActiveDownloadsWorker>()
+                .setConstraints(constraints)
                 .addTag(TAG_ACTIVE_DOWNLOADS)
                 .build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }
