@@ -36,11 +36,32 @@ class EndlessSeaApp : Application() {
 
     @Inject lateinit var extensionLoader: dev.endlesssea.extensions.loader.ExtensionLoader
 
+    @Inject lateinit var batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.bind(downloadEngine, database.downloadsDao())
+        dev.endlesssea.downloader.DownloadWorkerBridge.bind(downloadEngine)
+        val policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
+        batteryScheduler.updatePolicy(
+            dev.endlesssea.downloader.BatteryAwarePolicy(
+                enabled = prefs.batteryOptimization.value || prefs.net.downloadRequireBatteryNotLow.value,
+                pauseInPowerSaveMode = true,
+                minBatteryPct = policy.minBatteryPct,
+                requiresCharging = policy.requiresCharging,
+                requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
+                autoResumeOnRecovery = prefs.autoResume.value,
+            ),
+        )
+        batteryScheduler.start()
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleBatteryMonitor(
+            context = this,
+            minBatteryPct = policy.minBatteryPct,
+            requiresCharging = policy.requiresCharging,
+            requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
+        )
         // Reconcile restored preferences/launcher overrides after an update or Android backup restore.
         appLogoManager.select(prefs.appLogo.value)
         // §diagnostic : journaliser les plantages AVANT tout le reste
@@ -130,6 +151,15 @@ class EndlessSeaApp : Application() {
             runCatching {
                 // Service au premier plan UNIQUEMENT s'il reste des tâches : sinon
                 // Android afficherait une notification « file » vide.
+                val policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
+                val scheduled = runCatching { database.downloadsDao().scheduledTasks() }.getOrDefault(emptyList())
+                if (scheduled.isNotEmpty()) {
+                    dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleOffPeak(
+                        this@EndlessSeaApp,
+                        policy = policy.copy(offPeakOnly = true),
+                    )
+                    downloadEngine.runScheduledDue()
+                }
                 val pending = database.downloadsDao().schedulable() + database.downloadsDao().stalled()
                 if (pending.isNotEmpty() && dev.endlesssea.app.net.MobileData.allowed(this@EndlessSeaApp)) {
                     // Recover inside the foreground service. An in-process queue is killed
@@ -137,7 +167,7 @@ class EndlessSeaApp : Application() {
                     dev.endlesssea.downloader.DownloadService.start(this@EndlessSeaApp, downloadEngine)
                     dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
                         this@EndlessSeaApp,
-                        wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                        policy = policy,
                     )
                 }
             }.onFailure { e ->

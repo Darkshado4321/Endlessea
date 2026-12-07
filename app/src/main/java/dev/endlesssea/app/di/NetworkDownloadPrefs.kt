@@ -32,7 +32,57 @@ class NetworkDownloadPrefs(private val p: SharedPreferences) {
 
     private val _downloadRequireCharging = MutableStateFlow(p.getBoolean("dl_require_charging", false))
     val downloadRequireCharging: StateFlow<Boolean> = _downloadRequireCharging
-    fun setDownloadRequireCharging(v: Boolean) { p.edit().putBoolean("dl_require_charging", v).apply(); _downloadRequireCharging.value = v }
+    fun setDownloadRequireCharging(v: Boolean) {
+        p.edit().putBoolean("dl_require_charging", v).putString("dl_power_profile", dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id).apply()
+        _downloadRequireCharging.value = v
+        _downloadPowerProfile.value = dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id
+    }
+
+    private val _downloadRequireBatteryNotLow = MutableStateFlow(p.getBoolean("dl_require_battery_not_low", true))
+    val downloadRequireBatteryNotLow: StateFlow<Boolean> = _downloadRequireBatteryNotLow
+    fun setDownloadRequireBatteryNotLow(v: Boolean) {
+        p.edit().putBoolean("dl_require_battery_not_low", v).putString("dl_power_profile", dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id).apply()
+        _downloadRequireBatteryNotLow.value = v
+        _downloadPowerProfile.value = dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id
+    }
+
+    private val _downloadRequireStorageNotLow = MutableStateFlow(p.getBoolean("dl_require_storage_not_low", true))
+    val downloadRequireStorageNotLow: StateFlow<Boolean> = _downloadRequireStorageNotLow
+    fun setDownloadRequireStorageNotLow(v: Boolean) {
+        p.edit().putBoolean("dl_require_storage_not_low", v).putString("dl_power_profile", dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id).apply()
+        _downloadRequireStorageNotLow.value = v
+        _downloadPowerProfile.value = dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM.id
+    }
+
+    private val _downloadPowerProfile = MutableStateFlow(
+        dev.endlesssea.downloader.DownloadPowerProfile.of(p.getString("dl_power_profile", null)).id,
+    )
+    val downloadPowerProfile: StateFlow<String> = _downloadPowerProfile
+    fun setDownloadPowerProfile(profileId: String) {
+        val profile = dev.endlesssea.downloader.DownloadPowerProfile.of(profileId)
+        val policy = dev.endlesssea.downloader.DownloadConstraintPolicy.forProfile(
+            profile = profile,
+            offPeakOnly = _downloadScheduleEnabled.value,
+            startHour = _downloadScheduleStartHour.value,
+            endHour = _downloadScheduleEndHour.value,
+        )
+        p.edit()
+            .putString("dl_power_profile", profile.id)
+            .apply()
+        _downloadPowerProfile.value = profile.id
+        if (profile != dev.endlesssea.downloader.DownloadPowerProfile.CUSTOM) {
+            p.edit()
+                .putBoolean("dl_require_charging", policy.requiresCharging)
+                .putBoolean("dl_require_battery_not_low", policy.requiresBatteryNotLow)
+                .putBoolean("dl_require_storage_not_low", policy.requiresStorageNotLow)
+                .putInt("dl_min_battery", policy.minBatteryPct)
+                .apply()
+            _downloadRequireCharging.value = policy.requiresCharging
+            _downloadRequireBatteryNotLow.value = policy.requiresBatteryNotLow
+            _downloadRequireStorageNotLow.value = policy.requiresStorageNotLow
+            _downloadMinBattery.value = policy.minBatteryPct
+        }
+    }
 
     private val _downloadScheduleEnabled = MutableStateFlow(p.getBoolean("dl_schedule_enabled", false))
     val downloadScheduleEnabled: StateFlow<Boolean> = _downloadScheduleEnabled
@@ -188,4 +238,19 @@ class NetworkDownloadPrefs(private val p: SharedPreferences) {
         val end = _downloadScheduleEndHour.value
         return if (start <= end) hourOfDay in start until end else (hourOfDay >= start || hourOfDay < end)
     }
+
+    fun buildConstraintPolicy(
+        wifiOnly: Boolean,
+        allowMobileData: Boolean,
+    ): dev.endlesssea.downloader.DownloadConstraintPolicy = dev.endlesssea.downloader.DownloadConstraintPolicy(
+        requiresUnmeteredNetwork = wifiOnly && !allowMobileData,
+        requiresCharging = _downloadRequireCharging.value,
+        requiresBatteryNotLow = _downloadRequireBatteryNotLow.value,
+        requiresStorageNotLow = _downloadRequireStorageNotLow.value,
+        minBatteryPct = _downloadMinBattery.value,
+        offPeakOnly = _downloadScheduleEnabled.value,
+        offPeakStartHour = _downloadScheduleStartHour.value,
+        offPeakEndHour = _downloadScheduleEndHour.value,
+        powerProfile = dev.endlesssea.downloader.DownloadPowerProfile.of(_downloadPowerProfile.value),
+    )
 }

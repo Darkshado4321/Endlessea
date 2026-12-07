@@ -75,12 +75,12 @@ object HttpClients {
         // souvent 10-20 URLs du même domaine, se retrouvait sérialisée. On élargit
         // le dispatcher et le pool, et on échoue plus vite sur un hôte mort.
         val dispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 96
-            maxRequestsPerHost = 24
+            maxRequests = 128
+            maxRequestsPerHost = 32
         }
         val builder = OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectionPool(okhttp3.ConnectionPool(32, 5, TimeUnit.MINUTES))
+            .connectionPool(okhttp3.ConnectionPool(48, 5, TimeUnit.MINUTES))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)

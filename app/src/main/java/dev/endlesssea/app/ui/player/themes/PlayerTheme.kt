@@ -47,7 +47,7 @@ data class PlayerControlsState(
     val bufferThickness: Int = 3,
     val autoHideThumb: Boolean = false,
     val chapters: List<dev.endlesssea.player.Media3ChapterSegment> = emptyList(),
-    val activeEngineLabel: String = "PLAYER",
+    val activeEngineLabel: String = "Lecteur avancé",
     val effectiveDecoderLabel: String = "Auto",
     val hudTheme: dev.endlesssea.app.di.PlayerControlTheme = dev.endlesssea.app.di.PlayerControlTheme.GLASS,
     val seekbarStyle: Int = 0,
@@ -61,6 +61,9 @@ data class PlayerControlsState(
     val ambientEnabled: Boolean = false,
     val flowActiveFps: Int = 0,
     val thermalLabel: String = "normal",
+    val isCasting: Boolean = false,
+    val castDeviceName: String? = null,
+    val abrEnabled: Boolean = true,
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -79,6 +82,8 @@ class PlayerControlsActions(
     val onToggleOrientation: () -> Unit = {},
     val onCycleZoom: () -> Unit = {},
     val onCycleSpeed: () -> Unit = {},
+    val onOpenSpeed: () -> Unit = {},
+    val onOpenCast: () -> Unit = {},
     val onOpenFilters: () -> Unit = {},
     val onOpenDecoder: () -> Unit = {},
     val onOpenChapters: () -> Unit = {},

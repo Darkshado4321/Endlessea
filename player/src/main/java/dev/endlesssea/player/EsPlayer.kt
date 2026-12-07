@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.CaptionStyleCompat
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.SubtitleTrack
@@ -80,12 +81,15 @@ class EsPlayer(
         }
     }
 
+    private val bandwidthMeter = DefaultBandwidthMeter.Builder(appContext).build()
+
     val player: ExoPlayer = ExoPlayer.Builder(
         appContext,
         androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
             .setMediaCodecSelector(dynamicCodecSelector)
             .setEnableDecoderFallback(true),
     )
+        .setBandwidthMeter(bandwidthMeter)
         .setMediaSourceFactory(DefaultMediaSourceFactory(appContext).setDataSourceFactory(dataSourceFactory))
         // Mobile-tuned buffers for ≤ 2 GB RAM devices (doc 07 §5)
         .setLoadControl(
@@ -130,6 +134,12 @@ class EsPlayer(
     /** §audio : boost de 100 % (normal) à 200 % (×2, +6 dB). */
     private val _audioBoostPercent = MutableStateFlow(100)
     val audioBoostPercent: StateFlow<Int> = _audioBoostPercent
+
+    private val _playbackSpeed = MutableStateFlow(1f)
+    val playbackSpeed: StateFlow<Float> = _playbackSpeed
+
+    private val _adaptiveBitrateEnabled = MutableStateFlow(true)
+    val adaptiveBitrateEnabled: StateFlow<Boolean> = _adaptiveBitrateEnabled
 
     /** Pistes externes rattachées à la volée (décalage possible). */
     private data class ExtSub(
@@ -260,6 +270,7 @@ class EsPlayer(
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                _playbackSpeed.value = playbackParameters.speed
                 _stats.value = _stats.value.copy(speed = playbackParameters.speed)
             }
 
@@ -309,6 +320,7 @@ class EsPlayer(
                 _stats.value = _stats.value.copy(
                     bufferedMs = player.bufferedPosition,
                     playbackState = player.playbackState,
+                    bandwidthEstimateBps = bandwidthMeter.bitrateEstimate.coerceAtLeast(0L),
                 )
                 val pollInterval = when {
                     _abLoop.value.first != null && _abLoop.value.second != null -> 150L
@@ -474,6 +486,13 @@ class EsPlayer(
         if (delta != 0L) shiftSubtitle(delta) else _subtitleDelayMs.value = target
     }
 
+    /** Synchronisation manuelle directe bornée à ±5 secondes (±5 000 ms). */
+    fun setManualSubtitleSyncMs(ms: Long): Long {
+        val target = clampManualSubtitleSyncMs(ms)
+        setSubtitleDelay(target)
+        return target
+    }
+
     /** Reconstruit les pistes externes (le fichier décalé remplace l'original). */
     private fun reattachSubtitles() {
         val current = player.currentMediaItem ?: return
@@ -499,15 +518,20 @@ class EsPlayer(
         else -> " (${if (ms > 0) "+" else "−"}%.1f s)".format(kotlin.math.abs(ms) / 1000.0)
     }
 
-    private fun subtitleConfig(file: String, label: String, selected: Boolean) =
-        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(file))
-            .setMimeType(
-                if (file.endsWith(".vtt", true) || file.contains(".vtt?")) MimeTypes.TEXT_VTT
-                else MimeTypes.APPLICATION_SUBRIP,
-            )
+    private fun subtitleConfig(file: String, label: String, selected: Boolean): MediaItem.SubtitleConfiguration {
+        val clean = file.substringBefore('?').substringBefore('#').lowercase()
+        val mime = when {
+            clean.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+            clean.endsWith(".ass") || clean.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+            clean.endsWith(".ttml") || clean.endsWith(".dfxp") || clean.endsWith(".xml") -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        return MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(file))
+            .setMimeType(mime)
             .setLabel(label)
             .setSelectionFlags(if (selected) C.SELECTION_FLAG_DEFAULT else 0)
             .build()
+    }
 
     /**
      * §audio — boost jusqu'à 200 % (+6 dB), égaliseur 7 bandes, Tone Pad, AutoEq, DRC et Spatialisation
@@ -572,20 +596,29 @@ class EsPlayer(
     }
 
     /**
-     * §vitesse : 0,25× → 4× avec **correction du pitch** (la voix reste naturelle
-     * jusqu'à 1,5×, au-delà le son est accéléré comme sur YouTube).
+     * §vitesse : 0,5× → 2,0× via `setPlaybackParameters` avec **correction du pitch**.
      */
     override fun setSpeed(factor: Float) {
-        val speed = factor.coerceIn(0.25f, 4f)
+        val speed = clampUserPlaybackSpeed(factor)
         val pitch = if (audioConfig.pitchCorrection) 1f else speed
-        player.playbackParameters = PlaybackParameters(speed, pitch)
+        _playbackSpeed.value = speed
+        player.setPlaybackParameters(PlaybackParameters(speed, pitch))
     }
 
     /** §vitesse : vitesse temporaire (appui long) — restaurée par l'écran. */
     fun setTemporarySpeed(factor: Float) {
         val speed = factor.coerceIn(0.25f, 4f)
         val pitch = if (audioConfig.pitchCorrection) 1f else speed
-        player.playbackParameters = PlaybackParameters(speed, pitch)
+        player.setPlaybackParameters(PlaybackParameters(speed, pitch))
+    }
+
+    /** Active ou verrouille le changement adaptatif de débit vidéo (ABR) selon la bande passante. */
+    fun setAdaptiveBitrateEnabled(enabled: Boolean) {
+        _adaptiveBitrateEnabled.value = enabled
+        player.trackSelectionParameters = buildAbrTrackSelectionParameters(
+            current = player.trackSelectionParameters,
+            adaptiveEnabled = enabled,
+        )
     }
 
     fun setLoopA(positionMs: Long = player.currentPosition.coerceAtLeast(0L)) {

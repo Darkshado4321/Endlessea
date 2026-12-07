@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,26 +14,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.di.AppPrefs
@@ -40,6 +60,10 @@ import dev.endlesssea.app.i18n.LanguageSettingsRow
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.navigation.allTabScreens
 import dev.endlesssea.app.ui.theme.AppPalettes
+import dev.endlesssea.app.ui.theme.PaletteStyle
+import dev.endlesssea.app.ui.theme.ThemeConfig
+import dev.endlesssea.app.ui.theme.ThemeContrastLevel
+import dev.endlesssea.app.ui.theme.shiftHsl
 
 @Composable
 internal fun AppearanceSettingsContent(
@@ -98,13 +122,105 @@ internal fun AppearanceSettingsContent(
 
 @Composable
 private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiState) {
-    val brightness by viewModel.uiBrightness.collectAsState()
-    val outline by viewModel.textOutline.collectAsState()
+    val themeConfig by viewModel.themeConfig.collectAsState()
+    val customThemes by viewModel.customThemes.collectAsState()
+    val systemDark = isSystemInDarkTheme()
+    val isDarkNow = themeConfig.themeMode == AppPrefs.THEME_DARK ||
+        themeConfig.themeMode == AppPrefs.THEME_AMOLED ||
+        (themeConfig.themeMode == AppPrefs.THEME_SYSTEM && systemDark)
+    val brightness = themeConfig.uiBrightness
+    val outline = themeConfig.textOutline
+    val dynamicSupported = android.os.Build.VERSION.SDK_INT >= 31
+    var customThemeNameInput by remember { mutableStateOf("") }
+
+    var customPickerOpen by remember { mutableStateOf(themeConfig.isCustomAccent) }
+    var hexInput by remember(themeConfig.customAccentArgb, themeConfig.accentKey) {
+        mutableStateOf(ThemeConfig.formatHexColor(themeConfig.effectiveAccentArgb()))
+    }
+    var hueDeg by remember { mutableFloatStateOf(200f) }
+    var satPct by remember { mutableFloatStateOf(0.85f) }
+    LaunchedEffect(themeConfig.customAccentArgb, themeConfig.accentKey) {
+        val (h, s) = extractHueSat(Color(themeConfig.effectiveAccentArgb()))
+        hueDeg = h
+        satPct = s
+    }
 
     SettingsSectionTitle("Thème, palettes & accents")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(t("Mode d'affichage"), style = MaterialTheme.typography.titleSmall)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_live_preview_card"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Palette,
+                            contentDescription = t("Aperçu du thème"),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t("Aperçu Material 3"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "${themeConfig.paletteStyle.label} · ${themeConfig.contrastLevel.label} · ${ThemeConfig.formatHexColor(themeConfig.effectiveAccentArgb())}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = {},
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Text(t("Actif"))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(t("Mode d'affichage"), style = MaterialTheme.typography.titleSmall)
+                FilledTonalButton(
+                    onClick = { viewModel.toggleDarkLightMode(systemDark) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("theme_quick_dark_light_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (isDarkNow) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                        contentDescription = t("Basculer clair/sombre"),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        t(if (isDarkNow) "Passer au clair" else "Passer au sombre"),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -116,18 +232,142 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                     AppPrefs.THEME_AMOLED to "AMOLED",
                 ).forEach { (mode, label) ->
                     FilterChip(
-                        selected = state.themeMode == mode,
+                        selected = themeConfig.themeMode == mode,
                         onClick = { viewModel.setThemeMode(mode) },
+                        modifier = Modifier.testTag("theme_mode_$mode"),
                         label = { Text(t(label), maxLines = 1, softWrap = false) },
                     )
                 }
             }
-            if (state.themeMode == AppPrefs.THEME_AMOLED) {
+            if (themeConfig.themeMode == AppPrefs.THEME_AMOLED) {
                 Text(
                     t("Noir pur — parfait pour les écrans OLED/AMOLED"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            SettingsDivider()
+            Text(t("Mes thèmes personnalisés"), style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = customThemeNameInput,
+                    onValueChange = { customThemeNameInput = it },
+                    placeholder = { Text(t("Nom du thème (ex. Abysse nuit)")) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("custom_theme_name_input"),
+                )
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.saveCustomTheme(customThemeNameInput)
+                        customThemeNameInput = ""
+                    },
+                    enabled = customThemeNameInput.isNotBlank(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("save_custom_theme_button"),
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = t("Enregistrer ce thème"), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(t("Sauver"), maxLines = 1, softWrap = false)
+                }
+            }
+            if (customThemes.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    customThemes.forEach { preset ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("custom_theme_card_${preset.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .background(Color(preset.effectiveAccentArgb()), CircleShape),
+                                )
+                                TextButton(
+                                    onClick = { viewModel.applyCustomTheme(preset.id, preset.name) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("apply_custom_theme_${preset.id}"),
+                                ) {
+                                    Text(preset.name, maxLines = 1, softWrap = false)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteCustomTheme(preset.id) },
+                                    modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("delete_custom_theme_${preset.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = t("Supprimer") + " ${preset.name}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Material You (couleurs dynamiques)",
+                subtitle = if (dynamicSupported) {
+                    "Extrait automatiquement la palette système du fond d'écran (Android 12+)."
+                } else {
+                    "Nécessite Android 12 ou supérieur ; couleur d'accent appliquée à la place."
+                },
+                checked = themeConfig.dynamicColor,
+                tag = "theme_dynamic_color_switch",
+                enabled = dynamicSupported,
+                onCheckedChange = viewModel::setDynamicColor,
+            )
+
+            SettingsDivider()
+            Text(t("Style de palette Material 3"), style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PaletteStyle.entries.forEach { style ->
+                    FilterChip(
+                        selected = themeConfig.paletteStyle == style,
+                        onClick = { viewModel.setPaletteStyle(style) },
+                        modifier = Modifier.testTag("palette_style_${style.id}"),
+                        label = { Text(t(style.label), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+
+            Text(t("Niveau de contraste"), style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemeContrastLevel.entries.forEach { level ->
+                    FilterChip(
+                        selected = themeConfig.contrastLevel == level,
+                        onClick = { viewModel.setContrastLevel(level) },
+                        modifier = Modifier.testTag("contrast_level_${level.id}"),
+                        label = { Text(t(level.label), maxLines = 1, softWrap = false) },
+                    )
+                }
             }
 
             SettingsDivider()
@@ -137,10 +377,11 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppPalettes.all.forEach { pal ->
-                    val selected = state.palette == pal.id
+                    val selected = themeConfig.paletteId == pal.id
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("palette_${pal.id}")
                             .clickable { viewModel.setPalette(pal.id) },
                     ) {
@@ -166,16 +407,34 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
             }
 
             SettingsDivider()
-            Text(t("Couleur d'accent"), style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(t("Couleur d'accent"), style = MaterialTheme.typography.titleSmall)
+                FilterChip(
+                    selected = customPickerOpen || themeConfig.isCustomAccent,
+                    onClick = { customPickerOpen = !customPickerOpen },
+                    modifier = Modifier.testTag("toggle_custom_accent_picker"),
+                    label = { Text(t("Personnalisée"), maxLines = 1, softWrap = false) },
+                )
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppPrefs.ACCENTS.forEach { (name, argb) ->
-                    val selected = state.accent == name
+                    val selected = !themeConfig.isCustomAccent && themeConfig.accentKey == name
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { viewModel.setAccent(name) },
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("accent_swatch_$name")
+                            .clickable {
+                                customPickerOpen = false
+                                viewModel.setAccent(name)
+                            },
                     ) {
                         Box(
                             Modifier
@@ -196,6 +455,73 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                             maxLines = 1,
                         )
                     }
+                }
+            }
+
+            if (customPickerOpen || themeConfig.isCustomAccent) {
+                val sliderPreviewColor = shiftHsl(Color(0xFF4FC3F7), hueDelta = hueDeg - 199f, satScale = (satPct / 0.85f).coerceIn(0.1f, 1.5f), lightDelta = 0f)
+                val parsedHex = ThemeConfig.parseHexColorOrNull(hexInput)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        t("Teinte & saturation personnalisées"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .padding(3.dp)
+                                .background(Color(parsedHex ?: sliderPreviewColor.toArgb().toLong()), CircleShape),
+                        )
+                        OutlinedTextField(
+                            value = hexInput,
+                            onValueChange = { hexInput = it },
+                            singleLine = true,
+                            label = { Text(t("Hex (#RRGGBB)")) },
+                            isError = parsedHex == null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("custom_accent_hex_input"),
+                        )
+                        Button(
+                            onClick = {
+                                val target = parsedHex ?: (sliderPreviewColor.toArgb().toLong() and 0x00FFFFFFL or 0xFF000000L)
+                                viewModel.setCustomAccentArgb(target)
+                            },
+                            enabled = parsedHex != null,
+                            modifier = Modifier.testTag("apply_custom_accent_button"),
+                        ) {
+                            Text(t("Appliquer"))
+                        }
+                    }
+                    Text("Teinte : ${hueDeg.toInt()}°", style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = hueDeg,
+                        onValueChange = { nextHue ->
+                            hueDeg = nextHue
+                            val preview = hslColor(nextHue, satPct, 0.62f)
+                            val argb = (preview.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L
+                            hexInput = ThemeConfig.formatHexColor(argb)
+                            viewModel.setCustomAccentArgb(argb)
+                        },
+                        valueRange = 0f..360f,
+                        modifier = Modifier.testTag("custom_accent_hue_slider"),
+                    )
+                    Text("Saturation : ${(satPct * 100).toInt()} %", style = MaterialTheme.typography.labelSmall)
+                    Slider(
+                        value = satPct,
+                        onValueChange = { nextSat ->
+                            satPct = nextSat
+                            val preview = hslColor(hueDeg, nextSat, 0.62f)
+                            val argb = (preview.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L
+                            hexInput = ThemeConfig.formatHexColor(argb)
+                            viewModel.setCustomAccentArgb(argb)
+                        },
+                        valueRange = 0.2f..1f,
+                        modifier = Modifier.testTag("custom_accent_sat_slider"),
+                    )
                 }
             }
 
@@ -220,6 +546,40 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
             onCheckedChange = viewModel::setTextOutline,
         )
     }
+}
+
+private fun extractHueSat(color: Color): Pair<Float, Float> {
+    val max = maxOf(color.red, color.green, color.blue)
+    val min = minOf(color.red, color.green, color.blue)
+    val d = max - min
+    val l = (max + min) / 2f
+    val s = if (d == 0f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f))
+    var h = when {
+        d == 0f -> 200f
+        max == color.red -> 60f * (((color.green - color.blue) / d) % 6f)
+        max == color.green -> 60f * (((color.blue - color.red) / d) + 2f)
+        else -> 60f * (((color.red - color.green) / d) + 4f)
+    }
+    if (h < 0f) h += 360f
+    return h.coerceIn(0f, 360f) to s.coerceIn(0.2f, 1f)
+}
+
+private fun hslColor(hue: Float, sat: Float, light: Float): Color {
+    val h = ((hue % 360f) + 360f) % 360f
+    val s = sat.coerceIn(0f, 1f)
+    val l = light.coerceIn(0.15f, 0.85f)
+    val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = l - c / 2f
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color((r1 + m).coerceIn(0f, 1f), (g1 + m).coerceIn(0f, 1f), (b1 + m).coerceIn(0f, 1f), 1f)
 }
 
 @Composable
@@ -398,7 +758,7 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
             SettingsDivider()
             Text(t("Barre de navigation flottante"), style = MaterialTheme.typography.bodyLarge)
             Text(
-                t("Choisissez les onglets affichés"),
+                t("Par défaut : Accueil, Explorer, Bibliothèque + Recherche isolée à droite. Ajoutez Favoris, Suggestions, Calendrier ou Statistiques selon vos envies."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

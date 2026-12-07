@@ -72,6 +72,7 @@ val ALL_PLAYER_BUTTONS: List<Pair<String, String>> = listOf(
     "subtitles" to "Sous-titres & Traduction",
     "audio" to "Audio / EQ / Paroles",
     "speed" to "Vitesse de lecture",
+    "cast" to "Diffuser sur TV (Cast)",
     "orientation" to "Rotation portrait/paysage",
     "step_back" to "Image par image (−1f)",
     "step_fwd" to "Image par image (+1f)",
@@ -98,7 +99,7 @@ object PlayerButtonPresets {
     val COMPLET_HIDDEN = emptySet<String>()
     val MINIMALISTE_HIDDEN = setOf(
         "decoder_pill", "chapters", "stats", "framing", "pip",
-        "playlist", "filters", "quality", "audio", "speed", "orientation",
+        "playlist", "filters", "quality", "audio", "speed", "cast", "orientation",
         "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
         "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
         "sleep_shortcut", "skip_editor", "customize",

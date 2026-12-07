@@ -93,6 +93,29 @@ class LocalListService(
         prefs.edit().putString("entries", root.toString()).apply()
     }
 
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? {
+        val obj = readEntries().optJSONObject(remoteId)
+        val title = obj?.optString("title")?.takeIf { it.isNotBlank() }
+        val poster = obj?.optString("poster")?.takeIf { it.isNotBlank() }
+        val existingIds = if (remoteId.all { it.isDigit() }) mapOf("anilist" to remoteId) else emptyMap()
+        val enriched = if (!title.isNullOrBlank() || existingIds.isNotEmpty()) {
+            runCatching {
+                MetadataEnricher.resolve(http, title ?: "", existingIds, needMediaMeta = true, needEpisodes = false)
+            }.getOrNull()
+        } else null
+        return if (enriched != null || title != null || poster != null) {
+            TrackerDetails(
+                posterUrl = poster ?: enriched?.posterUrl,
+                bannerUrl = enriched?.bannerUrl,
+                trailerUrl = enriched?.trailerUrl,
+                synopsis = enriched?.synopsis,
+                year = obj?.optInt("year")?.takeIf { it > 0 } ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = enriched?.genres.orEmpty(),
+            )
+        } else null
+    }
+
     private fun readEntries(): JSONObject = runCatching {
         JSONObject(prefs.getString("entries", "{}") ?: "{}")
     }.getOrDefault(JSONObject())
@@ -230,6 +253,34 @@ class KitsuService(private val http: OkHttpClient) : TrackerService {
         else -> "WATCHING"
     }
 
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("$API/anime/$remoteId").header("Accept", "application/vnd.api+json").build()
+            val body = http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+            val attr = runCatching { JSONObject(body).optJSONObject("data")?.optJSONObject("attributes") }.getOrNull()
+                ?: return@withContext null
+            val title = attr.optString("canonicalTitle").takeIf { it.isNotBlank() }
+            val poster = attr.optJSONObject("posterImage")?.let { p ->
+                p.optString("original").ifBlank { p.optString("large") }.takeIf { it.startsWith("http") }
+            }
+            val banner = attr.optJSONObject("coverImage")?.let { c ->
+                c.optString("original").ifBlank { c.optString("large") }.takeIf { it.startsWith("http") }
+            }
+            val ytId = attr.optString("youtubeVideoId").takeIf { it.isNotBlank() && it != "null" }
+            val enriched = if (title != null && (banner == null || ytId == null)) {
+                runCatching { MetadataEnricher.resolve(http, title, needMediaMeta = true, needEpisodes = false) }.getOrNull()
+            } else null
+            TrackerDetails(
+                posterUrl = poster ?: enriched?.posterUrl,
+                bannerUrl = banner ?: enriched?.bannerUrl,
+                trailerUrl = ytId?.let { "https://www.youtube.com/watch?v=$it" } ?: enriched?.trailerUrl,
+                synopsis = attr.optString("synopsis").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                year = attr.optString("startDate").take(4).toIntOrNull() ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = enriched?.genres.orEmpty(),
+            )
+        }
+
     companion object {
         private const val API = "https://kitsu.io/api/edge"
     }
@@ -311,6 +362,50 @@ class TraktService(private val http: OkHttpClient) : TrackerService {
         http.newCall(req).execute().use { it.isSuccessful }
     }
 
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val key = account.clientId ?: account.apiKey ?: return@withContext null
+            val kind = remoteId.substringBefore(':', "show")
+            val id = remoteId.substringAfter(':').ifBlank { remoteId }
+            val path = if (kind == "movie") "movies" else "shows"
+            val req = Request.Builder().url("$API/$path/$id?extended=full")
+                .header("trakt-api-version", "2")
+                .header("trakt-api-key", key)
+                .build()
+            val body = http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+            val obj = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+            val title = obj.optString("title").takeIf { it.isNotBlank() }
+            val idsObj = obj.optJSONObject("ids")
+            val enriched = title?.let {
+                runCatching {
+                    MetadataEnricher.resolve(
+                        http = http,
+                        title = it,
+                        existingIds = buildMap {
+                            idsObj?.optString("imdb")?.takeIf { s -> s.isNotBlank() }?.let { s -> put("imdb", s) }
+                            idsObj?.optInt("tmdb")?.takeIf { n -> n > 0 }?.let { n -> put("tmdb", n.toString()) }
+                            idsObj?.optInt("tvdb")?.takeIf { n -> n > 0 }?.let { n -> put("tvdb", n.toString()) }
+                        },
+                        needMediaMeta = true,
+                        needEpisodes = false,
+                    )
+                }.getOrNull()
+            }
+            val genresArr = obj.optJSONArray("genres")
+            val genres = if (genresArr != null) {
+                (0 until genresArr.length()).mapNotNull { genresArr.optString(it).takeIf { g -> g.isNotBlank() } }
+            } else emptyList()
+            TrackerDetails(
+                posterUrl = enriched?.posterUrl,
+                bannerUrl = enriched?.bannerUrl,
+                trailerUrl = obj.optString("trailer").takeIf { it.startsWith("http") } ?: enriched?.trailerUrl,
+                synopsis = obj.optString("overview").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                year = obj.optInt("year").takeIf { it > 0 } ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = genres.ifEmpty { enriched?.genres.orEmpty() },
+            )
+        }
+
     companion object {
         private const val API = "https://api.trakt.tv"
     }
@@ -376,6 +471,30 @@ class BangumiService(private val http: OkHttpClient) : TrackerService {
             .build()
         http.newCall(req).execute().use { it.isSuccessful }
     }
+
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val sid = remoteId.toIntOrNull() ?: return@withContext null
+            val req = Request.Builder().url("$API/v0/subjects/$sid").header("User-Agent", UA).build()
+            val body = http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+            val obj = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+            val title = obj.optString("name_cn").ifBlank { obj.optString("name") }.takeIf { it.isNotBlank() }
+            val poster = obj.optJSONObject("images")?.let { img ->
+                img.optString("large").ifBlank { img.optString("common") }.takeIf { it.startsWith("http") }
+            }
+            val enriched = title?.let {
+                runCatching { MetadataEnricher.resolve(http, it, needMediaMeta = true, needEpisodes = false) }.getOrNull()
+            }
+            TrackerDetails(
+                posterUrl = poster ?: enriched?.posterUrl,
+                bannerUrl = enriched?.bannerUrl,
+                trailerUrl = enriched?.trailerUrl,
+                synopsis = obj.optString("summary").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                year = obj.optString("date").take(4).toIntOrNull() ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = enriched?.genres.orEmpty(),
+            )
+        }
 
     companion object {
         private const val API = "https://api.bgm.tv"
@@ -446,6 +565,28 @@ class MangaUpdatesService(private val http: OkHttpClient) : TrackerService {
         http.newCall(req).execute().use { it.isSuccessful }
     }
 
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val sid = remoteId.toLongOrNull() ?: return@withContext null
+            val req = Request.Builder().url("$API/series/$sid").build()
+            val body = http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+            val obj = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+            val title = obj.optString("title").takeIf { it.isNotBlank() }
+            val poster = obj.optJSONObject("image")?.optJSONObject("url")?.optString("original")?.takeIf { it.startsWith("http") }
+            val enriched = title?.let {
+                runCatching { MetadataEnricher.resolve(http, it, needMediaMeta = true, needEpisodes = false) }.getOrNull()
+            }
+            TrackerDetails(
+                posterUrl = poster ?: enriched?.posterUrl,
+                bannerUrl = enriched?.bannerUrl,
+                trailerUrl = enriched?.trailerUrl,
+                synopsis = obj.optString("description").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                year = obj.optString("year").toIntOrNull() ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = enriched?.genres.orEmpty(),
+            )
+        }
+
     companion object {
         private const val API = "https://api.mangaupdates.com/v1"
     }
@@ -500,6 +641,27 @@ class MangaBakaService(private val http: OkHttpClient) : TrackerService {
             .build()
         http.newCall(req).execute().use { it.isSuccessful }
     }
+
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url("$API/v1/series/$remoteId").build()
+            val body = http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+            val data = runCatching { JSONObject(body).optJSONObject("data") }.getOrNull() ?: return@withContext null
+            val title = data.optString("title").takeIf { it.isNotBlank() }
+            val poster = data.optString("cover").takeIf { it.startsWith("http") }
+            val enriched = title?.let {
+                runCatching { MetadataEnricher.resolve(http, it, needMediaMeta = true, needEpisodes = false) }.getOrNull()
+            }
+            TrackerDetails(
+                posterUrl = poster ?: enriched?.posterUrl,
+                bannerUrl = enriched?.bannerUrl,
+                trailerUrl = enriched?.trailerUrl,
+                synopsis = data.optString("description").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                year = data.optInt("year").takeIf { it > 0 } ?: enriched?.year,
+                title = title ?: enriched?.title,
+                genres = enriched?.genres.orEmpty(),
+            )
+        }
 
     companion object {
         private const val API = "https://api.mangabaka.dev"

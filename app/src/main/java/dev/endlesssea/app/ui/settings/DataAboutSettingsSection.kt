@@ -43,6 +43,9 @@ internal fun DataAndSecuritySettingsContent(
 ) {
     val blockCapture by viewModel.blockCapture.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
+    val analyticsSummary by viewModel.analyticsSummary.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionTitle("Confidentialité & sécurité")
@@ -67,6 +70,103 @@ internal fun DataAndSecuritySettingsContent(
                 checked = showNsfw,
                 onCheckedChange = viewModel::setShowNsfw,
             )
+        }
+
+        SettingsSectionTitle("Analytique des extensions (Opt-In strict)")
+        SettingsGlassCard {
+            SettingsSwitchRow(
+                title = "Statistiques anonymisées d'extensions",
+                subtitle = "Désactivé par défaut. Mesure installations et usages (recherche, catalogue, extraction) sans URL, requête, titre, AdID ni donnée personnelle.",
+                checked = analyticsSummary.optInEnabled,
+                tag = "analytics_opt_in_switch",
+                onCheckedChange = viewModel::setAnalyticsOptIn,
+            )
+            val hasData = analyticsSummary.totalAttempts > 0 || analyticsSummary.usageStats.totalUsageCalls > 0
+            if (analyticsSummary.optInEnabled || hasData) {
+                SettingsDivider()
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!hasData) {
+                        Text(
+                            t("Aucune statistique enregistrée pour le moment."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        if (analyticsSummary.totalAttempts > 0) {
+                            val rateText = String.format(Locale.US, "%.1f %%", analyticsSummary.successRatePercent)
+                            Text(
+                                "Installations : $rateText (${analyticsSummary.successCount}/${analyticsSummary.totalAttempts}) · Moy. ${analyticsSummary.averageDurationMs} ms",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        val u = analyticsSummary.usageStats
+                        if (u.totalUsageCalls > 0) {
+                            Text(
+                                "Usage : ${u.totalUsageCalls} appels (Rech. ${u.searchCalls} · Cat. ${u.catalogCalls} · Extr. ${u.extractionCalls}) · Moy. ${u.averageUsageDurationMs} ms",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            u.topUsedExtensions.take(3).forEach { extStat ->
+                                val okRate = String.format(Locale.US, "%.0f %%", extStat.successRatePercent)
+                                Text(
+                                    "• ${extStat.extensionKey} : ${extStat.calls} appel(s), $okRate (${extStat.averageDurationMs} ms)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (analyticsSummary.perSource.isNotEmpty()) {
+                            val bySource = analyticsSummary.perSource.entries.joinToString(" · ") { (src, st) ->
+                                "${src.label}: ${st.successes}/${st.attempts}"
+                            }
+                            Text(
+                                bySource,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (analyticsSummary.errorCounts.isNotEmpty()) {
+                            analyticsSummary.errorCounts.entries.take(3).forEach { (cat, count) ->
+                                Text(
+                                    "${cat.label} ($count) — ${cat.advice}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = {
+                                    val json = viewModel.exportExtensionAnalyticsJson()
+                                    clipboard.setText(AnnotatedString(json))
+                                    viewModel.toastState("Rapport anonymisé copié")
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(t("Copier JSON")) }
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, viewModel.exportExtensionAnalyticsJson())
+                                        }
+                                        context.startActivity(Intent.createChooser(send, "Exporter les statistiques"))
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(t("Exporter")) }
+                            TextButton(
+                                onClick = viewModel::purgeExtensionAnalytics,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text(t("Effacer"), color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
         }
 
         SettingsSectionTitle("Entretien & réinitialisation")

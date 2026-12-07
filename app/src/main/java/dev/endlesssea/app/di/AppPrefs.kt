@@ -87,9 +87,21 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         const val THEME_DARK = 2
         const val THEME_AMOLED = 3
 
-        // Barre : Accueil, Recherche, Bibliothèque, Téléchargements, Réglages.
-        val ALL_TAB_ROUTES = listOf("home", "search", "library", "downloads", "settings")
-        val DEFAULT_TABS = setOf("home", "search", "library", "downloads", "settings")
+        // Barre par défaut : Accueil, Explorer, Bibliothèque + Recherche isolée à droite ;
+        // onglets supplémentaires activables et réordonnables dans les réglages.
+        val ALL_TAB_ROUTES = listOf(
+            "home",
+            "explore",
+            "library",
+            "favorites",
+            "forYou",
+            "agenda",
+            "statistics",
+            "downloads",
+            "settings",
+            "search",
+        )
+        val DEFAULT_TABS = setOf("home", "explore", "library", "search")
 
         // Palettes d'accent (primary) proposées dans les réglages
         val ACCENTS = linkedMapOf(
@@ -199,10 +211,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     init {
         val edit = p.edit()
-        if (!p.getBoolean("nav_doors_v41", false)) {
+        if (!p.getBoolean("nav_doors_v42", false)) {
             edit.putStringSet("bar_tabs", DEFAULT_TABS)
             edit.putString("tab_order", ALL_TAB_ROUTES.joinToString(","))
             edit.putBoolean("nav_doors_v41", true)
+            edit.putBoolean("nav_doors_v42", true)
             edit.putBoolean("statistics_tab_migrated", true)
         } else {
             val savedOrder = p.getString("tab_order", null)?.split(",")
@@ -623,12 +636,20 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("video_render", safe).apply(); _videoRender.value = safe
     }
 
-    /** §orientation-lecteur : "landscape" (défaut, lecture à l'horizontale) ou "portrait". */
-    private val _playerOrientation = MutableStateFlow(p.getString("player_orientation", "landscape") ?: "landscape")
+    /** §orientation-lecteur : "video" (adapte selon la vidéo), "auto" (capteur libre), "landscape" (paysage) ou "portrait". */
+    private val _playerOrientation = MutableStateFlow(
+        normalizePlayerOrientation(p.getString("player_orientation", "video") ?: "video"),
+    )
     val playerOrientation: StateFlow<String> = _playerOrientation
     fun setPlayerOrientation(v: String) {
-        val safe = if (v == "portrait") "portrait" else "landscape"
-        p.edit().putString("player_orientation", safe).apply(); _playerOrientation.value = safe
+        val safe = normalizePlayerOrientation(v)
+        p.edit().putString("player_orientation", safe).apply()
+        _playerOrientation.value = safe
+    }
+
+    private fun normalizePlayerOrientation(v: String): String = when (v.lowercase()) {
+        "portrait", "landscape", "auto", "video" -> v.lowercase()
+        else -> "video"
     }
 
     // Filtre vidéo appliqué à la lecture (teinte / saturation / luminosité)

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -48,7 +49,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -92,7 +95,7 @@ import kotlin.math.abs
 data class SubtitleLayout(val scale: Float = 1f, val bottom: Float = 0.10f)
 val LocalSubtitleLayout = staticCompositionLocalOf { SubtitleLayout() }
 
-private val SPEED_STEPS = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+private val SPEED_STEPS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 @AndroidEntryPoint
 class PlayerActivity : ComponentActivity() {
@@ -103,11 +106,12 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hideSystemBars()
-        requestedOrientation = if (prefs.playerOrientation.value == "portrait") {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
+        requestedOrientation = orientationToActivityInfo(
+            resolvePlayerOrientationMode(
+                preference = prefs.playerOrientation.value,
+                sourceAspect = viewModel.engine.sourceAspect.value,
+            ),
+        )
         viewModel.attachSession()
         setContent {
             val motionEnabled by prefs.enableAnimation.collectAsState()
@@ -246,6 +250,13 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val flowFps by extra.flowTargetFps.collectAsState()
     val visStyleId by extra.audioVisualizerStyle.collectAsState()
     val showLyrics by extra.showLyricsOverlay.collectAsState()
+    val lowBatteryWarningPct by viewModel.lowBatteryWarningPercent.collectAsState()
+    val castDevices by viewModel.castDevices.collectAsState()
+    val isCasting by viewModel.isCasting.collectAsState()
+    val castSdkAvailable by viewModel.castSdkAvailable.collectAsState()
+    val activeCastDeviceName by viewModel.activeCastDeviceName.collectAsState()
+    val castStatusMessage by viewModel.castStatusMessage.collectAsState()
+    val abrEnabled by viewModel.adaptiveBitrateEnabled.collectAsState()
 
     var moreSheetTab by remember { mutableStateOf<Int?>(null) }
     var showCcSheet by remember { mutableStateOf(false) }
@@ -256,9 +267,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     var showSkipDialog by remember { mutableStateOf(false) }
     var showMegaPicker by remember { mutableStateOf(false) }
     var showButtonCustomizer by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showCastDialog by remember { mutableStateOf(false) }
     var interactionVersion by remember { mutableIntStateOf(0) }
     var slidingPos by remember { mutableStateOf<Float?>(null) }
-    var landscapeNow by remember { mutableStateOf(true) }
+    val configuration = LocalConfiguration.current
+    val isCurrentlyLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val orientationPref by viewModel.appPrefs.playerOrientation.collectAsState()
+    var sessionOrientationOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var videoSurfaceRef by remember { mutableStateOf<View?>(null) }
 
     val zoomMode by viewModel.playerFramingMode.collectAsState()
@@ -268,7 +284,23 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     var panY by remember { mutableFloatStateOf(0f) }
     var viewport by remember { mutableStateOf(IntSize(1, 1)) }
     val sourceAspect by viewModel.engine.sourceAspect.collectAsState()
-    val displayScale = videoDisplayScale(viewport.width.toFloat().coerceAtLeast(1f), viewport.height.toFloat().coerceAtLeast(1f), sourceAspect, zoomMode)
+    val hostActivity = context as? Activity
+    LaunchedEffect(orientationPref, sourceAspect, sessionOrientationOverride) {
+        hostActivity?.requestedOrientation = orientationToActivityInfo(
+            resolvePlayerOrientationMode(
+                preference = orientationPref,
+                sourceAspect = sourceAspect,
+                sessionOverride = sessionOrientationOverride,
+            ),
+        )
+    }
+    val displayScale = videoDisplayScaleWithRotation(
+        viewport.width.toFloat().coerceAtLeast(1f),
+        viewport.height.toFloat().coerceAtLeast(1f),
+        sourceAspect,
+        zoomMode,
+        videoRotation,
+    )
     val panLimits = videoPanLimits(viewport.width.toFloat(), viewport.height.toFloat(), sourceAspect, zoomMode, pinchScale * state.videoScale)
     val currentPanLimits by rememberUpdatedState(panLimits)
 
@@ -294,7 +326,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     }
 
     val anyModalOpen = moreSheetTab != null || showCcSheet || showPlaylist || showQualityDialog ||
-        showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker || showButtonCustomizer
+        showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker ||
+        showButtonCustomizer || showSpeedDialog || showCastDialog
     LaunchedEffect(state.controlsVisible, isPlaying, state.locked, persistentHud, anyModalOpen, slidingPos, interactionVersion) {
         if (!persistentHud && state.controlsVisible && isPlaying && !state.locked && !anyModalOpen && slidingPos == null) {
             delay(3_000)
@@ -449,51 +482,43 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                         if (speedBoost) { viewModel.engine.setTemporarySpeed(speedBeforeBoost); speedBoost = false }
                     }
                 }
-            }.pointerInput(state.locked, state.durationMs) {
+            }.pointerInput(state.locked, state.durationMs, gestures) {
                 val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                var accX = 0f; var accY = 0f; var mode = 0; var baseMs = 0L; var seekTarget = 0L; var startX = 0f; var baseVol = 0; var baseBright = 0.5f
+                val gestureController = dev.endlesssea.player.VolumeBrightnessGestureController(gestures)
                 detectDragGestures(
                     onDragStart = { start ->
-                        accX = 0f; accY = 0f; mode = 0; baseMs = viewModel.uiState.value.positionMs; seekTarget = baseMs
-                        startX = start.x; baseVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        baseBright = playerActivity?.window?.attributes?.screenBrightness?.takeIf { it in 0f..1f } ?: 0.5f
+                        gestureController.startDrag(
+                            startX = start.x,
+                            surfaceWidth = size.width.toFloat(),
+                            surfaceHeight = size.height.toFloat(),
+                            currentPositionMs = viewModel.uiState.value.positionMs,
+                            durationMs = state.durationMs,
+                            currentBrightness = playerActivity?.window?.attributes?.screenBrightness ?: 0.5f,
+                            currentVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                            maxVolume = maxVol,
+                        )
                     },
                     onDrag = { _, amount ->
                         if (state.locked) return@detectDragGestures
-                        accX += amount.x; accY += amount.y
-                        if (mode == 0 && (abs(accX) > gestures.seekDeadZonePx || abs(accY) > gestures.seekDeadZonePx)) {
-                            mode = if (abs(accX) >= abs(accY)) 1 else {
-                                val left = startX < size.width / 2f
-                                if (if (gestures.brightnessOnLeft) left else !left) 2 else 3
-                            }
+                        val update = gestureController.onDrag(amount.x, amount.y, ::formatTime)
+                        update.brightness?.let { b ->
+                            playerActivity?.window?.let { w -> w.attributes = w.attributes.apply { this.screenBrightness = b } }
                         }
-                        when (mode) {
-                            1 -> {
-                                val dur = state.durationMs
-                                seekTarget = (baseMs + ((accX / size.width) * 120_000L).toLong()).let { if (dur > 0) it.coerceIn(0L, dur) else it }
-                                flash("%+d s · %s".format((seekTarget - baseMs) / 1000, formatTime(seekTarget)))
-                            }
-                            2 -> {
-                                val b = (baseBright - accY / size.height).coerceIn(0.01f, 1f)
-                                playerActivity?.window?.let { w -> w.attributes = w.attributes.apply { this.screenBrightness = b } }
-                                flash("Luminosité ${(b * 100).toInt()} %")
-                            }
-                            3 -> {
-                                val v = (baseVol + (-accY / size.height) * maxVol).toInt().coerceIn(0, maxVol)
-                                audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
-                                flash("Volume $v/$maxVol")
-                            }
+                        update.volume?.let { v ->
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
                         }
+                        update.overlayText?.let(::flash)
                     },
                     onDragEnd = {
-                        if (mode == 1 && seekTarget != baseMs) exo.seekTo(seekTarget)
+                        gestureController.endDrag()?.let(exo::seekTo)
                         if (speedBoost) { viewModel.engine.setTemporarySpeed(1f); speedBoost = false }
-                        gestureOverlay = null; mode = 0
+                        gestureOverlay = null
                     },
                     onDragCancel = {
+                        gestureController.reset()
                         if (speedBoost) { viewModel.engine.setTemporarySpeed(1f); speedBoost = false }
-                        gestureOverlay = null; mode = 0
+                        gestureOverlay = null
                     },
                 )
             },
@@ -537,6 +562,43 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
         }
         if (danmakuOn && danmakuComments.isNotEmpty()) {
             DanmakuOverlay(danmakuComments, state.positionMs, danmakuOpacity, Modifier.align(Alignment.TopStart))
+        }
+
+        // Low-battery (<15%) pause notification banner
+        lowBatteryWarningPct?.let { pct ->
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 74.dp, start = 16.dp, end = 16.dp)
+                    .testTag("player_low_battery_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                tonalElevation = 4.dp,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Batterie faible ($pct %) — Lecture mise en pause.",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissLowBatteryWarning()
+                            viewModel.engine.play()
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Reprendre") }
+                    TextButton(
+                        onClick = viewModel::dismissLowBatteryWarning,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) { Text("Fermer") }
+                }
+            }
         }
 
         // Flash overlays & Community auto-skip
@@ -590,13 +652,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 progressThickness = progressThick, progressRounded = progressRound,
                 thumbSize = thumbSize, bufferThickness = bufferThick, autoHideThumb = hideThumb,
                 chapters = chapters,
-                activeEngineLabel = if (resolvedBackend.activeEngine == PlaybackEngineChoice.NATIVE) "Media3" else "PLAYER",
+                activeEngineLabel = if (resolvedBackend.activeEngine == PlaybackEngineChoice.NATIVE) "Media3 natif" else "Lecteur avancé",
                 effectiveDecoderLabel = resolvedBackend.effectiveDecoder.confValue.ifBlank { "Auto" },
                 hudTheme = PlayerControlTheme.of(hudThemeId),
                 seekbarStyle = seekbarStyle, persistentHud = persistentHud, hiddenButtons = hiddenButtons,
                 abLoop = abLoop, bookmarks = bookmarks, mirrorH = mirrorH, flipV = flipV,
                 danmakuEnabled = danmakuOn, ambientEnabled = ambientOn, flowActiveFps = flowActiveFps,
                 thermalLabel = viewModel.thermalLabel,
+                isCasting = isCasting, castDeviceName = activeCastDeviceName, abrEnabled = abrEnabled,
             )
             val controlsActions = PlayerControlsActions(
                 onBack = onBack,
@@ -611,12 +674,23 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 onOpenAudio = { moreSheetTab = 3 },
                 onToggleLock = viewModel::toggleLock,
                 onToggleOrientation = {
-                    landscapeNow = !landscapeNow
-                    viewModel.setOrientationPreference(if (landscapeNow) "landscape" else "portrait")
-                    playerActivity?.requestedOrientation = if (!landscapeNow) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    val nextTarget = if (isCurrentlyLandscape) "portrait" else "landscape"
+                    sessionOrientationOverride = nextTarget
+                    playerActivity?.requestedOrientation = orientationToActivityInfo(
+                        resolvePlayerOrientationMode(
+                            preference = orientationPref,
+                            sourceAspect = sourceAspect,
+                            sessionOverride = nextTarget,
+                        ),
+                    )
+                    viewModel.showBriefToast(
+                        if (nextTarget == "portrait") "Orientation : Portrait" else "Orientation : Paysage",
+                    )
                 },
                 onCycleZoom = { viewModel.setPlayerFramingMode(nextFramingMode(zoomMode)); panX = 0f; panY = 0f },
                 onCycleSpeed = { viewModel.setSpeed(SPEED_STEPS[(SPEED_STEPS.indexOf(state.speed) + 1) % SPEED_STEPS.size]) },
+                onOpenSpeed = { showSpeedDialog = true },
+                onOpenCast = { viewModel.refreshCastDevices(); showCastDialog = true },
                 onOpenFilters = { moreSheetTab = 1 },
                 onOpenDecoder = { moreSheetTab = 0 },
                 onOpenChapters = { showChaptersDialog = true },
@@ -703,7 +777,39 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     if (showPlaylist) PlaylistSheet(state, onDismiss = { showPlaylist = false }, onSelect = { viewModel.playPlaylistIndex(it); showPlaylist = false })
     if (showMegaPicker) MegaSkipPickerDialog(state.megaSkipSeconds, { viewModel.setMegaSkipFromHold(it); showMegaPicker = false }, { showMegaPicker = false })
     if (showSkipDialog) CustomSkipDialog(state.skipButtons, viewModel::addSkipButton, viewModel::updateSkipButton, viewModel::deleteSkipButton) { showSkipDialog = false }
-    if (showQualityDialog && state.links.isNotEmpty()) PlayerQualityDialog(state, viewModel::switchQuality) { showQualityDialog = false }
+    if (showQualityDialog && state.links.isNotEmpty()) {
+        PlayerQualityDialog(
+            state = state,
+            abrEnabled = abrEnabled,
+            bandwidthEstimateLabel = engineStats.bandwidthEstimateLabel,
+            onToggleAbr = viewModel::setAdaptiveBitrateEnabled,
+            onSwitchQuality = viewModel::switchQuality,
+        ) { showQualityDialog = false }
+    }
+    if (showSpeedDialog) {
+        PlayerSpeedDialog(
+            currentSpeed = state.speed,
+            onSelectSpeed = viewModel::setSpeed,
+            onDismiss = { showSpeedDialog = false },
+        )
+    }
+    if (showCastDialog) {
+        PlayerCastDialog(
+            devices = castDevices,
+            isCasting = isCasting,
+            sdkAvailable = castSdkAvailable,
+            activeDeviceName = activeCastDeviceName,
+            statusMessage = castStatusMessage,
+            onSelectDevice = viewModel::selectCastDevice,
+            onCastCurrent = viewModel::castCurrentMedia,
+            onDisconnect = viewModel::stopCasting,
+            onRefresh = viewModel::refreshCastDevices,
+            onDismiss = {
+                viewModel.stopCastDiscovery()
+                showCastDialog = false
+            },
+        )
+    }
     if (showChaptersDialog) PlayerChaptersSheet(remember(state.skipSegments, state.durationMs, state.playlistIndex) { viewModel.media3Chapters() }, viewModel.engine::seekTo) { showChaptersDialog = false }
     if (showButtonCustomizer) ButtonCustomizerDialog(viewModel) { showButtonCustomizer = false }
     if (showFramingDialog) {
@@ -731,3 +837,12 @@ private fun openWithExternalPlayer(context: Context, link: VideoLink) {
     runCatching { context.startActivity(Intent.createChooser(intent, "Choisir un lecteur vidéo")) }
         .onFailure { Toast.makeText(context, "Aucun lecteur externe compatible trouvé.", Toast.LENGTH_LONG).show() }
 }
+
+private fun orientationToActivityInfo(mode: PlayerOrientationMode): Int = when (mode) {
+    PlayerOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    PlayerOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    PlayerOrientationMode.LANDSCAPE,
+    PlayerOrientationMode.VIDEO,
+    -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+}
+

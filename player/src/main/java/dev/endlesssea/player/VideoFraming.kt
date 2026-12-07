@@ -46,3 +46,75 @@ fun videoDisplayScale(viewW: Float, viewH: Float, sourceAspect: Float, mode: Int
     fun axis(value: Float) = value.takeIf { it.isFinite() && it > 0f } ?: 1f
     return VideoDisplayScale(axis(desired.width / fit.width), axis(desired.height / fit.height))
 }
+
+enum class PlayerOrientationMode {
+    AUTO,
+    VIDEO,
+    LANDSCAPE,
+    PORTRAIT,
+}
+
+fun isPortraitVideoAspect(sourceAspect: Float): Boolean =
+    sourceAspect.isFinite() && sourceAspect in 0.01f..0.92f
+
+/**
+ * Resolves the target activity orientation from user preference, current video aspect ratio,
+ * and any per-session manual toggle override.
+ */
+fun resolvePlayerOrientationMode(
+    preference: String,
+    sourceAspect: Float,
+    sessionOverride: String? = null,
+): PlayerOrientationMode {
+    when (sessionOverride?.lowercase()) {
+        "portrait" -> return PlayerOrientationMode.PORTRAIT
+        "landscape" -> return PlayerOrientationMode.LANDSCAPE
+    }
+    return when (preference.lowercase()) {
+        "portrait" -> PlayerOrientationMode.PORTRAIT
+        "landscape" -> PlayerOrientationMode.LANDSCAPE
+        "auto" -> PlayerOrientationMode.AUTO
+        "video" -> if (isPortraitVideoAspect(sourceAspect)) PlayerOrientationMode.PORTRAIT else PlayerOrientationMode.LANDSCAPE
+        else -> if (isPortraitVideoAspect(sourceAspect)) PlayerOrientationMode.PORTRAIT else PlayerOrientationMode.LANDSCAPE
+    }
+}
+
+/**
+ * Computes display scale accounting for manual 90/270-degree layer rotation so a rotated
+ * PlayerView fits or fills the viewport cleanly without clipping or stretching.
+ */
+fun videoDisplayScaleWithRotation(
+    viewW: Float,
+    viewH: Float,
+    sourceAspect: Float,
+    mode: Int,
+    videoRotationDegrees: Int,
+): VideoDisplayScale {
+    val normRot = ((videoRotationDegrees % 360) + 360) % 360
+    if (normRot != 90 && normRot != 270) {
+        return videoDisplayScale(viewW, viewH, sourceAspect, mode)
+    }
+    if (viewW <= 0f || viewH <= 0f) return VideoDisplayScale(1f, 1f)
+    val aspect = sourceAspect.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
+    val baseFit = videoFrameBounds(viewW, viewH, aspect, 0)
+    if (baseFit.width <= 0f || baseFit.height <= 0f) return VideoDisplayScale(1f, 1f)
+    // After 90/270 rotation, visual width is baseFit.height and visual height is baseFit.width.
+    val rotW = baseFit.height
+    val rotH = baseFit.width
+    return when (mode) {
+        1 -> {
+            val fill = maxOf(viewW / rotW, viewH / rotH).takeIf { it.isFinite() && it > 0f } ?: 1f
+            VideoDisplayScale(fill, fill)
+        }
+        2 -> {
+            val sx = (viewH / rotH).takeIf { it.isFinite() && it > 0f } ?: 1f
+            val sy = (viewW / rotW).takeIf { it.isFinite() && it > 0f } ?: 1f
+            VideoDisplayScale(sx, sy)
+        }
+        else -> {
+            val fit = minOf(viewW / rotW, viewH / rotH).takeIf { it.isFinite() && it > 0f } ?: 1f
+            VideoDisplayScale(fit, fit)
+        }
+    }
+}
+

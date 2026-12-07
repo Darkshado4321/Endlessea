@@ -95,6 +95,7 @@ fun SearchScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val excluded by viewModel.searchExcluded.collectAsState()
         val resultsOnly by viewModel.resultsOnly.collectAsState()
+        val sourceItems by viewModel.sourceItems.collectAsState()
         var showSourcePicker by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(false)
         }
@@ -102,6 +103,7 @@ fun SearchScreen(
         var showDiscoveryDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
         val history by viewModel.searchHistory.collectAsState()
+        val activeSource = sourceItems.firstOrNull { it.id == state.sourceFilter }
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
             cornerRadius = 22.dp,
@@ -112,7 +114,12 @@ fun SearchScreen(
                     value = state.query,
                     onValueChange = viewModel::onQueryChange,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("search_query_input"),
-                    placeholder = { Text(t("One Piece, Naruto, un film…")) },
+                    placeholder = {
+                        Text(
+                            if (activeSource != null) "${t("Chercher dans")} ${activeSource.name}…"
+                            else t("One Piece, Naruto, un film…"),
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
@@ -208,6 +215,28 @@ fun SearchScreen(
                             onClick = { viewModel.toggleLang(key) },
                             label = { Text(t(label), maxLines = 1, softWrap = false) },
                         )
+                    }
+                }
+                if (sourceItems.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.FilterChip(
+                            selected = state.sourceFilter == "ALL",
+                            onClick = { viewModel.setSourceFilter("ALL") },
+                            modifier = Modifier.testTag("search_source_chip_ALL"),
+                            label = { Text(t("Toutes"), maxLines = 1, softWrap = false) },
+                        )
+                        sourceItems.filter { it.id !in excluded }.forEach { src ->
+                            androidx.compose.material3.FilterChip(
+                                selected = state.sourceFilter == src.id,
+                                onClick = { viewModel.setSourceFilter(src.id) },
+                                modifier = Modifier.testTag("search_source_chip_${src.id}"),
+                                label = { Text(src.name, maxLines = 1, softWrap = false) },
+                            )
+                        }
                     }
                 }
             }
@@ -398,6 +427,61 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (state.query.isBlank() && sourceItems.isNotEmpty()) {
+                item(key = "search_sources_direct_header", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        t("Chercher directement dans une source"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                    )
+                }
+                items(sourceItems, key = { "direct:${it.id}" }, span = { GridItemSpan(1) }) { src ->
+                    val selected = state.sourceFilter == src.id
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_direct_source_${src.id}")
+                            .clickable {
+                                viewModel.setSourceFilter(if (selected) "ALL" else src.id)
+                                focusRequester.requestFocus()
+                                keyboard?.show()
+                            },
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (!src.iconUrl.isNullOrBlank()) {
+                                dev.endlesssea.app.SafeAsyncImage(
+                                    url = src.iconUrl,
+                                    contentDescription = src.name,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                            Text(
+                                src.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
             // §recherche-groupée : un en-tête PAR extension — on sait toujours
             // quelle source a renvoyé quelle vignette.
             val groups = if (resultsOnly) mapOf("" to state.results)

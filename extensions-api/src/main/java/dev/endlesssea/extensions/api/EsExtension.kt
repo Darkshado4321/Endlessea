@@ -7,6 +7,8 @@ import dev.endlesssea.extensions.api.model.HomeCategory
 import dev.endlesssea.extensions.api.model.LinkRequest
 import dev.endlesssea.extensions.api.model.MainPageRequest
 import dev.endlesssea.extensions.api.model.MediaDetails
+import dev.endlesssea.extensions.api.model.MissingResourceRequest
+import dev.endlesssea.extensions.api.model.MissingResourceResult
 import dev.endlesssea.extensions.api.model.PagedResult
 import dev.endlesssea.extensions.api.model.SearchItem
 import dev.endlesssea.extensions.api.model.VideoLink
@@ -64,6 +66,9 @@ interface EsExtension {
 
     /** Shared host resolvers, tried on embed/iframe URLs before failing. */
     fun extractors(): List<ExtractorApi> = emptyList()
+
+    /** Optional cross-extension fallback for missing streams, subtitles, trailers, or metadata. */
+    suspend fun resolveMissingResources(request: MissingResourceRequest): MissingResourceResult? = null
 
     /** Optional settings rendered in the app. */
     suspend fun settings(): List<ExtensionSetting> = emptyList()

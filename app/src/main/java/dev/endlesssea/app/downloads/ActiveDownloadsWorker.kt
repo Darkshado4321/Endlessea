@@ -46,21 +46,68 @@ object DownloadWorkCoordinator {
     internal fun engine(): DownloadEngine? = engineRef?.get()
     internal fun dao(): DownloadsDao? = daoRef?.get()
 
-    fun enqueueOrRefresh(context: Context, wifiOnly: Boolean = true) {
+    fun enqueueOrRefresh(
+        context: Context,
+        policy: dev.endlesssea.downloader.DownloadConstraintPolicy,
+    ) {
         runCatching {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiredNetworkType(
-                    if (wifiOnly) androidx.work.NetworkType.UNMETERED
-                    else androidx.work.NetworkType.CONNECTED,
-                )
-                .build()
+            val constraints = policy.toWorkManagerConstraints(enforceBatteryAndCharging = true)
             val request = OneTimeWorkRequestBuilder<ActiveDownloadsWorker>()
                 .setConstraints(constraints)
                 .addTag(TAG_ACTIVE_DOWNLOADS)
                 .build()
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+            dev.endlesssea.downloader.DownloadConstraintScheduler.applyPolicy(
+                context = context,
+                policy = policy,
+                hasWaitingTasks = true,
+            )
         }
+    }
+
+    fun enqueueOrRefresh(context: Context, wifiOnly: Boolean = true) {
+        enqueueOrRefresh(
+            context = context,
+            policy = dev.endlesssea.downloader.DownloadConstraintPolicy(
+                requiresUnmeteredNetwork = wifiOnly,
+            ),
+        )
+    }
+
+    fun scheduleBatteryMonitor(
+        context: Context,
+        minBatteryPct: Int = 15,
+        requiresCharging: Boolean = false,
+        requiresUnmeteredNetwork: Boolean = true,
+    ) {
+        dev.endlesssea.downloader.LowBatteryDownloadPauseWorker.scheduleMonitor(
+            context = context,
+            minBatteryPct = minBatteryPct,
+            requiresCharging = requiresCharging,
+            requiresUnmeteredNetwork = requiresUnmeteredNetwork,
+        )
+    }
+
+    fun scheduleOffPeak(
+        context: Context,
+        policy: dev.endlesssea.downloader.DownloadConstraintPolicy,
+    ) {
+        dev.endlesssea.downloader.OffPeakDownloadWorker.schedule(context, policy)
+    }
+
+    fun scheduleOffPeak(
+        context: Context,
+        wifiOnly: Boolean = true,
+        startHour: Int = dev.endlesssea.downloader.OffPeakDownloadWorker.DEFAULT_START_HOUR,
+        endHour: Int = dev.endlesssea.downloader.OffPeakDownloadWorker.DEFAULT_END_HOUR,
+    ) {
+        dev.endlesssea.downloader.OffPeakDownloadWorker.schedule(
+            context = context,
+            wifiOnly = wifiOnly,
+            startHour = startHour,
+            endHour = endHour,
+        )
     }
 }
 
@@ -123,6 +170,8 @@ class ActiveDownloadsWorker(
             val statusLabel = when {
                 downloading.isNotEmpty() -> "Téléchargement actif"
                 queued.isNotEmpty() -> "En file d'attente"
+                paused.any { it.error == "off_peak_wait" } -> "Programmé (heures creuses)"
+                paused.any { it.error == "low_battery" } -> "En pause (batterie faible)"
                 paused.isNotEmpty() -> "En pause"
                 else -> "Terminé"
             }

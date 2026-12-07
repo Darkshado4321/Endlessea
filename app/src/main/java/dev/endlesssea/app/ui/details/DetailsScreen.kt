@@ -440,8 +440,8 @@ fun DetailsScreen(
             errorMessage = state.message,
             onDismiss = { downloadSheetEpisode = null },
             onReload = { viewModel.reloadLinks(ep) },
-            onEnqueue = { link -> viewModel.enqueue(ep, link); downloadSheetEpisode = null; onDownloadQueued() },
-            onEnqueueAllAudio = { viewModel.enqueueAllAudio(ep); downloadSheetEpisode = null; onDownloadQueued() },
+            onEnqueue = { link, offPeak -> viewModel.enqueue(ep, link, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
+            onEnqueueAllAudio = { offPeak -> viewModel.enqueueAllAudio(ep, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
         )
     }
     if (serverOrderDialog) {
@@ -465,14 +465,14 @@ fun DetailsScreen(
             onCancelScan = viewModel::cancelBatchScan,
             onLoadLinks = { ep -> viewModel.loadLinks(ep, force = true) },
             onDismiss = { serverOrderDialog = false; batchSelectionSeed = null },
-            onConfirm = { picked, order, excluded, ranks, language, quality, redownload ->
+            onConfirm = { picked, order, excluded, ranks, language, quality, redownload, allAudio, offPeak ->
                 viewModel.saveServerOrder(order)
                 viewModel.saveServerRanks(ranks)
                 ranks.values.firstOrNull()?.languages?.let(viewModel::saveLanguagePriority)
                 viewModel.rememberSources(order)
                 serverOrderDialog = false
                 batchSelectionSeed = null
-                if (picked.isNotEmpty()) viewModel.enqueueAll(picked, order.filter { it !in excluded }, excluded, language, quality, redownload)
+                if (picked.isNotEmpty()) viewModel.enqueueAll(picked, order.filter { it !in excluded }, excluded, language, quality, redownload, allAudio, offPeak)
             },
         )
     }

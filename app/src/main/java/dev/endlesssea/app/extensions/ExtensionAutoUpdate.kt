@@ -34,7 +34,16 @@ object ExtensionAutoUpdate {
             } ?: continue
             val (repoUrl, entry) = source
             if (entry.sha256.isBlank() || entry.apkUrl.isBlank()) continue
-            when (val result = loader.install(entry.apkUrl, entry.sha256, ext.certSha256, Locale.getDefault().language)) {
+            when (
+                val result = loader.install(
+                    url = entry.apkUrl,
+                    expectedSha256 = entry.sha256,
+                    pinnedCertSha256 = ext.certSha256,
+                    locale = Locale.getDefault().language,
+                    extensionIdHint = ext.pkg,
+                    source = dev.endlesssea.core.analytics.ExtensionInstallSource.AUTO_UPDATE,
+                )
+            ) {
                 is ExtensionLoader.InstallResult.Success -> {
                     extensionDao.upsert(
                         ext.copy(

@@ -24,6 +24,14 @@ data class ExploreRowUi(
     val category: String = "main",
 )
 
+data class ExploreExtensionMeta(
+    val id: String,
+    val name: String,
+    val iconUrl: String? = null,
+    val types: Set<dev.endlesssea.extensions.api.model.MediaType> = emptySet(),
+    val languages: Set<String> = emptySet(),
+)
+
 data class ExploreUiState(
     val loading: Boolean = true,
     val rows: List<ExploreRowUi> = emptyList(),
@@ -31,6 +39,7 @@ data class ExploreUiState(
     val extensionCount: Int = 0,
     /** (pkg → nom d'affichage) de toutes les extensions activées, même en erreur. */
     val extensions: List<Pair<String, String>> = emptyList(),
+    val extensionMetas: List<ExploreExtensionMeta> = emptyList(),
 )
 
 /** Explore (spec §11) : pour chaque extension activée, une rangée de son catalogue principal. */
@@ -40,6 +49,7 @@ class ExploreViewModel @Inject constructor(
     private val historyDao: dev.endlesssea.data.db.WatchHistoryDao,
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExploreUiState())
@@ -73,13 +83,26 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun refresh() = viewModelScope.launch {
-        _uiState.value = ExploreUiState(loading = true, extensions = _uiState.value.extensions)
         val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
+        val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
+        val extMetas = extensions.map { (_, ext) ->
+            ExploreExtensionMeta(
+                id = ext.info.id,
+                name = ext.info.name,
+                iconUrl = ext.info.iconUrl,
+                types = ext.info.types,
+                languages = ext.info.languages.toSet(),
+            )
+        }
+        _uiState.value = ExploreUiState(
+            loading = extensions.isNotEmpty(),
+            extensionCount = extensions.size,
+            extensions = extLabels,
+            extensionMetas = extMetas,
+        )
         if (extensions.isEmpty()) {
-            _uiState.value = ExploreUiState(loading = false, extensionCount = 0, extensions = emptyList())
             return@launch
         }
-        val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
         val rows = mutableListOf<ExploreRowUi>()
         val errors = mutableMapOf<String, String>()
 
@@ -104,11 +127,19 @@ class ExploreViewModel @Inject constructor(
                     }
                     catList.forEach { cat ->
                         val actualKey = if (declared.isEmpty()) "main" else cat.key
+                        val startedAt = System.currentTimeMillis()
                         runCatching {
                             dev.endlesssea.app.withCaptchaRetry {
                                 ext.getMainPage(MainPageRequest(category = actualKey, page = 1))
                             }
                         }.onSuccess { page ->
+                            analytics.recordUsage(
+                                extensionId = ext.info.id,
+                                action = dev.endlesssea.core.analytics.ExtensionUsageAction.CATALOG,
+                                success = true,
+                                durationMs = System.currentTimeMillis() - startedAt,
+                                resultCount = page.items.size,
+                            )
                             if (page.items.isNotEmpty()) {
                                 val wrapped = ExploreRowUi(
                                     title = cat.title.takeUnless { it.isBlank() || it.equals(ext.info.name, true) } ?: "Catalogue",
@@ -135,6 +166,14 @@ class ExploreViewModel @Inject constructor(
                                 synchronized(rows) { rows += wrapped }
                             }
                         }.onFailure { e ->
+                            analytics.recordUsage(
+                                extensionId = ext.info.id,
+                                action = dev.endlesssea.core.analytics.ExtensionUsageAction.CATALOG,
+                                success = false,
+                                rawErrorReason = e.message,
+                                throwable = e,
+                                durationMs = System.currentTimeMillis() - startedAt,
+                            )
                             synchronized(errors) { errors["${ext.info.name} · ${cat.title}"] = e.message ?: "erreur" }
                         }
                     }
@@ -148,6 +187,7 @@ class ExploreViewModel @Inject constructor(
             errors = errors,
             extensionCount = extensions.size,
             extensions = extLabels,
+            extensionMetas = extMetas,
         )
     }
 }

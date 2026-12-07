@@ -20,6 +20,8 @@ import dev.endlesssea.downloader.DownloadEngine
 import dev.endlesssea.downloader.DownloadManager
 import dev.endlesssea.extensions.loader.ExtensionLoader
 import dev.endlesssea.extensions.loader.RepoManager
+import dev.endlesssea.app.ui.details.linksFlowCompat
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
@@ -124,10 +126,17 @@ object AppModule {
         }
     }
 
+    /** v9 → v10 : planification heures creuses sur download_tasks. */
+    private val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `download_tasks` ADD COLUMN `scheduledAtEpochMs` INTEGER DEFAULT NULL")
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
             .fallbackToDestructiveMigration() // garde-fou uniquement (jamais emprunté pour 1→2)
             .build()
 
@@ -148,6 +157,9 @@ object AppModule {
     @Provides @Singleton
     fun provideDownloadEngine(
         dao: DownloadsDao,
+        episodeDao: dev.endlesssea.data.db.EpisodeDao,
+        registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+        sharedExtractors: dev.endlesssea.extensions.loader.SharedExtractorRegistry,
         http: OkHttpClient,
         @ApplicationContext context: Context,
         prefs: dev.endlesssea.app.di.AppPrefs,
@@ -185,19 +197,25 @@ object AppModule {
                 val schedOk = prefs.net.isInScheduledWindow(hour)
                 val batteryOk = dev.endlesssea.app.net.MobileData.isChargingAndBatteryOk(
                     context,
-                    minBattery = prefs.net.downloadMinBattery.value,
+                    minBattery = if (prefs.net.downloadRequireBatteryNotLow.value) prefs.net.downloadMinBattery.value else 0,
                     requireCharging = prefs.net.downloadRequireCharging.value,
                 )
-                wifiOk && schedOk && batteryOk
+                val storageOk = !prefs.net.downloadRequireStorageNotLow.value ||
+                    context.filesDir.usableSpace >= 128L * 1024L * 1024L
+                wifiOk && schedOk && batteryOk && storageOk
             },
             networkBlockedReason = {
                 val wifiOk = !prefs.wifiOnly.value || prefs.allowMobileData.value ||
                     dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context)
                 val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                val storageOk = !prefs.net.downloadRequireStorageNotLow.value ||
+                    context.filesDir.usableSpace >= 128L * 1024L * 1024L
                 when {
                     !wifiOk -> "En attente du Wi-Fi"
+                    !storageOk -> "Espace de stockage faible (< 128 Mo)"
                     !prefs.net.isInScheduledWindow(hour) -> "En attente de la plage horaire programmée"
-                    else -> "En attente de batterie suffisante / charge"
+                    prefs.net.downloadRequireCharging.value -> "En attente du branchement secteur"
+                    else -> "En attente de batterie suffisante (${prefs.net.downloadMinBattery.value} % min)"
                 }
             },
             // §stockage-public : arborescence Aniyomi dans le dossier choisi
@@ -215,7 +233,40 @@ object AppModule {
                 )
             },
             ensureService = { dev.endlesssea.downloader.DownloadService.start(context, engine) },
+            linkRefresher = { task ->
+                val epId = task.episodeId ?: return@DownloadManager null
+                val mediaId = task.mediaId ?: epId.substringBefore(":S", "")
+                val extId = mediaId.substringBefore(':', "")
+                if (extId.isBlank()) return@DownloadManager null
+                val epEntity = episodeDao.byId(epId) ?: return@DownloadManager null
+                val episode = dev.endlesssea.extensions.api.model.Episode(
+                    id = epEntity.id,
+                    number = epEntity.number,
+                    season = epEntity.season,
+                    title = epEntity.title,
+                    thumbnailUrl = epEntity.thumbnailUrl,
+                    durationMs = epEntity.durationMs,
+                    data = epEntity.data,
+                )
+                val links = runCatching {
+                    registry.instance(extId)
+                        .linksFlowCompat(
+                            dev.endlesssea.extensions.api.model.LinkRequest(episode = episode, mediaId = mediaId),
+                            sharedExtractors = sharedExtractors,
+                        )
+                        .toList()
+                }.getOrDefault(emptyList())
+                val candidate = links.firstOrNull {
+                    it.server.equals(task.server, true) && it.quality.name == task.quality
+                } ?: links.firstOrNull {
+                    it.server.equals(task.server, true)
+                } ?: links.firstOrNull {
+                    it.streamType.name == task.streamType
+                } ?: links.firstOrNull()
+                candidate?.let { it.url to it.headers }
+            },
         )
+        dev.endlesssea.downloader.DownloadWorkerBridge.bind(engine)
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         runCatching {
             val req = android.net.NetworkRequest.Builder()
@@ -236,11 +287,47 @@ object AppModule {
     }
 
     @Provides @Singleton
+    fun provideBatteryAwareDownloadScheduler(
+        @ApplicationContext context: Context,
+        engine: DownloadEngine,
+        prefs: dev.endlesssea.app.di.AppPrefs,
+    ): dev.endlesssea.downloader.BatteryAwareDownloadScheduler =
+        dev.endlesssea.downloader.BatteryAwareDownloadScheduler(
+            context = context,
+            engine = engine,
+            initialPolicy = dev.endlesssea.downloader.BatteryAwarePolicy(
+                enabled = prefs.batteryOptimization.value || prefs.net.downloadRequireBatteryNotLow.value,
+                pauseInPowerSaveMode = true,
+                minBatteryPct = prefs.net.downloadMinBattery.value,
+                requiresCharging = prefs.net.downloadRequireCharging.value,
+                requiresUnmeteredNetwork = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                autoResumeOnRecovery = prefs.autoResume.value,
+            ),
+        )
+
+    @Provides @Singleton
+    fun provideExtensionAnalyticsTracker(
+        @ApplicationContext context: Context,
+    ): dev.endlesssea.core.analytics.ExtensionAnalyticsTracker =
+        dev.endlesssea.core.analytics.ExtensionAnalyticsTracker(
+            storage = dev.endlesssea.core.analytics.FileAnalyticsStorage(
+                java.io.File(context.filesDir, "analytics/extension_analytics.json"),
+            ),
+            externalSink = dev.endlesssea.app.analytics.PrivacySafeFirebaseAnalyticsSink(context),
+        )
+
+    @Provides @Singleton
     fun provideExtensionLoader(
         @ApplicationContext context: Context,
         http: OkHttpClient,
         store: dev.endlesssea.app.data.ExtensionSettingsStore,
-    ): ExtensionLoader = ExtensionLoader(context, http, settingsProvider = store.provider)
+        analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
+    ): ExtensionLoader = ExtensionLoader(
+        context = context,
+        http = http,
+        settingsProvider = store.provider,
+        analytics = analytics,
+    )
 
     @Provides @Singleton
     fun provideRepoManager(
@@ -256,4 +343,10 @@ object AppModule {
         extensionDao: ExtensionDao,
     ): dev.endlesssea.extensions.loader.ExtensionRegistry =
         dev.endlesssea.extensions.loader.ExtensionRegistry(context, loader, extensionDao)
+
+    @Provides @Singleton
+    fun provideSharedExtractorRegistry(
+        registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+    ): dev.endlesssea.extensions.loader.SharedExtractorRegistry =
+        dev.endlesssea.extensions.loader.SharedExtractorRegistry(registry)
 }

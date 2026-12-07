@@ -2,6 +2,11 @@ package dev.endlesssea.downloader.dash
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -17,7 +22,7 @@ class DashEngine(private val client: OkHttpClient) {
             get(url, headers).use { response ->
                 val body = response.body?.byteStream()?.use { input ->
                     val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
+                    val buffer = ByteArray(16 * 1024)
                     while (true) {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         val count = input.read(buffer)
@@ -41,37 +46,97 @@ class DashEngine(private val client: OkHttpClient) {
         target: File,
         fromIdx: Int,
         onSegment: suspend (Int) -> Unit,
-    ): Long {
+    ): Long = coroutineScope {
         target.parentFile?.mkdirs()
         if (fromIdx == 0 && target.exists()) target.delete()
-        if (fromIdx == 0 && track.initUrl != null) {
-            withContext(Dispatchers.IO) { appendUrl(track.initUrl, headers, target) }
-        }
-        track.segments.filter { it.idx >= fromIdx }.forEach { segment ->
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            withContext(NonCancellable + Dispatchers.IO) {
-                appendUrl(segment.url, headers, target)
-                onSegment(segment.idx)
+        val pending = track.segments.filter { it.idx >= fromIdx }
+        withContext(Dispatchers.IO) {
+            FileOutputStream(target, true).use { fos ->
+                if (fromIdx == 0 && track.initUrl != null) {
+                    val initBytes = fetchSegmentBytes(track.initUrl, headers)
+                    fos.write(initBytes)
+                    fos.flush()
+                }
+                if (pending.size >= 8) {
+                    for (batch in pending.chunked(3)) {
+                        coroutineContext.ensureActive()
+                        val fetched = batch.map { segment ->
+                            async { segment to fetchSegmentBytes(segment.url, headers) }
+                        }.awaitAll()
+                        for ((segment, bytes) in fetched) {
+                            withContext(NonCancellable) {
+                                fos.write(bytes)
+                                fos.flush()
+                                onSegment(segment.idx)
+                            }
+                        }
+                    }
+                } else {
+                    val copyBuf = ByteArray(64 * 1024)
+                    for (segment in pending) {
+                        coroutineContext.ensureActive()
+                        streamUrlTo(segment.url, headers, fos, copyBuf)
+                        withContext(NonCancellable) {
+                            fos.flush()
+                            onSegment(segment.idx)
+                        }
+                    }
+                }
             }
         }
-        return target.length()
+        withContext(Dispatchers.IO) { target.length() }
     }
 
-    private fun appendUrl(url: String, headers: Map<String, String>, target: File) {
+    private suspend fun fetchSegmentBytes(url: String, headers: Map<String, String>): ByteArray {
         var last: Exception? = null
-        repeat(3) { attempt ->
+        for (attempt in 0..2) {
             try {
+                currentCoroutineContext().ensureActive()
                 get(url, headers).use { response ->
                     val body = response.body ?: throw DashError("Segment vide")
-                    FileOutputStream(target, true).use { out -> body.byteStream().use { it.copyTo(out) } }
+                    return body.bytes()
                 }
-                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: DashError) {
                 last = e
             } catch (e: Exception) {
                 last = e
             }
-            if (attempt < 2) Thread.sleep((attempt + 1) * 700L)
+            if (attempt < 2) delay((attempt + 1) * 700L)
+        }
+        throw DashError("Segment indisponible : ${last?.message ?: "réseau"}")
+    }
+
+    private suspend fun streamUrlTo(
+        url: String,
+        headers: Map<String, String>,
+        out: FileOutputStream,
+        buffer: ByteArray,
+    ) {
+        var last: Exception? = null
+        for (attempt in 0..2) {
+            try {
+                currentCoroutineContext().ensureActive()
+                get(url, headers).use { response ->
+                    val body = response.body ?: throw DashError("Segment vide")
+                    body.byteStream().use { input ->
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                        }
+                    }
+                }
+                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: DashError) {
+                last = e
+            } catch (e: Exception) {
+                last = e
+            }
+            if (attempt < 2) delay((attempt + 1) * 700L)
         }
         throw DashError("Segment indisponible : ${last?.message ?: "réseau"}")
     }

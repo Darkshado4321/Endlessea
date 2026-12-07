@@ -86,6 +86,8 @@ internal fun DownloadAllSheet(
         language: AudioLang?,
         quality: Quality?,
         redownload: Boolean,
+        allAudio: Boolean,
+        scheduleOffPeak: Boolean,
     ) -> Unit,
 ) {
     DisposableEffect(Unit) {
@@ -114,6 +116,8 @@ internal fun DownloadAllSheet(
     var language by remember { mutableStateOf<AudioLang?>(null) }
     var quality by remember { mutableStateOf<Quality?>(null) }
     var redownload by remember { mutableStateOf(false) }
+    var allAudio by remember { mutableStateOf(false) }
+    var scheduleOffPeak by remember { mutableStateOf(false) }
     var episodeQuery by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var section by remember(groups, initialSelection) {
@@ -166,9 +170,9 @@ internal fun DownloadAllSheet(
                 when (page) {
                     "rank" -> LazyColumn(Modifier.fillMaxSize()) {
                         item {
-                            Text("1", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("Ordre des langues", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             RankLine(languages) { languages = it }
-                            Text("1", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                            Text("Ordre des qualités", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                             RankLine(qualities.map { qualityLabel(it) }) { next ->
                                 qualities = next.map { qualityCode(it) }
                             }
@@ -190,12 +194,26 @@ internal fun DownloadAllSheet(
                                     )
                                 }
                             }
+                            Row(
+                                Modifier.fillMaxWidth().clickable { allAudio = !allAudio }.padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(dev.endlesssea.app.i18n.t("Télécharger toutes les langues audio"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Switch(checked = allAudio, onCheckedChange = { allAudio = it })
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().clickable { scheduleOffPeak = !scheduleOffPeak }.padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(dev.endlesssea.app.i18n.t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Switch(checked = scheduleOffPeak, onCheckedChange = { scheduleOffPeak = it })
+                            }
                         }
                     }
                     "servers" -> LazyColumn(Modifier.fillMaxSize()) {
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("1 · 2 · 3", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                                Text("Priorité des serveurs", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                                 IconButton(onClick = onRescan) { Icon(Icons.Filled.Refresh, dev.endlesssea.app.i18n.t("Rechercher les serveurs")) }
                             }
                             scanProgress?.let {
@@ -322,13 +340,16 @@ internal fun DownloadAllSheet(
                             language,
                             quality,
                             redownload,
+                            allAudio,
+                            scheduleOffPeak,
                         )
                     },
                     modifier = Modifier.weight(1.4f),
                 ) {
                     Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("${selected.count { it.value }}", maxLines = 1, softWrap = false)
+                    val prefix = if (scheduleOffPeak) "Heures creuses · " else ""
+                    Text("$prefix${selected.count { it.value }}", maxLines = 1, softWrap = false)
                 }
             }
         }

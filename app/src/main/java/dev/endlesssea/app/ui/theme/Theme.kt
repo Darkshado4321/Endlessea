@@ -124,55 +124,36 @@ private val SeaLight = lightColorScheme(
 )
 
 /**
- * Thème global piloté par les préférences :
- * [AppPrefs.THEME_SYSTEM|THEME_LIGHT|THEME_DARK|THEME_AMOLED].
+ * Thème global piloté par [ThemeConfig] (persisté via [ThemeDataStore]).
  */
 @Composable
 fun EndlessSeaTheme(
-    themeMode: Int = AppPrefs.THEME_SYSTEM,
-    accentArgb: Long = 0xFFB9C1FF,
-    uiBrightness: Int = 0,
-    textOutline: Boolean = true,
-    dynamicColor: Boolean = false,
-    fontId: String = "system",
-    paletteId: String = "mer",
+    themeConfig: ThemeConfig,
     animationsEnabled: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (themeMode) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeConfig.themeMode) {
         AppPrefs.THEME_LIGHT -> false
         AppPrefs.THEME_DARK, AppPrefs.THEME_AMOLED -> true
-        else -> isSystemInDarkTheme()
+        else -> systemDark
     }
-    val amoled = themeMode == AppPrefs.THEME_AMOLED
+    val amoled = themeConfig.themeMode == AppPrefs.THEME_AMOLED
     val context = LocalContext.current
-    val baseScheme = when {
-        amoled -> SeaAmoled
-        dynamicColor && android.os.Build.VERSION.SDK_INT >= 31 ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> SeaDark
-        else -> SeaLight
-    }.withPalette(AppPalettes.byId(paletteId), dark, amoled)
-
-    val accented = applyAccentWithContrast(baseScheme, accentArgb, dark)
-    val lift = (uiBrightness.coerceIn(0, 40)) / 100f
-    val lifted = if (lift <= 0f || !dark || amoled) {
-        accented
+    val dynamicBase = if (!amoled && themeConfig.dynamicColor && android.os.Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
-        accented.copy(
-            background = Color.White.copy(alpha = lift * 0.45f).compositeOver(accented.background),
-            surface = Color.White.copy(alpha = lift * 0.75f).compositeOver(accented.surface),
-            surfaceVariant = Color.White.copy(alpha = lift * 0.90f).compositeOver(accented.surfaceVariant),
-            surfaceContainer = Color.White.copy(alpha = lift * 0.80f).compositeOver(accented.surfaceContainer),
-            surfaceContainerHigh = Color.White.copy(alpha = lift * 0.90f).compositeOver(accented.surfaceContainerHigh),
-        )
+        null
     }
-
-    val accessible = enforceAccessibilityContrast(lifted)
-    val family = runCatching { fontFamilyFor(fontId) }.getOrNull()
+    val accessible = resolveEndlessSeaColorScheme(
+        config = themeConfig,
+        systemDark = systemDark,
+        dynamicBaseScheme = dynamicBase,
+    )
+    val family = runCatching { fontFamilyFor(themeConfig.fontId) }.getOrNull()
     val baseTypo = (if (family == null) Typography() else Typography().withFamily(family)).withHyphensOff()
     val haloDark = accessible.onSurface.luminance() > 0.5f
-    val typography = if (!textOutline) {
+    val typography = if (!themeConfig.textOutline) {
         baseTypo
     } else {
         baseTypo.withShadow(
@@ -190,39 +171,148 @@ fun EndlessSeaTheme(
     }
 }
 
-private fun applyAccentWithContrast(colors: ColorScheme, accentArgb: Long, dark: Boolean): ColorScheme {
+/**
+ * Thème global piloté par les préférences :
+ * [AppPrefs.THEME_SYSTEM|THEME_LIGHT|THEME_DARK|THEME_AMOLED].
+ */
+@Composable
+fun EndlessSeaTheme(
+    themeMode: Int = AppPrefs.THEME_SYSTEM,
+    accentArgb: Long = 0xFFB9C1FF,
+    uiBrightness: Int = 0,
+    textOutline: Boolean = true,
+    dynamicColor: Boolean = false,
+    fontId: String = "system",
+    paletteId: String = "mer",
+    paletteStyle: PaletteStyle = PaletteStyle.TONAL_SPOT,
+    contrastLevel: ThemeContrastLevel = ThemeContrastLevel.STANDARD,
+    animationsEnabled: Boolean? = null,
+    content: @Composable () -> Unit,
+) {
+    EndlessSeaTheme(
+        themeConfig = ThemeConfig(
+            themeMode = themeMode,
+            dynamicColor = dynamicColor,
+            accentKey = ThemeConfig.CUSTOM_ACCENT_KEY,
+            customAccentArgb = accentArgb,
+            paletteId = paletteId,
+            paletteStyle = paletteStyle,
+            contrastLevel = contrastLevel,
+            uiBrightness = uiBrightness,
+            textOutline = textOutline,
+            fontId = fontId,
+        ),
+        animationsEnabled = animationsEnabled,
+        content = content,
+    )
+}
+
+internal fun resolveEndlessSeaColorScheme(
+    config: ThemeConfig,
+    systemDark: Boolean = true,
+    dynamicBaseScheme: ColorScheme? = null,
+): ColorScheme {
+    val dark = when (config.themeMode) {
+        AppPrefs.THEME_LIGHT -> false
+        AppPrefs.THEME_DARK, AppPrefs.THEME_AMOLED -> true
+        else -> systemDark
+    }
+    val amoled = config.themeMode == AppPrefs.THEME_AMOLED
+    val baseScheme = when {
+        dynamicBaseScheme != null -> dynamicBaseScheme
+        amoled -> SeaAmoled.withPalette(AppPalettes.byId(config.paletteId), dark = true, amoled = true)
+        dark -> SeaDark.withPalette(AppPalettes.byId(config.paletteId), dark = true, amoled = false)
+        else -> SeaLight.withPalette(AppPalettes.byId(config.paletteId), dark = false, amoled = false)
+    }
+
+    val styled = if (dynamicBaseScheme != null && !config.isCustomAccent && config.paletteStyle == PaletteStyle.TONAL_SPOT) {
+        baseScheme
+    } else {
+        applyAccentWithContrast(
+            colors = baseScheme,
+            accentArgb = config.effectiveAccentArgb(),
+            dark = dark,
+            style = config.paletteStyle,
+            contrastLevel = config.contrastLevel,
+        )
+    }
+
+    val lift = (config.uiBrightness.coerceIn(0, 40)) / 100f
+    val lifted = if (lift <= 0f || !dark || amoled) {
+        styled
+    } else {
+        styled.copy(
+            background = Color.White.copy(alpha = lift * 0.45f).compositeOver(styled.background),
+            surface = Color.White.copy(alpha = lift * 0.75f).compositeOver(styled.surface),
+            surfaceVariant = Color.White.copy(alpha = lift * 0.90f).compositeOver(styled.surfaceVariant),
+            surfaceContainer = Color.White.copy(alpha = lift * 0.80f).compositeOver(styled.surfaceContainer),
+            surfaceContainerHigh = Color.White.copy(alpha = lift * 0.90f).compositeOver(styled.surfaceContainerHigh),
+        )
+    }
+
+    return enforceAccessibilityContrast(lifted, config.contrastLevel)
+}
+
+private fun applyAccentWithContrast(
+    colors: ColorScheme,
+    accentArgb: Long,
+    dark: Boolean,
+    style: PaletteStyle,
+    contrastLevel: ThemeContrastLevel,
+): ColorScheme {
     if (accentArgb == 0L) return colors
     val rawAccent = Color(accentArgb).copy(alpha = 1f)
-    val accent = readableAccent(
-        rawAccent,
-        listOf(colors.background, colors.surface, colors.surfaceContainer, colors.surfaceVariant),
-        minRatio = 4.5,
-    )
+    val styledPrimaryRaw = when (style) {
+        PaletteStyle.TONAL_SPOT -> rawAccent
+        PaletteStyle.VIBRANT -> shiftHsl(rawAccent, hueDelta = 0f, satScale = 1.25f, lightDelta = if (dark) 0.03f else -0.03f)
+        PaletteStyle.EXPRESSIVE -> shiftHsl(rawAccent, hueDelta = 12f, satScale = 1.18f, lightDelta = 0f)
+        PaletteStyle.MONOCHROME -> shiftHsl(rawAccent, hueDelta = 0f, satScale = 0.08f, lightDelta = 0f)
+    }
+    val styledSecondaryRaw = when (style) {
+        PaletteStyle.TONAL_SPOT -> styledPrimaryRaw.copy(alpha = if (dark) 0.78f else 0.88f).compositeOver(colors.surface)
+        PaletteStyle.VIBRANT -> shiftHsl(styledPrimaryRaw, hueDelta = 24f, satScale = 1.10f, lightDelta = 0f)
+        PaletteStyle.EXPRESSIVE -> shiftHsl(styledPrimaryRaw, hueDelta = 42f, satScale = 1.05f, lightDelta = 0f)
+        PaletteStyle.MONOCHROME -> shiftHsl(styledPrimaryRaw, hueDelta = 0f, satScale = 0.05f, lightDelta = if (dark) -0.06f else 0.06f)
+    }
+    val styledTertiaryRaw = when (style) {
+        PaletteStyle.TONAL_SPOT -> styledPrimaryRaw
+        PaletteStyle.VIBRANT -> shiftHsl(styledPrimaryRaw, hueDelta = -32f, satScale = 1.15f, lightDelta = 0f)
+        PaletteStyle.EXPRESSIVE -> shiftHsl(styledPrimaryRaw, hueDelta = 145f, satScale = 1.12f, lightDelta = if (dark) 0.04f else -0.04f)
+        PaletteStyle.MONOCHROME -> shiftHsl(styledPrimaryRaw, hueDelta = 0f, satScale = 0.04f, lightDelta = if (dark) 0.08f else -0.08f)
+    }
+
+    val surfaces = listOf(colors.background, colors.surface, colors.surfaceContainer, colors.surfaceVariant)
+    val accent = readableAccent(styledPrimaryRaw, surfaces, minRatio = contrastLevel.primaryMinRatio)
+    val secondary = readableAccent(styledSecondaryRaw, surfaces, minRatio = contrastLevel.primaryMinRatio)
+    val tertiary = readableAccent(styledTertiaryRaw, surfaces, minRatio = contrastLevel.primaryMinRatio)
+
     val primaryContainerBase = accent.copy(alpha = if (dark) 0.26f else 0.18f).compositeOver(colors.surfaceContainerHigh)
-    val secondaryBase = accent.copy(alpha = if (dark) 0.78f else 0.88f).compositeOver(colors.surface)
-    val secondaryContainerBase = accent.copy(alpha = if (dark) 0.20f else 0.14f).compositeOver(colors.surfaceContainer)
-    val tertiaryContainerBase = accent.copy(alpha = if (dark) 0.16f else 0.12f).compositeOver(colors.surfaceContainerLow)
+    val secondaryContainerBase = secondary.copy(alpha = if (dark) 0.20f else 0.14f).compositeOver(colors.surfaceContainer)
+    val tertiaryContainerBase = tertiary.copy(alpha = if (dark) 0.18f else 0.13f).compositeOver(colors.surfaceContainerLow)
 
     return colors.copy(
         primary = accent,
         onPrimary = contrastForeground(accent, colors.surface),
         primaryContainer = primaryContainerBase,
         onPrimaryContainer = ensureContrast(contrastForeground(primaryContainerBase, colors.surface), primaryContainerBase, 4.8),
-        secondary = secondaryBase,
-        onSecondary = contrastForeground(secondaryBase, colors.surface),
+        secondary = secondary,
+        onSecondary = contrastForeground(secondary, colors.surface),
         secondaryContainer = secondaryContainerBase,
         onSecondaryContainer = ensureContrast(contrastForeground(secondaryContainerBase, colors.surface), secondaryContainerBase, 4.8),
-        tertiary = accent,
-        onTertiary = contrastForeground(accent, colors.surface),
+        tertiary = tertiary,
+        onTertiary = contrastForeground(tertiary, colors.surface),
         tertiaryContainer = tertiaryContainerBase,
         onTertiaryContainer = ensureContrast(contrastForeground(tertiaryContainerBase, colors.surface), tertiaryContainerBase, 4.8),
         surfaceTint = accent,
         inversePrimary = accent,
-        outline = accent.copy(alpha = 0.45f).compositeOver(colors.outline),
+        outline = accent.copy(alpha = if (contrastLevel == ThemeContrastLevel.HIGH) 0.72f else 0.45f).compositeOver(colors.outline),
     )
 }
 
-private fun enforceAccessibilityContrast(scheme: ColorScheme): ColorScheme {
+private fun enforceAccessibilityContrast(
+    scheme: ColorScheme,
+    contrastLevel: ThemeContrastLevel = ThemeContrastLevel.STANDARD,
+): ColorScheme {
     val allSurfaces = listOf(
         scheme.background,
         scheme.surface,
@@ -234,28 +324,75 @@ private fun enforceAccessibilityContrast(scheme: ColorScheme): ColorScheme {
         scheme.surfaceContainerHighest,
     ).map { it.copy(alpha = 1f).toArgb() }
 
-    fun readableOnSurfaces(color: Color, minRatio: Double = 4.5): Color =
+    fun readableOnSurfaces(color: Color, minRatio: Double = contrastLevel.primaryMinRatio): Color =
         Color(readableColor(color.copy(alpha = 1f).toArgb(), allSurfaces, minRatio))
 
     val primary = readableOnSurfaces(scheme.primary)
     val secondary = readableOnSurfaces(scheme.secondary)
     val tertiary = readableOnSurfaces(scheme.tertiary)
+    val containerMin = if (contrastLevel == ThemeContrastLevel.HIGH) 6.0 else 4.8
+    val variantTextMin = if (contrastLevel == ThemeContrastLevel.HIGH) 6.5 else 4.6
+
     return scheme.copy(
         primary = primary,
         onPrimary = contrastForeground(primary, scheme.surface),
-        onPrimaryContainer = ensureContrast(scheme.onPrimaryContainer, scheme.primaryContainer, 4.8),
+        onPrimaryContainer = ensureContrast(scheme.onPrimaryContainer, scheme.primaryContainer, containerMin),
         secondary = secondary,
         onSecondary = contrastForeground(secondary, scheme.surface),
-        onSecondaryContainer = ensureContrast(scheme.onSecondaryContainer, scheme.secondaryContainer, 4.8),
+        onSecondaryContainer = ensureContrast(scheme.onSecondaryContainer, scheme.secondaryContainer, containerMin),
         tertiary = tertiary,
         onTertiary = contrastForeground(tertiary, scheme.surface),
-        onTertiaryContainer = ensureContrast(scheme.onTertiaryContainer, scheme.tertiaryContainer, 4.8),
-        onBackground = ensureContrast(scheme.onBackground, scheme.background, 7.0),
-        onSurface = ensureContrast(scheme.onSurface, scheme.surface, 7.0),
-        onSurfaceVariant = ensureContrast(scheme.onSurfaceVariant, scheme.surfaceVariant, 4.5),
+        onTertiaryContainer = ensureContrast(scheme.onTertiaryContainer, scheme.tertiaryContainer, containerMin),
+        onBackground = ensureContrast(scheme.onBackground, scheme.background, contrastLevel.textMinRatio),
+        onSurface = ensureContrast(scheme.onSurface, scheme.surface, contrastLevel.textMinRatio),
+        onSurfaceVariant = readableAccent(
+            scheme.onSurfaceVariant,
+            listOf(scheme.background, scheme.surface, scheme.surfaceVariant, scheme.surfaceContainerHigh),
+            minRatio = variantTextMin,
+        ),
         onError = contrastForeground(scheme.error, scheme.surface),
-        onErrorContainer = ensureContrast(scheme.onErrorContainer, scheme.errorContainer, 4.8),
+        onErrorContainer = ensureContrast(scheme.onErrorContainer, scheme.errorContainer, containerMin),
         inverseOnSurface = ensureContrast(scheme.inverseOnSurface, scheme.inverseSurface, 5.0),
+    )
+}
+
+internal fun shiftHsl(color: Color, hueDelta: Float, satScale: Float, lightDelta: Float): Color {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val d = max - min
+    var l = (max + min) / 2f
+    var s = if (d == 0f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f))
+    var h = when {
+        d == 0f -> 0f
+        max == r -> 60f * (((g - b) / d) % 6f)
+        max == g -> 60f * (((b - r) / d) + 2f)
+        else -> 60f * (((r - g) / d) + 4f)
+    }
+    if (h < 0f) h += 360f
+
+    h = ((h + hueDelta) % 360f + 360f) % 360f
+    s = (s * satScale).coerceIn(0f, 1f)
+    l = (l + lightDelta).coerceIn(0.08f, 0.92f)
+
+    val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = l - c / 2f
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f,
     )
 }
 

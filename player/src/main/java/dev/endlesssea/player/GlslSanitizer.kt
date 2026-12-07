@@ -6,15 +6,14 @@ package dev.endlesssea.player
  */
 object GlslSanitizer {
 
-    private val VEC_OP_SCALAR = Regex(
-        """\b(max|min|pow)\(\s*([a-zA-Z_][a-zA-Z0-9_.()]*|\bvec[234]\([^)]*\))\s*,\s*(-?\d+(?:\.\d+)?)\s*\)""",
-    )
+    private val SCALAR_LITERAL = Regex("""-?\d+(?:\.\d+)?""")
+    private val VEC_FN_START = Regex("""\b(max|min|pow)\(""")
     private val PRECISION_HEADER = Regex("""precision\s+(lowp|mediump|highp)\s+float\s*;""")
     private val VERSION_DIRECTIVE = Regex("""(?m)^#version\s+\d+.*$""")
 
     /**
      * Normalizes desktop mpv/GLSL custom `.glsl`/`.hook` shaders for Android OpenGL ES drivers:
-     * ensures valid float precision, widens scalar literals in vector `max/min/pow`, and strips desktop-only pragmas.
+     * ensures valid float precision, widens scalar literals in nested/vector `max/min/pow`, and strips desktop-only pragmas.
      */
     fun sanitizeForAndroid(source: String): String {
         if (source.isBlank()) return ""
@@ -29,18 +28,7 @@ object GlslSanitizer {
             .replace("//!HEIGHT", "// HEIGHT")
             .replace("//!COMPONENTS", "// COMPONENTS")
 
-        out = VEC_OP_SCALAR.replace(out) { m ->
-            val fn = m.groupValues[1]
-            val arg = m.groupValues[2]
-            val scalar = m.groupValues[3].let { if ('.' in it) it else "$it.0" }
-            val vecType = when {
-                "vec4" in arg -> "vec4"
-                "vec3" in arg -> "vec3"
-                "vec2" in arg -> "vec2"
-                else -> null
-            }
-            if (vecType != null) "$fn($arg, $vecType($scalar))" else "$fn($arg, $scalar)"
-        }
+        out = promoteScalars(out)
 
         if (!PRECISION_HEADER.containsMatchIn(out)) {
             val verMatch = VERSION_DIRECTIVE.find(out)
@@ -51,6 +39,62 @@ object GlslSanitizer {
             }
         }
         return out
+    }
+
+    private fun promoteScalars(code: String): String {
+        val sb = StringBuilder(code.length + 16)
+        var cursor = 0
+        while (cursor < code.length) {
+            val match = VEC_FN_START.find(code, cursor)
+            if (match == null) {
+                sb.append(code, cursor, code.length)
+                break
+            }
+            sb.append(code, cursor, match.range.first)
+            val fn = match.groupValues[1]
+            val openParen = match.range.last
+            var depth = 1
+            var i = openParen + 1
+            var topComma = -1
+            var extraComma = false
+            while (i < code.length && depth > 0) {
+                when (code[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                    ',' -> if (depth == 1) {
+                        if (topComma < 0) topComma = i else extraComma = true
+                    }
+                }
+                i++
+            }
+            if (depth != 0) {
+                sb.append(code, match.range.first, code.length)
+                break
+            }
+            val closeParen = i - 1
+            if (topComma < 0 || extraComma) {
+                val inner = promoteScalars(code.substring(openParen + 1, closeParen))
+                sb.append(fn).append('(').append(inner).append(')')
+            } else {
+                val arg1 = promoteScalars(code.substring(openParen + 1, topComma).trim())
+                val arg2Raw = code.substring(topComma + 1, closeParen).trim()
+                val arg2 = if (SCALAR_LITERAL.matches(arg2Raw)) {
+                    val widened = if ('.' in arg2Raw) arg2Raw else "$arg2Raw.0"
+                    val vecType = when {
+                        "vec4" in arg1 -> "vec4"
+                        "vec3" in arg1 -> "vec3"
+                        "vec2" in arg1 -> "vec2"
+                        else -> null
+                    }
+                    if (vecType != null) "$vecType($widened)" else widened
+                } else {
+                    promoteScalars(arg2Raw)
+                }
+                sb.append(fn).append('(').append(arg1).append(", ").append(arg2).append(')')
+            }
+            cursor = closeParen + 1
+        }
+        return sb.toString()
     }
 }
 

@@ -125,8 +125,26 @@ private fun PlayerControlsAndSkipPart(
             Slider(value = brightness.toFloat(), onValueChange = { viewModel.setPlayerScreenBrightness(it.toInt()) }, valueRange = 10f..100f)
             Text(t("Orientation du lecteur"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = orient != "portrait", onClick = { viewModel.setPlayerOrientation("landscape") }, label = { Text(t("Paysage (défaut)"), maxLines = 1, softWrap = false) })
-                FilterChip(selected = orient == "portrait", onClick = { viewModel.setPlayerOrientation("portrait") }, label = { Text(t("Portrait"), maxLines = 1, softWrap = false) })
+                FilterChip(
+                    selected = orient == "video",
+                    onClick = { viewModel.setPlayerOrientation("video") },
+                    label = { Text(t("Selon la vidéo"), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = orient == "auto",
+                    onClick = { viewModel.setPlayerOrientation("auto") },
+                    label = { Text(t("Capteur auto"), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = orient == "landscape",
+                    onClick = { viewModel.setPlayerOrientation("landscape") },
+                    label = { Text(t("Paysage"), maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = orient == "portrait",
+                    onClick = { viewModel.setPlayerOrientation("portrait") },
+                    label = { Text(t("Portrait"), maxLines = 1, softWrap = false) },
+                )
             }
         }
     }

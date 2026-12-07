@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -115,16 +114,6 @@ fun HomeTopBar(
                 }
             }
 
-            IconButton(
-                onClick = onOpenMenu,
-                modifier = Modifier.size(48.dp).testTag("home_filter_sources_button"),
-            ) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = t("Filtrer les sources"),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier.size(48.dp).testTag("home_settings_button"),

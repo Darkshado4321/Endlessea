@@ -20,7 +20,7 @@ object SettingsSearchIndex {
     val entries: List<SettingSearchEntry> = listOf(
         // Look & Theme
         SettingSearchEntry("theme_mode", "Mode d'affichage (Système / Clair / Sombre / AMOLED)", "Interface & Thème", "look", "look", "theme amoled oled clair sombre nuit contraste"),
-        SettingSearchEntry("palette", "Palettes & couleurs d'accent (Mer, Abysse, Forêt…)", "Interface & Thème", "look", "look", "palette abysse couleur accent theme bleu"),
+        SettingSearchEntry("palette", "Material You, palettes M3, contraste & couleur personnalisée", "Interface & Thème", "look", "look", "palette abysse bleu material you dynamic color accent hex vibrant expressive monochrome contraste"),
         SettingSearchEntry("liquid_glass", "Verre liquide, flou et halos (Liquid Glass)", "Interface & Thème", "look", "look", "verre liquide glass flou blur halo glow liseres"),
         SettingSearchEntry("bg_image", "Image d'arrière-plan & opacité", "Interface & Thème", "look", "look", "fond image background wallpaper dim"),
         SettingSearchEntry("font_id", "Police & contour des textes", "Interface & Thème", "look", "look", "police typographie outfit rubik lora contour"),
@@ -62,7 +62,7 @@ object SettingsSearchIndex {
 
         // Downloads & Network
         SettingSearchEntry("dl_storage", "Dossier SAF / carte SD & connexions parallèles", "Téléchargements & Réseau", "downloads", "downloads", "dossier stockage sd saf segments connexions"),
-        SettingSearchEntry("dl_wifi_strict", "Wi-Fi strict, batterie min, charge & plages horaires", "Téléchargements & Réseau", "downloads", "downloads", "wifi donnees mobiles batterie charge horaire planification"),
+        SettingSearchEntry("dl_wifi_strict", "Profils WorkManager, Wi-Fi strict, batterie min, stockage & charge", "Téléchargements & Réseau", "downloads", "downloads", "workmanager wifi donnees mobiles batterie charge stockage profil horaire planification"),
         SettingSearchEntry("dl_torrents", "Torrents sur mobile, TorrServer, DHT & PEX", "Téléchargements & Réseau", "downloads", "downloads", "torrent torrserver dht pex mobile"),
         SettingSearchEntry("dl_dns_proxy", "DNS DoH, Proxy HTTP/SOCKS & User-Agent personnalisé", "Téléchargements & Réseau", "downloads", "downloads", "dns doh cloudflare google mullvad proxy socks http user-agent"),
         SettingSearchEntry("dl_shares", "Partages réseau (SMB / FTP / SFTP / WebDAV)", "Téléchargements & Réseau", "downloads", "downloads", "smb ftp sftp webdav partage reseau nas"),
@@ -75,7 +75,7 @@ object SettingsSearchIndex {
         // External / Other doors
         SettingSearchEntry("ext_cloudstream", "Catalogue d'extensions CloudStream & dépôts", "Extensions & Sources", "sources", "sources", "extension depot repo cloudstream mise a jour scraper"),
         SettingSearchEntry("trackers_11", "Trackers : LocalList, AniList, MAL, Kitsu, Trakt, TMDB…", "Comptes & suivi", "trackers", "trackers", "locallist anilist mal myanimelist kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb"),
-        SettingSearchEntry("security_privacy", "Code PIN, blocage captures, contenu 18+, caches & reset", "Confidentialité & Maintenance", "data", "data", "pin verrouillage capture nsfw 18+ vider cache reset"),
+        SettingSearchEntry("security_privacy", "Code PIN, blocage captures, contenu 18+, analytique Opt-In & reset", "Confidentialité & Maintenance", "data", "data", "pin verrouillage capture nsfw 18+ analytique opt-in diagnostics stats extension vider cache reset"),
         SettingSearchEntry("about_diag", "Mises à jour GitHub & journal technique", "À propos & Diagnostic", "about", "about", "mise a jour github journal log erreur diagnostic version"),
     )
 

@@ -10,14 +10,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import dev.endlesssea.app.ui.details.OpenKind
 import dev.endlesssea.app.ui.details.openKind
 import dev.endlesssea.app.ui.details.viewExternal
@@ -149,6 +154,9 @@ internal fun PlayerFramingDialog(
 @Composable
 internal fun PlayerQualityDialog(
     state: PlayerUiState,
+    abrEnabled: Boolean,
+    bandwidthEstimateLabel: String,
+    onToggleAbr: (Boolean) -> Unit,
     onSwitchQuality: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -159,6 +167,29 @@ internal fun PlayerQualityDialog(
         title = { Text("Qualité / Serveur") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { onToggleAbr(!abrEnabled) }
+                        .padding(vertical = 4.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Débit adaptatif (ABR)", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Sélection auto selon le réseau · Bande passante : $bandwidthEstimateLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = abrEnabled,
+                        onCheckedChange = onToggleAbr,
+                        modifier = Modifier.testTag("player_abr_toggle"),
+                    )
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 state.links.forEachIndexed { i, link ->
                     val active = i == state.currentLinkIndex
                     Row(
@@ -196,8 +227,17 @@ internal fun PlayerQualityDialog(
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
-                            if (link.streamType.name != "DIRECT_FILE") {
-                                Text(link.streamType.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val streamLabel = when (link.streamType.name) {
+                                "HLS" -> "Flux adaptatif HLS"
+                                "DASH" -> "Flux adaptatif DASH"
+                                "EMBED" -> "Lecteur web intégré"
+                                "TORRENT" -> "Torrent / Magnet"
+                                "MKV", "MP4" -> "Vidéo ${link.streamType.name}"
+                                "DIRECT_FILE" -> ""
+                                else -> "Flux vidéo (${link.streamType.name})"
+                            }
+                            if (streamLabel.isNotBlank()) {
+                                Text(streamLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (active) Icon(Icons.Filled.Check, "Actif", tint = MaterialTheme.colorScheme.primary)
@@ -283,5 +323,190 @@ internal fun MegaSkipPickerDialog(
         },
         confirmButton = { TextButton(onClick = { onConfirm(picked) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlayerSpeedDialog(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val presets = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f) }
+    val clamped = dev.endlesssea.player.clampUserPlaybackSpeed(currentSpeed)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Vitesse de lecture") },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Vitesse actuelle : %.2f×".format(clamped),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Slider(
+                    value = clamped,
+                    onValueChange = { raw ->
+                        val snapped = ((raw * 20f).roundToInt() / 20f)
+                        onSelectSpeed(dev.endlesssea.player.clampUserPlaybackSpeed(snapped))
+                    },
+                    valueRange = 0.5f..2.0f,
+                    modifier = Modifier.testTag("player_speed_slider"),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    presets.forEach { preset ->
+                        FilterChip(
+                            selected = kotlin.math.abs(clamped - preset) < 0.03f,
+                            onClick = { onSelectSpeed(preset) },
+                            label = { Text("${preset}×") },
+                            modifier = Modifier.testTag("player_speed_chip_${preset}"),
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { onSelectSpeed(1.0f) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Normal (1,0×)") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Fermer") }
+        },
+    )
+}
+
+@Composable
+internal fun PlayerCastDialog(
+    devices: List<dev.endlesssea.player.CastDeviceUi>,
+    isCasting: Boolean,
+    sdkAvailable: Boolean,
+    activeDeviceName: String?,
+    statusMessage: String?,
+    onSelectDevice: (String) -> Unit,
+    onCastCurrent: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onRefresh() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                if (isCasting) Icons.Filled.CastConnected else Icons.Filled.Cast,
+                contentDescription = "Google Cast",
+            )
+        },
+        title = { Text("Diffuser sur Smart TV") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!sdkAvailable) {
+                    Text(
+                        statusMessage ?: "Google Cast nécessite les services Google Play sur cet appareil.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    if (!statusMessage.isNullOrBlank()) {
+                        Text(
+                            statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (isCasting) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Connecté à ${activeDeviceName ?: "Téléviseur"}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = onCastCurrent,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) { Text("Diffuser") }
+                                    OutlinedButton(
+                                        onClick = onDisconnect,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_cast_disconnect"),
+                                    ) { Text("Déconnecter") }
+                                }
+                            }
+                        }
+                    }
+                    if (devices.isEmpty()) {
+                        Text(
+                            "Aucun téléviseur détecté sur le réseau Wi-Fi pour le moment.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        devices.forEach { device ->
+                            Surface(
+                                onClick = { onSelectDevice(device.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (device.isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("player_cast_device_${device.id}"),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Filled.Tv, contentDescription = null)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(device.name, style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            device.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (device.isSelected) {
+                                        Icon(Icons.Filled.Check, contentDescription = "Sélectionné")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onRefresh,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_cast_refresh"),
+            ) { Text("Actualiser") }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Fermer") }
+        },
     )
 }

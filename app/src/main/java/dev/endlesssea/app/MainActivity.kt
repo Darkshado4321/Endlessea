@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
     private val pendingExternalIntent = MutableStateFlow<Intent?>(null)
 
     @Inject lateinit var prefs: AppPrefs
+    @Inject lateinit var themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore
+    @Inject lateinit var themeManager: dev.endlesssea.app.ui.theme.ThemeManager
     @Inject lateinit var updateChecker: UpdateChecker
     private val lockOpen = MutableStateFlow(false)
     private var firstRunApplying = false
@@ -107,12 +109,15 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            val themeMode by prefs.themeMode.collectAsState()
+            val themeConfig by themeManager.themeConfig.collectAsState()
+            val themeMode = themeConfig.themeMode
+            androidx.compose.runtime.LaunchedEffect(themeMode) {
+                themeManager.applySystemNightMode(themeMode)
+            }
+            val effectiveAccentArgb = themeConfig.effectiveAccentArgb()
             val barTabs by prefs.barTabs.collectAsState()
             val tabOrder by prefs.tabOrder.collectAsState()
             val barMargin by prefs.barMargin.collectAsState()
-            val accentName by prefs.accent.collectAsState()
-            val paletteId by prefs.palette.collectAsState()
             val autoCheckUpdate by prefs.updateAutoCheck.collectAsState()
             val glassOverlay by prefs.glassOverlay.collectAsState()
             val glassScrim by prefs.glassScrim.collectAsState()
@@ -121,7 +126,6 @@ class MainActivity : ComponentActivity() {
             // Réglages « verre »/cartes → composants globaux (sans ré-injection)
             val preferredAudioLang by prefs.preferredAudioLang.collectAsState()
             val glassVariant by prefs.glassVariant.collectAsState()
-            val fontId by prefs.fontId.collectAsState()
             val liquidGlass by prefs.liquidGlass.collectAsState()
             val bloom by prefs.bloom.collectAsState()
             val grain by prefs.grain.collectAsState()
@@ -151,11 +155,9 @@ class MainActivity : ComponentActivity() {
             val cardGap by prefs.cardGap.collectAsState()
             val logoScale by prefs.logoScale.collectAsState()
             val accentGlassLink by prefs.accentLinkedToGlass.collectAsState()
-            val uiBrightness by prefs.uiBrightness.collectAsState()
-            val textOutline by prefs.textOutline.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw,
-                glassVariant, liquidGlass, accentGlassLink, accentName, bloom,
+                glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale,
@@ -164,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 // sinon la variante Glass saturée choisie s'applique (beaucoup de couleurs).
                 // §couleurs-uniques : une seule couleur pilote tout (le sélecteur
                 // de « teinte de verre » a été supprimé) — c'est l'accent.
-                val tint: Long? = if (accentGlassLink) AppPrefs.ACCENTS[accentName] else null
+                val tint: Long? = if (accentGlassLink) effectiveAccentArgb else null
                 dev.endlesssea.app.ui.components.UiTuning.update(
                     glassOverlay, glassScrim, cardStyle,
                     tintArgb = tint, liquid = liquidGlass,
@@ -203,13 +205,8 @@ class MainActivity : ComponentActivity() {
             }
 
             EndlessSeaTheme(
+                themeConfig = themeConfig,
                 animationsEnabled = animationsOn,
-                themeMode = themeMode,
-                accentArgb = AppPrefs.ACCENTS[accentName] ?: 0xFFB9C1FF,
-                uiBrightness = uiBrightness,
-                textOutline = textOutline,
-                fontId = fontId,
-                paletteId = paletteId,
             ) {
                 // ---- Splash animé (logo qui grandit en fondu, ~800 ms) puis application
                 val appLogo by prefs.appLogo.collectAsState()
@@ -254,7 +251,7 @@ class MainActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 try {
                                 prefs.setUiLanguage(answers.language.ifBlank { dev.endlesssea.app.i18n.AppLanguage.suggested() })
-                                prefs.setThemeMode(answers.themeMode)
+                                themeManager.setThemeMode(answers.themeMode)
                                 prefs.setPreferredAudioLang(answers.audio)
                                 prefs.setWifiOnly(answers.wifiOnly)
                                 prefs.setRecordHistory(answers.recordHistory)
@@ -361,7 +358,9 @@ class MainActivity : ComponentActivity() {
                         val encoded = deepLink.encodedPath?.removePrefix("/")?.takeIf { it.isNotBlank() }
                         val raw = if (encoded != null) "endlesssea://media/$encoded" else deepLink.toString()
                         dev.endlesssea.app.ui.details.mediaIdFromDeepLink(raw)?.let { mediaId ->
-                            nav.navigate("details/${Uri.encode(mediaId)}") { launchSingleTop = true }
+                            val activeBranch = dev.endlesssea.app.navigation.NavigationBranches
+                                .tabForDestination(nav.currentDestination?.route) ?: startTab
+                            nav.navigate("$activeBranch/details/${Uri.encode(mediaId)}") { launchSingleTop = true }
                         }
                     }
                 }
@@ -369,8 +368,7 @@ class MainActivity : ComponentActivity() {
                 val route = backStack?.destination?.route
                 var exitArmed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 androidx.compose.runtime.LaunchedEffect(route) { exitArmed = false }
-                val atRoot = route in dev.endlesssea.app.navigation.allTabScreens.map { it.route }.toSet() +
-                    setOf("settings", "search", "extensions")
+                val atRoot = dev.endlesssea.app.navigation.NavigationBranches.isRootDestination(route)
                 androidx.activity.compose.BackHandler(enabled = atRoot) {
                     if (exitArmed) finish() else {
                         exitArmed = true
@@ -407,15 +405,11 @@ class MainActivity : ComponentActivity() {
                         isSystemInDarkTheme())
                 // §verre-liquide-fond : le fond devient une surface de verre liquide animée
                 val showLiquid = liquidGlass > 0
-                val titleRoute = route ?: Screen.Home.route
-                val title = when (titleRoute) {
-                    in setOf("home", "explore", "search", "library", "downloads", "extensions", "settings") ->
-                        listOf(
-                            Screen.Home, Screen.Explore, Screen.Search,
-                            Screen.Library, Screen.Downloads, Screen.Extensions, Screen.Settings,
-                        ).first { it.route == titleRoute }.label
-                    else -> "Endless Sea"
-                }
+                val activeBranch = dev.endlesssea.app.navigation.NavigationBranches.tabForDestination(route) ?: startTab
+                val title = (dev.endlesssea.app.navigation.allTabScreens + Screen.Extensions)
+                    .firstOrNull { activeBranch == it.route }
+                    ?.label
+                    ?: "Endless Sea"
 
                 // ---- Fond d'écran personnalisé (image choisie dans Réglages), assombri pour la lisibilité
                 val bgImage by prefs.bgImageUri.collectAsState()
@@ -472,6 +466,7 @@ class MainActivity : ComponentActivity() {
                     contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     containerColor = if (bgImage != null || showLiquid) Color.Transparent
                     else if (amoled) Color.Black else MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
                     topBar = {
                         // §barre-haut : PLUS DE BARRE DU TOUT. Les deux boutons
                         // (menu logo + recherche) flottent au-dessus du contenu,
@@ -479,8 +474,7 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {},
                 ) { padding ->
-                    val immersive = route?.startsWith("details/") == true ||
-                            route?.startsWith("localDetails/") == true
+                    val immersive = dev.endlesssea.app.navigation.NavigationBranches.isImmersiveDestination(route)
 
                     val hideBar by prefs.hideFloatingBar.collectAsState()
                     val labelMode by prefs.navLabelMode.collectAsState()
@@ -489,9 +483,11 @@ class MainActivity : ComponentActivity() {
                     val barWide by prefs.barWide.collectAsState()
                     val floatingBar by prefs.floatingBar.collectAsState()
                     val showFloatingBar = !immersive && !hideBar
-                    val underBar = if (amoled) Color.Black else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f).compositeOver(MaterialTheme.colorScheme.background)
+                    val underBar = if (floatingBar) Color.Transparent
+                    else if (amoled) Color.Black
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f).compositeOver(MaterialTheme.colorScheme.background)
                     androidx.compose.runtime.SideEffect {
-                        window.navigationBarColor = underBar.toArgb()
+                        window.navigationBarColor = if (floatingBar) android.graphics.Color.TRANSPARENT else underBar.toArgb()
                         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
                     }
                     Box(
@@ -504,14 +500,15 @@ class MainActivity : ComponentActivity() {
                             ),
                     ) {
                         androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                             dev.endlesssea.app.ui.components.LocalSectionMenu provides dev.endlesssea.app.ui.components.SectionMenuActions(
-                                settings = { nav.navigate(Screen.Settings.route) },
-                                extensions = { nav.navigate(Screen.Extensions.route) },
-                                trackers = { nav.navigate("trackers") },
-                                calendar = { nav.navigate("agenda/programme") },
-                                history = { nav.navigate("history") },
-                                statistics = { nav.navigate(Screen.Statistics.route) },
-                                suggestions = { nav.navigate("forYou") },
+                                settings = { nav.navigate("$activeBranch/settings") },
+                                extensions = { nav.navigate("$activeBranch/extensions") },
+                                trackers = { nav.navigate("$activeBranch/trackers") },
+                                calendar = { nav.navigate("$activeBranch/agenda/programme") },
+                                history = { nav.navigate("$activeBranch/history") },
+                                statistics = { nav.navigate("$activeBranch/statistics") },
+                                suggestions = { nav.navigate("$activeBranch/forYou") },
                                 logo = dev.endlesssea.app.branding.AppLogos.resolve(appLogo).drawable,
                                 glassOn = glassEnabled,
                                 toggleGlass = { prefs.setGlassEnabled(!glassEnabled) },
@@ -528,13 +525,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         if (showFloatingBar) {
-                            if (floatingBar && !immersiveMode) {
-                                Box(
-                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                        .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                                        .background(underBar),
-                                )
-                            }
                             EsBottomBar(
                                 nav, currentRoute = route,
                                 tabs = barTabs,

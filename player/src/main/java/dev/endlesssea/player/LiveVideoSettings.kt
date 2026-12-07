@@ -92,3 +92,19 @@ fun videoPanLimits(width: Float, height: Float, sourceAspect: Float, mode: Int, 
     val shownH = fit.height * display.scaleY * pinch
     return VideoFrameBounds(kotlin.math.abs(shownW - width) / 2f, kotlin.math.abs(shownH - height) / 2f)
 }
+
+data class VideoOutputSize(val width: Int, val height: Int)
+
+/** Pure target-height upscaling math shared by LiveVideoEffect and unit tests. */
+fun upscaledOutputSize(inputWidth: Int, inputHeight: Int, targetHeight: Int): VideoOutputSize {
+    val w = inputWidth.coerceAtLeast(1)
+    val h = inputHeight.coerceAtLeast(1)
+    if (targetHeight !in setOf(720, 1080, 1440, 2160) || h >= targetHeight) {
+        return VideoOutputSize(w, h)
+    }
+    val scale = targetHeight.toFloat() / h
+    val maxW = (targetHeight * 16 / 9).coerceIn(1280, 3840)
+    val outW = (w * scale).toInt().coerceIn(1, maxW)
+    val outH = (h * (outW.toFloat() / w)).toInt().coerceIn(1, targetHeight)
+    return VideoOutputSize(outW, outH)
+}

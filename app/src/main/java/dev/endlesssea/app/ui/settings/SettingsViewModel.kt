@@ -76,6 +76,10 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val prefs: AppPrefs,
+    private val themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore,
+    private val themeManager: dev.endlesssea.app.ui.theme.ThemeManager,
+    private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
+    private val batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler,
     private val genreDao: GenreDao,
     private val updateChecker: dev.endlesssea.app.update.UpdateChecker,
     private val extensionDao: dev.endlesssea.data.db.ExtensionDao,
@@ -88,6 +92,9 @@ class SettingsViewModel @Inject constructor(
 
     val extra = prefs.extra
     val net = prefs.net
+    val themeConfig: StateFlow<dev.endlesssea.app.ui.theme.ThemeConfig> = themeManager.themeConfig
+    val customThemes: StateFlow<List<dev.endlesssea.app.ui.theme.CustomUserTheme>> = themeManager.customThemes
+    val analyticsSummary: StateFlow<dev.endlesssea.core.analytics.ExtensionAnalyticsSummary> = analytics.summary
 
     val appLogo get() = prefs.appLogo
     fun setAppLogo(id: String) {
@@ -142,12 +149,22 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.parallelTasks.collect { v -> set { copy(parallelTasks = v) } } }
         viewModelScope.launch { prefs.defaultSpeed.collect { v -> set { copy(defaultSpeed = v) } } }
         viewModelScope.launch { prefs.autoResume.collect { v -> set { copy(autoResume = v) } } }
-        viewModelScope.launch { prefs.themeMode.collect { v -> set { copy(themeMode = v) } } }
+        viewModelScope.launch {
+            themeDataStore.themeConfig.collect { tc ->
+                set {
+                    copy(
+                        themeMode = tc.themeMode,
+                        accent = tc.accentKey,
+                        palette = tc.paletteId,
+                        fontId = tc.fontId,
+                    )
+                }
+            }
+        }
         viewModelScope.launch { prefs.glassOverlay.collect { v -> set { copy(glassOverlay = v) } } }
         viewModelScope.launch { prefs.glassScrim.collect { v -> set { copy(glassScrim = v) } } }
         viewModelScope.launch { prefs.glassVariant.collect { v -> set { copy(glassVariant = v) } } }
         viewModelScope.launch { prefs.logoTint.collect { v -> set { copy(logoTint = v) } } }
-        viewModelScope.launch { prefs.fontId.collect { v -> set { copy(fontId = v) } } }
         viewModelScope.launch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
         viewModelScope.launch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
         viewModelScope.launch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
@@ -158,8 +175,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.preferredAudioLang.collect { v -> set { copy(preferredAudioLang = v) } } }
         viewModelScope.launch { prefs.preferredPlaybackQuality.collect { v -> set { copy(preferredPlaybackQuality = v) } } }
         viewModelScope.launch { prefs.barMargin.collect { v -> set { copy(barMargin = v) } } }
-        viewModelScope.launch { prefs.accent.collect { v -> set { copy(accent = v) } } }
-        viewModelScope.launch { prefs.palette.collect { v -> set { copy(palette = v) } } }
         viewModelScope.launch { prefs.updateAutoCheck.collect { v -> set { copy(updateAutoCheck = v) } } }
         viewModelScope.launch {
             extensionDao.observeInstalled().collect { list ->
@@ -186,12 +201,24 @@ class SettingsViewModel @Inject constructor(
         toastState(if (uri != null) "Emplacement enregistré" else "Emplacement réinitialisé")
     }
 
+    fun refreshDownloadWorkConstraints() {
+        val policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context, policy = policy)
+        batteryScheduler.updatePolicy(
+            dev.endlesssea.downloader.BatteryAwarePolicy(
+                enabled = prefs.batteryOptimization.value || prefs.net.downloadRequireBatteryNotLow.value,
+                pauseInPowerSaveMode = true,
+                minBatteryPct = policy.minBatteryPct,
+                requiresCharging = policy.requiresCharging,
+                requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
+                autoResumeOnRecovery = prefs.autoResume.value,
+            ),
+        )
+    }
+
     fun setWifiOnly(v: Boolean) {
         prefs.setWifiOnly(v)
-        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
-            context,
-            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
-        )
+        refreshDownloadWorkConstraints()
         toastState(if (v) "Wi-Fi uniquement activé" else "Téléchargement sur données mobiles autorisé")
     }
     fun setDataSaver(v: Boolean) {
@@ -201,13 +228,69 @@ class SettingsViewModel @Inject constructor(
     val batteryOptimization = prefs.batteryOptimization
     fun setBatteryOptimization(v: Boolean) {
         prefs.setBatteryOptimization(v)
+        refreshDownloadWorkConstraints()
         toastState(if (v) "Optimisation batterie activée" else "Optimisation batterie coupée")
     }
     fun setPartsPerTask(v: Int) { prefs.setPartsPerTask(v); toastState("$v segments par fichier") }
     fun setParallelTasks(v: Int) { prefs.setParallelTasks(v); toastState("$v tâche(s) simultanée(s)") }
     fun setDefaultSpeed(v: Float) { prefs.setDefaultSpeed(v); toastState("Vitesse par défaut : ${v}×") }
-    fun setAutoResume(v: Boolean) { prefs.setAutoResume(v); toastState(if (v) "Reprise automatique activée" else "Reprise automatique désactivée") }
-    fun setThemeMode(mode: Int) { prefs.setThemeMode(mode) }
+    fun setAutoResume(v: Boolean) {
+        prefs.setAutoResume(v)
+        refreshDownloadWorkConstraints()
+        toastState(if (v) "Reprise automatique activée" else "Reprise automatique désactivée")
+    }
+    fun setThemeMode(mode: Int) {
+        themeManager.setThemeMode(mode)
+    }
+    fun toggleDarkLightMode(systemIsDark: Boolean) {
+        val next = themeManager.toggleDarkLightMode(systemIsDark)
+        toastState(
+            when (next) {
+                AppPrefs.THEME_LIGHT -> "Mode clair activé"
+                AppPrefs.THEME_DARK -> "Mode sombre activé"
+                else -> "Mode AMOLED activé"
+            },
+        )
+    }
+    fun saveCustomTheme(name: String) {
+        val saved = themeManager.saveCustomTheme(name)
+        toastState(if (saved != null) "Thème « ${saved.name} » enregistré" else "Nom du thème invalide")
+    }
+    fun applyCustomTheme(id: String, name: String) {
+        if (themeManager.applyCustomTheme(id)) {
+            toastState("Thème « $name » appliqué")
+        }
+    }
+    fun deleteCustomTheme(id: String) {
+        if (themeManager.deleteCustomTheme(id)) {
+            toastState("Thème personnalisé supprimé")
+        }
+    }
+    fun setDynamicColor(enabled: Boolean) {
+        themeManager.setDynamicColor(enabled)
+        toastState(if (enabled) "Material You (couleurs système) activé" else "Couleurs personnalisées rétablies")
+    }
+    fun setCustomAccentArgb(argb: Long) {
+        themeManager.setCustomAccentArgb(argb)
+    }
+    fun setPaletteStyle(style: dev.endlesssea.app.ui.theme.PaletteStyle) {
+        themeManager.setPaletteStyle(style)
+    }
+    fun setContrastLevel(level: dev.endlesssea.app.ui.theme.ThemeContrastLevel) {
+        themeManager.setContrastLevel(level)
+    }
+    fun setAnalyticsOptIn(enabled: Boolean) {
+        analytics.setOptIn(enabled)
+        toastState(
+            if (enabled) "Analytique locale activée (aucune donnée personnelle)"
+            else "Analytique locale désactivée",
+        )
+    }
+    fun purgeExtensionAnalytics() {
+        analytics.purgeData(keepOptInChoice = true)
+        toastState("Données analytiques des extensions effacées")
+    }
+    fun exportExtensionAnalyticsJson(): String = analytics.exportAnonymizedJson()
     fun setGlassOverlay(v: Int) { prefs.setGlassOverlay(v) }
     val glassEnabled: StateFlow<Boolean> = prefs.glassEnabled
     val cardScale: StateFlow<Float> = prefs.cardScale
@@ -299,6 +382,7 @@ class SettingsViewModel @Inject constructor(
 
     fun resetAllSettings() {
         prefs.resetKeepingPersonalData()
+        kotlinx.coroutines.runBlocking { themeManager.resetTheme() }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
         launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)
@@ -354,8 +438,14 @@ class SettingsViewModel @Inject constructor(
     // §fond-flou / §historique-local / §fichiers-caches / §reprise-fiche
     val uiBrightness: StateFlow<Int> = prefs.uiBrightness
     val textOutline: StateFlow<Boolean> = prefs.textOutline
-    fun setTextOutline(v: Boolean) = prefs.setTextOutline(v)
-    fun setUiBrightness(v: Int) = prefs.setUiBrightness(v)
+    fun setTextOutline(v: Boolean) {
+        prefs.setTextOutline(v)
+        themeDataStore.setTextOutline(v)
+    }
+    fun setUiBrightness(v: Int) {
+        prefs.setUiBrightness(v)
+        themeDataStore.setUiBrightness(v)
+    }
     val storageRoot: StateFlow<String?> = prefs.storageRoot
     fun setStorageRoot(uri: String?) = prefs.setStorageRoot(uri)
     val bgBlur: StateFlow<Int> = prefs.bgBlur
@@ -417,10 +507,7 @@ class SettingsViewModel @Inject constructor(
     val allowMobileData: StateFlow<Boolean> = prefs.allowMobileData
     fun setAllowMobileData(v: Boolean) {
         prefs.setAllowMobileData(v)
-        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
-            context,
-            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
-        )
+        refreshDownloadWorkConstraints()
     }
     val airingNotifications: StateFlow<Boolean> = prefs.airingNotifications
     fun setAiringNotifications(v: Boolean) = prefs.setAiringNotifications(v)
@@ -518,7 +605,11 @@ class SettingsViewModel @Inject constructor(
 
     fun setAccentGlassLink(v: Boolean) { prefs.setAccentLinkedToGlass(v) }
     fun setLogoTint(v: String) { prefs.setLogoTint(v); toastState(if (v == "original") "Logo original" else "Logo teinté $v") }
-    fun setFontId(v: String) { prefs.setFontId(v); toastState("Police appliquée") }
+    fun setFontId(v: String) {
+        prefs.setFontId(v)
+        themeDataStore.setFontId(v)
+        toastState("Police appliquée")
+    }
     fun setDnsMode(v: String) {
         prefs.setDnsMode(v)
         val label = when (v) {
@@ -556,11 +647,15 @@ class SettingsViewModel @Inject constructor(
     fun setBlockCapture(v: Boolean) = prefs.setBlockCapture(v)
     val playerScreenBrightness = prefs.playerScreenBrightness
     fun setPlayerScreenBrightness(v: Int) = prefs.setPlayerScreenBrightness(v)
-    fun setAccent(name: String) { prefs.setAccent(name) }
+    fun setAccent(name: String) {
+        prefs.setAccent(name)
+        themeDataStore.setAccentPreset(name)
+    }
     fun setPalette(id: String) {
         val palette = dev.endlesssea.app.ui.theme.AppPalettes.byId(id)
         prefs.setPalette(palette.id)
         prefs.setAccent(palette.accent)
+        themeDataStore.setPaletteId(palette.id)
         toastState("Ambiance ${palette.label}")
     }
 

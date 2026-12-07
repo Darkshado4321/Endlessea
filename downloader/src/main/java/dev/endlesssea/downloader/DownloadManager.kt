@@ -6,17 +6,22 @@ import dev.endlesssea.data.db.DownloadSegmentEntity
 import dev.endlesssea.data.db.DownloadTaskEntity
 import dev.endlesssea.data.db.DownloadsDao
 import dev.endlesssea.downloader.segment.SegmentEngine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import java.io.File
 import java.security.MessageDigest
@@ -32,8 +37,13 @@ import java.util.UUID
  */
 interface DownloadEngine {
     suspend fun enqueue(task: DownloadTaskEntity): String
+    suspend fun schedule(task: DownloadTaskEntity, triggerAtEpochMs: Long): String = enqueue(task)
     suspend fun pause(taskId: String)
     suspend fun resume(taskId: String)
+    suspend fun pauseAllForLowBattery() {}
+    suspend fun resumeLowBatteryTasks() {}
+    suspend fun resumeConstrainedTasks() {}
+    suspend fun runScheduledDue(): Int = 0
     suspend fun cancel(taskId: String, deleteFiles: Boolean = true)
     suspend fun recoverQueue()
 
@@ -82,6 +92,8 @@ class DownloadManager(
     /** Strict network/schedule/battery guard (defaults to Wi-Fi-only when configured by AppModule). */
     private val networkAllowed: () -> Boolean = { true },
     private val networkBlockedReason: () -> String = { "En attente du Wi-Fi (données mobiles bloquées)" },
+    /** Régénère automatiquement un lien expiré (après plusieurs jours/semaines en pause) pour reprendre au même octet. */
+    private val linkRefresher: (suspend (DownloadTaskEntity) -> Pair<String, Map<String, String>>?)? = null,
 ) : DownloadEngine {
 
     private val engine = SegmentEngine(http)
@@ -109,8 +121,25 @@ class DownloadManager(
 
     override suspend fun enqueue(task: DownloadTaskEntity): String {
         val id = task.id.ifBlank { UUID.randomUUID().toString() }
-        dao.upsert(task.copy(id = id, status = DownloadStatus.QUEUED.name))
+        dao.upsert(task.copy(id = id, status = DownloadStatus.QUEUED.name, scheduledAtEpochMs = null))
         kick(id)
+        return id
+    }
+
+    override suspend fun schedule(task: DownloadTaskEntity, triggerAtEpochMs: Long): String {
+        val now = System.currentTimeMillis()
+        if (triggerAtEpochMs <= now) return enqueue(task)
+        val id = task.id.ifBlank { UUID.randomUUID().toString() }
+        dao.upsert(
+            task.copy(
+                id = id,
+                status = DownloadStatus.PAUSED.name,
+                error = "off_peak_wait",
+                scheduledAtEpochMs = triggerAtEpochMs,
+                updatedAt = now,
+            ),
+        )
+        notices.trySend(DownloadNotice(id, task.fileName.removeSuffix(".part"), "Programmé pour les heures creuses", ok = true))
         return id
     }
 
@@ -120,9 +149,50 @@ class DownloadManager(
     }
 
     override suspend fun resume(taskId: String) {
-        dao.updateStatus(taskId, DownloadStatus.QUEUED.name, null)
+        dao.clearScheduleAndQueue(taskId)
         runCatching { ensureService?.invoke() }
         kick(taskId)
+    }
+
+    override suspend fun pauseAllForLowBattery() {
+        val active = dao.schedulable()
+        if (active.isEmpty()) return
+        active.forEach { task ->
+            dao.updateStatus(task.id, DownloadStatus.PAUSED.name, "low_battery")
+            jobs[task.id]?.cancelAndJoin()
+        }
+        notices.trySend(
+            DownloadNotice(
+                active.first().id,
+                "${active.size} téléchargement(s) en pause",
+                "Batterie faible : pause automatique pour préserver l'appareil.",
+                ok = false,
+            ),
+        )
+    }
+
+    override suspend fun resumeLowBatteryTasks() {
+        if (!networkAllowed()) return
+        val paused = dao.stalled().filter { it.status == DownloadStatus.PAUSED.name && it.error == "low_battery" }
+        if (paused.isEmpty()) return
+        paused.forEach { dao.updateStatus(it.id, DownloadStatus.QUEUED.name, null) }
+        runCatching { ensureService?.invoke() }
+        paused.forEach { kick(it.id) }
+    }
+
+    override suspend fun runScheduledDue(): Int {
+        val due = dao.dueScheduledTasks(System.currentTimeMillis())
+        if (due.isEmpty()) return 0
+        due.forEach { task ->
+            dao.clearScheduleAndQueue(task.id)
+        }
+        if (networkAllowed()) {
+            runCatching { ensureService?.invoke() }
+            due.forEach { kick(it.id) }
+        } else {
+            due.forEach { dao.updateStatus(it.id, DownloadStatus.PAUSED.name, "wifi_wait") }
+        }
+        return due.size
     }
 
     override suspend fun cancel(taskId: String, deleteFiles: Boolean) {
@@ -133,6 +203,7 @@ class DownloadManager(
 
     /** Called on app boot: restore interrupted tasks (doc 06 §3). */
     override suspend fun recoverQueue() {
+        runCatching { runScheduledDue() }
         if (!networkAllowed()) {
             val active = dao.schedulable()
             active.forEach { dao.updateStatus(it.id, DownloadStatus.PAUSED.name, "wifi_wait") }
@@ -160,21 +231,46 @@ class DownloadManager(
         waiting.forEach { kick(it.id) }
     }
 
+    override suspend fun resumeConstrainedTasks() {
+        runCatching { runScheduledDue() }
+        if (!networkAllowed()) return
+        val waiting = dao.stalled().filter {
+            it.status == DownloadStatus.PAUSED.name &&
+                it.error in setOf("wifi_wait", "low_battery", "charging_wait", "storage_wait")
+        }
+        if (waiting.isEmpty()) return
+        waiting.forEach { dao.updateStatus(it.id, DownloadStatus.QUEUED.name, null) }
+        runCatching { ensureService?.invoke() }
+        waiting.forEach { kick(it.id) }
+    }
+
     private fun canRecover(task: DownloadTaskEntity): Boolean {
-        if (task.status == DownloadStatus.PAUSED.name) return task.error != "user"
+        if (task.scheduledAtEpochMs != null && task.scheduledAtEpochMs!! > System.currentTimeMillis()) {
+            return false
+        }
+        if (task.status == DownloadStatus.PAUSED.name) {
+            return task.error != "user" && task.error != "off_peak_wait" && task.error != "low_battery"
+        }
         if (task.status != DownloadStatus.FAILED.name) return false
         val msg = task.error.orEmpty().lowercase()
+        val hasExpiredHttp = Regex("\\b(401|403|404|410)\\b").containsMatchIn(msg)
+        if (hasExpiredHttp && linkRefresher != null && !task.episodeId.isNullOrBlank()) {
+            return true
+        }
         if (msg.contains("invalide") || msg.contains("espace") || msg.contains("integrity") ||
-            msg.contains("ont changé") || msg.contains("ne fournit pas") ||
-            Regex("\\b(401|403|404|410)\\b").containsMatchIn(msg)
+            msg.contains("ont changé") || msg.contains("ne fournit pas") || hasExpiredHttp
         ) return false
         return true
     }
 
     private suspend fun onTaskCancelled(taskId: String) {
-        val user = dao.byId(taskId)?.error == "user"
-        if (user) dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "user")
-        else dao.updateStatus(taskId, DownloadStatus.QUEUED.name, "interrupted")
+        val err = dao.byId(taskId)?.error
+        when (err) {
+            "user" -> dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "user")
+            "low_battery" -> dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "low_battery")
+            "off_peak_wait" -> dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "off_peak_wait")
+            else -> dao.updateStatus(taskId, DownloadStatus.QUEUED.name, "interrupted")
+        }
     }
 
     private suspend fun onTaskFailed(taskId: String, name: String, error: Exception) {
@@ -277,8 +373,33 @@ class DownloadManager(
         _runningCount.value = jobs.size
     }
 
-    private suspend fun runTask(taskId: String) {
+    private fun shouldRefreshExpiredLink(error: Throwable): Boolean {
+        if (linkRefresher == null) return false
+        val msg = (error.message ?: "").lowercase()
+        return Regex("\\b(401|403|404|410)\\b").containsMatchIn(msg) ||
+            msg.contains("expiré") ||
+            msg.contains("page de site") ||
+            msg.contains("du texte") ||
+            msg.contains("ont changé")
+    }
+
+    private suspend fun tryRefreshTaskLink(task: DownloadTaskEntity): DownloadTaskEntity? {
+        val refresher = linkRefresher ?: return null
+        val refreshed = runCatching { refresher(task) }.getOrNull() ?: return null
+        val (newUrl, newHeaders) = refreshed
+        if (newUrl.isBlank()) return null
+        val headersJson = if (newHeaders.isEmpty()) "{}" else org.json.JSONObject(newHeaders).toString()
+        dao.updateSourceLink(task.id, newUrl, headersJson)
+        return dao.byId(task.id) ?: task.copy(url = newUrl, headersJson = headersJson, etag = null, error = null)
+    }
+
+    private suspend fun runTask(taskId: String, linkAlreadyRefreshed: Boolean = false) {
         val task = dao.byId(taskId) ?: return
+        val scheduledAt = task.scheduledAtEpochMs
+        if (scheduledAt != null && scheduledAt > System.currentTimeMillis()) {
+            dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "off_peak_wait")
+            return
+        }
         if (!networkAllowed()) {
             dao.updateStatus(taskId, DownloadStatus.PAUSED.name, "wifi_wait")
             notices.trySend(DownloadNotice(taskId, task.fileName, networkBlockedReason(), ok = false))
@@ -289,11 +410,11 @@ class DownloadManager(
         val isHls = kind == dev.endlesssea.core.download.DownloadSourceKind.HLS
         val isDash = kind == dev.endlesssea.core.download.DownloadSourceKind.DASH
         if (isDash) {
-            runDashTask(taskId, task)
+            runDashTask(taskId, task, linkAlreadyRefreshed)
             return
         }
         if (isHls) {
-            runHlsTask(taskId, task)
+            runHlsTask(taskId, task, linkAlreadyRefreshed)
             return
         }
         try {
@@ -336,6 +457,9 @@ class DownloadManager(
                 if (part.exists()) part.delete()
                 table = table.map { it.copy(downloadedBytes = 0, done = false) }
             }
+            val progressLock = Any()
+            val liveSegmentBytes = LongArray(table.size) { idx -> table[idx].downloadedBytes }
+            var totalDownloaded = liveSegmentBytes.sum()
             var speedWindowBytes = 0L
             var speedWindowStart = System.currentTimeMillis()
 
@@ -352,20 +476,35 @@ class DownloadManager(
                     throw java.io.IOException("wifi_wait")
                 }
                 scope.launch(Dispatchers.IO) { dao.checkpoint(taskId, seg.idx, seg.downloaded, seg.done) }
-                speedWindowBytes += CHECKPOINT_EST
-                val now = System.currentTimeMillis()
-                val elapsed = now - speedWindowStart
-                if (elapsed > 0) {
-                    val speed = speedWindowBytes * 1000 / elapsed
-                    val remaining = (expected - table.sumOf { it.downloadedBytes }).coerceAtLeast(0)
-                    publishProgress(
+                val progressSnapshot = synchronized(progressLock) {
+                    val prev = liveSegmentBytes.getOrNull(seg.idx) ?: 0L
+                    val delta = (seg.downloaded - prev).coerceAtLeast(0L)
+                    if (seg.idx in liveSegmentBytes.indices) {
+                        liveSegmentBytes[seg.idx] = seg.downloaded
+                    }
+                    totalDownloaded += delta
+                    speedWindowBytes += delta
+                    val now = System.currentTimeMillis()
+                    var elapsed = now - speedWindowStart
+                    if (elapsed > 6_000L) {
+                        speedWindowStart = now - 2_000L
+                        speedWindowBytes /= 2L
+                        elapsed = now - speedWindowStart
+                    }
+                    if (elapsed > 0L) {
+                        val speed = speedWindowBytes * 1_000L / elapsed
+                        val remaining = (expected - totalDownloaded).coerceAtLeast(0L)
                         DownloadProgress(
-                            taskId, DownloadStatus.DOWNLOADING, expected,
-                            expected - remaining, speed,
+                            taskId,
+                            DownloadStatus.DOWNLOADING,
+                            expected,
+                            totalDownloaded.coerceAtMost(expected),
+                            speed,
                             etaSeconds = if (speed > 0 && remaining > 0) remaining / speed else -1,
-                        ),
-                    )
+                        )
+                    } else null
                 }
+                progressSnapshot?.let(::publishProgress)
             }
 
             dao.updateStatus(taskId, DownloadStatus.VERIFYING.name)
@@ -412,13 +551,20 @@ class DownloadManager(
             dao.updateStatus(taskId, DownloadStatus.FAILED.name, "integrity:${e.message}")
             notices.trySend(DownloadNotice(taskId, task.fileName, "Fichier corrompu — vérification échouée", ok = false))
         } catch (e: Exception) {
+            if (!linkAlreadyRefreshed && shouldRefreshExpiredLink(e)) {
+                val refreshed = tryRefreshTaskLink(task)
+                if (refreshed != null) {
+                    runTask(taskId, linkAlreadyRefreshed = true)
+                    return
+                }
+            }
             dev.endlesssea.core.diag.EsLog.e("Download", "runTask", "Échec de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
     }
 
     /** Chemin flux HLS : segments récupérés un par un avec reprise par index (diag « 36 Ko »). */
-    private suspend fun runHlsTask(taskId: String, task: DownloadTaskEntity) {
+    private suspend fun runHlsTask(taskId: String, task: DownloadTaskEntity, linkAlreadyRefreshed: Boolean = false) {
         try {
             dao.updateStatus(taskId, DownloadStatus.PROBING.name)
             val requestedHeight = dev.endlesssea.extensions.api.model.Quality.entries
@@ -485,13 +631,20 @@ class DownloadManager(
             onTaskCancelled(taskId)
             throw e
         } catch (e: Exception) {
+            if (!linkAlreadyRefreshed && shouldRefreshExpiredLink(e)) {
+                val refreshed = tryRefreshTaskLink(task)
+                if (refreshed != null) {
+                    runTask(taskId, linkAlreadyRefreshed = true)
+                    return
+                }
+            }
             dev.endlesssea.core.diag.EsLog.e("Download", "HlsEngine", "Échec HLS de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
     }
 
     /** Static DASH: one video file, optional separate audio, text sidecars. DRM and live manifests fail clearly. */
-    private suspend fun runDashTask(taskId: String, task: DownloadTaskEntity) {
+    private suspend fun runDashTask(taskId: String, task: DownloadTaskEntity, linkAlreadyRefreshed: Boolean = false) {
         try {
             dao.updateStatus(taskId, DownloadStatus.PROBING.name)
             val requestedHeight = Regex("(\\d{3,4})").find(task.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 0
@@ -553,6 +706,13 @@ class DownloadManager(
             onTaskCancelled(taskId)
             throw e
         } catch (e: Exception) {
+            if (!linkAlreadyRefreshed && shouldRefreshExpiredLink(e)) {
+                val refreshed = tryRefreshTaskLink(task)
+                if (refreshed != null) {
+                    runTask(taskId, linkAlreadyRefreshed = true)
+                    return
+                }
+            }
             dev.endlesssea.core.diag.EsLog.e("Download", "DashEngine", "Échec DASH de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
@@ -600,40 +760,63 @@ class DownloadManager(
         return published
     }
 
-    private suspend fun downloadDeclaredSubtitles(task: DownloadTaskEntity) {
+    private suspend fun downloadDeclaredSubtitles(task: DownloadTaskEntity) = coroutineScope {
         val tracks = dev.endlesssea.core.subtitle.decodeSidecars(task.subtitlesJson)
-        tracks.filter { it.format != "AUDIO" }.take(12).forEach { track ->
-            runCatching { saveRemoteText(task, track.url, track.lang.ifBlank { "sub" }, track.format, task.headersMap()) }
-                .onFailure {
-                    dev.endlesssea.core.diag.EsLog.e("Download", "subtitles", "Sous-titre non enregistré", it.message ?: it.javaClass.simpleName)
+            .filter { it.format != "AUDIO" }
+            .take(12)
+        if (tracks.isEmpty()) return@coroutineScope
+        val gate = Semaphore(4)
+        tracks.map { track ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    runCatching { saveRemoteText(task, track.url, track.lang.ifBlank { "sub" }, track.format, task.headersMap()) }
+                        .onFailure {
+                            dev.endlesssea.core.diag.EsLog.e("Download", "subtitles", "Sous-titre non enregistré", it.message ?: it.javaClass.simpleName)
+                        }
                 }
-        }
-    }
-
-    private suspend fun downloadHlsAudio(task: DownloadTaskEntity, engine: dev.endlesssea.downloader.hls.HlsEngine) {
-        val tracks = runCatching { engine.listAudio(task.url, task.headersMap()) }.getOrDefault(emptyList())
-        tracks.forEach { track ->
-            runCatching {
-                val plan = engine.resolve(track.url, task.headersMap())
-                val ext = if (plan.isFmp4) "m4a" else "ts"
-                val name = sidecarName(task.fileName, "audio-" + track.language.ifBlank { "und" }, ext)
-                val file = tempDirProvider().resolve(".tmp").apply { mkdirs() }.resolve(name)
-                engine.download(plan, task.headersMap(), file, 0) {}
-                publishExtra(task, file, name)
-            }.onFailure {
-                dev.endlesssea.core.diag.EsLog.e("Download", "HlsAudio", "Piste audio non enregistrée", it.message ?: it.javaClass.simpleName)
             }
-        }
+        }.awaitAll()
     }
 
-    private suspend fun downloadHlsSubtitles(task: DownloadTaskEntity, engine: dev.endlesssea.downloader.hls.HlsEngine) {
-        val tracks = runCatching { engine.listSubtitles(task.url, task.headersMap()) }.getOrDefault(emptyList())
-        tracks.take(10).forEach { track ->
-            runCatching { saveRemoteText(task, track.url, track.language.ifBlank { "sub" }, "VTT", task.headersMap()) }
-                .onFailure {
-                    dev.endlesssea.core.diag.EsLog.e("Download", "HlsSubtitles", "Piste HLS non enregistrée", it.message ?: it.javaClass.simpleName)
+    private suspend fun downloadHlsAudio(task: DownloadTaskEntity, engine: dev.endlesssea.downloader.hls.HlsEngine) = coroutineScope {
+        val tracks = runCatching { engine.listAudio(task.url, task.headersMap()) }.getOrDefault(emptyList())
+        if (tracks.isEmpty()) return@coroutineScope
+        val langCounts = tracks.groupingBy { it.language.ifBlank { "und" } }.eachCount()
+        val gate = Semaphore(3)
+        tracks.mapIndexed { idx, track ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    runCatching {
+                        val plan = engine.resolve(track.url, task.headersMap())
+                        val ext = if (plan.isFmp4) "m4a" else "ts"
+                        val baseLang = track.language.ifBlank { "und" }
+                        val role = if ((langCounts[baseLang] ?: 1) > 1) "audio-$baseLang-${idx + 1}" else "audio-$baseLang"
+                        val name = sidecarName(task.fileName, role, ext)
+                        val file = tempDirProvider().resolve(".tmp").apply { mkdirs() }.resolve(name)
+                        engine.download(plan, task.headersMap(), file, 0) {}
+                        publishExtra(task, file, name)
+                    }.onFailure {
+                        dev.endlesssea.core.diag.EsLog.e("Download", "HlsAudio", "Piste audio non enregistrée", it.message ?: it.javaClass.simpleName)
+                    }
                 }
-        }
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun downloadHlsSubtitles(task: DownloadTaskEntity, engine: dev.endlesssea.downloader.hls.HlsEngine) = coroutineScope {
+        val tracks = runCatching { engine.listSubtitles(task.url, task.headersMap()) }.getOrDefault(emptyList()).take(10)
+        if (tracks.isEmpty()) return@coroutineScope
+        val gate = Semaphore(4)
+        tracks.map { track ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    runCatching { saveRemoteText(task, track.url, track.language.ifBlank { "sub" }, "VTT", task.headersMap()) }
+                        .onFailure {
+                            dev.endlesssea.core.diag.EsLog.e("Download", "HlsSubtitles", "Piste HLS non enregistrée", it.message ?: it.javaClass.simpleName)
+                        }
+                }
+            }
+        }.awaitAll()
     }
 
     private suspend fun saveRemoteText(
@@ -738,13 +921,12 @@ class DownloadManager(
     }
 
     companion object {
-        private const val CHECKPOINT_EST = 256L * 1024       // speed-window granularity
         /** §espace-disque : marge gardée libre en plus de la taille du fichier. */
         private const val DISK_MARGIN_BYTES = 64L * 1024 * 1024
         fun sha256(file: File): String =
             file.inputStream().use { input ->
                 val md = MessageDigest.getInstance("SHA-256")
-                val buf = ByteArray(64 * 1024)
+                val buf = ByteArray(128 * 1024)
                 while (true) {
                     val n = input.read(buf); if (n < 0) break
                     md.update(buf, 0, n)

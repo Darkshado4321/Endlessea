@@ -65,15 +65,16 @@ data class HomeUiState(
     val recent: List<SearchItemUi> = emptyList(),
     val favorites: List<SearchItemUi> = emptyList(),
     val remoteRows: List<HomeRowUi> = emptyList(),
+    val localRows: List<HomeRowUi> = emptyList(),
     val bannerAutoScroll: Boolean = true,
     val extensionCount: Int = 0,
-    /** §accueil-multi : sources chargées (pkg, nom, icône) + filtre actif (« ALL »). */
+    /** §accueil-multi : sources chargées (pkg, nom, icône) + filtre actif (« ALL » ou « LOCAL »). */
     val sources: List<Triple<String, String, String?>> = emptyList(),
     val sourceFilter: String = "ALL",
     val pinned: List<SearchItemUi> = emptyList(),
 ) {
     val featured: List<SearchItemUi> get() {
-        val base = sourceFeatured(remoteRows, sourceFilter, recent)
+        val base = sourceFeatured(remoteRows, sourceFilter, recent, localRows)
         val pins = pinned.filter { sourceFilter == "ALL" || it.sourcePkg == sourceFilter || it.id.startsWith("$sourceFilter:") }
         return (pins + base).distinctBy { it.id }.take(8)
     }
@@ -126,6 +127,7 @@ class HomeViewModel @Inject constructor(
         observeLocal()
         restoreCachedRows()
         _uiState.update { it.copy(pinned = HomeCatalogCache.readPins(context)) }
+        loadLocalRows()
         loadRemote()
         publishSources()
     }
@@ -347,22 +349,133 @@ class HomeViewModel @Inject constructor(
         subtitle = synopsis?.take(140),
     )
 
-    /** §accueil-multi : publie la liste des sources (après chargement distant). */
+    /** §accueil-multi : publie la liste des sources (extensions + stockage local). */
     fun publishSources() = safeLaunch {
         val exts = runCatching { registry.enabledExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
         _uiState.value = _uiState.value.copy(
             // §catalogue-par-source : les rangées sont indexées par ext.info.id —
             // publier le nom de paquet ici rendait le filtre TOUJOURS vide.
-            sources = exts.map { (_, ext) -> Triple(ext.info.id, ext.info.name, ext.info.iconUrl) },
+            sources = exts.map { (_, ext) -> Triple(ext.info.id, ext.info.name, ext.info.iconUrl) } +
+                listOf(Triple("LOCAL", "Stockage local", null)),
         )
     }
 
-    /** §accueil-multi : ne garder qu'une source sur l'accueil (« ALL » = toutes). */
+    /** §accueil-multi : ne garder qu'une source sur l'accueil (« ALL » = toutes, « LOCAL » = dossiers locaux). */
     fun setSourceFilter(pkg: String) {
         val id = pkg.ifBlank { "ALL" }
         _uiState.value = _uiState.value.copy(sourceFilter = id)
-        if (id != "ALL") loadSourceCatalogue(id)
+        when (id) {
+            "ALL" -> Unit
+            "LOCAL" -> loadLocalRows()
+            else -> loadSourceCatalogue(id)
+        }
+    }
+
+    fun loadLocalRows() = safeLaunch {
+        val cached = dev.endlesssea.app.local.LocalLibraryCache.files.value
+        if (cached.isNotEmpty()) {
+            val quickRows = buildLocalRowsFromPairs(cached.map { it.uri to it.parentUri to it.name })
+            if (quickRows.isNotEmpty()) {
+                _uiState.update { it.copy(localRows = quickRows) }
+            }
+        }
+        val scannedRows = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val published = runCatching {
+                dev.endlesssea.app.local.LocalVideos.scanPublishedDownloads(context)
+            }.getOrDefault(emptyList())
+            val dirs = (
+                prefs.localVideoDirs.value +
+                    listOfNotNull(prefs.storageRoot.value) +
+                    prefs.storageHistory.value
+                ).distinct()
+            val scanned = dirs.flatMap { dir ->
+                val auth = android.net.Uri.parse(dir).authority.orEmpty().lowercase()
+                val isCloud = listOf("docs", "drive", "skydrive", "dropbox", "onedrive", "box.com").any { auth.contains(it) }
+                if (isCloud) emptyList()
+                else withTimeoutOrNull(6_000) {
+                    runCatching {
+                        dev.endlesssea.app.local.LocalVideos.scanAsync(
+                            context,
+                            dir,
+                            includeHidden = prefs.showHiddenFiles.value,
+                        )
+                    }.getOrDefault(emptyList())
+                }.orEmpty()
+            }
+            val merged = (scanned + published).distinctBy { it.uri }
+            if (merged.isEmpty() && cached.isNotEmpty()) {
+                buildLocalRowsFromPairs(cached.map { it.uri to it.parentUri to it.name })
+            } else {
+                buildLocalRowsFromPairs(merged.map { (it.uri to it.parentUri) to it.displayName })
+            }
+        }
+        _uiState.update { it.copy(localRows = scannedRows, loading = if (scannedRows.isNotEmpty()) false else it.loading) }
+    }
+
+    private suspend fun buildLocalRowsFromPairs(
+        files: List<Pair<Pair<String, String>, String>>,
+    ): List<HomeRowUi> {
+        if (files.isEmpty()) return emptyList()
+        val folders = dev.endlesssea.app.ui.library.indexFolders(
+            files = files,
+            uri = { it.first.first },
+            parent = { it.first.second },
+        )
+        val metaSnapshot = prefs.localFileMetadataSnapshot()
+        val categorized = linkedMapOf<String, MutableList<SearchItemUi>>()
+        for (folder in folders) {
+            val mediaId = dev.endlesssea.app.local.LocalMediaIds.series(folder.uri)
+            val saved = mediaDao.byId(mediaId)
+            val diskMeta = dev.endlesssea.app.local.LocalVideos.seriesMeta[folder.uri]
+            val prefMeta = metaSnapshot["folder:${folder.uri}"]
+            val title = saved?.customTitle?.takeIf { it.isNotBlank() }
+                ?: saved?.title?.takeIf { it.isNotBlank() }
+                ?: diskMeta?.title?.takeIf { it.isNotBlank() }
+                ?: dev.endlesssea.app.local.LocalNames.pretty(folder.uri)
+            val inferred = dev.endlesssea.app.local.LocalMediaType.infer(folder.episodes.map { it.second })
+            val typeCode = dev.endlesssea.app.local.LocalMediaType.normalize(
+                prefMeta?.mediaType ?: diskMeta?.mediaType ?: saved?.type ?: inferred,
+            )
+            val poster = prefMeta?.coverUri?.takeIf { it.isNotBlank() }
+                ?: saved?.customCoverUri?.takeIf { it.isNotBlank() }
+                ?: saved?.posterUrl?.takeIf { it.isNotBlank() }
+                ?: diskMeta?.coverUri?.takeIf { it.isNotBlank() }
+            val epCount = folder.episodes.size
+            val item = SearchItemUi(
+                id = mediaId,
+                title = title,
+                posterUrl = poster,
+                bannerUrl = saved?.bannerUrl ?: poster,
+                subtitle = if (epCount > 1) "$epCount épisodes · Local" else "1 vidéo · Local",
+                sourcePkg = "LOCAL",
+                sourceName = "Stockage local",
+                type = when (typeCode) {
+                    dev.endlesssea.app.local.LocalMediaType.MOVIE -> dev.endlesssea.extensions.api.model.MediaType.MOVIE
+                    dev.endlesssea.app.local.LocalMediaType.SERIES -> dev.endlesssea.extensions.api.model.MediaType.SERIES
+                    dev.endlesssea.app.local.LocalMediaType.ANIME -> dev.endlesssea.extensions.api.model.MediaType.ANIME
+                    else -> dev.endlesssea.extensions.api.model.MediaType.OTHER
+                },
+            )
+            categorized.getOrPut(typeCode) { mutableListOf() }.add(item)
+        }
+        val labels = listOf(
+            dev.endlesssea.app.local.LocalMediaType.ANIME to ("local_anime" to "Stockage local · Anime"),
+            dev.endlesssea.app.local.LocalMediaType.MOVIE to ("local_movie" to "Stockage local · Films"),
+            dev.endlesssea.app.local.LocalMediaType.SERIES to ("local_series" to "Stockage local · Séries"),
+            dev.endlesssea.app.local.LocalMediaType.OTHER to ("local_other" to "Stockage local · Dossiers"),
+        )
+        return labels.mapNotNull { (code, pair) ->
+            val items = categorized[code].orEmpty().sortedBy { it.title.lowercase() }
+            if (items.isEmpty()) null
+            else HomeRowUi(
+                title = pair.second,
+                items = items.take(24),
+                sourcePkg = "LOCAL",
+                sourceName = "Stockage local",
+                category = pair.first,
+            )
+        }
     }
 
     /**

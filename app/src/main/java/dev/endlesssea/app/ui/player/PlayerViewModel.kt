@@ -120,6 +120,47 @@ class PlayerViewModel @Inject constructor(
     val mirrorHorizontal = engine.mirrorHorizontal
     val flipVertical = engine.flipVertical
 
+    private val batteryMonitor = dev.endlesssea.player.PlayerBatteryMonitor(appContext) { pct ->
+        engine.pause()
+        showBriefToast("Batterie faible ($pct %) — lecture mise en pause")
+    }
+    val lowBatteryWarningPercent: StateFlow<Int?> = batteryMonitor.lowBatteryWarningPercent
+    fun dismissLowBatteryWarning() = batteryMonitor.dismissWarning()
+
+    private val castController = dev.endlesssea.player.PlayerCastController(appContext)
+    val castDevices: StateFlow<List<dev.endlesssea.player.CastDeviceUi>> = castController.devices
+    val isCasting: StateFlow<Boolean> = castController.isCasting
+    val castSdkAvailable: StateFlow<Boolean> = castController.sdkAvailable
+    val activeCastDeviceName: StateFlow<String?> = castController.activeDeviceName
+    val castStatusMessage: StateFlow<String?> = castController.statusMessage
+
+    val adaptiveBitrateEnabled: StateFlow<Boolean> = engine.adaptiveBitrateEnabled
+
+    fun setAdaptiveBitrateEnabled(enabled: Boolean) {
+        engine.setAdaptiveBitrateEnabled(enabled)
+        showBriefToast(
+            if (enabled) "Débit adaptatif (ABR) activé" else "Débit adaptatif (ABR) verrouillé",
+        )
+    }
+
+    fun refreshCastDevices() = castController.startDiscovery()
+    fun stopCastDiscovery() = castController.stopDiscovery()
+    fun selectCastDevice(routeId: String) {
+        val state = _uiState.value
+        val link = state.links.getOrNull(state.currentLinkIndex) ?: return
+        val pos = engine.player.currentPosition.coerceAtLeast(state.positionMs)
+        engine.pause()
+        castController.connectToRoute(routeId, link.url, state.title, pos)
+    }
+    fun castCurrentMedia() {
+        val state = _uiState.value
+        val link = state.links.getOrNull(state.currentLinkIndex) ?: return
+        val pos = engine.player.currentPosition.coerceAtLeast(state.positionMs)
+        engine.pause()
+        castController.castMedia(link.url, state.title, pos)
+    }
+    fun stopCasting() = castController.disconnect()
+
     private val _bookmarks = MutableStateFlow<List<Pair<Long, String>>>(emptyList())
     val bookmarks: StateFlow<List<Pair<Long, String>>> = _bookmarks
 
@@ -324,9 +365,9 @@ class PlayerViewModel @Inject constructor(
         }
         // §sous-titres / §audio : décalage des pistes externes
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
-        // §thermique : pression thermique → réduction automatique de l'upscaling
-        // (qualité → performance → auto → désactivé) tant que la garde est active.
+        // §thermique & batterie : surveillance thermique et coupure préventive < 15 %
         thermal.start()
+        batteryMonitor.start()
         viewModelScope.launch {
             engine.playbackEnded.collect { generation ->
                 if (generation != engine.currentPlaybackGeneration) return@collect
@@ -918,7 +959,7 @@ class PlayerViewModel @Inject constructor(
     fun setScreenBrightness(value: Int) = prefs.setPlayerScreenBrightness(value)
 
     fun setSpeed(speed: Float) {
-        val value = speed.coerceIn(0.25f, 4f)
+        val value = dev.endlesssea.player.clampUserPlaybackSpeed(speed)
         engine.setSpeed(value)
         mediaId?.takeIf { it.isNotBlank() }?.let { prefs.setTitlePlaybackSpeed(it, value) }
         _uiState.value = _uiState.value.copy(speed = value)
@@ -1227,6 +1268,12 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
     }
 
+    /** §sous-titres : synchro manuelle directe dans la plage ±5 s. */
+    fun setManualSubtitleDelayMs(ms: Long) {
+        val value = engine.setManualSubtitleSyncMs(ms)
+        rememberSubtitleDelay(value.toInt())
+    }
+
     private fun rememberSubtitleDelay(ms: Int) {
         val id = mediaId?.takeIf { it.isNotBlank() }
         if (id != null) prefs.setTitleSubtitleDelayMs(id, ms) else prefs.setSubtitleDelayMs(ms)
@@ -1449,8 +1496,8 @@ class PlayerViewModel @Inject constructor(
             onRotationRestored(handoff.rotationDegrees)
         }
         val nextLabel = if (engine.resolvedBackend.value.activeEngine == dev.endlesssea.player.PlaybackEngineChoice.NATIVE) {
-            "Media3 Native"
-        } else "PLAYER"
+            "Media3 natif"
+        } else "Lecteur avancé"
         _uiState.value = _uiState.value.copy(toast = "Moteur : $nextLabel (position, pistes & rotation conservées)")
         viewModelScope.launch { delay(2_000); clearToast() }
     }
@@ -1531,6 +1578,8 @@ class PlayerViewModel @Inject constructor(
 
     override fun onCleared() {
         viewModelScope.launch { persistPosition() }
+        batteryMonitor.stop()
+        castController.release()
         engine.release()
         super.onCleared()
     }

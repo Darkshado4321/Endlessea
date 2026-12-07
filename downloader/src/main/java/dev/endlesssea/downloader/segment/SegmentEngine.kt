@@ -75,7 +75,8 @@ class SegmentEngine(private val client: OkHttpClient) {
         val range = header("Content-Range") // "bytes 0-0/1234567"
         val total = range?.substringAfter('/')?.toLongOrNull()
             ?: header("Content-Length")?.toLongOrNull() ?: -1L
-        val ranges = total != -1L && total > 0 && (range != null || header("Accept-Ranges") == "bytes")
+        val ranges = total != -1L && total > 0 &&
+            (range != null || header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true)
         val name = header("Content-Disposition")
             ?.let { Regex("filename=\"?([^\";]+)").find(it)?.groupValues?.get(1) }
         val type = header("Content-Type")?.lowercase()
@@ -162,7 +163,7 @@ class SegmentEngine(private val client: OkHttpClient) {
                     throw SourceError("no bytes received (ranges denied?)")
                 }
             }
-            raf.fd.sync()
+            channel.force(false)
         }
         verify(segments, target.length())
     }
@@ -237,7 +238,7 @@ class SegmentEngine(private val client: OkHttpClient) {
                         }
                     }
                     body.byteStream().use { input ->
-                        val buf = ByteArray(32 * 1024)
+                        val buf = ByteArray(128 * 1024)
                         val wrapped = ByteBuffer.wrap(buf)
                         var lastFlush = System.currentTimeMillis()
                         var absolute = from
@@ -293,9 +294,9 @@ class SegmentEngine(private val client: OkHttpClient) {
             .build()
 
     companion object {
-        const val MIN_SPLIT_BYTES = 8L * 1024 * 1024          // < 8 MiB → single connection
-        const val PART_TARGET_BYTES = 8L * 1024 * 1024        // ~8 MiB per part target
-        const val DEFAULT_MAX_PARTS = 8                       // mobile-bounded (doc 06 §4)
+        const val MIN_SPLIT_BYTES = 2L * 1024 * 1024          // < 2 MiB → single connection
+        const val PART_TARGET_BYTES = 4L * 1024 * 1024        // ~4 MiB per part target
+        const val DEFAULT_MAX_PARTS = 12                      // tuned multi-connection ceiling
         const val CHECKPOINT_MS = 1000L
         const val MAX_RETRIES = 3
         val DEFAULT_BACKOFF = intArrayOf(30, 120, 600)        // retries: 30s → 2min → 10min

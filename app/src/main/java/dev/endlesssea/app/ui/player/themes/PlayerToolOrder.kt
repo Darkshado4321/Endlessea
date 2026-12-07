@@ -5,7 +5,7 @@ import androidx.compose.runtime.compositionLocalOf
 object PlayerToolOrder {
     val DEFAULT = listOf(
         "playlist", "filters", "quality", "subtitles", "audio",
-        "speed", "orientation", "back", "forward",
+        "speed", "cast", "orientation", "back", "forward",
     )
     val LABELS = mapOf(
         "playlist" to "Liste",
@@ -14,6 +14,7 @@ object PlayerToolOrder {
         "subtitles" to "Sous-titres",
         "audio" to "Audio",
         "speed" to "Vitesse",
+        "cast" to "Diffuser (TV)",
         "orientation" to "Orientation",
         "back" to "Reculer",
         "forward" to "Avancer",

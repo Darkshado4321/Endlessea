@@ -146,6 +146,16 @@ interface DownloadsDao {
     /** §deplacer-téléchargement : réoriente une tâche vers un nouveau targetUri (carte SD…). */
     @Query("UPDATE download_tasks SET targetUri = :targetUri, displayPath = :displayPath, updatedAt = :at WHERE id = :id")
     suspend fun setTarget(id: String, targetUri: String, displayPath: String, at: Long = System.currentTimeMillis())
+    @Query("UPDATE download_tasks SET url = :url, headersJson = :headersJson, etag = NULL, error = NULL, updatedAt = :at WHERE id = :id")
+    suspend fun updateSourceLink(id: String, url: String, headersJson: String, at: Long = System.currentTimeMillis())
+    @Query("SELECT * FROM download_tasks WHERE scheduledAtEpochMs IS NOT NULL AND scheduledAtEpochMs <= :now AND status IN ('QUEUED','PAUSED') ORDER BY priority DESC, createdAt ASC")
+    suspend fun dueScheduledTasks(now: Long = System.currentTimeMillis()): List<DownloadTaskEntity>
+    @Query("SELECT * FROM download_tasks WHERE scheduledAtEpochMs IS NOT NULL AND status = 'PAUSED' ORDER BY scheduledAtEpochMs ASC")
+    suspend fun scheduledTasks(): List<DownloadTaskEntity>
+    @Query("UPDATE download_tasks SET scheduledAtEpochMs = :triggerAt, status = 'PAUSED', error = 'off_peak_wait', updatedAt = :at WHERE id = :id")
+    suspend fun markScheduled(id: String, triggerAt: Long, at: Long = System.currentTimeMillis())
+    @Query("UPDATE download_tasks SET scheduledAtEpochMs = NULL, status = 'QUEUED', error = NULL, updatedAt = :at WHERE id = :id")
+    suspend fun clearScheduleAndQueue(id: String, at: Long = System.currentTimeMillis())
     @Query("DELETE FROM download_tasks WHERE id = :id") suspend fun delete(id: String)
 
     @Upsert suspend fun upsertSegments(segments: List<DownloadSegmentEntity>)

@@ -24,13 +24,8 @@ class LiveVideoEffect : GlEffect {
         private var height = 1
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             width = inputWidth.coerceAtLeast(1); height = inputHeight.coerceAtLeast(1)
-            val target = settings.get().targetHeight
-            if (target !in setOf(720, 1080, 1440, 2160) || height >= target) return Size(width, height)
-            val scale = target.toFloat() / height
-            val maxW = (target * 16 / 9).coerceIn(1280, 3840)
-            val outW = (width * scale).toInt().coerceIn(1, maxW)
-            val outH = (height * (outW.toFloat() / width)).toInt().coerceIn(1, target)
-            return Size(outW, outH)
+            val out = upscaledOutputSize(width, height, settings.get().targetHeight)
+            return Size(out.width, out.height)
         }
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {

@@ -3,12 +3,15 @@ package dev.endlesssea.downloader.hls
 import dev.endlesssea.downloader.segment.SegmentEngine
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URL
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -211,13 +214,42 @@ class HlsEngine(private val client: OkHttpClient) {
                 }
             }
         }
-        plan.segments.filter { it.idx >= fromIdx }.forEach { seg ->
-            coroutineContext.ensureActive()
-            val bytes = fetchSegment(plan, seg, headers, keyBytes)
-            // Cancellation must not split append from its durable checkpoint.
-            withContext(NonCancellable + Dispatchers.IO) {
-                target.appendBytes(bytes)
-                onSegment(seg.idx)
+        val secretKey = keyBytes?.let { SecretKeySpec(it, "AES") }
+        val pending = plan.segments.filter { it.idx >= fromIdx }
+        withContext(Dispatchers.IO) {
+            FileOutputStream(target, true).use { fos ->
+                if (plan.endList && pending.size >= 8) {
+                    val keyLock = Any()
+                    val sharedCipher = secretKey?.let { Cipher.getInstance("AES/CBC/PKCS5Padding") }
+                    for (batch in pending.chunked(4)) {
+                        coroutineContext.ensureActive()
+                        val fetched = batch.map { seg ->
+                            async {
+                                seg to fetchSegment(plan, seg, headers, secretKey, sharedCipher, keyLock)
+                            }
+                        }.awaitAll()
+                        for ((seg, bytes) in fetched) {
+                            withContext(NonCancellable) {
+                                fos.write(bytes)
+                                fos.flush()
+                                onSegment(seg.idx)
+                            }
+                        }
+                    }
+                } else {
+                    val sharedCipher = secretKey?.let { Cipher.getInstance("AES/CBC/PKCS5Padding") }
+                    val keyLock = Any()
+                    for (seg in pending) {
+                        coroutineContext.ensureActive()
+                        val bytes = fetchSegment(plan, seg, headers, secretKey, sharedCipher, keyLock)
+                        // Cancellation must not split append from its durable checkpoint.
+                        withContext(NonCancellable) {
+                            fos.write(bytes)
+                            fos.flush()
+                            onSegment(seg.idx)
+                        }
+                    }
+                }
             }
         }
         withContext(Dispatchers.IO) { target.length() }
@@ -227,7 +259,9 @@ class HlsEngine(private val client: OkHttpClient) {
         plan: Plan,
         seg: Segment,
         headers: Map<String, String>,
-        keyBytes: ByteArray?,
+        secretKey: SecretKeySpec?,
+        sharedCipher: Cipher?,
+        cipherLock: Any,
     ): ByteArray = withContext(Dispatchers.IO) {
         var last: Exception? = null
         for (attempt in 0..2) {
@@ -235,14 +269,12 @@ class HlsEngine(private val client: OkHttpClient) {
                 coroutineContext.ensureActive()
                 return@withContext get(seg.url, headers).use { r ->
                     var bytes = r.body?.bytes() ?: ByteArray(0)
-                    if (keyBytes != null) {
-                        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-                        cipher.init(
-                            Cipher.DECRYPT_MODE,
-                            SecretKeySpec(keyBytes, "AES"),
-                            IvParameterSpec(ivForSegment(plan.keyIv, plan.mediaSequence, seg.idx)),
-                        )
-                        bytes = cipher.doFinal(bytes)
+                    if (secretKey != null && sharedCipher != null) {
+                        val iv = IvParameterSpec(ivForSegment(plan.keyIv, plan.mediaSequence, seg.idx))
+                        bytes = synchronized(cipherLock) {
+                            sharedCipher.init(Cipher.DECRYPT_MODE, secretKey, iv)
+                            sharedCipher.doFinal(bytes)
+                        }
                         // JCA PKCS5Padding for AES implements the PKCS7 padding required by HLS.
                     }
                     bytes

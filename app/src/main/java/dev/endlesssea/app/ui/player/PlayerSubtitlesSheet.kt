@@ -16,12 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.di.AssOverrideMode
 import dev.endlesssea.extensions.api.model.SubtitleFormat
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PlayerSubtitlesSheet(
@@ -92,14 +94,59 @@ internal fun PlayerSubtitlesSheet(
             ) {
                 when (selectedTab) {
                     0 -> {
+                        val clampedSyncMs = dev.endlesssea.player.clampManualSubtitleSyncMs(delayState)
+                        var sliderSyncSec by remember(clampedSyncMs) {
+                            mutableFloatStateOf(clampedSyncMs / 1000f)
+                        }
                         Text(
-                            "Décalage : " + (if (delayState >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(delayState) / 1000.0),
+                            "Synchro manuelle (±5 s) : " +
+                                (if (delayState >= 0) "+" else "−") +
+                                "%.1f s".format(kotlin.math.abs(delayState) / 1000.0),
                             style = MaterialTheme.typography.labelLarge,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { viewModel.shiftSubtitle(-500) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("− 0,5 s") }
-                            FilledTonalButton(onClick = { viewModel.shiftSubtitle(500) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("+ 0,5 s") }
-                            TextButton(onClick = { viewModel.resetSubtitleDelay() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Recaler") }
+                        Slider(
+                            value = sliderSyncSec.coerceIn(-5f, 5f),
+                            onValueChange = { raw ->
+                                sliderSyncSec = ((raw * 10f).roundToInt() / 10f).coerceIn(-5f, 5f)
+                            },
+                            onValueChangeFinished = {
+                                viewModel.setManualSubtitleDelayMs((sliderSyncSec * 1000f).roundToInt().toLong())
+                            },
+                            valueRange = -5f..5f,
+                            modifier = Modifier.fillMaxWidth().testTag("player_sub_sync_slider"),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs - 5_000L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("− 5 s") }
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs - 1_000L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("− 1 s") }
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs - 500L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("− 0,5 s") }
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs + 500L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("+ 0,5 s") }
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs + 1_000L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("+ 1 s") }
+                            FilledTonalButton(
+                                onClick = { viewModel.setManualSubtitleDelayMs(clampedSyncMs + 5_000L) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text("+ 5 s") }
+                            TextButton(
+                                onClick = { viewModel.resetSubtitleDelay() },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sub_sync_reset"),
+                            ) { Text("Recaler (0 s)") }
                         }
                         FilledTonalButton(
                             onClick = { subFilePicker.launch(arrayOf("*/*")) },

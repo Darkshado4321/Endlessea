@@ -1,8 +1,35 @@
 package dev.endlesssea.player
 
+import androidx.media3.common.TrackSelectionParameters
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
 import kotlinx.coroutines.flow.StateFlow
+
+const val MIN_USER_PLAYBACK_SPEED = 0.5f
+const val MAX_USER_PLAYBACK_SPEED = 2.0f
+const val MIN_MANUAL_SUB_SYNC_MS = -5_000L
+const val MAX_MANUAL_SUB_SYNC_MS = 5_000L
+const val DEFAULT_ABR_LOCKED_MAX_BITRATE = 4_000_000
+
+fun clampUserPlaybackSpeed(speed: Float): Float =
+    speed.coerceIn(MIN_USER_PLAYBACK_SPEED, MAX_USER_PLAYBACK_SPEED)
+
+fun clampManualSubtitleSyncMs(ms: Long): Long =
+    ms.coerceIn(MIN_MANUAL_SUB_SYNC_MS, MAX_MANUAL_SUB_SYNC_MS)
+
+fun resolveAbrMaxVideoBitrate(
+    adaptiveEnabled: Boolean,
+    lockedMaxVideoBitrate: Int = DEFAULT_ABR_LOCKED_MAX_BITRATE,
+): Int = if (adaptiveEnabled) Int.MAX_VALUE else lockedMaxVideoBitrate.coerceAtLeast(100_000)
+
+fun buildAbrTrackSelectionParameters(
+    current: TrackSelectionParameters,
+    adaptiveEnabled: Boolean,
+    lockedMaxVideoBitrate: Int = DEFAULT_ABR_LOCKED_MAX_BITRATE,
+): TrackSelectionParameters = current.buildUpon()
+    .setMaxVideoBitrate(resolveAbrMaxVideoBitrate(adaptiveEnabled, lockedMaxVideoBitrate))
+    .setForceLowestBitrate(false)
+    .build()
 
 /** Replaceable playback contract (docs/en/07 §1). Media3 impl: [EsPlayer]. */
 interface PlayerEngine {
@@ -46,7 +73,8 @@ data class PlayerStats(
     val upscaleHeight: Int = 0,
     val gpuEffectsActive: Boolean = false,
     val voBackend: String = "gpu",
-    val activeEngineLabel: String = "PLAYER",
+    val activeEngineLabel: String = "Lecteur avancé",
+    val bandwidthEstimateBps: Long = 0L,
 ) {
     val resolution: String
         get() = if (width > 0 && height > 0) {
@@ -56,6 +84,9 @@ data class PlayerStats(
 
     val bitrateLabel: String
         get() = if (bitrate > 0) "%.2f Mb/s".format(bitrate / 1_000_000.0) else "—"
+
+    val bandwidthEstimateLabel: String
+        get() = if (bandwidthEstimateBps > 0L) "%.2f Mb/s".format(bandwidthEstimateBps / 1_000_000.0) else "—"
 
     val fpsLabel: String
         get() = buildString {

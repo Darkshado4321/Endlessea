@@ -484,3 +484,148 @@ internal fun ExtensionDetailDialog(
         },
     )
 }
+
+@Composable
+internal fun ExtensionAnalyticsDialog(
+    summary: dev.endlesssea.core.analytics.ExtensionAnalyticsSummary,
+    onToggleOptIn: (Boolean) -> Unit,
+    onCopyJson: () -> Unit,
+    onPurge: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val hasData = summary.totalAttempts > 0 || summary.usageStats.totalUsageCalls > 0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Statistiques des extensions")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Diagnostics anonymisés (Opt-In)"), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            t("Désactivé par défaut · aucune URL, requête, titre, AdID ni donnée personnelle collectée."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = summary.optInEnabled,
+                        onCheckedChange = onToggleOptIn,
+                        modifier = Modifier.testTag("ext_analytics_opt_in_switch"),
+                    )
+                }
+                if (!summary.optInEnabled && !hasData) {
+                    Text(
+                        t("Activez cette option pour mesurer le taux de succès, la latence des extensions et les pannes réseau ou de signature."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (!hasData) {
+                    Text(
+                        t("Collecte active. Aucune statistique enregistrée depuis l'activation."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    if (summary.totalAttempts > 0) {
+                        val rate = String.format(java.util.Locale.US, "%.1f %%", summary.successRatePercent)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Installations — réussite : $rate",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    "${summary.successCount} succès · ${summary.failureCount} échec(s) · moy. ${summary.averageDurationMs} ms",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    val u = summary.usageStats
+                    if (u.totalUsageCalls > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Usage runtime : ${u.totalUsageCalls} appels",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    "Recherche ${u.searchCalls} · Catalogue ${u.catalogCalls} · Extraction ${u.extractionCalls} · Moy. ${u.averageUsageDurationMs} ms",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                u.topUsedExtensions.take(3).forEach { extStat ->
+                                    val okRate = String.format(java.util.Locale.US, "%.0f %%", extStat.successRatePercent)
+                                    Text(
+                                        "${extStat.extensionKey} : ${extStat.calls} appel(s), $okRate",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (summary.perSource.isNotEmpty()) {
+                        Text(t("Par origine"), style = MaterialTheme.typography.labelLarge)
+                        summary.perSource.forEach { (src, stats) ->
+                            val srcRate = String.format(java.util.Locale.US, "%.0f %%", stats.successRatePercent)
+                            Text(
+                                "${src.label} : ${stats.successes}/${stats.attempts} ($srcRate)",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (summary.errorCounts.isNotEmpty()) {
+                        Text(t("Erreurs catégorisées"), style = MaterialTheme.typography.labelLarge)
+                        summary.errorCounts.entries.take(4).forEach { (cat, count) ->
+                            Text(
+                                "• ${cat.label} ($count) — ${cat.advice}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (summary.topFailingExtensions.isNotEmpty()) {
+                        Text(t("Extensions instables"), style = MaterialTheme.typography.labelLarge)
+                        summary.topFailingExtensions.take(3).forEach { item ->
+                            Text(
+                                "${item.extensionKey} : ${item.failures} échec(s) (${item.lastErrorCategory.label})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hasData) {
+                    TextButton(onClick = onCopyJson, modifier = Modifier.testTag("ext_analytics_copy_button")) {
+                        Text(t("Copier JSON"))
+                    }
+                    TextButton(onClick = onPurge, modifier = Modifier.testTag("ext_analytics_purge_button")) {
+                        Text(t("Purger"), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+            }
+        },
+    )
+}
+

@@ -53,6 +53,7 @@ class SearchViewModel @Inject constructor(
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val searchHistoryDao: SearchHistoryDao,
     private val http: okhttp3.OkHttpClient,
+    private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
 ) : ViewModel() {
 
     val searchHistory: StateFlow<List<String>> = searchHistoryDao.observeRecent(25)
@@ -62,8 +63,11 @@ class SearchViewModel @Inject constructor(
     /** §recherche-sources : liste des sources activables (id, nom) et exclusions. */
     val searchExcluded: StateFlow<Set<String>> = prefs.searchExcluded
     val resultsOnly: StateFlow<Boolean> = prefs.searchResultsOnly
+    data class SearchSourceUi(val id: String, val name: String, val iconUrl: String? = null)
     private val _availableSources = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val availableSources: StateFlow<List<Pair<String, String>>> = _availableSources
+    private val _sourceItems = MutableStateFlow<List<SearchSourceUi>>(emptyList())
+    val sourceItems: StateFlow<List<SearchSourceUi>> = _sourceItems
     fun toggleSearchSource(id: String) {
         prefs.toggleSearchExcluded(id)
         if (_uiState.value.query.isNotBlank()) {
@@ -82,11 +86,13 @@ class SearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _availableSources.value = runCatching {
+            val loaded = runCatching {
                 val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
                 prefs.rememberSources(extensions.map { (_, ext) -> ext.info.id } + extensions.map { (_, ext) -> ext.info.name })
-                extensions.map { (_, ext) -> ext.info.id to ext.info.name }
+                extensions.map { (_, ext) -> SearchSourceUi(ext.info.id, ext.info.name, ext.info.iconUrl) }
             }.getOrDefault(emptyList())
+            _sourceItems.value = loaded
+            _availableSources.value = loaded.map { it.id to it.name }
         }
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(queryFlow, filtersFlow) { q, f -> q to f }
@@ -219,6 +225,7 @@ class SearchViewModel @Inject constructor(
             .filter { (_, ext) -> sourceFilter == "ALL" || ext.info.id == sourceFilter }
             .map { (name, ext) ->
             async(kotlinx.coroutines.Dispatchers.IO) {
+                val startedAt = System.currentTimeMillis()
                 runCatching {
                     kotlinx.coroutines.withTimeoutOrNull(8_000) {
                         dev.endlesssea.app.withCaptchaRetry {
@@ -227,6 +234,13 @@ class SearchViewModel @Inject constructor(
                     } ?: dev.endlesssea.extensions.api.model.PagedResult(emptyList(), 1, false)
                 }
                     .onSuccess { page ->
+                        analytics.recordUsage(
+                            extensionId = ext.info.id,
+                            action = dev.endlesssea.core.analytics.ExtensionUsageAction.SEARCH,
+                            success = true,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                            resultCount = page.items.size,
+                        )
                         // id composite « <pkg id>:<url> » — l'écran Détails rappelle cette extension
                         val remapPrefix = ext.info.id
                         // §recherche-groupée : on NAME la source et on déduplique PAR extension
@@ -242,6 +256,14 @@ class SearchViewModel @Inject constructor(
                         _uiState.value = _uiState.value.copy(loading = true, results = snapshot.toUi())
                     }
                     .onFailure { e ->
+                        analytics.recordUsage(
+                            extensionId = ext.info.id,
+                            action = dev.endlesssea.core.analytics.ExtensionUsageAction.SEARCH,
+                            success = false,
+                            rawErrorReason = e.message,
+                            throwable = e,
+                            durationMs = System.currentTimeMillis() - startedAt,
+                        )
                         val msg = if (e is SourceException) e.toUserMessage() else "Erreur inconnue"
                         synchronized(errors) { errors[name] = msg }
                     }

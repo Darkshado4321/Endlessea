@@ -75,6 +75,7 @@ class ExtensionsViewModel @Inject constructor(
     private val registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
     private val extSettingsStore: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -98,6 +99,18 @@ class ExtensionsViewModel @Inject constructor(
     }
     val showNsfw = prefs.showNsfw
     fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)
+    val analyticsSummary = analytics.summary
+    fun setAnalyticsOptIn(enabled: Boolean) {
+        analytics.setOptIn(enabled)
+        _uiState.value = _uiState.value.copy(
+            message = if (enabled) "Analytique locale activée (sans PII)" else "Analytique locale désactivée",
+        )
+    }
+    fun purgeAnalytics() {
+        analytics.purgeData(keepOptInChoice = true)
+        _uiState.value = _uiState.value.copy(message = "Statistiques d'extensions effacées")
+    }
+    fun exportAnalyticsJson(): String = analytics.exportAnonymizedJson()
 
     private val _uiState = MutableStateFlow(ExtensionsUiState())
     val uiState: StateFlow<ExtensionsUiState> = _uiState
@@ -234,12 +247,25 @@ class ExtensionsViewModel @Inject constructor(
 
     private suspend fun installPackageUrl(url: String) {
         _uiState.value = _uiState.value.copy(busy = true, message = "Téléchargement du paquet…")
-        val file = runCatching { downloadPackage(url) }.getOrElse {
-            _uiState.value = _uiState.value.copy(busy = false, message = "Téléchargement impossible : ${it.message ?: "erreur"}")
+        val startedMs = System.currentTimeMillis()
+        val file = runCatching { downloadPackage(url) }.getOrElse { err ->
+            analytics.recordInstall(
+                extensionId = url,
+                source = dev.endlesssea.core.analytics.ExtensionInstallSource.DIRECT_URL,
+                success = false,
+                rawErrorReason = err.message,
+                throwable = err,
+                durationMs = System.currentTimeMillis() - startedMs,
+            )
+            _uiState.value = _uiState.value.copy(busy = false, message = "Téléchargement impossible : ${err.message ?: "erreur"}")
             return
         }
         pendingSha = ""
-        val result = loader.installLocal(file, locale())
+        val result = loader.installLocal(
+            src = file,
+            locale = locale(),
+            source = dev.endlesssea.core.analytics.ExtensionInstallSource.DIRECT_URL,
+        )
         file.delete()
         handleInstallResult(result)
     }
@@ -433,7 +459,16 @@ class ExtensionsViewModel @Inject constructor(
                 batchProgress = (idx + 1) to pending.size,
             )
             val pinned = extensionDao.byId(row.entry.id)?.certSha256
-            when (val res = loader.install(row.entry.apkUrl, row.entry.sha256, pinned, locale())) {
+            when (
+                val res = loader.install(
+                    url = row.entry.apkUrl,
+                    expectedSha256 = row.entry.sha256,
+                    pinnedCertSha256 = pinned,
+                    locale = locale(),
+                    extensionIdHint = row.entry.id,
+                    source = dev.endlesssea.core.analytics.ExtensionInstallSource.REPOSITORY,
+                )
+            ) {
                 is ExtensionLoader.InstallResult.Success -> {
                     pendingRepoUrl = row.repoUrl
                     pendingSha = row.entry.sha256
@@ -464,7 +499,14 @@ class ExtensionsViewModel @Inject constructor(
         pendingRepoUrl = _uiState.value.repoEntries.firstOrNull { it.entry.id == entry.id }?.repoUrl
         pendingSha = entry.sha256
         val pinned = extensionDao.byId(entry.id)?.certSha256
-        val result = loader.install(entry.apkUrl, entry.sha256, pinned, locale())
+        val result = loader.install(
+            url = entry.apkUrl,
+            expectedSha256 = entry.sha256,
+            pinnedCertSha256 = pinned,
+            locale = locale(),
+            extensionIdHint = entry.id,
+            source = dev.endlesssea.core.analytics.ExtensionInstallSource.REPOSITORY,
+        )
         _uiState.value = _uiState.value.copy(installingIds = _uiState.value.installingIds - entry.id)
         handleInstallResult(result)
     }

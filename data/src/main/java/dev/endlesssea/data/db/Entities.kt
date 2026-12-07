@@ -94,6 +94,7 @@ data class DownloadTaskEntity(
     val etag: String? = null,
     /** §integrite : empreinte SHA-256 du fichier terminé (vérifiable plus tard). */
     val sha256: String? = null,
+    val scheduledAtEpochMs: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

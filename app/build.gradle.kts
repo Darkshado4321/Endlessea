@@ -47,6 +47,14 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = false
+        renderScript = false
+        resValues = false
+        shaders = false
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {
@@ -61,6 +69,11 @@ android {
     packaging {
         resources { excludes += "META-INF/{AL2.0,LGPL2.1}" }
     }
+}
+
+ksp {
+    arg("dagger.fastInit", "enabled")
+    arg("dagger.hilt.android.internal.disableAndroidSuperclassValidation", "true")
 }
 
 dependencies {
@@ -102,6 +115,7 @@ dependencies {
 
     // HLS/DASH + Media3 session for background local playback
     implementation(libs.bundles.media3)
+    implementation(libs.firebase.analytics)
 
     testImplementation("org.json:json:20240303")
     testImplementation("org.mockito:mockito-core:5.14.2")

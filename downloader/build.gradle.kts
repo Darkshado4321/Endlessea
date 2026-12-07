@@ -13,6 +13,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildFeatures {
+        buildConfig = false
+        aidl = false
+        renderScript = false
+        resValues = false
+        shaders = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -28,6 +36,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.squareup.okhttp)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.workmanager.ktx)
     // Media3 HLS playlist parser doubles as the HLS download planner (doc 06 §5)
     implementation(libs.androidx.media3.exoplayer.hls)
 

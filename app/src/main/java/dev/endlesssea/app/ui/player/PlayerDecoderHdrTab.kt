@@ -25,6 +25,7 @@ internal fun PlayerDecoderHdrTab(
     val profile by prefs.playerProfile.collectAsState()
     val tryHwDec by prefs.tryHwDec.collectAsState()
     val reqDecoder by prefs.requestedDecoder.collectAsState()
+    val abrEnabled by viewModel.adaptiveBitrateEnabled.collectAsState()
     val embedOn by prefs.mediacodecEmbed.collectAsState()
     val gpuNext by prefs.gpuNext.collectAsState()
     val useVulkan by prefs.useVulkan.collectAsState()
@@ -80,8 +81,8 @@ internal fun PlayerDecoderHdrTab(
         SectionLabel("Bascule moteur (handoff complet)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                PlaybackEngineChoice.PLAYER to "PLAYER",
-                PlaybackEngineChoice.NATIVE to "Media3 / Native",
+                PlaybackEngineChoice.PLAYER to "Lecteur avancé",
+                PlaybackEngineChoice.NATIVE to "Media3 natif",
             ).forEach { (choice, label) ->
                 FilterChip(
                     selected = resolvedBackend.activeEngine == choice,
@@ -91,23 +92,29 @@ internal fun PlayerDecoderHdrTab(
             }
         }
 
-        SectionLabel("Profil player")
+        SectionLabel("Profil lecteur")
         ChipStrip(PlayerProfile.entries.map { it.id to it.label }, profile, prefs::setPlayerProfile)
 
         SectionLabel("Décodeur")
         ChipStrip(RequestedDecoder.entries.map { it.id to it.label }, reqDecoder, prefs::setRequestedDecoder, enabled = !embedOn)
 
-        ToggleRow("Essayer le décodage matériel", "try_hw_dec", tryHwDec, enabled = !embedOn, onChange = prefs::setTryHwDec)
+        ToggleRow(
+            "Changement de débit adaptatif (ABR)",
+            "Sélectionne automatiquement la qualité HLS/DASH selon la bande passante",
+            abrEnabled,
+            onChange = viewModel::setAdaptiveBitrateEnabled,
+        )
+        ToggleRow("Essayer le décodage matériel", "Accélération matérielle GPU si compatible", tryHwDec, enabled = !embedOn, onChange = prefs::setTryHwDec)
         ToggleRow(
             "MediaCodec embed (DV direct)",
-            "Vidéo directe à l'écran ; bloque gpu-next, Vulkan, deband, YUV420P, Anime4K et OSD/sous-titres",
+            "Vidéo directe à l'écran ; bloque le rendu GPU Next, Vulkan, deband, YUV420P, Anime4K et OSD/sous-titres",
             embedOn,
             onChange = prefs::setMediacodecEmbed,
         )
         ToggleRow(
-            "Utiliser gpu-next (vo=gpu-next)",
-            if (gpuNext && !viewModel.isVulkanSupported) "Vulkan inactif : opengl-pbo=no appliqué (évite écran violet), Anime4K désactivé"
-            else "Backend GPU nouvelle génération",
+            "Moteur GPU nouvelle génération",
+            if (gpuNext && !viewModel.isVulkanSupported) "Vulkan inactif : tampon opengl-pbo désactivé (évite écran violet), Anime4K désactivé"
+            else "Rendu vidéo nouvelle génération (gpu-next)",
             gpuNext,
             enabled = !embedOn,
             onChange = prefs::setGpuNext,
@@ -172,12 +179,12 @@ internal fun PlayerDecoderHdrTab(
         SectionLabel("Tone mapping & Gamut natifs")
         ChipStrip(NativeToneMapper.entries.map { it.id to it.label }, nativeTm, prefs::setNativeToneMapping)
         ChipStrip(GamutMappingMode.entries.map { it.id to it.label }, gamutMode, prefs::setGamutMappingMode)
-        SliderRow("Pic cible (target-peak, 0 = auto)", targetPeak.toFloat(), 0f..2000f, if (targetPeak == 0) "Auto" else "$targetPeak nits") {
+        SliderRow("Pic lumineux cible (nits, 0 = auto)", targetPeak.toFloat(), 0f..2000f, if (targetPeak == 0) "Auto" else "$targetPeak nits") {
             prefs.setTargetPeak(it.toInt())
         }
         ToggleRow("HDR Compute Peak", "Mesure dynamique de pic par image", computePeak, onChange = prefs::setHdrComputePeak)
         ToggleRow("Inverse Tone Mapping", "Expansion SDR vers pic HDR", inverseTm, onChange = prefs::setInverseToneMapping)
-        SliderRow("Netteté mpv-sharpen", mpvSharpen, 0f..2f, "%.2f".format(mpvSharpen)) { prefs.setMpvSharpen(it) }
+        SliderRow("Netteté native du moteur", mpvSharpen, 0f..2f, "%.2f".format(mpvSharpen)) { prefs.setMpvSharpen(it) }
     }
 }
 

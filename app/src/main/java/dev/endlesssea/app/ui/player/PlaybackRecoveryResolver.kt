@@ -21,6 +21,7 @@ import dev.endlesssea.extensions.api.model.Quality
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.loader.ExtensionRegistry
+import dev.endlesssea.extensions.loader.SharedExtractorRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -43,6 +44,7 @@ class PlaybackRecoveryResolver @Inject constructor(
     private val mediaDao: MediaDao,
     private val downloadsDao: DownloadsDao,
     private val extensionRegistry: ExtensionRegistry,
+    private val sharedExtractors: SharedExtractorRegistry,
     private val prefs: AppPrefs,
 ) {
     internal suspend fun restore(state: PlaybackRecoveryState): RestoredPlayback {
@@ -72,11 +74,33 @@ class PlaybackRecoveryResolver @Inject constructor(
         val extension = withContext(Dispatchers.IO) { extensionRegistry.instance(extensionId) }
         val links = withTimeout(90_000L) {
             withContext(Dispatchers.IO) {
-                extension.linksFlowCompat(LinkRequest(episode = episode, mediaId = mediaId)).toList()
+                extension.linksFlowCompat(
+                    LinkRequest(episode = episode, mediaId = mediaId),
+                    sharedExtractors = sharedExtractors,
+                ).toList()
             }
         }
-        check(links.isNotEmpty()) { "La source n'a fourni aucun lien pour « ${episode.title ?: episodeId} »." }
-        return orderByPreferredAudio(links)
+        val effectiveLinks = if (links.isNotEmpty()) {
+            links
+        } else {
+            val media = mediaDao.byId(mediaId)
+            val fallback = media?.title?.takeIf { it.isNotBlank() }?.let { title ->
+                sharedExtractors.resolveMissingResources(
+                    sourceExtId = extensionId,
+                    request = dev.endlesssea.extensions.api.model.MissingResourceRequest(
+                        title = title,
+                        year = media.year,
+                        episodeNumber = episode.number.takeIf { it.isFinite() },
+                        season = episode.season,
+                        needed = setOf(dev.endlesssea.extensions.api.model.ResourceKind.STREAM),
+                        hintUrl = episode.data ?: episode.id,
+                    ),
+                )?.links.orEmpty()
+            }.orEmpty()
+            if (fallback.isNotEmpty()) sharedExtractors.expandLinks(fallback) else emptyList()
+        }
+        check(effectiveLinks.isNotEmpty()) { "La source n'a fourni aucun lien pour « ${episode.title ?: episodeId} »." }
+        return orderByPreferredAudio(effectiveLinks)
     }
 
     private suspend fun rebuildQueue(state: PlaybackRecoveryState): Pair<List<PlayerLaunchStore.QueueItem>, Int> {

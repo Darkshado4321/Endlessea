@@ -87,6 +87,7 @@ fun HomeScreen(
     PullToRefreshBox(
         isRefreshing = state.loading,
         onRefresh = {
+            viewModel.loadLocalRows()
             viewModel.loadRemote()
             viewModel.publishSources()
         },
@@ -134,7 +135,7 @@ fun HomeScreen(
                         Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                             CatalogLoadingSkeleton()
                         }
-                    } else {
+                    } else if (state.localRows.isEmpty()) {
                         EmptyHome(onBrowseExtensions = sectionMenu.extensions)
                     }
                 }
@@ -152,7 +153,7 @@ fun HomeScreen(
             }
 
             val forYouItems = state.remoteRows.flatMap { it.items }.distinctBy { it.id }.take(20)
-            if ((forYouPlace == "home" || forYouPlace == "both") && forYouItems.isNotEmpty()) {
+            if ((forYouPlace == "home" || forYouPlace == "both") && forYouItems.isNotEmpty() && state.sourceFilter != "LOCAL") {
                 item(key = "home_foryou") {
                     MediaRow(
                         title = "Pour vous",
@@ -163,19 +164,22 @@ fun HomeScreen(
                 }
             }
 
-            state.remoteRows
-                .filter { state.sourceFilter == "ALL" || it.sourcePkg == state.sourceFilter }
-                .forEach { row ->
-                    item(key = "remote-${row.sourcePkg}-${row.category}") {
-                        MediaRow(
-                            title = row.title,
-                            items = row.items,
-                            onMediaClick = onMediaClick,
-                            iconUrl = row.iconUrl,
-                            onSeeAll = { onSeeAll(row.sourcePkg, row.category) },
-                        )
-                    }
+            val visibleRows = when {
+                state.sourceFilter == "LOCAL" -> state.localRows
+                state.sourceFilter == "ALL" -> state.remoteRows + state.localRows
+                else -> state.remoteRows.filter { it.sourcePkg == state.sourceFilter }
+            }
+            visibleRows.forEach { row ->
+                item(key = "row-${row.sourcePkg}-${row.category}") {
+                    MediaRow(
+                        title = row.title,
+                        items = row.items,
+                        onMediaClick = onMediaClick,
+                        iconUrl = row.iconUrl,
+                        onSeeAll = if (row.sourcePkg == "LOCAL") null else { { onSeeAll(row.sourcePkg, row.category) } },
+                    )
                 }
+            }
         }
 
         if (providerSheetOpen) {

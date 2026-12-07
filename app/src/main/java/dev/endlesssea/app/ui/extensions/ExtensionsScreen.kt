@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -99,9 +100,11 @@ fun ExtensionsScreen(
     val selectedLangs by viewModel.languages.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
+    val analyticsSummary by viewModel.analyticsSummary.collectAsState()
 
     var addDialog by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
+    var analyticsOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var shelf by remember { mutableStateOf<String?>(null) }
@@ -190,6 +193,9 @@ fun ExtensionsScreen(
                 }
                 IconButton(onClick = { priorityOpen = true }, modifier = Modifier.testTag("ext_priority_button")) {
                     Icon(Icons.Filled.Sort, t("Priorité des sources"))
+                }
+                IconButton(onClick = { analyticsOpen = true }, modifier = Modifier.testTag("ext_analytics_button")) {
+                    Icon(Icons.Filled.Assessment, t("Diagnostics des extensions"))
                 }
             }
             if (state.busy && state.batchProgress == null) {
@@ -361,7 +367,11 @@ fun ExtensionsScreen(
                             ).joinToString(" · "),
                             badge = if (update) t("Mise à jour") else null,
                             iconUrl = ext.iconUrl ?: meta?.iconUrl,
-                            error = ext.lastError,
+                            error = ext.lastError?.let { raw ->
+                                val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
+                                if (cat == dev.endlesssea.core.analytics.ExtensionErrorCategory.UNKNOWN) raw
+                                else "${cat.label} — ${cat.advice}"
+                            },
                             onClick = { detail = ext },
                             trailing = {
                                 if (isInstalling) {
@@ -473,6 +483,20 @@ fun ExtensionsScreen(
             hasDemoRepo = state.repos.any { it.url == ExtensionsViewModel.DEMO_REPO_URL },
             onAdd = viewModel::addRepo,
             onDismiss = { addDialog = false },
+        )
+    }
+    if (analyticsOpen) {
+        val copiedMsg = t("Rapport anonymisé copié")
+        ExtensionAnalyticsDialog(
+            summary = analyticsSummary,
+            onToggleOptIn = viewModel::setAnalyticsOptIn,
+            onCopyJson = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("extension-analytics", viewModel.exportAnalyticsJson()))
+                scope.launch { snackbar.showSnackbar(copiedMsg) }
+            },
+            onPurge = viewModel::purgeAnalytics,
+            onDismiss = { analyticsOpen = false },
         )
     }
 }

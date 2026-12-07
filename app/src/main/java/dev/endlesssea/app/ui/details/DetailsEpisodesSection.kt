@@ -378,12 +378,13 @@ internal fun EpisodeDownloadSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onReload: () -> Unit,
-    onEnqueue: (VideoLink) -> Unit,
-    onEnqueueAllAudio: () -> Unit,
+    onEnqueue: (VideoLink, scheduleOffPeak: Boolean) -> Unit,
+    onEnqueueAllAudio: (scheduleOffPeak: Boolean) -> Unit,
 ) {
     LaunchedEffect(episode.id) { if (links.isEmpty()) onReload() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var downloadQuality by remember(episode.id) { mutableStateOf<String?>(null) }
+    var scheduleOffPeak by remember(episode.id) { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -402,6 +403,13 @@ internal fun EpisodeDownloadSheet(
             )
             TextButton(onClick = onReload, enabled = !isLoading) {
                 Text(t(if (isLoading) "Recherche…" else "Relancer"))
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable { scheduleOffPeak = !scheduleOffPeak }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = scheduleOffPeak, onCheckedChange = { scheduleOffPeak = it })
             }
             val qualities = links.map { it.quality.label }.filter { it.isNotBlank() && it != "?" }.distinct()
             if (qualities.isNotEmpty()) {
@@ -431,14 +439,14 @@ internal fun EpisodeDownloadSheet(
                     .groupBy { it.audioLang }.toList()
                     .sortedBy { AudioLang.entries.indexOf(it.first) }
                 if (grouped.size > 1) {
-                    Button(onClick = onEnqueueAllAudio, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        Text(t("Télécharger toutes les langues audio"))
+                    Button(onClick = { onEnqueueAllAudio(scheduleOffPeak) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        Text(t(if (scheduleOffPeak) "Programmer toutes les langues audio" else "Télécharger toutes les langues audio"))
                     }
                 }
                 grouped.forEach { (lang, langLinks) ->
                     Text(audioSectionLabel(lang), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp))
                     langLinks.sortedByDescending { it.quality.pixels }.forEach { link ->
-                        DownloadLinkRow(link = link, durationMs = episode.durationMs, onEnqueue = { onEnqueue(link) })
+                        DownloadLinkRow(link = link, durationMs = episode.durationMs, onEnqueue = { onEnqueue(link, scheduleOffPeak) })
                     }
                 }
             }

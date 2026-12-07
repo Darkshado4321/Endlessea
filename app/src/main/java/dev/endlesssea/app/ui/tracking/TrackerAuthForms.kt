@@ -108,9 +108,14 @@ internal fun AniListBrowserConnect(
 ) {
     var clientId by remember(savedClientId) { mutableStateOf(savedClientId) }
     var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val authUrl = remember(clientId) {
+        val redirect = URLEncoder.encode("https://anilist.co/api/v2/oauth/pin", "UTF-8")
+        "https://anilist.co/api/v2/oauth/authorize?client_id=" + URLEncoder.encode(clientId.trim(), "UTF-8") + "&response_type=token&redirect_uri=" + redirect
+    }
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            t("Connexion OAuth intégrée (URI de redirection : https://anilist.co/api/v2/oauth/pin)."),
+            t("Connexion OAuth intégrée ou via navigateur externe (URI : https://anilist.co/api/v2/oauth/pin)."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -121,12 +126,25 @@ internal fun AniListBrowserConnect(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("anilist_client_id_input"),
         )
-        OutlinedButton(
-            onClick = { open = true },
-            enabled = !busy && clientId.isNotBlank(),
-            modifier = Modifier.testTag("anilist_oauth_button"),
-        ) {
-            Text(t("Ouvrir la connexion AniList"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { open = true },
+                enabled = !busy && clientId.isNotBlank(),
+                modifier = Modifier.weight(1f).testTag("anilist_oauth_button"),
+            ) {
+                Text(t("Connexion intégrée"))
+            }
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                enabled = !busy && clientId.isNotBlank(),
+                modifier = Modifier.weight(1f).testTag("anilist_external_browser_button"),
+            ) {
+                Text(t("Navigateur externe"))
+            }
         }
     }
     if (open) {
@@ -135,6 +153,11 @@ internal fun AniListBrowserConnect(
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Connexion AniList"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }) { Text(t("Navigateur")) }
                         TextButton(onClick = { open = false }) { Text(t("Fermer")) }
                     }
                     AndroidView(
@@ -196,10 +219,11 @@ internal fun MalPkceBrowserConnect(
     var redirectUri by remember { mutableStateOf("") }
     var verifier by remember { mutableStateOf("") }
     var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            t("Connexion OAuth2 PKCE intégrée avec renouvellement automatique (client natif MAL, sans secret)."),
+            t("Connexion OAuth2 PKCE intégrée ou via navigateur externe (client natif MAL, sans secret)."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -217,15 +241,31 @@ internal fun MalPkceBrowserConnect(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(
-            onClick = {
-                verifier = MalService.generatePkceVerifier()
-                open = true
-            },
-            enabled = !busy && clientId.isNotBlank(),
-            modifier = Modifier.testTag("mal_pkce_oauth_button"),
-        ) {
-            Text(t("Ouvrir la connexion MyAnimeList"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    verifier = MalService.generatePkceVerifier()
+                    open = true
+                },
+                enabled = !busy && clientId.isNotBlank(),
+                modifier = Modifier.weight(1f).testTag("mal_pkce_oauth_button"),
+            ) {
+                Text(t("Connexion intégrée"))
+            }
+            OutlinedButton(
+                onClick = {
+                    val v = MalService.generatePkceVerifier()
+                    verifier = v
+                    val url = MalService.pkceAuthorizeUrl(clientId, v, redirectUri.trim().takeIf { it.isNotBlank() })
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                enabled = !busy && clientId.isNotBlank(),
+                modifier = Modifier.weight(1f).testTag("mal_external_browser_button"),
+            ) {
+                Text(t("Navigateur externe"))
+            }
         }
     }
 
@@ -236,6 +276,12 @@ internal fun MalPkceBrowserConnect(
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Connexion MyAnimeList"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        TextButton(onClick = {
+                            val url = MalService.pkceAuthorizeUrl(clientId, verifier, chosenRedirect)
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }) { Text(t("Navigateur")) }
                         TextButton(onClick = { open = false }) { Text(t("Fermer")) }
                     }
                     AndroidView(

@@ -1,13 +1,15 @@
 package dev.endlesssea.extensions.loader
 
 import android.content.Context
-import dev.endlesssea.extensions.api.EsExtension
 import dev.endlesssea.data.db.ExtensionDao
+import dev.endlesssea.extensions.api.EsExtension
+import dev.endlesssea.extensions.api.ExtractorApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Runtime registry: instantiates activated extensions on demand and caches them.
@@ -20,6 +22,11 @@ class ExtensionRegistry(
 ) {
     private val cache = mutableMapOf<String, EsExtension>()
     private val mutex = Mutex()
+    private val onChangeListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun addOnChangeListener(listener: () -> Unit) {
+        onChangeListeners += listener
+    }
 
     /** (displayName → extension) for every ENABLED installed extension. */
     suspend fun enabledExtensions(): List<Pair<String, EsExtension>> = withContext(Dispatchers.IO) {
@@ -27,6 +34,15 @@ class ExtensionRegistry(
             runCatching { row.name to instance(row.pkg) }
                 .onFailure { extensionDao.logError(row.pkg, it.message) }
                 .getOrNull()
+        }
+    }
+
+    /** All [ExtractorApi] resolvers contributed by currently enabled extensions. */
+    suspend fun collectExtractors(): List<Pair<String, ExtractorApi>> = enabledExtensions().flatMap { (name, ext) ->
+        try {
+            ext.extractors().map { name to it }
+        } catch (_: Throwable) {
+            emptyList()
         }
     }
 
@@ -46,7 +62,13 @@ class ExtensionRegistry(
         }
     }
 
-    suspend fun invalidate(pkg: String) = mutex.withLock { cache.remove(pkg) }
+    suspend fun invalidate(pkg: String) {
+        mutex.withLock { cache.remove(pkg) }
+        onChangeListeners.forEach { it() }
+    }
 
-    suspend fun clear() = mutex.withLock { cache.clear() }
+    suspend fun clear() {
+        mutex.withLock { cache.clear() }
+        onChangeListeners.forEach { it() }
+    }
 }

@@ -31,13 +31,23 @@ private const val EXPLORE_NEWS_KEY = "__endlesssea_news__"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExploreScreen(onMediaClick: (String) -> Unit, onSearch: (String,String) -> Unit = {_,_->},
-    onSeeAll: (String,String) -> Unit, onOpenAgenda: (String) -> Unit = {},
+fun ExploreScreen(
+    onMediaClick: (String) -> Unit,
+    onSearch: (String, String) -> Unit = { _, _ -> },
+    onSeeAll: (String, String) -> Unit,
+    onOpenAgenda: (String) -> Unit = {},
     initialSource: String = "ALL",
-    viewModel: ExploreViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
+    onOpenSettings: () -> Unit = {},
+    onOpenExtensions: (() -> Unit)? = null,
+    onOpenTrackers: (() -> Unit)? = null,
+    onOpenForYou: (() -> Unit)? = null,
+    onOpenExtension: ((String) -> Unit)? = null,
+    viewModel: ExploreViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     var source by rememberSaveable { mutableStateOf(initialSource.ifBlank { "ALL" }) }
+    var discoveryCatalogMode by rememberSaveable { mutableStateOf(initialSource.isNotBlank() && initialSource != "ALL") }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var suggested by rememberSaveable { mutableStateOf(false) }
@@ -62,16 +72,42 @@ fun ExploreScreen(onMediaClick: (String) -> Unit, onSearch: (String,String) -> U
         selected != null -> listOf(selected)
         else -> visible
     }
-    val cards = filterExploreRows(rows,genre,year,type).flatMap { it.items }.distinctBy { it.id }
+    val cards = filterExploreRows(rows, genre, year, type).flatMap { it.items }.distinctBy { it.id }
     val seeAllRow = selected ?: rows.singleOrNull()?.takeIf { isPrograms || isNews }
+    val menu = LocalSectionMenu.current
     Column(Modifier.fillMaxSize()) {
-        EndlessSeaTopBar(t("Explorer"), icon = Icons.Default.Explore)
-        // Filters and search scroll away with the catalogue; only the section bar stays fixed.
+        if (discoveryCatalogMode) {
+            EndlessSeaTopBar(
+                state.extensions.firstOrNull { it.first == source }?.second ?: t("Explorer"),
+                icon = Icons.Default.Explore,
+                onMenu = if (initialSource == "ALL") { { discoveryCatalogMode = false; source = "ALL" } } else null,
+                menuDescription = t("Retour au hub Explorer"),
+            )
+        }
         PullToRefreshBox(
             isRefreshing = state.loading,
             onRefresh = { viewModel.refresh() },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("explore_pull_refresh"),
         ) {
+            if (!discoveryCatalogMode && source == "ALL") {
+                ExploreHubContent(
+                    state = state,
+                    onSearch = { onSearch("", "ALL") },
+                    onOpenSettings = onOpenSettings,
+                    onOpenExtensions = onOpenExtensions ?: menu.extensions,
+                    onOpenTrackers = onOpenTrackers ?: menu.trackers,
+                    onOpenAgenda = onOpenAgenda,
+                    onOpenForYou = onOpenForYou ?: menu.suggestions,
+                    onOpenExtension = { pkg ->
+                        if (onOpenExtension != null) onOpenExtension(pkg)
+                        else {
+                            source = pkg
+                            discoveryCatalogMode = true
+                        }
+                    },
+                    onOpenDiscoveryCatalogs = { discoveryCatalogMode = true },
+                )
+            } else {
         LazyVerticalGrid(
             GridCells.Adaptive(140.dp),
             modifier = Modifier.fillMaxSize(),
@@ -238,6 +274,7 @@ fun ExploreScreen(onMediaClick: (String) -> Unit, onSearch: (String,String) -> U
                 }
             }
         }
+            }
         }
     }
     if(sources) ModalBottomSheet(onDismissRequest={sources=false}) {

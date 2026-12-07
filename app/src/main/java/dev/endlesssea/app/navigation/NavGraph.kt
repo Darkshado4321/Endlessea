@@ -24,8 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Search
@@ -50,9 +54,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navigation
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.iptv.IptvScreen
@@ -82,19 +88,32 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
     data object Explore : Screen("explore", "Explorer", Icons.Filled.Explore)
     data object Search : Screen("search", "Recherche", Icons.Filled.Search)
     data object Library : Screen("library", "Bibliothèque", Icons.AutoMirrored.Filled.PlaylistPlay)
+    data object Favorites : Screen("favorites", "Favoris", Icons.Filled.Favorite)
+    data object ForYou : Screen("forYou", "Suggestions", Icons.Filled.AutoAwesome)
+    data object Agenda : Screen("agenda", "Calendrier", Icons.Filled.CalendarMonth)
     data object Downloads : Screen("downloads", "Téléchargements", Icons.Filled.Download)
     data object Statistics : Screen("statistics", "Statistiques", Icons.Filled.QueryStats)
-    data object Extensions : Screen("extensions", "Extensions", Icons.Filled.Explore)
+    data object Extensions : Screen("extensions", "Extensions", Icons.Filled.Extension)
     data object Settings : Screen("settings", "Réglages", Icons.Filled.Settings)
 }
 
-/** Toutes les entrées possibles de la barre, dans un ordre stable. */
-val allTabScreens: List<Screen> =
-    listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Downloads, Screen.Settings)
+/** Toutes les entrées personnalisables de la barre, dans un ordre stable. */
+val allTabScreens: List<Screen> = listOf(
+    Screen.Home,
+    Screen.Explore,
+    Screen.Library,
+    Screen.Favorites,
+    Screen.ForYou,
+    Screen.Agenda,
+    Screen.Statistics,
+    Screen.Downloads,
+    Screen.Settings,
+    Screen.Search,
+)
 
 /**
  * Barre de navigation flottante en verre dépoli :
- * - Pilule principale (Accueil, Bibliothèque, Téléchargements, Réglages)
+ * - Pilule principale (Accueil, Explorer, Bibliothèque par défaut + onglets optionnels)
  * - Orbe de recherche isolé tout seul à l'extrême droite (`Screen.Search`).
  */
 @Composable
@@ -119,6 +138,7 @@ fun EsBottomBar(
     val shown = order.mapNotNull { byRoute[it] }.filter { it.route in tabs }.ifEmpty { listOf(Screen.Home) }
     val mainTabs = shown.filter { it.route != Screen.Search.route }.ifEmpty { shown.take(1) }
     val searchStandalone = shown.firstOrNull { it.route == Screen.Search.route }
+    val activeBranch = NavigationBranches.tabForDestination(currentRoute)
 
     val pillShape = RoundedCornerShape(if (floating) 28.dp else 0.dp)
     val barDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
@@ -126,11 +146,11 @@ fun EsBottomBar(
         .copy(alpha = if (barDark) 0.24f else 0.30f)
 
     fun navigateTo(route: String) {
-        nav.navigate(route) {
-            popUpTo(Screen.Home.route) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+        NavigationBranches.navigateToBranch(
+            nav = nav,
+            targetTabRoute = route,
+            currentRoute = currentRoute,
+        )
     }
 
     Row(
@@ -173,11 +193,11 @@ fun EsBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 mainTabs.forEach { screen ->
-                    val selected = currentRoute == screen.route
+                    val selected = activeBranch == screen.route
                     val showLabel = labelMode == "all" ||
                         (labelMode == "selected" && selected && (style == "dynamic" || labelMode == "selected"))
                     val pillBg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                    val fgColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    val fgColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
 
                     Row(
                         modifier = Modifier
@@ -215,8 +235,7 @@ fun EsBottomBar(
 
             if (searchStandalone != null) {
                 Spacer(Modifier.width(10.dp))
-                val searchSelected = currentRoute == searchStandalone.route ||
-                    currentRoute?.startsWith("search") == true
+                val searchSelected = activeBranch == searchStandalone.route
                 val orbBg = if (searchSelected) {
                     MaterialTheme.colorScheme.primary
                 } else if (translucent && floating) {
@@ -265,179 +284,310 @@ fun EsBottomBar(
 
 @Composable
 fun EsNavGraph(nav: NavHostController, startRoute: String = Screen.Home.route) {
-    fun openDetails(nav: NavHostController, id: String) = nav.navigate("details/${Uri.encode(id)}")
-
     val motion = LocalAppMotion.current
-    val tabs = allTabScreens.map { it.route }.toSet()
     val enterAnim = fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 14 }
     val exitAnim = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 14 }
     val popEnterAnim = fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 14 }
     val popExitAnim = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 14 }
 
-    val safeStart = if (startRoute in tabs) startRoute else Screen.Home.route
+    val safeStartTab = if (startRoute in NavigationBranches.KNOWN_TABS) startRoute else Screen.Home.route
+    val startBranchRoute = NavigationBranches.branchRoute(safeStartTab)
+
     NavHost(
         navController = nav,
-        startDestination = safeStart,
+        startDestination = startBranchRoute,
         enterTransition = {
+            val fromRoot = NavigationBranches.isRootDestination(initialState.destination.route)
+            val toRoot = NavigationBranches.isRootDestination(targetState.destination.route)
             if (!motion.enabled) EnterTransition.None
-            else if (initialState.destination.route in tabs && targetState.destination.route in tabs) {
-                fadeIn(tween(180))
-            } else {
-                enterAnim
-            }
+            else if (fromRoot && toRoot) fadeIn(tween(180))
+            else enterAnim
         },
         exitTransition = {
+            val fromRoot = NavigationBranches.isRootDestination(initialState.destination.route)
+            val toRoot = NavigationBranches.isRootDestination(targetState.destination.route)
             if (!motion.enabled) ExitTransition.None
-            else if (initialState.destination.route in tabs && targetState.destination.route in tabs) {
-                fadeOut(tween(140))
-            } else {
-                exitAnim
-            }
+            else if (fromRoot && toRoot) fadeOut(tween(140))
+            else exitAnim
         },
         popEnterTransition = { if (motion.enabled) popEnterAnim else EnterTransition.None },
         popExitTransition = { if (motion.enabled) popExitAnim else ExitTransition.None },
     ) {
-        composable("history") { HistoryScreen(onBack = { nav.popBackStack() }) }
-        composable(Screen.Home.route) {
-            val homeProviderId = HomeUiBus.currentProviderId.collectAsState().value
-            HomeScreen(
-                onOpenSettings = { nav.navigate("settings") },
-                onSearch = { nav.navigate("search/" + Uri.encode(homeProviderId)) },
-                onMediaClick = { id -> openDetails(nav, id) },
-                onContinue = { item -> openDetails(nav, item.mediaId.ifBlank { item.id }) },
-                onOpenContinueDetails = { item -> openDetails(nav, item.mediaId.ifBlank { item.id }) },
-                onSeeAll = { pkg, category -> nav.navigate("seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
-                onOpenAgenda = { tab -> nav.navigate("agenda/$tab") },
-            )
+        allTabScreens.forEach { tabScreen ->
+            val branch = tabScreen.route
+            navigation(
+                route = NavigationBranches.branchRoute(branch),
+                startDestination = NavigationBranches.rootRoute(branch),
+            ) {
+                installBranchRoot(branch = branch, nav = nav)
+                installBranchDestinations(branch = branch, nav = nav)
+            }
         }
-        composable("forYou") {
-            ForYouScreen(onMediaClick = { openDetails(nav, it) }, onBack = { nav.popBackStack() })
+    }
+}
+
+private fun openDetailsInBranch(nav: NavHostController, branch: String, id: String) {
+    if (id.startsWith("downloaded:")) {
+        nav.navigate("$branch/downloaded/${Uri.encode(id.removePrefix("downloaded:"))}")
+    } else {
+        nav.navigate("$branch/details/${Uri.encode(id)}")
+    }
+}
+
+private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostController) {
+    composable(NavigationBranches.rootRoute(branch)) {
+        when (branch) {
+            Screen.Home.route -> {
+                val homeProviderId = HomeUiBus.currentProviderId.collectAsState().value
+                HomeScreen(
+                    onOpenSettings = { nav.navigate("$branch/settings") },
+                    onSearch = { nav.navigate("$branch/search/${Uri.encode(homeProviderId)}") },
+                    onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onContinue = { item -> openDetailsInBranch(nav, branch, item.mediaId.ifBlank { item.id }) },
+                    onOpenContinueDetails = { item -> openDetailsInBranch(nav, branch, item.mediaId.ifBlank { item.id }) },
+                    onSeeAll = { pkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
+                    onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },
+                )
+            }
+            Screen.Explore.route -> {
+                ExploreScreen(
+                    onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onSeeAll = { pkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
+                    onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },
+                    onSearch = { query, source ->
+                        nav.navigate(
+                            if (query.isBlank()) "$branch/search/${Uri.encode(source)}"
+                            else "$branch/searchQuery/${Uri.encode(source)}/${Uri.encode(query)}",
+                        )
+                    },
+                    onOpenSettings = { nav.navigate("$branch/settings") },
+                    onOpenExtensions = { nav.navigate("$branch/extensions") },
+                    onOpenTrackers = { nav.navigate("$branch/trackers") },
+                    onOpenForYou = { nav.navigate("$branch/forYou") },
+                    onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
+                )
+            }
+            Screen.Library.route -> {
+                LibraryScreen(
+                    onFindSource = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+                    onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onOpenHistory = { nav.navigate("$branch/history") },
+                    onOpenStatistics = { nav.navigate("$branch/statistics") },
+                    onPlayDownloaded = { mediaId -> openDetailsInBranch(nav, branch, mediaId) },
+                    onOpenForYou = { nav.navigate("$branch/forYou") },
+                    onOpenCalendar = { nav.navigate("$branch/agenda/programme") },
+                    onOpenDownloads = { nav.navigate("$branch/downloads") },
+                    onLocalFolderClick = { folderUri ->
+                        openDetailsInBranch(nav, branch, dev.endlesssea.app.local.LocalMediaIds.series(folderUri))
+                    },
+                    onDownloadedFolderClick = { key -> nav.navigate("$branch/downloaded/${Uri.encode(key)}") },
+                )
+            }
+            Screen.Favorites.route -> {
+                LibraryScreen(
+                    initialDestination = "FAV",
+                    onFindSource = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+                    onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onOpenHistory = { nav.navigate("$branch/history") },
+                    onOpenStatistics = { nav.navigate("$branch/statistics") },
+                    onPlayDownloaded = { mediaId -> openDetailsInBranch(nav, branch, mediaId) },
+                    onOpenForYou = { nav.navigate("$branch/forYou") },
+                    onOpenCalendar = { nav.navigate("$branch/agenda/programme") },
+                    onOpenDownloads = { nav.navigate("$branch/downloads") },
+                    onLocalFolderClick = { folderUri ->
+                        openDetailsInBranch(nav, branch, dev.endlesssea.app.local.LocalMediaIds.series(folderUri))
+                    },
+                    onDownloadedFolderClick = { key -> nav.navigate("$branch/downloaded/${Uri.encode(key)}") },
+                )
+            }
+            Screen.ForYou.route -> {
+                ForYouScreen(
+                    onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onBack = { NavigationBranches.navigateToBranch(nav, Screen.Home.route) },
+                )
+            }
+            Screen.Agenda.route -> {
+                AgendaScreen(
+                    initialTab = "programme",
+                    onBack = { NavigationBranches.navigateToBranch(nav, Screen.Explore.route) },
+                    onSearch = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+                )
+            }
+            Screen.Statistics.route -> {
+                StatisticsScreen(onBack = { NavigationBranches.navigateToBranch(nav, Screen.Library.route) })
+            }
+            Screen.Downloads.route -> {
+                DownloadsScreen(
+                    onOpenTorrents = { nav.navigate("$branch/torrents") },
+                    onOpenIptv = { nav.navigate("$branch/iptv") },
+                )
+            }
+            Screen.Settings.route -> {
+                SettingsScreen(
+                    onOpenHistory = { nav.navigate("$branch/history") },
+                    onOpenStatistics = { nav.navigate("$branch/statistics") },
+                    onOpenExtensions = { nav.navigate("$branch/extensions") },
+                    onOpenTrackers = { nav.navigate("$branch/trackers") },
+                )
+            }
+            Screen.Search.route -> {
+                SearchScreen(onMediaClick = { id -> openDetailsInBranch(nav, branch, id) })
+            }
         }
-        composable("agenda/{tab}") { entry ->
-            AgendaScreen(
-                initialTab = entry.arguments?.getString("tab") ?: "programme",
-                onBack = { nav.popBackStack() },
-                onSearch = { query -> nav.navigate("searchQuery/ALL/${Uri.encode(query)}") },
-            )
-        }
-        composable(Screen.Explore.route) {
-            ExploreScreen(
-                onMediaClick = { openDetails(nav, it) },
-                onSeeAll = { pkg, category -> nav.navigate("seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
-                onOpenAgenda = { tab -> nav.navigate("agenda/$tab") },
-                onSearch = { query, source ->
-                    nav.navigate(if (query.isBlank()) "search/${Uri.encode(source)}" else "searchQuery/${Uri.encode(source)}/${Uri.encode(query)}")
-                },
-            )
-        }
-        composable("exploreSource/{pkg}") { entry ->
-            val pkg = Uri.decode(entry.arguments?.getString("pkg").orEmpty())
-            ExploreScreen(
-                initialSource = pkg,
-                onMediaClick = { openDetails(nav, it) },
-                onSeeAll = { sourcePkg, category -> nav.navigate("seeAll/${Uri.encode(sourcePkg)}/${Uri.encode(category)}") },
-                onOpenAgenda = { tab -> nav.navigate("agenda/$tab") },
-                onSearch = { query, source ->
-                    nav.navigate(if (query.isBlank()) "search/${Uri.encode(source)}" else "searchQuery/${Uri.encode(source)}/${Uri.encode(query)}")
-                },
-            )
-        }
-        composable("seeAll/{pkg}/{category}") {
-            SeeAllScreen(onMediaClick = { openDetails(nav, it) }, onBack = { nav.popBackStack() })
-        }
-        composable(Screen.Search.route) {
-            SearchScreen(onMediaClick = { openDetails(nav, it) })
-        }
-        composable("search/{source}") { entry ->
-            SearchScreen(
-                onMediaClick = { openDetails(nav, it) },
-                initialSource = entry.arguments?.getString("source") ?: "ALL",
-            )
-        }
-        composable("searchQuery/{source}/{query}") { entry ->
-            SearchScreen(
-                onMediaClick = { openDetails(nav, it) },
-                initialSource = entry.arguments?.getString("source") ?: "ALL",
-                initialQuery = entry.arguments?.getString("query").orEmpty(),
-            )
-        }
-        composable(Screen.Library.route) {
-            LibraryScreen(
-                onFindSource = { query -> nav.navigate("searchQuery/ALL/${Uri.encode(query)}") },
-                onMediaClick = { openDetails(nav, it) },
-                onOpenHistory = { nav.navigate("history") },
-                onOpenStatistics = { nav.navigate(Screen.Statistics.route) },
-                onPlayDownloaded = { mediaId -> openDetails(nav, mediaId) },
-                onOpenForYou = { nav.navigate("forYou") },
-                onOpenCalendar = { nav.navigate("agenda/programme") },
-                onLocalFolderClick = { folderUri -> openDetails(nav, dev.endlesssea.app.local.LocalMediaIds.series(folderUri)) },
-                onDownloadedFolderClick = { key -> nav.navigate("downloaded/" + Uri.encode(key)) },
-            )
-        }
-        composable("downloaded/{key}") { entry ->
-            DownloadedFolderScreen(
-                folderKey = Uri.decode(entry.arguments?.getString("key").orEmpty()),
-                onBack = { nav.popBackStack() },
-            )
-        }
-        composable("localDetails/{folder}") { entry ->
-            DetailsScreen(
-                mediaId = dev.endlesssea.app.local.LocalMediaIds.series(entry.arguments?.getString("folder").orEmpty()),
-                onBack = { nav.popBackStack() },
-                onDownloadQueued = { nav.navigate(Screen.Downloads.route) },
-                onOpenTrackers = { nav.navigate("trackers") },
-                onSearchRelated = { title -> nav.navigate("searchQuery/ALL/${Uri.encode(title)}") },
-                onOpenExtension = { pkg -> nav.navigate("exploreSource/${Uri.encode(pkg)}") },
-            )
-        }
-        composable(Screen.Downloads.route) {
-            DownloadsScreen(
-                onOpenTorrents = { nav.navigate("torrents") },
-                onOpenIptv = { nav.navigate("iptv") },
-            )
-        }
-        composable("torrents") { TorrentScreen(onBack = { nav.popBackStack() }) }
-        composable("iptv") { IptvScreen(onBack = { nav.popBackStack() }) }
-        composable(Screen.Statistics.route) { StatisticsScreen(onBack = { nav.popBackStack() }) }
-        composable("extensionTest/{pkg}") { ExtensionTestScreen(onBack = { nav.popBackStack() }, onOpen = { openDetails(nav, it) }) }
-        composable(Screen.Extensions.route) {
-            ExtensionsScreen(
-                onExplore = { nav.navigate(Screen.Explore.route) },
-                onOpenExtension = { pkg -> nav.navigate("exploreSource/${Uri.encode(pkg)}") },
-                onTestExtension = { pkg -> nav.navigate("extensionTest/${Uri.encode(pkg)}") },
-            )
-        }
-        composable(Screen.Settings.route) {
-            SettingsScreen(
-                onOpenHistory = { nav.navigate("history") },
-                onOpenStatistics = { nav.navigate(Screen.Statistics.route) },
-                onOpenExtensions = { nav.navigate(Screen.Extensions.route) },
-                onOpenTrackers = { nav.navigate("trackers") },
-            )
-        }
-        composable("trackers") { TrackersScreen(onBack = { nav.popBackStack() }) }
-        composable("resume/{id}") { entry ->
-            val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
-            DetailsScreen(
-                mediaId = id,
-                onBack = { nav.popBackStack() },
-                onDownloadQueued = { nav.navigate(Screen.Downloads.route) },
-                onOpenTrackers = { nav.navigate("trackers") },
-                onSearchRelated = { title -> nav.navigate("searchQuery/ALL/${Uri.encode(title)}") },
-                onOpenExtension = { pkg -> nav.navigate("exploreSource/${Uri.encode(pkg)}") },
-                autoResume = true,
-            )
-        }
-        composable("details/{id}") { entry ->
-            val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
-            DetailsScreen(
-                mediaId = id,
-                onBack = { nav.popBackStack() },
-                onDownloadQueued = { nav.navigate(Screen.Downloads.route) },
-                onOpenTrackers = { nav.navigate("trackers") },
-                onSearchRelated = { title -> nav.navigate("searchQuery/ALL/${Uri.encode(title)}") },
-                onOpenExtension = { pkg -> nav.navigate("exploreSource/${Uri.encode(pkg)}") },
-            )
-        }
+    }
+}
+
+private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHostController) {
+    composable("$branch/history") {
+        HistoryScreen(onBack = { nav.popBackStack() })
+    }
+    composable("$branch/forYou") {
+        ForYouScreen(onMediaClick = { id -> openDetailsInBranch(nav, branch, id) }, onBack = { nav.popBackStack() })
+    }
+    composable("$branch/agenda/{tab}") { entry ->
+        AgendaScreen(
+            initialTab = entry.arguments?.getString("tab") ?: "programme",
+            onBack = { nav.popBackStack() },
+            onSearch = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+        )
+    }
+    composable("$branch/exploreSource/{pkg}") { entry ->
+        val pkg = Uri.decode(entry.arguments?.getString("pkg").orEmpty())
+        ExploreScreen(
+            initialSource = pkg,
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+            onSeeAll = { sourcePkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(sourcePkg)}/${Uri.encode(category)}") },
+            onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },
+            onSearch = { query, source ->
+                nav.navigate(
+                    if (query.isBlank()) "$branch/search/${Uri.encode(source)}"
+                    else "$branch/searchQuery/${Uri.encode(source)}/${Uri.encode(query)}",
+                )
+            },
+            onOpenSettings = { nav.navigate("$branch/settings") },
+            onOpenExtensions = { nav.navigate("$branch/extensions") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onOpenForYou = { nav.navigate("$branch/forYou") },
+        )
+    }
+    composable("$branch/seeAll/{pkg}/{category}") {
+        SeeAllScreen(onMediaClick = { id -> openDetailsInBranch(nav, branch, id) }, onBack = { nav.popBackStack() })
+    }
+    composable("$branch/search/{source}") { entry ->
+        SearchScreen(
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+            initialSource = entry.arguments?.getString("source") ?: "ALL",
+        )
+    }
+    composable("$branch/searchQuery/{source}/{query}") { entry ->
+        SearchScreen(
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+            initialSource = entry.arguments?.getString("source") ?: "ALL",
+            initialQuery = entry.arguments?.getString("query").orEmpty(),
+        )
+    }
+    composable("$branch/libraryLocal") {
+        LibraryScreen(
+            initialDestination = "LOCAL",
+            onFindSource = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+            onOpenHistory = { nav.navigate("$branch/history") },
+            onOpenStatistics = { nav.navigate("$branch/statistics") },
+            onPlayDownloaded = { mediaId -> openDetailsInBranch(nav, branch, mediaId) },
+            onOpenForYou = { nav.navigate("$branch/forYou") },
+            onOpenCalendar = { nav.navigate("$branch/agenda/programme") },
+            onOpenDownloads = { nav.navigate("$branch/downloads") },
+            onLocalFolderClick = { folderUri ->
+                openDetailsInBranch(nav, branch, dev.endlesssea.app.local.LocalMediaIds.series(folderUri))
+            },
+            onDownloadedFolderClick = { key -> nav.navigate("$branch/downloaded/${Uri.encode(key)}") },
+        )
+    }
+    composable("$branch/favorites") {
+        LibraryScreen(
+            initialDestination = "FAV",
+            onFindSource = { query -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(query)}") },
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+            onOpenHistory = { nav.navigate("$branch/history") },
+            onOpenStatistics = { nav.navigate("$branch/statistics") },
+            onPlayDownloaded = { mediaId -> openDetailsInBranch(nav, branch, mediaId) },
+            onOpenForYou = { nav.navigate("$branch/forYou") },
+            onOpenCalendar = { nav.navigate("$branch/agenda/programme") },
+            onOpenDownloads = { nav.navigate("$branch/downloads") },
+            onLocalFolderClick = { folderUri ->
+                openDetailsInBranch(nav, branch, dev.endlesssea.app.local.LocalMediaIds.series(folderUri))
+            },
+            onDownloadedFolderClick = { key -> nav.navigate("$branch/downloaded/${Uri.encode(key)}") },
+        )
+    }
+    composable("$branch/downloaded/{key}") { entry ->
+        DownloadedFolderScreen(
+            folderKey = Uri.decode(entry.arguments?.getString("key").orEmpty()),
+            onBack = { nav.popBackStack() },
+        )
+    }
+    composable("$branch/localDetails/{folder}") { entry ->
+        DetailsScreen(
+            mediaId = dev.endlesssea.app.local.LocalMediaIds.series(entry.arguments?.getString("folder").orEmpty()),
+            onBack = { nav.popBackStack() },
+            onDownloadQueued = { nav.navigate("$branch/downloads") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onSearchRelated = { title -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(title)}") },
+            onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
+        )
+    }
+    composable("$branch/downloads") {
+        DownloadsScreen(
+            onOpenTorrents = { nav.navigate("$branch/torrents") },
+            onOpenIptv = { nav.navigate("$branch/iptv") },
+        )
+    }
+    composable("$branch/torrents") { TorrentScreen(onBack = { nav.popBackStack() }) }
+    composable("$branch/iptv") { IptvScreen(onBack = { nav.popBackStack() }) }
+    composable("$branch/statistics") { StatisticsScreen(onBack = { nav.popBackStack() }) }
+    composable("$branch/extensionTest/{pkg}") {
+        ExtensionTestScreen(
+            onBack = { nav.popBackStack() },
+            onOpen = { id -> openDetailsInBranch(nav, branch, id) },
+        )
+    }
+    composable("$branch/extensions") {
+        ExtensionsScreen(
+            onExplore = { NavigationBranches.navigateToBranch(nav, Screen.Explore.route) },
+            onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
+            onTestExtension = { pkg -> nav.navigate("$branch/extensionTest/${Uri.encode(pkg)}") },
+        )
+    }
+    composable("$branch/settings") {
+        SettingsScreen(
+            onOpenHistory = { nav.navigate("$branch/history") },
+            onOpenStatistics = { nav.navigate("$branch/statistics") },
+            onOpenExtensions = { nav.navigate("$branch/extensions") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+        )
+    }
+    composable("$branch/trackers") { TrackersScreen(onBack = { nav.popBackStack() }) }
+    composable("$branch/resume/{id}") { entry ->
+        val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
+        DetailsScreen(
+            mediaId = id,
+            onBack = { nav.popBackStack() },
+            onDownloadQueued = { nav.navigate("$branch/downloads") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onSearchRelated = { title -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(title)}") },
+            onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
+            autoResume = true,
+        )
+    }
+    composable("$branch/details/{id}") { entry ->
+        val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
+        DetailsScreen(
+            mediaId = id,
+            onBack = { nav.popBackStack() },
+            onDownloadQueued = { nav.navigate("$branch/downloads") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onSearchRelated = { title -> nav.navigate("$branch/searchQuery/ALL/${Uri.encode(title)}") },
+            onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
+        )
     }
 }

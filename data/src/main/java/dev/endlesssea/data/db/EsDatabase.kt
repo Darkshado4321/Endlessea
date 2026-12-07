@@ -21,7 +21,7 @@ import androidx.room.RoomDatabase
         TrackerLinkEntity::class,
         SearchHistoryEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class EsDatabase : RoomDatabase() {

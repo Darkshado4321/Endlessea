@@ -37,6 +37,7 @@ class ExtensionLoader(
     private val storeDir: File = File(context.filesDir, "extensions"),
     /** Réglages utilisateur par extension : (id extension) -> map clé/valeur. */
     private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
+    private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker? = null,
 ) {
 
     sealed interface InstallResult {
@@ -52,12 +53,27 @@ class ExtensionLoader(
         expectedSha256: String,
         pinnedCertSha256: String?,
         locale: String,
+        extensionIdHint: String? = null,
+        source: dev.endlesssea.core.analytics.ExtensionInstallSource = dev.endlesssea.core.analytics.ExtensionInstallSource.REPOSITORY,
     ): InstallResult = withContext(Dispatchers.IO) {
+        val startedMs = System.currentTimeMillis()
+        fun recordFail(id: String?, reason: String, error: Throwable? = null): InstallResult.Rejected {
+            analytics?.recordInstall(
+                extensionId = id ?: extensionIdHint,
+                source = source,
+                success = false,
+                rawErrorReason = reason,
+                throwable = error,
+                durationMs = System.currentTimeMillis() - startedMs,
+            )
+            return reject(reason)
+        }
+
         val bytes = downloadWithRetry(url)
-            ?: return@withContext reject("téléchargement impossible après plusieurs essais")
+            ?: return@withContext recordFail(extensionIdHint, "téléchargement impossible après plusieurs essais")
         val digest = sha256(bytes)
         if (expectedSha256.isNotBlank() && !digest.equals(expectedSha256, ignoreCase = true)) {
-            return@withContext reject("checksum mismatch")
+            return@withContext recordFail(extensionIdHint, "checksum mismatch")
         }
 
         val isJsonBundle = looksLikeJson(bytes)
@@ -70,16 +86,16 @@ class ExtensionLoader(
         val (manifest, cert) = inspectPackage(tmp)
             ?: run {
                 tmp.delete()
-                return@withContext reject("invalid .$ext package")
+                return@withContext recordFail(extensionIdHint, "invalid .$ext package")
             }
 
         if (manifest.apiVersion != API_VERSION) {
             tmp.delete()
-            return@withContext reject("apiVersion ${manifest.apiVersion} != $API_VERSION")
+            return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} != $API_VERSION")
         }
         if (pinnedCertSha256 != null && cert != null && !pinnedCertSha256.equals(cert, true)) {
             tmp.delete()
-            return@withContext reject("signer changed (reinstall intentionally)")
+            return@withContext recordFail(manifest.id, "signer changed (reinstall intentionally)")
         }
 
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
@@ -90,20 +106,45 @@ class ExtensionLoader(
         }
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
-            onSuccess = { InstallResult.Success(it, manifest) },
-            onFailure = { reject("load failed: ${it.javaClass.simpleName}") },
+            onSuccess = {
+                analytics?.recordInstall(
+                    extensionId = manifest.id,
+                    source = source,
+                    success = true,
+                    durationMs = System.currentTimeMillis() - startedMs,
+                )
+                InstallResult.Success(it, manifest)
+            },
+            onFailure = { recordFail(manifest.id, "load failed: ${it.javaClass.simpleName}", it) },
         )
     }
 
     /**
      * Installe un paquet `.esx` ou `.json` LOCAL (choisi via le sélecteur de fichiers).
      */
-    suspend fun installLocal(src: File, locale: String): InstallResult = withContext(Dispatchers.IO) {
+    suspend fun installLocal(
+        src: File,
+        locale: String,
+        source: dev.endlesssea.core.analytics.ExtensionInstallSource = dev.endlesssea.core.analytics.ExtensionInstallSource.LOCAL_FILE,
+    ): InstallResult = withContext(Dispatchers.IO) {
+        val startedMs = System.currentTimeMillis()
+        fun recordFail(id: String?, reason: String, error: Throwable? = null): InstallResult.Rejected {
+            analytics?.recordInstall(
+                extensionId = id,
+                source = source,
+                success = false,
+                rawErrorReason = reason,
+                throwable = error,
+                durationMs = System.currentTimeMillis() - startedMs,
+            )
+            return reject(reason)
+        }
+
         val (manifest, _) = inspectPackage(src)
-            ?: return@withContext reject("paquet invalide (assets/extension.json ou manifeste JSON illisible)")
+            ?: return@withContext recordFail(null, "paquet invalide (assets/extension.json ou manifeste JSON illisible)")
 
         if (manifest.apiVersion != API_VERSION) {
-            return@withContext reject("apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
+            return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
         }
 
         val isJson = runCatching { looksLikeJson(src.readBytes()) }.getOrDefault(false)
@@ -111,11 +152,19 @@ class ExtensionLoader(
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
         val dest = File(destDir, "${manifest.id}.$ext")
         runCatching { src.copyTo(dest, overwrite = true) }
-            .getOrElse { return@withContext reject("copie impossible : ${it.javaClass.simpleName}") }
+            .getOrElse { return@withContext recordFail(manifest.id, "copie impossible : ${it.javaClass.simpleName}", it) }
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
-            onSuccess = { InstallResult.Success(it, manifest) },
-            onFailure = { reject("chargement échoué : ${it.javaClass.simpleName}") },
+            onSuccess = {
+                analytics?.recordInstall(
+                    extensionId = manifest.id,
+                    source = source,
+                    success = true,
+                    durationMs = System.currentTimeMillis() - startedMs,
+                )
+                InstallResult.Success(it, manifest)
+            },
+            onFailure = { recordFail(manifest.id, "chargement échoué : ${it.javaClass.simpleName}", it) },
         )
     }
 

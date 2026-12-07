@@ -31,6 +31,7 @@ coroutines = "1.9.0"
 serialization = "1.7.3"
 jsoup = "1.18.1"
 desugar = "2.1.4"
+firebase-analytics = "22.1.2"
 
 # --- Tests ---
 junit = "4.13.2"
@@ -67,6 +68,7 @@ androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "medi
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 androidx-media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
+androidx-media3-cast = { module = "androidx.media3:media3-cast", version.ref = "media3" }
 
 # Persistence
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
@@ -99,6 +101,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 # Desugaring (java.time on API 26+)
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 
+# Analytics (privacy-first, opt-in only)
+firebase-analytics = { module = "com.google.firebase:firebase-analytics", version.ref = "firebase-analytics" }
+
 # Tests
 test-junit = { module = "junit:junit", version.ref = "junit" }
 test-truth = { module = "com.google.truth:truth", version.ref = "truth" }
@@ -119,6 +124,7 @@ media3 = [
     "androidx-media3-session",
     "androidx-media3-effect",
     "androidx-media3-datasource-okhttp",
+    "androidx-media3-cast",
 ]
 room = ["androidx-room-runtime", "androidx-room-ktx"]
 

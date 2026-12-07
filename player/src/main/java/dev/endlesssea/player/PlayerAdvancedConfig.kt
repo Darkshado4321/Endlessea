@@ -56,8 +56,8 @@ enum class DoviProfile7Mode(val id: String, val label: String) {
 
 enum class PlaybackEngineChoice(val id: String, val label: String) {
     AUTO("auto", "Auto (routage intelligent)"),
-    PLAYER("player", "PLAYER"),
-    NATIVE("native", "Native (Media3)");
+    PLAYER("player", "Lecteur avancé"),
+    NATIVE("native", "Media3 (natif)");
 
     companion object {
         fun of(id: String?): PlaybackEngineChoice = entries.firstOrNull { it.id == id } ?: AUTO

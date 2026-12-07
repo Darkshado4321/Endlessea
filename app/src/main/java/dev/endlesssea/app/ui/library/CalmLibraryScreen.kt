@@ -30,24 +30,43 @@ import dev.endlesssea.app.ui.search.SearchItemUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -> Unit = {},
-    onDownloadedFolderClick: (String) -> Unit = {}, onFindSource: (String) -> Unit = {},
+fun LibraryScreen(
+    onMediaClick: (String) -> Unit,
+    onLocalFolderClick: (String) -> Unit = {},
+    onDownloadedFolderClick: (String) -> Unit = {},
+    onFindSource: (String) -> Unit = {},
     onPlayDownloaded: (String) -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     onOpenForYou: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
-    viewModel: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
+    onOpenDownloads: () -> Unit = {},
+    initialDestination: String = "ALL",
+    viewModel: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     val categories by viewModel.customCategories.collectAsState()
     val directories by viewModel.localDirectories.collectAsState()
     val categoryTick by viewModel.categoryItemsTick.collectAsState()
     val mergeLocal by viewModel.mergeLocal.collectAsState()
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable(initialDestination) {
+        mutableIntStateOf(
+            when (initialDestination.uppercase()) {
+                "FAV" -> 1
+                "DOWNLOADS", "LOCAL" -> 2
+                else -> 0
+            },
+        )
+    }
     var query by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("ALL") }
-    var origin by rememberSaveable { mutableStateOf("ALL") }
+    var savedCollection by rememberSaveable { mutableStateOf("ALL") }
+    var category by rememberSaveable(initialDestination) {
+        mutableStateOf(if (initialDestination.equals("FAV", ignoreCase = true)) "FAV" else "ALL")
+    }
+    var origin by rememberSaveable(initialDestination) {
+        mutableStateOf(if (initialDestination.equals("LOCAL", ignoreCase = true)) "LOCAL" else "ALL")
+    }
     var listOrigin by rememberSaveable { mutableStateOf("ALL") }
     var folderCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilters by remember { mutableStateOf(false) }
@@ -55,19 +74,27 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
     var newCategory by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<SearchItemUi?>(null) }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
         if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
             viewModel.addLocalDir(uri.toString())
         }
+    }
+    LaunchedEffect(tab, savedCollection) {
+        category = if (tab == 1) "FAV" else savedCollection
     }
     LaunchedEffect(category) {
         viewModel.setOnDeviceOnly(false); viewModel.setSourceFilter("ALL"); viewModel.setWatchFilter("ALL"); viewModel.setFilterStatus("ALL")
         viewModel.navigate(category)
     }
     LaunchedEffect(tab, mergeLocal) {
-        if (tab == 1 || (tab == 0 && mergeLocal && state.localFiles.isEmpty())) {
+        if (tab == 2 || (tab == 0 && mergeLocal && state.localFiles.isEmpty())) {
             viewModel.scanLocal()
         }
     }
@@ -135,8 +162,8 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
     val offlineMergedUnique = remember(downloadKept, localKept, onlineTitleKeys) {
         (downloadKept + localKept).distinctBy { normKey(it.title) }.filter { normKey(it.title) !in onlineTitleKeys }
     }
-    val candidates = if (tab == 0) {
-        when (listOrigin) {
+    val candidates = when (tab) {
+        0 -> when (listOrigin) {
             "ONLINE" -> onlineItemsEnriched
             "OFFLINE" -> onlineItemsEnriched.filter {
                 val k = normKey(it.title)
@@ -145,14 +172,14 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
             "LOCAL" -> local
             else -> if (mergeLocal) onlineItemsEnriched + offlineMergedUnique else onlineItemsEnriched
         }
-    } else {
-        (downloadKept + localKept)
+        1 -> onlineItemsEnriched
+        else -> (downloadKept + localKept)
     }
     val cards = candidates.distinctBy { it.id }.filter { it.title.contains(query, true) }.sortedBy { it.title.lowercase() }
     Column(Modifier.fillMaxSize()) {
         EndlessSeaTopBar(
-            t("Bibliothèque"),
-            icon = Icons.Default.VideoLibrary,
+            t(if (tab == 1) "Favoris" else "Bibliothèque"),
+            icon = if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
             onMenu = { manage = true },
             menuDescription = t("Gérer mes dossiers et catégories"),
         )
@@ -164,9 +191,9 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("Ma liste", "Hors ligne", "AniList").forEachIndexed { i, label ->
+                    listOf("Ma liste", "Favoris", "Hors ligne", "AniList").forEachIndexed { i, label ->
                         val selected = tab == i
                         Box(
                             Modifier
@@ -179,14 +206,14 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
                                 )
                                 .testTag("library_tab_$i")
                                 .clickable { tab = i }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 t(label),
                                 maxLines = 1,
                                 softWrap = false,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -214,7 +241,48 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
                 )
             }
         }
-        if (tab == 2) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AssistChip(
+                onClick = onOpenDownloads,
+                modifier = Modifier.testTag("library_quick_downloads"),
+                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Téléchargements"), maxLines = 1, softWrap = false) },
+            )
+            AssistChip(
+                onClick = onOpenCalendar,
+                modifier = Modifier.testTag("library_quick_calendar"),
+                leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Calendrier"), maxLines = 1, softWrap = false) },
+            )
+            AssistChip(
+                onClick = onOpenStatistics,
+                modifier = Modifier.testTag("library_quick_stats"),
+                leadingIcon = { Icon(Icons.Default.QueryStats, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Statistiques"), maxLines = 1, softWrap = false) },
+            )
+            AssistChip(
+                onClick = onOpenForYou,
+                modifier = Modifier.testTag("library_quick_foryou"),
+                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Suggestions"), maxLines = 1, softWrap = false) },
+            )
+            AssistChip(
+                onClick = onOpenHistory,
+                modifier = Modifier.testTag("library_quick_history"),
+                leadingIcon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Historique"), maxLines = 1, softWrap = false) },
+            )
+            AssistChip(
+                onClick = { tab = 2; origin = "LOCAL"; viewModel.scanLocal() },
+                modifier = Modifier.testTag("library_quick_local"),
+                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                label = { Text(t("Stockage local"), maxLines = 1, softWrap = false) },
+            )
+        }
+        if (tab == 3) {
             dev.endlesssea.app.ui.tracking.AniListLibraryPanel(query, onMediaClick, onFindSource)
         } else {
             if (tab == 0) {
@@ -234,10 +302,12 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${cards.size} ${t("titres")}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                IconButton(onClick = { showFilters = true }, modifier = Modifier.testTag("library_filter_button")) {
-                    Icon(Icons.Default.Tune, contentDescription = t("Filtrer"))
+                if (tab == 0 || tab == 2) {
+                    IconButton(onClick = { showFilters = true }, modifier = Modifier.testTag("library_filter_button")) {
+                        Icon(Icons.Default.Tune, contentDescription = t("Filtrer"))
+                    }
                 }
-                if (tab == 1 || listOrigin == "LOCAL") {
+                if (tab == 2 || listOrigin == "LOCAL") {
                     IconButton(
                         onClick = { viewModel.scanLocal() },
                         enabled = !state.localScanning,
@@ -247,7 +317,7 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
                     }
                 }
             }
-            if ((tab == 1 || (tab == 0 && state.localScanning)) && state.localScanning) {
+            if ((tab == 2 || (tab == 0 && state.localScanning)) && state.localScanning) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             if (cards.isEmpty()) {
@@ -257,21 +327,39 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
                     contentPadding = PaddingValues(24.dp),
                 ) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                        Icon(
+                            if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp),
+                        )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            t(if (query.isNotBlank()) "Aucun résultat" else if (tab == 1) "Vos vidéos, réunies par titre" else "Votre liste commence ici"),
+                            t(
+                                when {
+                                    query.isNotBlank() -> "Aucun résultat"
+                                    tab == 1 -> "Aucun favori pour le moment"
+                                    tab == 2 -> "Vos vidéos, réunies par titre"
+                                    else -> "Votre liste commence ici"
+                                },
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            t(if (tab == 1) "Ajoutez un dossier ou téléchargez des épisodes depuis une fiche." else "Ajoutez des titres à votre liste depuis leur fiche ou fusionnez vos dossiers locaux."),
+                            t(
+                                when (tab) {
+                                    1 -> "Appuyez sur le cœur depuis une fiche pour retrouver vos titres favoris ici."
+                                    2 -> "Ajoutez un dossier ou téléchargez des épisodes depuis une fiche."
+                                    else -> "Ajoutez des titres à votre liste depuis leur fiche ou fusionnez vos dossiers locaux."
+                                },
+                            ),
                             Modifier.padding(top = 8.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        if (tab == 1 || listOrigin == "LOCAL") {
+                        if (tab == 2 || listOrigin == "LOCAL") {
                             Button(
                                 onClick = { picker.launch(null) },
                                 modifier = Modifier.padding(top = 16.dp).testTag("library_add_folder_button"),
@@ -303,8 +391,8 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
                     CatalogPoster(
                         item = item,
                         onClick = { open(item) },
-                        local = tab == 1 || isFolderItem,
-                        offline = tab == 1 || isDownloadedItem || hasLocalMatch,
+                        local = tab == 2 || isFolderItem,
+                        offline = tab == 2 || isDownloadedItem || hasLocalMatch,
                         videoPoster = item.posterUrl in localVideoUris,
                         originLabel = badge,
                         onLongClick = { editing = item },
@@ -317,7 +405,7 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
         Column(Modifier.fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState())) {
             Text(dev.endlesssea.app.i18n.t("Afficher"),style=MaterialTheme.typography.titleLarge)
             if(tab==0) (listOf("Tous les titres" to "ALL") + LIBRARY_TABS.filter{it.second!="LOCAL"}).forEach { (label,id) ->
-                TextButton(onClick={category=id;showFilters=false}) { Text((if(category==id) "✓ " else "")+label) }
+                TextButton(onClick={savedCollection=id;category=id;showFilters=false}) { Text((if(savedCollection==id) "✓ " else "")+label) }
             } else {
                 listOf("Tout sur l'appareil" to "ALL","Téléchargements" to "DOWNLOADS","Mes dossiers" to "LOCAL").forEach { (label,id) ->
                     TextButton(onClick={origin=id;folderCategory=null;showFilters=false}) {Text((if(origin==id&&folderCategory==null) "✓ " else "")+label)}
@@ -329,7 +417,7 @@ fun LibraryScreen(onMediaClick: (String) -> Unit, onLocalFolderClick: (String) -
     if(manage) ModalBottomSheet(onDismissRequest={manage=false}) {
         Column(Modifier.padding(20.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Text(dev.endlesssea.app.i18n.t("Organiser ma bibliothèque"),style=MaterialTheme.typography.titleLarge)
-            TextButton(onClick={manage=false;tab=1;picker.launch(null)}) {Text(dev.endlesssea.app.i18n.t("Ajouter un dossier vidéo"))}
+            TextButton(onClick={manage=false;tab=2;picker.launch(null)}) {Text(dev.endlesssea.app.i18n.t("Ajouter un dossier vidéo"))}
             directories.forEach { uri -> Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(dev.endlesssea.app.local.LocalNames.pretty(uri),Modifier.weight(1f),maxLines=2)
                 TextButton(onClick={viewModel.removeLocalDir(uri)}) {Text(dev.endlesssea.app.i18n.t("Retirer"))}

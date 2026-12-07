@@ -72,9 +72,13 @@ fun DownloadsScreen(
     val wifiOnly by viewModel.wifiOnly.collectAsState()
     val allowMobileData by viewModel.allowMobileData.collectAsState()
     val torrentMobileData by viewModel.torrentMobileData.collectAsState()
+    val requireCharging by viewModel.requireCharging.collectAsState()
+    val requireBatteryNotLow by viewModel.requireBatteryNotLow.collectAsState()
+    val requireStorageNotLow by viewModel.requireStorageNotLow.collectAsState()
     val scheduleEnabled by viewModel.scheduleEnabled.collectAsState()
     val scheduleStart by viewModel.scheduleStartHour.collectAsState()
     val scheduleEnd by viewModel.scheduleEndHour.collectAsState()
+    val batteryStatus by viewModel.batteryStatus.collectAsState()
     val context = LocalContext.current
 
     var exportTargetId by remember { mutableStateOf<String?>(null) }
@@ -181,13 +185,25 @@ fun DownloadsScreen(
                 Text(
                     text = buildString {
                         append(if (strictWifiActive) t("Wi-Fi strict actif") else t("Données mobiles autorisées"))
+                        if (requireCharging) append(" · " + t("En charge"))
+                        if (requireBatteryNotLow) append(" · " + t("Batterie OK"))
+                        if (requireStorageNotLow) append(" · " + t("Stockage OK"))
                         append(" · ")
                         append(if (torrentMobileData) t("Torrents 4G/5G ON") else t("Torrents Wi-Fi seul"))
                         if (scheduleEnabled) append(" · ${scheduleStart}h–${scheduleEnd}h")
+                        when (batteryStatus.pauseReason) {
+                            dev.endlesssea.downloader.BatteryPauseReason.POWER_SAVE_MODE ->
+                                append(" · " + t("Économiseur d'énergie (pause)"))
+                            dev.endlesssea.downloader.BatteryPauseReason.LOW_BATTERY ->
+                                append(" · " + t("Batterie faible (${batteryStatus.snapshot.levelPct}%)"))
+                            dev.endlesssea.downloader.BatteryPauseReason.CHARGING_REQUIRED ->
+                                append(" · " + t("En attente secteur"))
+                            dev.endlesssea.downloader.BatteryPauseReason.NONE -> {}
+                        }
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

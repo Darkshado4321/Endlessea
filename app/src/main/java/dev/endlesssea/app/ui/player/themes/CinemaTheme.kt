@@ -236,7 +236,15 @@ object CinemaTheme : PlayerTheme {
                             Control(Icons.Default.Equalizer, "Audio, EQ & Paroles", actions.onOpenAudio)
                         }
                         "speed" -> if ("speed" !in hidden) {
-                            Control(Icons.Default.Speed, "Vitesse ${state.speed}×", actions.onCycleSpeed)
+                            Control(Icons.Default.Speed, "Vitesse ${state.speed}×", actions.onOpenSpeed)
+                        }
+                        "cast" -> if ("cast" !in hidden) {
+                            Control(
+                                if (state.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                                state.castDeviceName?.let { "Diffusion sur $it" } ?: "Diffuser sur TV (Cast)",
+                                actions.onOpenCast,
+                                tint = if (state.isCasting) liveAccent() else Color.White,
+                            )
                         }
                         "orientation" -> if ("orientation" !in hidden) {
                             Control(Icons.Default.ScreenRotation, "Changer l'orientation", actions.onToggleOrientation)

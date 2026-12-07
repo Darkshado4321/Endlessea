@@ -168,6 +168,60 @@ class SimklService(private val http: OkHttpClient) : TrackerService {
         true
     }
 
+    override suspend fun details(account: TrackerAccountEntity, remoteId: String): TrackerDetails? =
+        withContext(Dispatchers.IO) {
+            val clientId = account.clientId
+            val (type, id) = splitId(remoteId)
+            val endpoint = when (type) {
+                "tv" -> "shows"
+                "movie" -> "movies"
+                else -> "anime"
+            }
+            if (!clientId.isNullOrBlank()) {
+                val raw = runCatching { get("https://api.simkl.com/$endpoint/$id?extended=full", account.accessToken, clientId) }.getOrNull()
+                if (!raw.isNullOrBlank()) {
+                    val obj = runCatching { JSONObject(raw) }.getOrNull()
+                    if (obj != null) {
+                        val title = obj.optString("title").takeIf { it.isNotBlank() }
+                        val poster = obj.optString("poster").takeIf { it.isNotBlank() && it != "null" }
+                            ?.let { if (it.startsWith("http")) it else "https://simkl.in/posters/${it}_m.jpg" }
+                        val fanart = obj.optString("fanart").takeIf { it.isNotBlank() && it != "null" }
+                            ?.let { if (it.startsWith("http")) it else "https://simkl.in/fanart/${it}_medium.jpg" }
+                        val genresArr = obj.optJSONArray("genres")
+                        val genres = if (genresArr != null) {
+                            (0 until genresArr.length()).mapNotNull { genresArr.optString(it).takeIf { g -> g.isNotBlank() } }
+                        } else emptyList()
+                        val idsObj = obj.optJSONObject("ids")
+                        val enriched = if (title != null && (poster == null || fanart == null)) {
+                            MetadataEnricher.resolve(
+                                http = http,
+                                title = title,
+                                existingIds = buildMap {
+                                    idsObj?.optString("anilist")?.takeIf { it.isNotBlank() }?.let { put("anilist", it) }
+                                    idsObj?.optString("mal")?.takeIf { it.isNotBlank() }?.let { put("mal", it) }
+                                    idsObj?.optString("imdb")?.takeIf { it.isNotBlank() }?.let { put("imdb", it) }
+                                },
+                                needMediaMeta = true,
+                                needEpisodes = false,
+                            )
+                        } else null
+                        return@withContext TrackerDetails(
+                            posterUrl = poster ?: enriched?.posterUrl,
+                            bannerUrl = fanart ?: enriched?.bannerUrl,
+                            trailerUrl = obj.optJSONArray("trailers")?.optJSONObject(0)?.optString("youtube")
+                                ?.takeIf { it.isNotBlank() }?.let { "https://www.youtube.com/watch?v=$it" }
+                                ?: enriched?.trailerUrl,
+                            synopsis = obj.optString("overview").takeIf { it.isNotBlank() } ?: enriched?.synopsis,
+                            year = obj.optInt("year").takeIf { it > 0 } ?: enriched?.year,
+                            title = title ?: enriched?.title,
+                            genres = genres.ifEmpty { enriched?.genres.orEmpty() },
+                        )
+                    }
+                }
+            }
+            null
+        }
+
     private fun items(account: TrackerAccountEntity, type: String): List<RemoteLibraryEntry> {
         val clientId = account.clientId ?: return emptyList()
         val token = account.accessToken ?: return emptyList()

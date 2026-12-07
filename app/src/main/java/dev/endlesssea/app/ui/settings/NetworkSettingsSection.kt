@@ -45,11 +45,19 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
     val torrentMobile by net.torrentMobileData.collectAsState()
     val minBattery by net.downloadMinBattery.collectAsState()
     val requireCharging by net.downloadRequireCharging.collectAsState()
+    val requireBatteryNotLow by net.downloadRequireBatteryNotLow.collectAsState()
+    val requireStorageNotLow by net.downloadRequireStorageNotLow.collectAsState()
+    val powerProfile by net.downloadPowerProfile.collectAsState()
     val scheduleEnabled by net.downloadScheduleEnabled.collectAsState()
     val startHour by net.downloadScheduleStartHour.collectAsState()
     val endHour by net.downloadScheduleEndHour.collectAsState()
     val autoDeleteWatched by net.autoDeleteWatchedDownloads.collectAsState()
     val preNextCount by net.preDownloadNextCount.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    fun syncWorkManager() {
+        viewModel.refreshDownloadWorkConstraints()
+    }
 
     val torrUrl by net.torrServerUrl.collectAsState()
     val dhtOn by net.dhtEnabled.collectAsState()
@@ -71,8 +79,41 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
 
     var showShareDialog by remember { mutableStateOf(false) }
 
-    SettingsSectionTitle("Gardes batterie, horaires & automatisation")
+    SettingsSectionTitle("Gardes batterie, contraintes WorkManager & horaires")
     SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("Profil d'énergie WorkManager"), style = MaterialTheme.typography.titleSmall)
+            Text(
+                t("Ajuste automatiquement les contraintes système (charge, batterie, Wi-Fi, stockage) pour préserver la batterie."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    dev.endlesssea.downloader.DownloadPowerProfile.BATTERY_SAVER,
+                    dev.endlesssea.downloader.DownloadPowerProfile.BALANCED,
+                    dev.endlesssea.downloader.DownloadPowerProfile.PERFORMANCE,
+                ).forEach { profile ->
+                    FilterChip(
+                        selected = powerProfile == profile.id,
+                        onClick = {
+                            net.setDownloadPowerProfile(profile.id)
+                            if (profile == dev.endlesssea.downloader.DownloadPowerProfile.PERFORMANCE) {
+                                viewModel.setAllowMobileData(true)
+                                viewModel.setWifiOnly(false)
+                            } else {
+                                viewModel.setWifiOnly(true)
+                                viewModel.setAllowMobileData(false)
+                            }
+                            syncWorkManager()
+                        },
+                        modifier = Modifier.testTag("dl_power_profile_${profile.id}"),
+                        label = { Text(t(profile.label), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        SettingsDivider()
         SettingsSwitchRow(
             title = "Autoriser les torrents sur données mobiles",
             subtitle = if (allowMobile) "Attention : le pair-à-pair peut consommer rapidement votre forfait" else "Bloqué tant que le mode Wi-Fi strict est actif",
@@ -83,15 +124,36 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
         )
         SettingsDivider()
         SettingsSwitchRow(
-            title = "Uniquement pendant la charge",
-            subtitle = "Met en attente la file WorkManager hors secteur",
+            title = "Uniquement pendant la charge (requiresCharging)",
+            subtitle = "WorkManager suspend les tâches hors secteur et reprend au branchement",
             checked = requireCharging,
-            onCheckedChange = net::setDownloadRequireCharging,
+            tag = "dl_require_charging_switch",
+            onCheckedChange = { net.setDownloadRequireCharging(it); syncWorkManager() },
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Suspendre si batterie faible (requiresBatteryNotLow)",
+            subtitle = "Évite de solliciter la batterie lorsque Android signale un niveau critique",
+            checked = requireBatteryNotLow,
+            tag = "dl_require_battery_not_low_switch",
+            onCheckedChange = { net.setDownloadRequireBatteryNotLow(it); syncWorkManager() },
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Exiger un stockage suffisant (requiresStorageNotLow)",
+            subtitle = "Met la file en attente si l'espace libre devient faible",
+            checked = requireStorageNotLow,
+            tag = "dl_require_storage_not_low_switch",
+            onCheckedChange = { net.setDownloadRequireStorageNotLow(it); syncWorkManager() },
         )
         SettingsDivider()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Batterie minimale : $minBattery %", style = MaterialTheme.typography.bodyLarge)
-            Slider(value = minBattery.toFloat(), onValueChange = { net.setDownloadMinBattery(it.toInt()) }, valueRange = 0f..60f)
+            Slider(
+                value = minBattery.toFloat(),
+                onValueChange = { net.setDownloadMinBattery(it.toInt()); syncWorkManager() },
+                valueRange = 0f..60f,
+            )
             SettingsDivider()
             Text("Pré-télécharger les épisodes suivants : $preNextCount", style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,13 +178,14 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
             title = "Planifier une fenêtre horaire",
             subtitle = if (scheduleEnabled) "Active de ${startHour}h à ${endHour}h" else "Téléchargement autorisé à toute heure",
             checked = scheduleEnabled,
-            onCheckedChange = net::setDownloadScheduleEnabled,
+            tag = "dl_schedule_enabled_switch",
+            onCheckedChange = { net.setDownloadScheduleEnabled(it); syncWorkManager() },
         )
         if (scheduleEnabled) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Text("Début : ${startHour}h · Fin : ${endHour}h", style = MaterialTheme.typography.labelMedium)
-                Slider(value = startHour.toFloat(), onValueChange = { net.setDownloadScheduleStartHour(it.toInt()) }, valueRange = 0f..23f)
-                Slider(value = endHour.toFloat(), onValueChange = { net.setDownloadScheduleEndHour(it.toInt()) }, valueRange = 0f..23f)
+                Slider(value = startHour.toFloat(), onValueChange = { net.setDownloadScheduleStartHour(it.toInt()); syncWorkManager() }, valueRange = 0f..23f)
+                Slider(value = endHour.toFloat(), onValueChange = { net.setDownloadScheduleEndHour(it.toInt()); syncWorkManager() }, valueRange = 0f..23f)
             }
         }
     }

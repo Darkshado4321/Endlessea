@@ -8,9 +8,9 @@ internal fun localFileIdentity(value: String): String = runCatching {
     } else uri.normalize().toString()
 }.getOrDefault(value)
 
-internal data class IndexedFolder<T>(val uri: String, val episodes: List<T>)
+data class IndexedFolder<T>(val uri: String, val episodes: List<T>)
 
-internal fun <T> indexFolders(
+fun <T> indexFolders(
     files: List<T>, managedUris: Set<String> = emptySet(),
     uri: (T) -> String, parent: (T) -> String,
 ): List<IndexedFolder<T>> {

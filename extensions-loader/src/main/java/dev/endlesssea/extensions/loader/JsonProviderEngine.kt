@@ -4,6 +4,7 @@ import dev.endlesssea.extensions.api.EsExtension
 import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.EsResponse
 import dev.endlesssea.extensions.api.ExtensionHttpClient
+import dev.endlesssea.extensions.api.ExtractorApi
 import dev.endlesssea.extensions.api.error.SourceException
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.FilterSet
@@ -32,6 +33,7 @@ import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Interprets DECLARATIVE JSON providers — no code execution (docs/en/04 §2.2).
@@ -50,6 +52,7 @@ class JsonProviderEngine(
         val search: SearchRule? = null,
         val details: DetailsRule? = null,
         val links: LinksRule? = null,
+        val extractors: List<ExtractorRule> = emptyList(),
         val catalog: List<CatalogEntry> = emptyList(),
     )
 
@@ -143,17 +146,36 @@ class JsonProviderEngine(
     @Serializable
     data class SubEntry(val url: String, val lang: String, val format: String = "VTT")
 
+    @Serializable
+    data class ExtractorRule(
+        val name: String,
+        val host: String,
+        val hosts: List<String> = emptyList(),
+        val priority: Int = 0,
+        val requiresReferer: Boolean = false,
+        val regex: String? = null,
+        val direct: String? = null,
+        val subtitles: String? = null,
+        val quality: String? = null,
+        val headers: Map<String, String> = emptyMap(),
+    )
+
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val regexCache = ConcurrentHashMap<String, Regex>()
+
+    private fun compiledRegex(pattern: String): Regex =
+        regexCache.getOrPut(pattern) { Regex(pattern) }
 
     /** Builds a runtime [EsExtension] from a rules JSON document. */
     fun fromJson(raw: String): EsExtension {
         val rules = json.decodeFromString<Rules>(raw)
-        return DeclarativeExtension(rules, http)
+        return DeclarativeExtension(rules, http, ::compiledRegex)
     }
 
     private class DeclarativeExtension(
         private val rules: Rules,
         private val http: ExtensionHttpClient,
+        private val regexLookup: (String) -> Regex,
     ) : EsExtension {
 
         override val info = dev.endlesssea.extensions.api.model.ExtensionInfo(
@@ -171,6 +193,44 @@ class JsonProviderEngine(
 
         override suspend fun categories(): List<HomeCategory> =
             rules.categories.map { HomeCategory(it.key, it.title) }
+
+        override fun extractors(): List<ExtractorApi> = rules.extractors.map { rule ->
+            object : ExtractorApi() {
+                override val name: String = rule.name
+                override val mainUrl: String = rule.host
+                override val hosts: List<String> = (listOf(rule.host) + rule.hosts).distinct()
+                override val priority: Int = rule.priority
+                override val requiresReferer: Boolean = rule.requiresReferer
+
+                override suspend fun getUrl(
+                    url: String,
+                    referer: String?,
+                    subtitleCallback: (SubtitleTrack) -> Unit,
+                    callback: (VideoLink) -> Unit,
+                ): List<VideoLink> {
+                    val page = get(url, referer = referer)
+                    val doc = Jsoup.parse(page.body, page.finalUrl.ifBlank { url })
+                    val subs = parseSubtitles(doc, rule.subtitles)
+                    subs.forEach(subtitleCallback)
+                    val linksRule = LinksRule(
+                        direct = rule.direct,
+                        regex = rule.regex,
+                        quality = rule.quality,
+                        subtitles = rule.subtitles,
+                        headers = rule.headers,
+                    )
+                    val found = extractLinksFromResponse(
+                        page = page,
+                        doc = doc,
+                        rule = linksRule,
+                        serverName = rule.name,
+                        subs = subs,
+                    ).distinctBy { it.url }
+                    found.forEach(callback)
+                    return found
+                }
+            }
+        }
 
         override suspend fun getMainPage(request: MainPageRequest): PagedResult<SearchItem> {
             val catRule = rules.categories.firstOrNull { it.key == request.category }
@@ -416,7 +476,7 @@ class JsonProviderEngine(
             val qualityHint = rule.quality?.let { doc.selectFirstChain(it)?.text() }
 
             if (!rule.regex.isNullOrBlank()) {
-                val regex = Regex(rule.regex)
+                val regex = regexLookup(rule.regex)
                 regex.findAll(page.body).forEach { match ->
                     val raw = match.groupValues.getOrNull(1)?.trim().orEmpty()
                     val resolved = resolveRelativeUrl(raw, page.finalUrl)

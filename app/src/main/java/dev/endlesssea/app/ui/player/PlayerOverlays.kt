@@ -254,6 +254,7 @@ internal fun PlayerStatsOverlay(
                 "PlayerFlow" to if (activeFlowFps > 0) "${activeFlowFps} fps cible" else "Off",
                 "Anime4K" to activeA4k,
                 "Débit" to stats.bitrateLabel,
+                "Bande passante" to stats.bandwidthEstimateLabel,
                 "Codec" to stats.codec.ifBlank { "—" },
                 "Décodeur" to stats.decoderName.ifBlank { "—" },
                 "Thermique" to thermalLabel,

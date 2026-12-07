@@ -56,6 +56,7 @@ class DownloadsViewModel @Inject constructor(
     private val episodeDao: dev.endlesssea.data.db.EpisodeDao,
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val engine: DownloadEngine,
+    private val batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
 ) : ViewModel() {
@@ -66,12 +67,20 @@ class DownloadsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(DownloadsUiState())
     val uiState: StateFlow<DownloadsUiState> = _uiState
 
+    val batteryStatus: StateFlow<dev.endlesssea.downloader.BatterySchedulerStatus> = batteryScheduler.status
     val wifiOnly: StateFlow<Boolean> = prefs.wifiOnly
     val allowMobileData: StateFlow<Boolean> = prefs.allowMobileData
     val torrentMobileData: StateFlow<Boolean> = prefs.net.torrentMobileData
+    val requireCharging: StateFlow<Boolean> = prefs.net.downloadRequireCharging
+    val requireBatteryNotLow: StateFlow<Boolean> = prefs.net.downloadRequireBatteryNotLow
+    val requireStorageNotLow: StateFlow<Boolean> = prefs.net.downloadRequireStorageNotLow
+    val powerProfile: StateFlow<String> = prefs.net.downloadPowerProfile
     val scheduleEnabled: StateFlow<Boolean> = prefs.net.downloadScheduleEnabled
     val scheduleStartHour: StateFlow<Int> = prefs.net.downloadScheduleStartHour
     val scheduleEndHour: StateFlow<Int> = prefs.net.downloadScheduleEndHour
+
+    private fun currentConstraintPolicy() =
+        prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
 
     init {
         viewModelScope.launch {
@@ -135,7 +144,7 @@ class DownloadsViewModel @Inject constructor(
                     if (tasks.any { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.PROBING.name }) {
                         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
                             context,
-                            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                            policy = currentConstraintPolicy(),
                         )
                     }
                 }
@@ -175,7 +184,7 @@ class DownloadsViewModel @Inject constructor(
         failed.forEach { engine.resume(it.id) }
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
-            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+            policy = currentConstraintPolicy(),
         )
     }
 
@@ -193,7 +202,7 @@ class DownloadsViewModel @Inject constructor(
         paused.forEach { engine.resume(it.id) }
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
-            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+            policy = currentConstraintPolicy(),
         )
     }
 
@@ -457,7 +466,7 @@ class DownloadsViewModel @Inject constructor(
         engine.resume(id)
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
-            wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+            policy = currentConstraintPolicy(),
         )
     }
     fun cancel(id: String) = viewModelScope.launch { engine.cancel(id) }
