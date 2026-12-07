@@ -5,6 +5,12 @@ on:
     branches: [ main, dev ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+# contents: write — allows the "Ensure fixed debug keystore" step to commit the
+# public debug keystore once (the build signs with it; it contains no secret).
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -25,12 +31,53 @@ jobs:
       - name: Grant Gradle wrapper permission
         run: chmod +x gradlew
 
+      # Signature debug FIXE entre les builds GitHub (les mises à jour s'installent
+      # par-dessus l'ancienne version). .gitignore dé-ignore déjà debug.keystore :
+      # on le génère une fois (alias androiddebugkey, mot de passe "android",
+      # aucun secret de production) puis on le commit.
+      - name: Ensure fixed debug keystore
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if [ -f debug.keystore ]; then
+            echo "debug.keystore already present."
+            exit 0
+          fi
+          echo "debug.keystore missing — generating the fixed public debug keystore."
+          keytool -genkeypair -storetype JKS \
+            -keystore debug.keystore \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add debug.keystore
+          git commit -m "chore: add fixed public debug keystore"
+          git push
+
       # Unit tests of pure-Kotlin modules (engine math, parsers, API contract)
       - name: Unit tests
-        run: ./gradlew :core:testDebugUnitTest :extensions-api:testDebugUnitTest :downloader:testDebugUnitTest :data:testDebugUnitTest :player:testDebugUnitTest :extensions-loader:testDebugUnitTest :app:testDebugUnitTest
+        run: >-
+          bash scripts/ci_gradle.sh
+          :core:testDebugUnitTest
+          :extensions-api:testDebugUnitTest
+          :downloader:testDebugUnitTest
+          :data:testDebugUnitTest
+          :player:testDebugUnitTest
+          :extensions-loader:testDebugUnitTest
+          :app:testDebugUnitTest
 
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug
+        run: bash scripts/ci_gradle.sh :app:assembleDebug
+
+      - name: Upload Gradle log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: gradle-build.log
+          if-no-files-found: ignore
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
