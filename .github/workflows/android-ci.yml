@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, dev, arena/afc240ad-endlessea ]
+    branches: [ main, dev ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
