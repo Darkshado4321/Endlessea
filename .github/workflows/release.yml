@@ -35,18 +35,37 @@ jobs:
           test -f "docs/RELEASE-${VERSION}.md"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      # La signature debug doit venir du commit taggé (signature fixe entre les
+      # versions GitHub) : on refuse de publier une release si la clé manque.
+      - name: Check fixed debug keystore
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            echo "::error title=Missing debug.keystore::debug.keystore is not present at the tagged commit — the release APK cannot carry the fixed signature."
+            exit 1
+          fi
+          echo "debug.keystore present."
+
       - name: Run unit tests and assemble debug APK
-        run: >-
-          ./gradlew
-          :core:testDebugUnitTest
-          :extensions-api:testDebugUnitTest
-          :downloader:testDebugUnitTest
-          :data:testDebugUnitTest
-          :player:testDebugUnitTest
-          :extensions-loader:testDebugUnitTest
-          :app:testDebugUnitTest
-          :app:assembleDebug
-          --no-daemon
+        run: |
+          bash scripts/ci_gradle.sh \
+            :core:testDebugUnitTest \
+            :extensions-api:testDebugUnitTest \
+            :downloader:testDebugUnitTest \
+            :data:testDebugUnitTest \
+            :player:testDebugUnitTest \
+            :extensions-loader:testDebugUnitTest \
+            :app:testDebugUnitTest \
+            :app:assembleDebug \
+            --no-daemon
+
+      - name: Upload Gradle log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: gradle-build.log
+          if-no-files-found: ignore
 
       - name: Prepare release assets
         shell: bash
