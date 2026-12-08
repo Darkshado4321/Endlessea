@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La sauvegarde système est désactivée (allowBackup=false). Ces règles servent
+     de filet si elle était réactivée : jamais de cookies, de jetons de tracker,
+     ni de WebView. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="extensions" />
+    <exclude domain="file" path="webview" />
+</full-backup-content>

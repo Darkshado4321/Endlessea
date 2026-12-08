@@ -8,7 +8,7 @@
 
 [![Android CI](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml/badge.svg)](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml)
 
-Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3.0 • version du code **0.26.0**
+Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3.0 • version du code **2.0.0**
 
 </div>
 

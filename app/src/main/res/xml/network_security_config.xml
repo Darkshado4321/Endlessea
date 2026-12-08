@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Endless Sea — politique réseau.
+
+  Par défaut tout trafic en clair (http://) est REFUSÉ : l'application elle-même
+  (dépôts d'extensions, trackers, TMDB, sous-titres) ne parle qu'en HTTPS.
+
+  Certaines sources vidéo tierces servent encore leurs segments en clair ; elles
+  sont autorisées nommément ci-dessous. Ajouter un domaine ici est un acte
+  délibéré, pas un réglage global.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Lecture/téléchargement local et développement -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">127.0.0.1</domain>
+    </domain-config>
+
+    <!-- CDN de sources connues encore servies en HTTP -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">bigcdn.cc</domain>
+        <domain includeSubdomains="true">pvvstream.pro</domain>
+        <domain includeSubdomains="true">userfiles.net</domain>
+        <domain includeSubdomains="true">nmcorp.video</domain>
+    </domain-config>
+</network-security-config>
