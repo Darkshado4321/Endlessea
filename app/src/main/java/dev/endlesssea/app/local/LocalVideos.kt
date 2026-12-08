@@ -154,10 +154,6 @@ object LocalVideos {
         return ext in setOf("mp4", "mkv", "ts", "avi", "webm", "mov", "m4v", "mpg", "mpeg", "3gp")
     }
 
-    fun scan(context: Context, treeUriString: String): List<LocalVideoFile> = runCatching {
-        kotlinx.coroutines.runBlocking { scanAsync(context, treeUriString) }
-    }.getOrDefault(emptyList())
-
     suspend fun scanAsync(
         context: Context,
         treeUriString: String,

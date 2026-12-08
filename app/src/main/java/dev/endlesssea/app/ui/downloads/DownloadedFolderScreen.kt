@@ -316,7 +316,7 @@ private fun AutoCleanControls(viewModel: LibraryViewModel) {
                 )
             }
         }
-        TextButton(onClick = { freeText = viewModel.cleanNow() }) {
+        TextButton(onClick = { viewModel.cleanNow { freeText = it } }) {
             Text(dev.endlesssea.app.i18n.t("Vérifier maintenant — ") + freeText.ifBlank { "calculer l'espace" })
         }
     }

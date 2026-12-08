@@ -427,12 +427,17 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun resetAllSettings() {
-        prefs.resetKeepingPersonalData()
-        kotlinx.coroutines.runBlocking { themeManager.resetTheme() }
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        context.startActivity(launch)
-        android.os.Process.killProcess(android.os.Process.myPid())
+        // Le redemarrage n'a lieu qu'une fois le theme reellement reinitialise ;
+        // avant, un runBlocking gelait l'interface le temps de l'ecriture disque.
+        viewModelScope.launch {
+            prefs.resetKeepingPersonalData()
+            runCatching { themeManager.resetTheme() }
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: return@launch
+            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            context.startActivity(launch)
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
     fun setPlayerOrientation(v: String) { prefs.setPlayerOrientation(v) }
 

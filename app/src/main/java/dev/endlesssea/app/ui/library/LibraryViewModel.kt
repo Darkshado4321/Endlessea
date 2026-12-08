@@ -8,6 +8,7 @@ import dev.endlesssea.data.db.LibraryDao
 import dev.endlesssea.data.db.MediaDao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -448,28 +449,35 @@ class LibraryViewModel @Inject constructor(
      * délai configuré, la vérification reste possible (c'est un bouton, pas une
      * suppression surprise).
      */
-    fun cleanNow(): String {
+    fun cleanNow(onResult: (String) -> Unit) {
         val days = prefs.downloadAutoCleanDays.value
         val cutoff = if (days <= 0) 0L
         else System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
-        return try {
-            val tasks = kotlinx.coroutines.runBlocking {
-                downloadsDao.completedOlderThan(if (cutoff == 0L) Long.MAX_VALUE else cutoff)
-            }
-            var bytes = 0L
-            val freed = tasks.also {
-                it.forEach { task ->
-                    val uri = task.targetUri
-                    val ok = runCatching {
-                        context.contentResolver.delete(android.net.Uri.parse(uri), null, null) > 0
-                    }.getOrDefault(false)
-                    if (ok) bytes += task.totalBytes
+        // La suppression touche la base et le ContentResolver : elle ne doit
+        // jamais se faire sur le fil principal (un runBlocking figeait l'écran
+        // le temps du balayage).
+        viewModelScope.launch {
+            val message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val tasks = downloadsDao.completedOlderThan(if (cutoff == 0L) Long.MAX_VALUE else cutoff)
+                    var bytes = 0L
+                    var freed = 0
+                    tasks.forEach { task ->
+                        val ok = runCatching {
+                            context.contentResolver.delete(android.net.Uri.parse(task.targetUri), null, null) > 0
+                        }.getOrDefault(false)
+                        if (ok) {
+                            bytes += task.totalBytes
+                            freed++
+                        }
+                    }
+                    if (freed == 0) "aucun fichier à supprimer"
+                    else "$freed fichier(s) · " + dev.endlesssea.app.local.LocalVideos.humanSize(bytes) + " libérés"
+                } catch (e: Exception) {
+                    "erreur : ${e.message ?: "inconnue"}"
                 }
-            }.count()
-            if (freed == 0) "aucun fichier à supprimer"
-            else "$freed fichier(s) · " + dev.endlesssea.app.local.LocalVideos.humanSize(bytes) + " libérés"
-        } catch (e: Exception) {
-            "erreur : ${e.message ?: "inconnue"}"
+            }
+            onResult(message)
         }
     }
 
@@ -642,32 +650,31 @@ class LibraryViewModel @Inject constructor(
         if (localDirs.size < dirs.size) {
             _uiState.value = _uiState.value.copy(localScanLabel = "Dossiers en ligne ignorés hors connexion")
         }
-        // A cloud provider can block inside the query until a radio connects.
-        // The future is abandoned after 8s so the local list still appears.
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
-        val scanned = try {
-            localDirs.flatMap { dir ->
-                val future = pool.submit<List<dev.endlesssea.app.local.LocalVideoFile>> {
-                    kotlinx.coroutines.runBlocking {
-                        dev.endlesssea.app.local.LocalVideos.scanAsync(
-                            context, dir, includeHidden = prefs.showHiddenFiles.value,
-                        ) { folders, found, current ->
-                            _uiState.value = _uiState.value.copy(
-                                localScanLabel = "$folders dossiers · $found vidéos" +
-                                    if (current.isNotBlank()) " · $current" else "",
-                            )
-                        }
+        // Un fournisseur cloud peut rester bloqué dans sa requête tant qu'aucune
+        // radio n'est connectée : chaque dossier est abandonné après 8 s pour que
+        // la liste locale s'affiche quand même. Deux dossiers sont explorés à la
+        // fois, et tout s'annule proprement si l'écran se ferme — l'ancien pool
+        // de threads survivait à l'annulation du scan.
+        val scanGate = kotlinx.coroutines.sync.Semaphore(2)
+        val scanned = kotlinx.coroutines.coroutineScope {
+            localDirs.map { dir ->
+                async {
+                    scanGate.withPermit {
+                        kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                            runCatching {
+                                dev.endlesssea.app.local.LocalVideos.scanAsync(
+                                    context, dir, includeHidden = prefs.showHiddenFiles.value,
+                                ) { folders, found, current ->
+                                    _uiState.value = _uiState.value.copy(
+                                        localScanLabel = "$folders dossiers · $found vidéos" +
+                                            if (current.isNotBlank()) " · $current" else "",
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
                     }
                 }
-                try {
-                    future.get(8, java.util.concurrent.TimeUnit.SECONDS)
-                } catch (_: Exception) {
-                    future.cancel(true)
-                    emptyList()
-                }
-            }
-        } finally {
-            pool.shutdownNow()
+            }.awaitAll().flatten()
         }
         val files = (scanned + published)
             .distinctBy { it.uri }

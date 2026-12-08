@@ -18,7 +18,7 @@ suspend fun resolveMagnet(http: OkHttpClient, magnetUri: String, onProgress: (To
     magnet.trackers.forEach { tracker ->
         peers += runCatching { magnetPeers(http, tracker, magnet.infoHash) }.getOrDefault(emptyList())
     }
-    if (peers.size < 8) peers += runCatching { dhtPeersFor(magnet.infoHash) }.getOrDefault(emptyList())
+    if (peers.size < 8) peers += runCatching { dhtGet(magnet.infoHash) }.getOrDefault(emptyList())
     if (peers.isEmpty()) error("Aucun pair pour ce magnet. Importe le fichier .torrent si tu l'as.")
     onProgress(TorrentProgress(magnet.name, "Métadonnées auprès des pairs", peers = peers.size))
     val raw = peers.take(12).firstNotNullOfOrNull { peer -> runCatching { metadataFromPeer(peer, magnet.infoHash) }.getOrNull() }
@@ -152,8 +152,6 @@ private fun leftover(bytes: ByteArray, value: BValue): Int {
     val encoded = bencode(value)
     return (bytes.size - encoded.size).coerceAtLeast(0)
 }
-
-internal fun dhtPeersFor(infoHash: ByteArray): List<InetSocketAddress> = kotlinx.coroutines.runBlocking { dhtGet(infoHash) }
 
 private suspend fun dhtGet(infoHash: ByteArray): List<InetSocketAddress> = withContext(Dispatchers.IO) {
     // Reuse the session DHT by a tiny local query. Kept separate so magnet resolution does not need a meta object.
