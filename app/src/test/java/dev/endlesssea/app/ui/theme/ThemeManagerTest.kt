@@ -35,6 +35,8 @@ class ThemeManagerTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val manager = createManager(scope)
+            assertEquals(AppPrefs.THEME_SYSTEM, manager.themeConfig.value.themeMode)
+            manager.setThemeMode(AppPrefs.THEME_AMOLED)
             assertEquals(AppPrefs.THEME_AMOLED, manager.themeConfig.value.themeMode)
 
             val light = manager.toggleDarkLightMode(systemIsDark = true)

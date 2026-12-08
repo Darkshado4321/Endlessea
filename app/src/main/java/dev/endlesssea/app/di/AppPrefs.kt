@@ -258,8 +258,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     // ---------------------------------------------------------------- thème
-    // AMOLED par défaut (esthétique cible) ; l'utilisateur peut revenir à Système.
-    private val _themeMode = MutableStateFlow(p.getInt("theme_mode", THEME_AMOLED))
+    // Thème Système par défaut (Slate lumineux en mode sombre ; AMOLED reste disponible en option).
+    private val _themeMode = MutableStateFlow(p.getInt("theme_mode", THEME_SYSTEM))
     val themeMode: StateFlow<Int> = _themeMode
 
     fun setThemeMode(mode: Int) {
@@ -399,7 +399,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val cardScale: StateFlow<Float> = _cardScale
     fun setCardScale(v: Float) { val c = v.coerceIn(0.75f, 1.6f); p.edit().putFloat("card_scale", c).apply(); _cardScale.value = c }
 
-    private val _cardGap = MutableStateFlow(p.getInt("card_gap", 10))
+    private val _cardGap = MutableStateFlow(p.getInt("card_gap", 14))
     val cardGap: StateFlow<Int> = _cardGap
 
     private val _posterShape = MutableStateFlow(p.getString("poster_shape", "portrait") ?: "portrait")
@@ -809,6 +809,80 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _languagePriority.value = safe
     }
 
+    private val defaultPlaybackPriorityIds =
+        dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_PLAYBACK.map { it.id }
+    private val _playbackPriorityOrder = MutableStateFlow(
+        dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            loadJsonStringList("playback_priority_criteria"),
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_PLAYBACK,
+        ).map { it.id },
+    )
+    val playbackPriorityOrder: StateFlow<List<String>> = _playbackPriorityOrder
+    fun setPlaybackPriorityOrder(ids: List<String>) {
+        val decoded = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            ids,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_PLAYBACK,
+        ).map { it.id }
+        p.edit().putString("playback_priority_criteria", org.json.JSONArray(decoded).toString()).apply()
+        _playbackPriorityOrder.value = decoded
+    }
+
+    private val defaultDownloadPriorityIds =
+        dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD.map { it.id }
+    private val _downloadPriorityOrder = MutableStateFlow(
+        dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            loadJsonStringList("download_priority_criteria"),
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+        ).map { it.id },
+    )
+    val downloadPriorityOrder: StateFlow<List<String>> = _downloadPriorityOrder
+    fun setDownloadPriorityOrder(ids: List<String>) {
+        val decoded = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            ids,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+        ).map { it.id }
+        p.edit().putString("download_priority_criteria", org.json.JSONArray(decoded).toString()).apply()
+        _downloadPriorityOrder.value = decoded
+    }
+
+    private val _preferDirectDownload = MutableStateFlow(p.getBoolean("prefer_direct_download", false))
+    val preferDirectDownload: StateFlow<Boolean> = _preferDirectDownload
+    fun setPreferDirectDownload(v: Boolean) {
+        p.edit().putBoolean("prefer_direct_download", v).apply()
+        _preferDirectDownload.value = v
+    }
+
+    fun buildPriorityConfig(
+        mediaId: String? = null,
+        serverPriorityOverride: List<String>? = null,
+        excludedServers: Set<String> = emptySet(),
+        explicitLanguage: dev.endlesssea.extensions.api.model.AudioLang? = null,
+        explicitQuality: dev.endlesssea.extensions.api.model.Quality? = null,
+        serverRanksOverride: Map<String, dev.endlesssea.app.downloads.ServerRank>? = null,
+    ): dev.endlesssea.app.downloads.PriorityConfig = dev.endlesssea.app.downloads.PriorityConfig(
+        playbackCriteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            _playbackPriorityOrder.value,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_PLAYBACK,
+        ),
+        downloadCriteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            _downloadPriorityOrder.value,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+        ),
+        sourcePriority = _sourcePriority.value,
+        serverOrder = serverPriorityOverride ?: _serverOrder.value,
+        serverRanks = serverRanksOverride ?: _serverRanks.value,
+        languageOrder = _languagePriority.value,
+        preferredLanguage = (mediaId?.let(::titleAudio) ?: _preferredAudioLang.value),
+        preferredQuality = (mediaId?.let(::titleQuality) ?: _preferredPlaybackQuality.value),
+        rememberedServer = mediaId?.let(::rememberedServer),
+        rememberedAudio = mediaId?.let(::rememberedAudio),
+        explicitLanguage = explicitLanguage,
+        explicitQuality = explicitQuality,
+        excludedServers = excludedServers,
+        preferDirectDownloads = _preferDirectDownload.value,
+        includeHealthPenalty = true,
+    )
+
     /** Local gate only. Empty means off. The value is a hash, never a program. */
     private val _appLockHash = MutableStateFlow(p.getString("app_lock_hash", "") ?: "")
     val appLockHash: StateFlow<String> = _appLockHash
@@ -1162,7 +1236,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _playerScreenBrightness.value = safe
     }
 
-    private val _uiBrightness = MutableStateFlow(p.getInt("ui_brightness", 10))
+    private val _uiBrightness = MutableStateFlow(p.getInt("ui_brightness", 18))
     val uiBrightness: StateFlow<Int> = _uiBrightness
     fun setUiBrightness(v: Int) {
         val safe = v.coerceIn(0, 40)
@@ -1170,7 +1244,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /**
-     * §stockage : dossier choisi par l'utilisateur (SAF), style Aniyomi.
+     * §stockage : dossier choisi par l'utilisateur (SAF).
      * C'est le MÊME réglage que « Emplacement des téléchargements » — un seul
      * dossier pour les téléchargements et la bibliothèque hors ligne.
      */
@@ -1234,10 +1308,19 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         dev.endlesssea.core.net.EsNet.customDohUrl = url
     }
 
-    // ------------------------------------------------ §anymex-ui : styles & mise en page
-    // Chaque réglage visuel de la page « Interface » (capture AnyMEX) est persisté ici
+    // ------------------------------------------------ §styles-ui : styles & mise en page
+    // Chaque réglage visuel de la page « Interface » est persisté ici
     // et republié dans UiTuning par MainActivity, pour que les composants « verre »,
     // les cartes et la barre de navigation le lisent sans injection Hilt.
+
+    /** Préréglage global d'interface : "endless_sea" | "epure_m3" | "minimal". */
+    private val _interfaceStyle = MutableStateFlow(p.getString("style_interface", "endless_sea") ?: "endless_sea")
+    val interfaceStyle: StateFlow<String> = _interfaceStyle
+    fun setInterfaceStyle(v: String) {
+        val safe = if (v in setOf("endless_sea", "epure_m3", "minimal")) v else "endless_sea"
+        p.edit().putString("style_interface", safe).apply()
+        _interfaceStyle.value = safe
+    }
 
     /** Style des cartes d'historique : "regular" | "frosted" | "bootiful". */
     private val _historyCardStyle = MutableStateFlow(p.getString("history_card_style", "bootiful") ?: "bootiful")

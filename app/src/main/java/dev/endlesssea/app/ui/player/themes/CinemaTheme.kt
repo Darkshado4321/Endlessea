@@ -4,6 +4,7 @@ package dev.endlesssea.app.ui.player.themes
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -35,15 +36,18 @@ object CinemaTheme : PlayerTheme {
     @Composable
     override fun TopControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
+        val padH = if (state.hudCompactMode) 6.dp else 10.dp
+        val padV = if (state.hudCompactMode) 2.dp else 6.dp
         HudSurfaceContainer(
             theme = state.hudTheme,
             top = true,
+            opacity = state.hudOpacity,
             modifier = modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if ("back" !in hidden) {
@@ -110,6 +114,14 @@ object CinemaTheme : PlayerTheme {
                         tint = if (state.statsVisible) liveAccent() else Color.White,
                     )
                 }
+                if ("battery_saver" !in hidden) {
+                    Control(
+                        Icons.Default.BatterySaver,
+                        if (state.batterySaverActive) "Économie d'énergie active (appuyer pour couper)" else "Mode économie d'énergie",
+                        actions.onToggleBatterySaver,
+                        tint = if (state.batterySaverActive) Color(0xFF4ADE80) else Color.White,
+                    )
+                }
                 if ("framing" !in hidden) {
                     Control(Icons.Default.AspectRatio, "Cadrage vidéo", actions.onCycleZoom)
                 }
@@ -137,18 +149,21 @@ object CinemaTheme : PlayerTheme {
                 Control(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 48)
             }
             if ("play_pause" !in hidden) {
+                val isPure = state.hudTheme == dev.endlesssea.app.di.PlayerControlTheme.PURE
+                val centerSize = if (state.hudCompactMode) 60.dp else 72.dp
                 Surface(
                     onClick = actions.onTogglePlay,
-                    color = Color.White,
+                    color = if (isPure) Color.Black.copy(alpha = 0.48f) else Color.White.copy(alpha = state.hudOpacity.coerceIn(0.55f, 1f)),
                     shape = CircleShape,
-                    modifier = Modifier.size(72.dp),
+                    border = if (isPure) BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)) else null,
+                    modifier = Modifier.size(centerSize),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             if (state.playing) "Mettre en pause" else "Lire",
-                            tint = Color(0xFF101722),
-                            modifier = Modifier.size(38.dp),
+                            tint = if (isPure) Color.White else Color(0xFF101722),
+                            modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
                         )
                     }
                 }
@@ -164,14 +179,17 @@ object CinemaTheme : PlayerTheme {
 
     @Composable
     override fun BottomControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
+        val padH = if (state.hudCompactMode) 8.dp else 12.dp
+        val padV = if (state.hudCompactMode) 4.dp else 8.dp
         HudSurfaceContainer(
             theme = state.hudTheme,
             top = false,
+            opacity = state.hudOpacity,
             modifier = modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV)) {
                 Sections(state, actions, top = false)
             }
         }
@@ -333,19 +351,42 @@ object CinemaTheme : PlayerTheme {
         Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = align) {
             Surface(
                 color = Color(0xA60A0D16),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold),
             ) {
-                Text(
-                    "+${state.megaSkipSeconds}s ⏭",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold)
+                            .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}s ⏭" else "Mégasaut 0s",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = actions.onMegaHold),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Modifier le mégasaut",
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
     }

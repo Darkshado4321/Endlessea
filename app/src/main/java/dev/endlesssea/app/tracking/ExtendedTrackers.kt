@@ -126,6 +126,112 @@ class LocalListService(
 class KitsuService(private val http: OkHttpClient) : TrackerService {
     override val id = "KITSU"
 
+    data class KitsuAuthTokens(val accessToken: String, val refreshToken: String?, val expiresAt: Long)
+
+    suspend fun loginWithPassword(username: String, password: String): KitsuAuthTokens = withContext(Dispatchers.IO) {
+        val cleanUser = username.trim()
+        val cleanPass = password
+        if (cleanUser.isBlank() || cleanPass.isBlank()) {
+            throw TrackerError("Identifiant et mot de passe Kitsu requis")
+        }
+        val form = "grant_type=password&username=" + URLEncoder.encode(cleanUser, "UTF-8") +
+            "&password=" + URLEncoder.encode(cleanPass, "UTF-8")
+        val req = Request.Builder()
+            .url("https://kitsu.io/api/oauth/token")
+            .post(form.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            .header("Accept", "application/json")
+            .header("User-Agent", UA)
+            .build()
+        val (code, body) = http.newCall(req).execute().use { r -> r.code to r.body?.string().orEmpty() }
+        if (code == 400 || code == 401) {
+            throw TrackerError("Identifiants Kitsu invalides (e-mail ou mot de passe incorrect)", code)
+        }
+        if (code !in 200..299) {
+            throw TrackerError("Kitsu HTTP $code : ${body.take(120)}", code)
+        }
+        val json = JSONObject(body)
+        val token = json.optString("access_token").takeIf { it.isNotBlank() }
+            ?: throw TrackerError("Kitsu n'a pas renvoyé de jeton")
+        val expires = json.optLong("expires_in", 30L * 24 * 3600).coerceIn(60L, 365L * 24 * 3600)
+        KitsuAuthTokens(
+            accessToken = token,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            expiresAt = System.currentTimeMillis() + expires * 1000L,
+        )
+    }
+
+    suspend fun refresh(account: TrackerAccountEntity): KitsuAuthTokens? = withContext(Dispatchers.IO) {
+        val refresh = account.refreshToken ?: return@withContext null
+        val form = "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(refresh, "UTF-8")
+        val req = Request.Builder()
+            .url("https://kitsu.io/api/oauth/token")
+            .post(form.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            .header("Accept", "application/json")
+            .header("User-Agent", UA)
+            .build()
+        runCatching {
+            val (code, body) = http.newCall(req).execute().use { r -> r.code to r.body?.string().orEmpty() }
+            if (code !in 200..299) return@runCatching null
+            val json = JSONObject(body)
+            val token = json.optString("access_token").takeIf { it.isNotBlank() } ?: return@runCatching null
+            val expires = json.optLong("expires_in", 30L * 24 * 3600).coerceIn(60L, 365L * 24 * 3600)
+            KitsuAuthTokens(
+                accessToken = token,
+                refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh,
+                expiresAt = System.currentTimeMillis() + expires * 1000L,
+            )
+        }.getOrNull()
+    }
+
+    override suspend fun library(account: TrackerAccountEntity): List<RemoteLibraryEntry> = withContext(Dispatchers.IO) {
+        val token = account.accessToken ?: throw TrackerError("Connectez Kitsu pour importer votre liste")
+        val userId = currentUserId(token) ?: throw TrackerError("Profil Kitsu introuvable")
+        val out = mutableListOf<RemoteLibraryEntry>()
+        var nextUrl: String? = "$API/library-entries?filter[user_id]=$userId&filter[kind]=anime&include=anime&page[limit]=50"
+        var pages = 0
+        while (nextUrl != null && pages < 40) {
+            pages++
+            val req = Request.Builder().url(nextUrl)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.api+json")
+                .build()
+            val body = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw TrackerError("Kitsu HTTP ${r.code}", r.code)
+                r.body?.string().orEmpty()
+            }
+            val root = JSONObject(body)
+            val included = root.optJSONArray("included")
+            val animeById = HashMap<String, JSONObject>()
+            if (included != null) {
+                for (i in 0 until included.length()) {
+                    val inc = included.optJSONObject(i) ?: continue
+                    if (inc.optString("type") == "anime") animeById[inc.optString("id")] = inc
+                }
+            }
+            val data = root.optJSONArray("data") ?: break
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val attr = item.optJSONObject("attributes") ?: continue
+                val animeId = item.optJSONObject("relationships")?.optJSONObject("anime")
+                    ?.optJSONObject("data")?.optString("id")?.takeIf { it.isNotBlank() }
+                    ?: continue
+                val animeAttr = animeById[animeId]?.optJSONObject("attributes")
+                out += RemoteLibraryEntry(
+                    id = animeId,
+                    title = animeAttr?.optString("canonicalTitle")?.takeIf { it.isNotBlank() } ?: "Kitsu #$animeId",
+                    poster = animeAttr?.optJSONObject("posterImage")?.optString("large")?.takeIf { it.startsWith("http") },
+                    progress = attr.optInt("progress", 0),
+                    total = animeAttr?.optInt("episodeCount")?.takeIf { it > 0 },
+                    status = mapFromKitsuStatus(attr.optString("status")),
+                    year = animeAttr?.optString("startDate")?.take(4)?.toIntOrNull(),
+                    format = "ANIME",
+                )
+            }
+            nextUrl = root.optJSONObject("links")?.optString("next")?.takeIf { it.startsWith("https://") }
+        }
+        out.distinctBy { it.id }
+    }
+
     override suspend fun whoAmI(account: TrackerAccountEntity): String? = withContext(Dispatchers.IO) {
         val token = account.accessToken ?: return@withContext null
         val req = Request.Builder().url("$API/users?filter[self]=true")
@@ -406,8 +512,49 @@ class TraktService(private val http: OkHttpClient) : TrackerService {
             )
         }
 
+    data class TraktTokens(val accessToken: String, val refreshToken: String?, val expiresAt: Long)
+
+    suspend fun exchangeAuthCode(
+        clientId: String,
+        clientSecret: String,
+        code: String,
+        redirectUri: String,
+    ): TraktTokens = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("code", code.trim())
+            .put("client_id", clientId.trim())
+            .put("client_secret", clientSecret.trim())
+            .put("redirect_uri", redirectUri.trim())
+            .put("grant_type", "authorization_code")
+            .toString()
+        val req = Request.Builder()
+            .url("$API/oauth/token")
+            .post(payload.toRequestBody(JSON_TYPE))
+            .header("Accept", "application/json")
+            .header("User-Agent", UA)
+            .build()
+        val (httpCode, body) = http.newCall(req).execute().use { r -> r.code to r.body?.string().orEmpty() }
+        if (httpCode !in 200..299) {
+            throw TrackerError("Trakt OAuth HTTP $httpCode : ${body.take(120)}", httpCode)
+        }
+        val json = JSONObject(body)
+        val token = json.optString("access_token").takeIf { it.isNotBlank() }
+            ?: throw TrackerError("Trakt n'a pas renvoyé de jeton")
+        val expires = json.optLong("expires_in", 90L * 24 * 3600).coerceIn(60L, 365L * 24 * 3600)
+        TraktTokens(
+            accessToken = token,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            expiresAt = System.currentTimeMillis() + expires * 1000L,
+        )
+    }
+
     companion object {
         private const val API = "https://api.trakt.tv"
+
+        fun authorizeUrl(clientId: String, redirectUri: String): String =
+            "https://trakt.tv/oauth/authorize?response_type=code&client_id=" +
+                URLEncoder.encode(clientId.trim(), "UTF-8") +
+                "&redirect_uri=" + URLEncoder.encode(redirectUri.trim(), "UTF-8")
     }
 }
 

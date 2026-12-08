@@ -101,6 +101,7 @@ private val SPEED_STEPS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 class PlayerActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
     @Inject lateinit var prefs: AppPrefs
+    @Inject lateinit var themeManager: dev.endlesssea.app.ui.theme.ThemeManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,12 +117,7 @@ class PlayerActivity : ComponentActivity() {
         setContent {
             val motionEnabled by prefs.enableAnimation.collectAsState()
             val toolOrder by viewModel.playerToolOrder.collectAsState()
-            val themeMode by prefs.themeMode.collectAsState()
-            val accentName by prefs.accent.collectAsState()
-            val paletteId by prefs.palette.collectAsState()
-            val fontId by prefs.fontId.collectAsState()
-            val uiBrightness by prefs.uiBrightness.collectAsState()
-            val textOutline by prefs.textOutline.collectAsState()
+            val themeConfig by themeManager.themeConfig.collectAsState()
             val subScale by prefs.subScale.collectAsState()
             val subBg by prefs.subBgAlpha.collectAsState()
             val subBottom by prefs.subBottom.collectAsState()
@@ -142,15 +138,16 @@ class PlayerActivity : ComponentActivity() {
                 LocalSubtitleLayout provides SubtitleLayout(subScale, subBottom / 100f),
             ) {
                 EndlessSeaTheme(
+                    themeConfig = themeConfig,
                     animationsEnabled = motionEnabled,
-                    themeMode = themeMode,
-                    accentArgb = AppPrefs.ACCENTS[accentName] ?: 0xFFB9C1FF,
-                    uiBrightness = uiBrightness,
-                    textOutline = textOutline,
-                    fontId = fontId,
-                    paletteId = paletteId,
                 ) {
-                    PlayerScreen(viewModel = viewModel, onBack = { finish() })
+                    PlayerScreen(
+                        viewModel = viewModel,
+                        onBack = {
+                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            finish()
+                        },
+                    )
                 }
             }
         }
@@ -232,6 +229,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val secondarySubText by viewModel.secondarySubtitleText.collectAsState()
 
     val hudThemeId by extra.playerControlTheme.collectAsState()
+    val hudOpacity by extra.hudOpacity.collectAsState()
+    val hudAutoHideSec by extra.hudAutoHideSec.collectAsState()
+    val hudCompactMode by extra.hudCompactMode.collectAsState()
     val seekbarStyle by extra.seekbarStyle.collectAsState()
     val persistentHud by extra.persistentHud.collectAsState()
     val hiddenButtons by extra.hiddenPlayerButtons.collectAsState()
@@ -257,6 +257,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val activeCastDeviceName by viewModel.activeCastDeviceName.collectAsState()
     val castStatusMessage by viewModel.castStatusMessage.collectAsState()
     val abrEnabled by viewModel.adaptiveBitrateEnabled.collectAsState()
+    val batterySaverState by viewModel.batterySaverState.collectAsState()
+    val megaSide by viewModel.megaSkipSide.collectAsState()
 
     var moreSheetTab by remember { mutableStateOf<Int?>(null) }
     var showCcSheet by remember { mutableStateOf(false) }
@@ -328,9 +330,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val anyModalOpen = moreSheetTab != null || showCcSheet || showPlaylist || showQualityDialog ||
         showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker ||
         showButtonCustomizer || showSpeedDialog || showCastDialog
-    LaunchedEffect(state.controlsVisible, isPlaying, state.locked, persistentHud, anyModalOpen, slidingPos, interactionVersion) {
+    LaunchedEffect(state.controlsVisible, isPlaying, state.locked, persistentHud, hudAutoHideSec, anyModalOpen, slidingPos, interactionVersion) {
         if (!persistentHud && state.controlsVisible && isPlaying && !state.locked && !anyModalOpen && slidingPos == null) {
-            delay(3_000)
+            delay(hudAutoHideSec.coerceIn(1, 15) * 1000L)
             viewModel.showControls(false)
         }
     }
@@ -627,7 +629,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
 
         // HUD Controls (Classic / Glass / Glossy + 8 Seekbar styles + 36 customizable buttons)
         val chapters = remember(state.skipSegments, state.durationMs, state.playlistIndex) { viewModel.media3Chapters() }
-        val megaSide by viewModel.megaSkipSide.collectAsState()
         val progressThick by viewModel.progressThickness.collectAsState()
         val progressRound by viewModel.progressRounded.collectAsState()
         val thumbSize by viewModel.seekThumb.collectAsState()
@@ -655,11 +656,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 activeEngineLabel = if (resolvedBackend.activeEngine == PlaybackEngineChoice.NATIVE) "Media3 natif" else "Lecteur avancé",
                 effectiveDecoderLabel = resolvedBackend.effectiveDecoder.confValue.ifBlank { "Auto" },
                 hudTheme = PlayerControlTheme.of(hudThemeId),
+                hudOpacity = hudOpacity,
+                hudCompactMode = hudCompactMode,
                 seekbarStyle = seekbarStyle, persistentHud = persistentHud, hiddenButtons = hiddenButtons,
                 abLoop = abLoop, bookmarks = bookmarks, mirrorH = mirrorH, flipV = flipV,
                 danmakuEnabled = danmakuOn, ambientEnabled = ambientOn, flowActiveFps = flowActiveFps,
                 thermalLabel = viewModel.thermalLabel,
                 isCasting = isCasting, castDeviceName = activeCastDeviceName, abrEnabled = abrEnabled,
+                batterySaverActive = batterySaverState.active,
             )
             val controlsActions = PlayerControlsActions(
                 onBack = onBack,
@@ -714,6 +718,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 onToggleDanmaku = { extra.setDanmakuEnabled(!danmakuOn) },
                 onOpenButtonCustomizer = { showButtonCustomizer = true },
                 onEnterPip = { (context as? PlayerActivity)?.enterPip() },
+                onToggleBatterySaver = viewModel::toggleBatterySaver,
             )
             if (state.locked) {
                 Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) {
@@ -747,7 +752,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     }
 
     moreSheetTab?.let { tab ->
-        PlayerMoreSheet(
+        PlayerSettingsHubSheet(
             viewModel = viewModel, initialTab = tab, videoRotation = videoRotation,
             onRotationRestored = { videoRotation = it },
             onOpenButtonCustomizer = { showButtonCustomizer = true },
@@ -755,6 +760,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
             onOpenFraming = { pinchScale = (pinchScale * state.videoScale).coerceIn(1f, 3f); viewModel.setVideoScale(1f); showFramingDialog = true },
             onOpenPlaylist = { showPlaylist = true },
             onOpenSkipEditor = { showSkipDialog = true },
+            onOpenMegaPicker = { showMegaPicker = true },
             onOpenExternalPlayer = {
                 currentLink?.let { link ->
                     viewModel.engine.pause()
@@ -775,8 +781,25 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
         )
     }
     if (showPlaylist) PlaylistSheet(state, onDismiss = { showPlaylist = false }, onSelect = { viewModel.playPlaylistIndex(it); showPlaylist = false })
-    if (showMegaPicker) MegaSkipPickerDialog(state.megaSkipSeconds, { viewModel.setMegaSkipFromHold(it); showMegaPicker = false }, { showMegaPicker = false })
-    if (showSkipDialog) CustomSkipDialog(state.skipButtons, viewModel::addSkipButton, viewModel::updateSkipButton, viewModel::deleteSkipButton) { showSkipDialog = false }
+    if (showMegaPicker) {
+        MegaSkipPickerDialog(
+            initialSeconds = state.megaSkipSeconds,
+            onConfirm = { viewModel.setMegaSkipFromHold(it); showMegaPicker = false },
+            onDismiss = { showMegaPicker = false },
+            megaSide = megaSide,
+            onSideChange = viewModel::setMegaSkipSide,
+        )
+    }
+    if (showSkipDialog) {
+        CustomSkipDialog(
+            buttons = state.skipButtons,
+            onAdd = viewModel::addSkipButton,
+            onUpdate = viewModel::updateSkipButton,
+            onDelete = viewModel::deleteSkipButton,
+            megaSkipSeconds = state.megaSkipSeconds,
+            onEditMegaSkip = { showSkipDialog = false; showMegaPicker = true },
+        ) { showSkipDialog = false }
+    }
     if (showQualityDialog && state.links.isNotEmpty()) {
         PlayerQualityDialog(
             state = state,

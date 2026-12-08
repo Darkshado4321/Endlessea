@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.flow
 fun EsExtension.linksFlowCompat(
     request: LinkRequest,
     sharedExtractors: SharedExtractorRegistry? = null,
+    allowNsfw: Boolean? = null,
 ): Flow<VideoLink> {
+    val sourceAllowsNsfw = allowNsfw ?: runCatching { this.info.nsfw }.getOrDefault(false)
     val raw = flow {
         val ext = this@linksFlowCompat
         val streamed = try {
@@ -36,5 +38,5 @@ fun EsExtension.linksFlowCompat(
         }
         ext.loadLinks(request).forEach { emit(it) }
     }
-    return sharedExtractors?.expandFlow(raw) ?: raw
+    return sharedExtractors?.expandFlow(raw, allowNsfw = sourceAllowsNsfw) ?: raw
 }

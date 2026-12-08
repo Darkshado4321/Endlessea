@@ -143,6 +143,10 @@ class DashEngine(private val client: OkHttpClient) {
 
     private fun get(url: String, headers: Map<String, String>): okhttp3.Response {
         val request = Request.Builder().url(url).apply {
+            if (headers.keys.none { it.equals("Accept", true) }) header("Accept", "*/*")
+            if (headers.keys.none { it.equals("Accept-Language", true) }) {
+                header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
+            }
             headers.forEach { (name, value) -> header(name, value) }
         }.build()
         val response = client.newCall(request).execute()

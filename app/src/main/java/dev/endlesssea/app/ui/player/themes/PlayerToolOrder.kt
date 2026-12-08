@@ -6,6 +6,8 @@ object PlayerToolOrder {
     val DEFAULT = listOf(
         "playlist", "filters", "quality", "subtitles", "audio",
         "speed", "cast", "orientation", "back", "forward",
+        "ab_loop", "bookmark", "screenshot", "mirror_h", "flip_v",
+        "danmaku", "skip_editor", "customize",
     )
     val LABELS = mapOf(
         "playlist" to "Liste",
@@ -18,6 +20,14 @@ object PlayerToolOrder {
         "orientation" to "Orientation",
         "back" to "Reculer",
         "forward" to "Avancer",
+        "ab_loop" to "Boucle A–B",
+        "bookmark" to "Signet",
+        "screenshot" to "Capture",
+        "mirror_h" to "Miroir H",
+        "flip_v" to "Miroir V",
+        "danmaku" to "Danmaku",
+        "skip_editor" to "Sauts perso",
+        "customize" to "Personnaliser HUD",
     )
 
     fun parse(raw: String?): List<String> {

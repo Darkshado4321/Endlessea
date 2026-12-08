@@ -46,7 +46,7 @@ import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.ui.search.SearchItemUi
 
 /**
- * Page « Interface » (capture AnyMEX — *UI Settings*).
+ * Page « Interface » (UI Settings).
  *
  * Trois blocs : COMMUN (animations, barre translucide, en-tête, immersif),
  * MISE EN PAGE & STYLES (cartes, historique, carrousel, barre de navigation —
@@ -156,7 +156,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         // ------------------------------------------- MISE EN PAGE & STYLES
         Section("Mise en page & styles")
         GroupCard {
-            NavRow("", "Style des cartes", CARD_STYLE_LABELS[cardStyle] ?: "Saikou") { dialog = "card" }
+            NavRow("", "Style des cartes", CARD_STYLE_LABELS[cardStyle] ?: "Portrait net") { dialog = "card" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             val posterShape by viewModel.posterShape.collectAsState()
             val seasonPosterShape by viewModel.seasonPosterShape.collectAsState()
@@ -167,7 +167,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                 PosterShapeRow("Local", localPosterShape) { viewModel.setLocalPosterShape(it) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Bootiful") { dialog = "history" }
+            NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Affiche immersive") { dialog = "history" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[carouselStyle] ?: "Classique") { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
@@ -266,9 +266,9 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
 }
 
 private val CARD_STYLE_OPTIONS = listOf(
-    Triple("saikou", "Saikou", "Affiche verticale nette, note en pastille en bas à droite."),
-    Triple("exotic", "Exotic", "Carte bordée, halo coloré et bandeau d'action vif."),
-    Triple("minimal_exotic", "Minimal Exotic", "Carte bordée, titre sur dégradé bas, sans bandeau."),
+    Triple("saikou", "Portrait net", "Affiche verticale nette, note en pastille en bas à droite."),
+    Triple("exotic", "Vitrine", "Carte bordée, halo coloré et bandeau d'action vif."),
+    Triple("minimal_exotic", "Vitrine épurée", "Carte bordée, titre sur dégradé bas, sans bandeau."),
     Triple("modern", "Moderne", "Affiche pleine, titre en surimpression sur dégradé sombre."),
 )
 private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.second }
@@ -276,7 +276,7 @@ private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.se
 private val HISTORY_OPTIONS = listOf(
     Triple("regular", "Classique", "Titre, progression et date, mise en page sobre."),
     Triple("frosted", "Verre dépoli", "Conteneur en verre translucide sur fond coloré doux."),
-    Triple("bootiful", "Bootiful", "Mise en page immersive, l'affiche d'abord."),
+    Triple("bootiful", "Affiche immersive", "Mise en page immersive, l'affiche d'abord."),
 )
 private val HISTORY_LABELS = HISTORY_OPTIONS.associate { it.first to it.second }
 
@@ -408,7 +408,7 @@ private fun SliderRow(
     }
 }
 
-/** Boîte « choix + aperçu en direct », reprise des captures AnyMEX. */
+/** Boîte « choix + aperçu en direct ». */
 @Composable
 private fun ChoiceDialog(
     title: String,

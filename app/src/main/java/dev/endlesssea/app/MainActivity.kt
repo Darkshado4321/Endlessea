@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var prefs: AppPrefs
     @Inject lateinit var themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore
     @Inject lateinit var themeManager: dev.endlesssea.app.ui.theme.ThemeManager
+    @Inject lateinit var trackerRepository: dev.endlesssea.app.tracking.TrackerRepository
     @Inject lateinit var updateChecker: UpdateChecker
     private val lockOpen = MutableStateFlow(false)
     private var firstRunApplying = false
@@ -155,22 +156,20 @@ class MainActivity : ComponentActivity() {
             val cardGap by prefs.cardGap.collectAsState()
             val logoScale by prefs.logoScale.collectAsState()
             val accentGlassLink by prefs.accentLinkedToGlass.collectAsState()
+            val interfaceStyle by prefs.interfaceStyle.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
-                glassEnabled, cardScale, cardGap, logoScale,
+                glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
             ) {
-                // §couleurs : « fusion accent/verre » — si liées, l'accent teinte aussi le verre ;
-                // sinon la variante Glass saturée choisie s'applique (beaucoup de couleurs).
-                // §couleurs-uniques : une seule couleur pilote tout (le sélecteur
-                // de « teinte de verre » a été supprimé) — c'est l'accent.
                 val tint: Long? = if (accentGlassLink) effectiveAccentArgb else null
                 dev.endlesssea.app.ui.components.UiTuning.update(
                     glassOverlay, glassScrim, cardStyle,
                     tintArgb = tint, liquid = liquidGlass,
                 )
+                dev.endlesssea.app.ui.components.UiTuning.updateInterfaceStyle(interfaceStyle)
                 dev.endlesssea.app.ui.components.UiTuning.updateBloom(bloom)
                 dev.endlesssea.app.ui.components.UiTuning.updateStyles(
                     glow = glowMult, radius = radiusMult, blur = blurMult,
@@ -353,6 +352,24 @@ class MainActivity : ComponentActivity() {
 
                     val deepLink = incoming.data
                     if (incoming.action == Intent.ACTION_VIEW &&
+                        deepLink?.scheme == "endlesssea" && deepLink.host == "auth"
+                    ) {
+                        val parsed = dev.endlesssea.app.tracking.TrackerOAuthCoordinator.parseCallbackUri(deepLink.toString())
+                        if (parsed != null) {
+                            val res = trackerRepository.completeOAuthCallback(parsed)
+                            res.onSuccess { (service, user) ->
+                                val msg = "$service connecté en tant que $user."
+                                dev.endlesssea.app.tracking.TrackerOAuthCoordinator.publishResult(service, msg, isError = false)
+                                android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                val msg = err.message ?: "Connexion OAuth impossible"
+                                dev.endlesssea.app.tracking.TrackerOAuthCoordinator.publishResult(parsed.service, msg, isError = true)
+                                android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        return@LaunchedEffect
+                    }
+                    if (incoming.action == Intent.ACTION_VIEW &&
                         deepLink?.scheme == "endlesssea" && deepLink.host == "media"
                     ) {
                         val encoded = deepLink.encodedPath?.removePrefix("/")?.takeIf { it.isNotBlank() }
@@ -403,8 +420,7 @@ class MainActivity : ComponentActivity() {
                 val darkBg = amoled || themeMode == AppPrefs.THEME_DARK ||
                     (themeMode == AppPrefs.THEME_SYSTEM &&
                         isSystemInDarkTheme())
-                // §verre-liquide-fond : le fond devient une surface de verre liquide animée
-                val showLiquid = liquidGlass > 0
+                val showLiquid = liquidGlass > 0 && interfaceStyle == "endless_sea"
                 val activeBranch = dev.endlesssea.app.navigation.NavigationBranches.tabForDestination(route) ?: startTab
                 val title = (dev.endlesssea.app.navigation.allTabScreens + Screen.Extensions)
                     .firstOrNull { activeBranch == it.route }
@@ -485,7 +501,7 @@ class MainActivity : ComponentActivity() {
                     val showFloatingBar = !immersive && !hideBar
                     val underBar = if (floatingBar) Color.Transparent
                     else if (amoled) Color.Black
-                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f).compositeOver(MaterialTheme.colorScheme.background)
+                    else MaterialTheme.colorScheme.surfaceContainer
                     androidx.compose.runtime.SideEffect {
                         window.navigationBarColor = if (floatingBar) android.graphics.Color.TRANSPARENT else underBar.toArgb()
                         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false

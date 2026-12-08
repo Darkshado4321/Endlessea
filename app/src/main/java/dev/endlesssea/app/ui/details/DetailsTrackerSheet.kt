@@ -217,6 +217,26 @@ internal fun DetailsTrackerSheet(
                                 viewModel.setEpisodeMatching(enabled, season)
                             }
                             TrackerProgressEditor(l.progress, l.totalEpisodes) { viewModel.setTrackerProgress(it) }
+                            val currentScore = remember(tick, state.message) { viewModel.currentScore() }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    t("Note") + if (currentScore > 0) " ($currentScore/10)" else "",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                                (1..10).forEach { score ->
+                                    FilterChip(
+                                        selected = currentScore == score,
+                                        onClick = { viewModel.setLocalScore(score) },
+                                        label = { Text(score.toString()) },
+                                    )
+                                }
+                            }
                             SeasonEntryListBlock(viewModel, matchCatalog, services, tick, seasonMeta) { season, lang ->
                                 seasonNumber = season.toString()
                                 seasonLang = lang

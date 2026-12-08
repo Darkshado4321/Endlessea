@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,8 +150,10 @@ fun AgendaScreen(
     var mine = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var kind = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("all") }
     var article by remember { mutableStateOf<NewsArticle?>(null) }
+    var activeWeekAnchor by remember { mutableStateOf(LocalDate.now()) }
     var activeMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var calendarMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("week") }
     LaunchedEffect(Unit) { if (!state.loaded) viewModel.load() }
     article?.let { chosen ->
         dev.endlesssea.app.ui.details.InAppWebSheet(chosen.title, chosen.url, chosen.summary) { article = null }
@@ -171,6 +174,20 @@ fun AgendaScreen(
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(tab.value == "programme", { tab.value = "programme" }, label = { Text(dev.endlesssea.app.i18n.t("Programme")) })
             FilterChip(tab.value == "news", { tab.value = "news" }, label = { Text(dev.endlesssea.app.i18n.t("Actualités")) })
+            if (tab.value == "programme") {
+                Text("│", color = MaterialTheme.colorScheme.outline, modifier = Modifier.align(Alignment.CenterVertically))
+                listOf("week" to "Semaine", "month" to "Mois", "hidden" to "Liste seule").forEach { (mode, label) ->
+                    FilterChip(
+                        selected = calendarMode == mode,
+                        onClick = {
+                            calendarMode = mode
+                            if (mode == "hidden") selectedDate = null
+                        },
+                        modifier = Modifier.testTag("agenda_mode_$mode"),
+                        label = { Text(dev.endlesssea.app.i18n.t(label)) },
+                    )
+                }
+            }
         }
         if (state.loading) {
             androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -190,14 +207,24 @@ fun AgendaScreen(
             }
             val base = if (mine.value) state.library else state.week
             val slots = if (kind.value == "all") base else base.filter { it.kind == kind.value }
-            MonthlyScheduleCalendar(
-                month = activeMonth,
-                selectedDate = selectedDate,
-                slots = slots,
-                onPreviousMonth = { activeMonth = activeMonth.minusMonths(1); selectedDate = null },
-                onNextMonth = { activeMonth = activeMonth.plusMonths(1); selectedDate = null },
-                onSelectDate = { selectedDate = it },
-            )
+            when (calendarMode) {
+                "week" -> WeeklyScheduleStrip(
+                    anchorDate = activeWeekAnchor,
+                    selectedDate = selectedDate,
+                    slots = slots,
+                    onPreviousWeek = { activeWeekAnchor = activeWeekAnchor.minusWeeks(1); selectedDate = null },
+                    onNextWeek = { activeWeekAnchor = activeWeekAnchor.plusWeeks(1); selectedDate = null },
+                    onSelectDate = { selectedDate = it },
+                )
+                "month" -> MonthlyScheduleCalendar(
+                    month = activeMonth,
+                    selectedDate = selectedDate,
+                    slots = slots,
+                    onPreviousMonth = { activeMonth = activeMonth.minusMonths(1); selectedDate = null },
+                    onNextMonth = { activeMonth = activeMonth.plusMonths(1); selectedDate = null },
+                    onSelectDate = { selectedDate = it },
+                )
+            }
             ScheduleTools(viewModel)
             val displayedSlots = filterSlotsForDate(slots, selectedDate)
             ProgrammeList(displayedSlots, state.loaded && !state.loading, mine.value, onSearch, Modifier.weight(1f))

@@ -33,14 +33,14 @@ enum class ThemeContrastLevel(
 
 @Immutable
 data class ThemeConfig(
-    val themeMode: Int = AppPrefs.THEME_AMOLED,
+    val themeMode: Int = AppPrefs.THEME_SYSTEM,
     val dynamicColor: Boolean = false,
     val accentKey: String = AppPrefs.DEFAULT_ACCENT,
     val customAccentArgb: Long? = null,
     val paletteId: String = "mer",
     val paletteStyle: PaletteStyle = PaletteStyle.TONAL_SPOT,
     val contrastLevel: ThemeContrastLevel = ThemeContrastLevel.STANDARD,
-    val uiBrightness: Int = 10,
+    val uiBrightness: Int = 18,
     val textOutline: Boolean = true,
     val fontId: String = "system",
 ) {

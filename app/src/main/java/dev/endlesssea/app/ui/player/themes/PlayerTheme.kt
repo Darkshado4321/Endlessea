@@ -50,6 +50,8 @@ data class PlayerControlsState(
     val activeEngineLabel: String = "Lecteur avancé",
     val effectiveDecoderLabel: String = "Auto",
     val hudTheme: dev.endlesssea.app.di.PlayerControlTheme = dev.endlesssea.app.di.PlayerControlTheme.GLASS,
+    val hudOpacity: Float = 0.85f,
+    val hudCompactMode: Boolean = false,
     val seekbarStyle: Int = 0,
     val persistentHud: Boolean = false,
     val hiddenButtons: Set<String> = emptySet(),
@@ -64,6 +66,7 @@ data class PlayerControlsState(
     val isCasting: Boolean = false,
     val castDeviceName: String? = null,
     val abrEnabled: Boolean = true,
+    val batterySaverActive: Boolean = false,
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -107,6 +110,7 @@ class PlayerControlsActions(
     val onToggleDanmaku: () -> Unit = {},
     val onOpenButtonCustomizer: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
+    val onToggleBatterySaver: () -> Unit = {},
 )
 
 /** Un habillage complet du lecteur. */

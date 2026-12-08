@@ -47,13 +47,14 @@ class SkipRepository @Inject constructor(
         target: SkipTarget,
         settings: SkipSettings,
         forceRefresh: Boolean = false,
+        cacheOnly: Boolean = false,
     ): List<SkipSegment> {
         if (target.isAnonymous) return emptyList()
         val now = System.currentTimeMillis()
 
         val cached = dao.cachedFor(target.mediaKey, target.season, target.episode)
             .filter { now - it.fetchedAt < TTL_MS }
-        if (!forceRefresh && cached.isNotEmpty()) return merge(cached)
+        if (!forceRefresh && (cached.isNotEmpty() || cacheOnly)) return merge(cached)
 
         val enriched = runCatching { providers.enrichTarget(target) }.getOrDefault(target)
         val fresh = coroutineScope {

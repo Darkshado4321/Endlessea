@@ -218,8 +218,7 @@ object AppModule {
                     else -> "En attente de batterie suffisante (${prefs.net.downloadMinBattery.value} % min)"
                 }
             },
-            // §stockage-public : arborescence Aniyomi dans le dossier choisi
-            // (downloads/<Source>/<Série>/<Épisode>/fichier) — jamais en privé.
+            // Stockage public structuré : downloads/<Source>/<Série>/<Épisode>/fichier.
             publisher = { task, file ->
                 val dirs = task.displayPath.substringBeforeLast('/', "")
                     .split('/').filter { it.isNotBlank() }
@@ -233,6 +232,38 @@ object AppModule {
                 )
             },
             ensureService = { dev.endlesssea.downloader.DownloadService.start(context, engine) },
+            urlExtractor = { rawUrl, headers ->
+                val referer = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+                val resolved = runCatching { sharedExtractors.resolveEmbed(rawUrl, referer) }.getOrDefault(emptyList())
+                val direct = resolved.firstOrNull {
+                    it.streamType != dev.endlesssea.extensions.api.model.StreamType.EMBED
+                }
+                if (direct != null) {
+                    direct.url to (headers + direct.headers)
+                } else {
+                    val target = resolved.firstOrNull()?.url ?: rawUrl
+                    val sniffed = dev.endlesssea.app.downloads.HeadlessStreamSniffer.sniff(
+                        context = context,
+                        pageUrl = target,
+                        initialHeaders = headers,
+                    )
+                    if (sniffed != null) {
+                        sniffed.url to (headers + sniffed.headers)
+                    } else {
+                        resolved.firstOrNull()?.let { it.url to (headers + it.headers) }
+                    }
+                }
+            },
+            isBatterySaverActive = {
+                prefs.net.downloadPowerProfile.value == dev.endlesssea.downloader.DownloadPowerProfile.BATTERY_SAVER.id ||
+                    dev.endlesssea.downloader.BatteryAwareDownloadScheduler.readSystemSnapshot(context).let {
+                        it.isPowerSaveMode || (!it.isCharging && it.levelPct in 1..19)
+                    }
+            },
+            onServerOutcome = { server, success ->
+                if (success) dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerSuccess(server)
+                else dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(server)
+            },
             linkRefresher = { task ->
                 val epId = task.episodeId ?: return@DownloadManager null
                 val mediaId = task.mediaId ?: epId.substringBefore(":S", "")
@@ -248,21 +279,26 @@ object AppModule {
                     durationMs = epEntity.durationMs,
                     data = epEntity.data,
                 )
+                val sourceNsfw = runCatching { registry.isNsfw(extId) }.getOrDefault(false)
                 val links = runCatching {
                     registry.instance(extId)
                         .linksFlowCompat(
                             dev.endlesssea.extensions.api.model.LinkRequest(episode = episode, mediaId = mediaId),
                             sharedExtractors = sharedExtractors,
+                            allowNsfw = sourceNsfw,
                         )
                         .toList()
                 }.getOrDefault(emptyList())
-                val candidate = links.firstOrNull {
+                val ranked = dev.endlesssea.app.downloads.SourcePriorityEngine.rankCandidatesForDownload(
+                    links = links,
+                    config = prefs.buildPriorityConfig(mediaId),
+                    includeEmbedsFallback = true,
+                )
+                val candidate = ranked.firstOrNull {
                     it.server.equals(task.server, true) && it.quality.name == task.quality
-                } ?: links.firstOrNull {
+                } ?: ranked.firstOrNull {
                     it.server.equals(task.server, true)
-                } ?: links.firstOrNull {
-                    it.streamType.name == task.streamType
-                } ?: links.firstOrNull()
+                } ?: ranked.firstOrNull()
                 candidate?.let { it.url to it.headers }
             },
         )

@@ -35,13 +35,15 @@ class SharedExtractorRegistry(
     private val extensionsProvider: suspend () -> List<Pair<String, EsExtension>>,
     registerInvalidate: (() -> Unit) -> Unit = {},
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val isNsfwExtension: suspend (String) -> Boolean = { false },
 ) {
     constructor(registry: ExtensionRegistry) : this(
         extensionsProvider = { registry.enabledExtensions() },
         registerInvalidate = { listener -> registry.addOnChangeListener(listener) },
+        isNsfwExtension = { pkg -> registry.isNsfw(pkg) },
     )
 
-    private data class CacheKey(val url: String, val referer: String?)
+    private data class CacheKey(val url: String, val referer: String?, val allowNsfw: Boolean)
     private data class CacheEntry(val links: List<VideoLink>, val expiresAtMs: Long)
 
     private val cacheLock = Any()
@@ -57,8 +59,52 @@ class SharedExtractorRegistry(
         registerInvalidate { invalidateCache() }
     }
 
+    data class ContributedExtractorInfo(
+        val extensionName: String,
+        val extractorName: String,
+        val mainUrl: String,
+        val hosts: List<String>,
+        val priority: Int,
+    )
+
     fun invalidateCache() {
         synchronized(cacheLock) { cache.clear() }
+    }
+
+    private suspend fun isExtNsfw(ext: EsExtension): Boolean {
+        if (runCatching { ext.info.nsfw }.getOrDefault(false)) return true
+        val extId = runCatching { ext.info.id }.getOrNull().orEmpty()
+        return extId.isNotBlank() && runCatching { isNsfwExtension(extId) }.getOrDefault(false)
+    }
+
+    /** Lists all video host extractors currently transmitted from installed extensions to the app. */
+    suspend fun listContributedExtractors(
+        includeNsfw: Boolean = AppEnv.showNsfw,
+    ): List<ContributedExtractorInfo> = withContext(Dispatchers.IO) {
+        val all = runCatching { extensionsProvider() }.getOrDefault(emptyList())
+        all.filter { (_, ext) -> includeNsfw || !isExtNsfw(ext) }
+            .flatMap { (ownerName, ext) ->
+                runCatching {
+                    ext.extractors().map { extractor ->
+                        ContributedExtractorInfo(
+                            extensionName = ownerName,
+                            extractorName = extractor.name,
+                            mainUrl = extractor.mainUrl,
+                            hosts = extractor.hosts.distinct(),
+                            priority = extractor.priority,
+                        )
+                    }
+                }.getOrDefault(emptyList())
+            }.sortedByDescending { it.priority }
+    }
+
+    /** Returns true if any extension-contributed extractor matches [url]. */
+    suspend fun canResolve(
+        url: String,
+        allowNsfw: Boolean = AppEnv.showNsfw,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (url.isBlank()) return@withContext false
+        collectMatchingExtractors(url, allowNsfw = allowNsfw).isNotEmpty()
     }
 
     /** Resolves an embed URL using any matching extension-contributed [ExtractorApi], sorted by priority. */
@@ -66,9 +112,10 @@ class SharedExtractorRegistry(
         url: String,
         referer: String? = null,
         collectSubtitles: MutableList<SubtitleTrack>? = null,
+        allowNsfw: Boolean = AppEnv.showNsfw,
     ): List<VideoLink> {
         if (url.isBlank()) return emptyList()
-        val key = CacheKey(url, referer)
+        val key = CacheKey(url, referer, allowNsfw)
         val now = clockMs()
         synchronized(cacheLock) {
             val cached = cache[key]
@@ -86,7 +133,7 @@ class SharedExtractorRegistry(
 
         return try {
             val result = withContext(Dispatchers.IO) {
-                val extractors = collectMatchingExtractors(url)
+                val extractors = collectMatchingExtractors(url, allowNsfw = allowNsfw)
                 if (extractors.isEmpty()) return@withContext emptyList()
                 val discoveredSubs = mutableListOf<SubtitleTrack>()
                 val resolved = mutableListOf<VideoLink>()
@@ -145,6 +192,7 @@ class SharedExtractorRegistry(
     suspend fun expandLinks(
         links: List<VideoLink>,
         perLinkTimeoutMs: Long = DEFAULT_EXPAND_TIMEOUT_MS,
+        allowNsfw: Boolean = AppEnv.showNsfw,
     ): List<VideoLink> = coroutineScope {
         if (links.isEmpty()) return@coroutineScope emptyList()
         val gate = Semaphore(EXPAND_CONCURRENCY)
@@ -154,7 +202,7 @@ class SharedExtractorRegistry(
                     listOf(link)
                 } else {
                     gate.withPermit {
-                        expandSingleEmbed(link, perLinkTimeoutMs)
+                        expandSingleEmbed(link, perLinkTimeoutMs, allowNsfw = allowNsfw)
                     }
                 }
             }
@@ -166,6 +214,7 @@ class SharedExtractorRegistry(
     fun expandFlow(
         upstream: Flow<VideoLink>,
         perLinkTimeoutMs: Long = DEFAULT_EXPAND_TIMEOUT_MS,
+        allowNsfw: Boolean = AppEnv.showNsfw,
     ): Flow<VideoLink> = channelFlow {
         val gate = Semaphore(EXPAND_CONCURRENCY)
         coroutineScope {
@@ -175,7 +224,7 @@ class SharedExtractorRegistry(
                 } else {
                     launch(Dispatchers.IO) {
                         gate.withPermit {
-                            expandSingleEmbed(link, perLinkTimeoutMs).forEach { send(it) }
+                            expandSingleEmbed(link, perLinkTimeoutMs, allowNsfw = allowNsfw).forEach { send(it) }
                         }
                     }
                 }
@@ -186,18 +235,31 @@ class SharedExtractorRegistry(
     /**
      * Queries other enabled extensions for missing metadata, trailers, subtitles, or streams
      * when the active source didn't provide them.
+     *
+     * NSFW isolation: non-NSFW sources NEVER receive fallback resources or servers from NSFW
+     * extensions, even when [AppEnv.showNsfw] is enabled globally.
      */
     suspend fun resolveMissingResources(
         sourceExtId: String,
         request: MissingResourceRequest,
         perExtensionTimeoutMs: Long = DEFAULT_MISSING_TIMEOUT_MS,
+        allowNsfw: Boolean? = null,
     ): MissingResourceResult? = withContext(Dispatchers.IO) {
         if (request.title.isBlank() || request.needed.isEmpty()) return@withContext null
-        val candidates = runCatching { extensionsProvider() }.getOrDefault(emptyList())
-            .filter { (_, ext) ->
-                val extId = runCatching { ext.info.id }.getOrNull()
-                !extId.isNullOrBlank() && extId != sourceExtId
-            }
+        val allExtensions = runCatching { extensionsProvider() }.getOrDefault(emptyList())
+        val sourceExtension = allExtensions.firstOrNull { (_, ext) ->
+            runCatching { ext.info.id }.getOrNull() == sourceExtId
+        }?.second
+        val sourceIsNsfw = sourceExtension?.let { isExtNsfw(it) }
+            ?: runCatching { isNsfwExtension(sourceExtId) }.getOrDefault(false)
+        val effectiveAllowNsfw = (allowNsfw ?: sourceIsNsfw) && sourceIsNsfw
+
+        val candidates = allExtensions.filter { (_, ext) ->
+            val extId = runCatching { ext.info.id }.getOrNull()
+            !extId.isNullOrBlank() &&
+                extId != sourceExtId &&
+                (effectiveAllowNsfw || !isExtNsfw(ext))
+        }
         if (candidates.isEmpty()) return@withContext null
 
         val mergedLinks = mutableListOf<VideoLink>()
@@ -208,14 +270,20 @@ class SharedExtractorRegistry(
         var synopsis: String? = null
         val mergedGenres = linkedSetOf<String>()
 
+        val needStream = dev.endlesssea.extensions.api.model.ResourceKind.STREAM in request.needed
+        val needSub = dev.endlesssea.extensions.api.model.ResourceKind.SUBTITLE in request.needed
+        val needTrailer = dev.endlesssea.extensions.api.model.ResourceKind.TRAILER in request.needed
+        val needMeta = dev.endlesssea.extensions.api.model.ResourceKind.METADATA in request.needed
+
         val gate = Semaphore(EXPAND_CONCURRENCY)
         val partialResults = coroutineScope {
-            candidates.map { (_, ext) ->
+            candidates.map { (ownerName, ext) ->
                 async {
                     gate.withPermit {
                         withTimeoutOrNull(perExtensionTimeoutMs) {
                             try {
-                                ext.resolveMissingResources(request)
+                                val res = ext.resolveMissingResources(request)
+                                if (res != null) ownerName to res else null
                             } catch (c: CancellationException) {
                                 throw c
                             } catch (_: Throwable) {
@@ -228,14 +296,20 @@ class SharedExtractorRegistry(
             }.awaitAll().filterNotNull()
         }
 
-        for (res in partialResults) {
-            if (res.links.isNotEmpty()) mergedLinks += res.links
-            if (res.subtitles.isNotEmpty()) mergedSubs += res.subtitles
-            if (trailerUrl.isNullOrBlank() && !res.trailerUrl.isNullOrBlank()) trailerUrl = res.trailerUrl
-            if (posterUrl.isNullOrBlank() && !res.posterUrl.isNullOrBlank()) posterUrl = res.posterUrl
-            if (bannerUrl.isNullOrBlank() && !res.bannerUrl.isNullOrBlank()) bannerUrl = res.bannerUrl
-            if (synopsis.isNullOrBlank() && !res.synopsis.isNullOrBlank()) synopsis = res.synopsis
-            mergedGenres += res.genres
+        for ((ownerName, res) in partialResults) {
+            if (needStream && res.links.isNotEmpty()) {
+                mergedLinks += res.links.map { link ->
+                    if (link.server.isBlank()) link.copy(server = ownerName) else link
+                }
+            }
+            if (needSub && res.subtitles.isNotEmpty()) mergedSubs += res.subtitles
+            if (needTrailer && trailerUrl.isNullOrBlank() && !res.trailerUrl.isNullOrBlank()) trailerUrl = res.trailerUrl
+            if (needMeta) {
+                if (posterUrl.isNullOrBlank() && !res.posterUrl.isNullOrBlank()) posterUrl = res.posterUrl
+                if (bannerUrl.isNullOrBlank() && !res.bannerUrl.isNullOrBlank()) bannerUrl = res.bannerUrl
+                if (synopsis.isNullOrBlank() && !res.synopsis.isNullOrBlank()) synopsis = res.synopsis
+                mergedGenres += res.genres
+            }
         }
 
         val cleanLinks = mergedLinks.distinctBy { Triple(it.url, it.audioLang, it.quality) }
@@ -257,11 +331,11 @@ class SharedExtractorRegistry(
         }
     }
 
-    private suspend fun expandSingleEmbed(link: VideoLink, timeoutMs: Long): List<VideoLink> {
+    private suspend fun expandSingleEmbed(link: VideoLink, timeoutMs: Long, allowNsfw: Boolean): List<VideoLink> {
         val referer = link.headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
         val resolved = runCatching {
             withTimeoutOrNull(timeoutMs) {
-                resolveEmbed(link.url, referer = referer)
+                resolveEmbed(link.url, referer = referer, allowNsfw = allowNsfw)
             }
         }.getOrNull().orEmpty()
         if (resolved.isEmpty()) return listOf(link)
@@ -276,27 +350,37 @@ class SharedExtractorRegistry(
         }
     }
 
-    private suspend fun collectMatchingExtractors(url: String): List<Pair<String, ExtractorApi>> {
+    private suspend fun collectMatchingExtractors(
+        url: String,
+        allowNsfw: Boolean,
+    ): List<Pair<String, ExtractorApi>> {
         val all = runCatching { extensionsProvider() }.getOrDefault(emptyList())
-        return all.flatMap { (name, ext) ->
-            try {
-                ext.extractors().map { name to it }
+        return all.mapNotNull { (name, ext) ->
+            val nsfw = isExtNsfw(ext)
+            if (!allowNsfw && nsfw) return@mapNotNull null
+            val extractors = try {
+                ext.extractors()
             } catch (_: Throwable) {
                 emptyList()
             }
-        }.filter { (_, extractor) ->
-            try {
-                extractor.matchesUrl(url)
-            } catch (_: Throwable) {
-                false
+            extractors.mapNotNull { extractor ->
+                val matches = try {
+                    extractor.matchesUrl(url)
+                } catch (_: Throwable) {
+                    false
+                }
+                if (matches) Triple(name, extractor, nsfw) else null
             }
-        }.sortedByDescending { (_, extractor) ->
-            try {
-                extractor.priority
-            } catch (_: Throwable) {
-                0
-            }
-        }
+        }.flatten().sortedWith(
+            compareBy<Triple<String, ExtractorApi, Boolean>> { it.third }
+                .thenByDescending { (_, extractor, _) ->
+                    try {
+                        extractor.priority
+                    } catch (_: Throwable) {
+                        0
+                    }
+                },
+        ).map { (name, extractor, _) -> name to extractor }
     }
 
     private companion object {

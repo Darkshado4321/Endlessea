@@ -36,7 +36,7 @@ fun dashPlan(mpd: String, manifestUrl: String, requestedHeight: Int = 0): DashPl
     val root = runCatching { parseXml(mpd) }.getOrElse { throw DashError("Manifeste DASH illisible") }
     if (!root.name.equals("MPD", true)) throw DashError("Ce document n'est pas un manifeste DASH")
     if (root.attrs["type"].equals("dynamic", true) && isoDurationSeconds(root.attrs["mediaPresentationDuration"]) == null) {
-        throw DashError("Flux DASH en direct : téléchargement impossible, lecture en ligne uniquement")
+        throw DashError("Flux DASH en direct sans durée finie : enregistrement progressif indisponible")
     }
     val presentation = isoDurationSeconds(root.attrs["mediaPresentationDuration"])
     val period = root.children.firstOrNull { it.name.equals("Period", true) }

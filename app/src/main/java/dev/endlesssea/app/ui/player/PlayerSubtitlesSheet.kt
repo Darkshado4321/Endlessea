@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -175,8 +177,21 @@ internal fun PlayerSubtitlesSheet(
                                         Text(track.format.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (track.url.startsWith("http", true)) {
-                                        TextButton(onClick = { onExportSidecar(track, currentLink?.headers.orEmpty()) }) {
-                                            Text("Exporter")
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            TextButton(
+                                                onClick = { viewModel.downloadSubtitleTrackToStorage(track, currentLink?.headers.orEmpty()) },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sub_track_download_btn"),
+                                            ) {
+                                                Icon(Icons.Filled.Download, contentDescription = "Télécharger le sous-titre", modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Télécharger")
+                                            }
+                                            TextButton(
+                                                onClick = { onExportSidecar(track, currentLink?.headers.orEmpty()) },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                            ) {
+                                                Text("Exporter")
+                                            }
                                         }
                                     }
                                 }
@@ -264,18 +279,35 @@ internal fun PlayerSubtitlesSheet(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                TextButton(onClick = {
-                                                    val fmt = runCatching { SubtitleFormat.valueOf(sub.format.uppercase()) }.getOrDefault(SubtitleFormat.SRT)
-                                                    onExportSidecar(
-                                                        SubtitleTrack(sub.downloadUrl, sub.lang, sub.name, fmt),
-                                                        mapOf("User-Agent" to "TemporaryUserAgent"),
-                                                    )
-                                                }) { Text("Exporter") }
-                                                TextButton(onClick = {
-                                                    viewModel.translateAndAttachSubtitle(sub.downloadUrl, sub.name, targetTranslateLang)
-                                                    onDismiss()
-                                                }) { Text("Traduire → ${targetTranslateLang.uppercase()}") }
+                                            Row(
+                                                Modifier.horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                FilledTonalButton(
+                                                    onClick = { viewModel.downloadOnlineSubtitleToStorage(sub, attachAfter = false) },
+                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sub_download_btn"),
+                                                ) {
+                                                    Icon(Icons.Filled.Download, contentDescription = "Télécharger le sous-titre", modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Télécharger")
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        val fmt = runCatching { SubtitleFormat.valueOf(sub.format.uppercase()) }.getOrDefault(SubtitleFormat.SRT)
+                                                        onExportSidecar(
+                                                            SubtitleTrack(sub.downloadUrl, sub.lang, sub.name, fmt),
+                                                            mapOf("User-Agent" to "TemporaryUserAgent"),
+                                                        )
+                                                    },
+                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                ) { Text("Exporter") }
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.translateAndAttachSubtitle(sub.downloadUrl, sub.name, targetTranslateLang)
+                                                        onDismiss()
+                                                    },
+                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                ) { Text("Traduire → ${targetTranslateLang.uppercase()}") }
                                             }
                                         }
                                     }

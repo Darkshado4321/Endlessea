@@ -55,7 +55,7 @@ class ThemeDataStore internal constructor(
 
     private val _preferredDarkMode = MutableStateFlow(
         _themeConfig.value.themeMode.takeIf { it == AppPrefs.THEME_DARK || it == AppPrefs.THEME_AMOLED }
-            ?: AppPrefs.THEME_AMOLED,
+            ?: AppPrefs.THEME_DARK,
     )
     val preferredDarkMode: StateFlow<Int> = _preferredDarkMode
 
@@ -83,7 +83,7 @@ class ThemeDataStore internal constructor(
             val seed = legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig()
             prefs[KEY_THEME_MODE] = seed.themeMode
             prefs[KEY_PREFERRED_DARK_MODE] =
-                if (seed.themeMode == AppPrefs.THEME_DARK) AppPrefs.THEME_DARK else AppPrefs.THEME_AMOLED
+                if (seed.themeMode == AppPrefs.THEME_AMOLED) AppPrefs.THEME_AMOLED else AppPrefs.THEME_DARK
             prefs[KEY_DYNAMIC_COLOR] = seed.dynamicColor
             prefs[KEY_ACCENT_KEY] = seed.accentKey
             seed.customAccentArgb?.let { prefs[KEY_CUSTOM_ACCENT_ARGB] = it }
@@ -229,13 +229,13 @@ class ThemeDataStore internal constructor(
     suspend fun resetTheme() {
         val defaults = ThemeConfig()
         _themeConfig.value = defaults
-        _preferredDarkMode.value = AppPrefs.THEME_AMOLED
+        _preferredDarkMode.value = AppPrefs.THEME_DARK
         val existingThemes = _customThemesJson.value
         dataStore.edit { prefs ->
             prefs.clear()
             prefs[KEY_MIGRATED] = true
             prefs[KEY_THEME_MODE] = defaults.themeMode
-            prefs[KEY_PREFERRED_DARK_MODE] = AppPrefs.THEME_AMOLED
+            prefs[KEY_PREFERRED_DARK_MODE] = AppPrefs.THEME_DARK
             prefs[KEY_DYNAMIC_COLOR] = defaults.dynamicColor
             prefs[KEY_ACCENT_KEY] = defaults.accentKey
             prefs[KEY_PALETTE_ID] = defaults.paletteId
@@ -270,7 +270,7 @@ class ThemeDataStore internal constructor(
             else -> AppPrefs.DEFAULT_ACCENT
         }
         return ThemeConfig(
-            themeMode = (this[KEY_THEME_MODE] ?: AppPrefs.THEME_AMOLED)
+            themeMode = (this[KEY_THEME_MODE] ?: AppPrefs.THEME_SYSTEM)
                 .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),
             dynamicColor = this[KEY_DYNAMIC_COLOR] ?: false,
             accentKey = safeAccent,
@@ -278,7 +278,7 @@ class ThemeDataStore internal constructor(
             paletteId = AppPalettes.byId(this[KEY_PALETTE_ID] ?: "mer").id,
             paletteStyle = PaletteStyle.of(this[KEY_PALETTE_STYLE]),
             contrastLevel = ThemeContrastLevel.of(this[KEY_CONTRAST_LEVEL]),
-            uiBrightness = (this[KEY_UI_BRIGHTNESS] ?: 10).coerceIn(0, 40),
+            uiBrightness = (this[KEY_UI_BRIGHTNESS] ?: 18).coerceIn(0, 40),
             textOutline = this[KEY_TEXT_OUTLINE] ?: true,
             fontId = (this[KEY_FONT_ID] ?: "system").takeIf { it in SUPPORTED_FONTS } ?: "system",
         )
@@ -309,7 +309,7 @@ class ThemeDataStore internal constructor(
                 AppPrefs.DEFAULT_ACCENT
             }
             return ThemeConfig(
-                themeMode = legacy.getInt("theme_mode", AppPrefs.THEME_AMOLED)
+                themeMode = legacy.getInt("theme_mode", AppPrefs.THEME_SYSTEM)
                     .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),
                 dynamicColor = false,
                 accentKey = safeAccent,
@@ -317,7 +317,7 @@ class ThemeDataStore internal constructor(
                 paletteId = AppPalettes.byId(legacy.getString("palette", "mer") ?: "mer").id,
                 paletteStyle = PaletteStyle.TONAL_SPOT,
                 contrastLevel = ThemeContrastLevel.STANDARD,
-                uiBrightness = legacy.getInt("ui_brightness", 10).coerceIn(0, 40),
+                uiBrightness = legacy.getInt("ui_brightness", 18).coerceIn(0, 40),
                 textOutline = legacy.getBoolean("text_outline", true),
                 fontId = (legacy.getString("font_id", "system") ?: "system")
                     .takeIf { it in SUPPORTED_FONTS } ?: "system",

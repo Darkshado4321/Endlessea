@@ -251,3 +251,175 @@ internal fun MonthlyScheduleCalendar(
         }
     }
 }
+
+data class WeekDayCell(
+    val date: LocalDate,
+    val count: Int,
+    val libraryCount: Int,
+    val isToday: Boolean,
+    val isSelected: Boolean,
+)
+
+fun buildWeekDays(
+    anchorDate: LocalDate,
+    slots: List<AiringSlot>,
+    today: LocalDate = LocalDate.now(),
+    selected: LocalDate? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<WeekDayCell> {
+    val weekStart = anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val grouped = slots.groupBy { slot ->
+        Instant.ofEpochSecond(slot.airingAtEpochSec).atZone(zone).toLocalDate()
+    }
+    return (0L until 7L).map { offset ->
+        val day = weekStart.plusDays(offset)
+        val daySlots = grouped[day].orEmpty()
+        WeekDayCell(
+            date = day,
+            count = daySlots.size,
+            libraryCount = daySlots.count { it.fromLibrary },
+            isToday = day == today,
+            isSelected = day == selected,
+        )
+    }
+}
+
+@Composable
+internal fun WeeklyScheduleStrip(
+    anchorDate: LocalDate,
+    selectedDate: LocalDate?,
+    slots: List<AiringSlot>,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onSelectDate: (LocalDate?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val weekCells = buildWeekDays(anchorDate = anchorDate, slots = slots, selected = selectedDate)
+    val weekStart = weekCells.first().date
+    val weekEnd = weekCells.last().date
+    val rangeFmt = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
+    val weekTitle = "${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)}"
+    val shortLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
+
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("agenda_weekly_strip"),
+        cornerRadius = 22.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(
+                    onClick = onPreviousWeek,
+                    modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("agenda_prev_week"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = t("Semaine précédente"),
+                    )
+                }
+                Text(
+                    text = weekTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(
+                    onClick = onNextWeek,
+                    modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("agenda_next_week"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = t("Semaine suivante"),
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                weekCells.forEachIndexed { index, cell ->
+                    val bgColor = when {
+                        cell.isSelected -> MaterialTheme.colorScheme.primary
+                        cell.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                        cell.count > 0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                        else -> Color.Transparent
+                    }
+                    val fgColor = when {
+                        cell.isSelected -> MaterialTheme.colorScheme.onPrimary
+                        cell.isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 60.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(bgColor)
+                            .then(
+                                if (cell.isToday && !cell.isSelected) {
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                        RoundedCornerShape(14.dp),
+                                    )
+                                } else Modifier,
+                            )
+                            .testTag("week_day_${cell.date}")
+                            .clickable { onSelectDate(if (cell.isSelected) null else cell.date) }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = shortLabels[index],
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fgColor.copy(alpha = 0.78f),
+                        )
+                        Text(
+                            text = cell.date.dayOfMonth.toString(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (cell.isToday || cell.isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = fgColor,
+                        )
+                        if (cell.count > 0) {
+                            Text(
+                                text = "${cell.count}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (cell.isSelected) MaterialTheme.colorScheme.onPrimary
+                                else if (cell.libraryCount > 0) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (selectedDate != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
+                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    TextButton(
+                        onClick = { onSelectDate(null) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("week_clear_date"),
+                    ) {
+                        Text(t("Toute la semaine"))
+                    }
+                }
+            }
+        }
+    }
+}

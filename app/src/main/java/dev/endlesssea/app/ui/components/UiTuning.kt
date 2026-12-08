@@ -30,11 +30,12 @@ object UiTuning {
     private val _borders = MutableStateFlow(18)
     private val _glassEnabled = MutableStateFlow(true)
     private val _cardScale = MutableStateFlow(1f)
-    private val _cardGap = MutableStateFlow(10)
+    private val _cardGap = MutableStateFlow(14)
     private val _logoScale = MutableStateFlow(1.9f)
     private val _posterShape = MutableStateFlow("portrait")
     private val _seasonPosterShape = MutableStateFlow("portrait")
     private val _localPosterShape = MutableStateFlow("portrait")
+    private val _interfaceStyle = MutableStateFlow("endless_sea")
 
     /** Opacité de la couche « verre » (%) — 0 (invisible) .. 30 (laiteux). Défaut 12. */
     val glassOverlay: StateFlow<Int> = _glassOverlay
@@ -91,6 +92,11 @@ object UiTuning {
     val posterShape: StateFlow<String> = _posterShape
     val seasonPosterShape: StateFlow<String> = _seasonPosterShape
     val localPosterShape: StateFlow<String> = _localPosterShape
+    val interfaceStyle: StateFlow<String> = _interfaceStyle
+
+    fun updateInterfaceStyle(v: String) {
+        _interfaceStyle.value = if (v in setOf("endless_sea", "epure_m3", "minimal")) v else "endless_sea"
+    }
 
     fun updateBorders(v: Int) { _borders.value = v.coerceIn(0, 100) }
 

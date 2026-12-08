@@ -71,13 +71,17 @@ internal fun DownloadAllSheet(
     initialSelection: Set<String>?,
     storedOrder: List<String>,
     storedRanks: Map<String, ServerRank>,
+    downloadCriteriaIds: List<String> = dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD.map { it.id },
+    preferDirectDownloads: Boolean = false,
     scanProgress: String?,
+    scheduleHoursLabel: String = "00h–07h",
     isDownloaded: (String) -> Boolean,
     onStartScan: () -> Unit,
     onRescan: () -> Unit,
     onCancelScan: () -> Unit,
     onLoadLinks: (Episode) -> Unit,
     onDismiss: () -> Unit,
+    onSaveDownloadCriteria: (List<String>, Boolean) -> Unit = { _, _ -> },
     onConfirm: (
         episodes: List<Episode>,
         order: List<String>,
@@ -113,6 +117,15 @@ internal fun DownloadAllSheet(
     var qualities by remember {
         mutableStateOf(storedRanks.values.firstOrNull()?.qualities ?: ServerRanks.DEFAULT_QUALITIES)
     }
+    var criteriaOrder by remember(downloadCriteriaIds) {
+        mutableStateOf(
+            dev.endlesssea.app.downloads.PriorityCriterion.decode(
+                downloadCriteriaIds,
+                dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+            ),
+        )
+    }
+    var preferDirect by remember(preferDirectDownloads) { mutableStateOf(preferDirectDownloads) }
     var language by remember { mutableStateOf<AudioLang?>(null) }
     var quality by remember { mutableStateOf<Quality?>(null) }
     var redownload by remember { mutableStateOf(false) }
@@ -170,7 +183,23 @@ internal fun DownloadAllSheet(
                 when (page) {
                     "rank" -> LazyColumn(Modifier.fillMaxSize()) {
                         item {
-                            Text("Ordre des langues", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("Ordre des critères (téléchargement)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            RankLine(criteriaOrder.map { it.label }) { nextLabels ->
+                                val nextCriteria = nextLabels.mapNotNull { lbl ->
+                                    criteriaOrder.firstOrNull { it.label == lbl }
+                                }
+                                if (nextCriteria.size == criteriaOrder.size) {
+                                    criteriaOrder = nextCriteria
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().clickable { preferDirect = !preferDirect }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(dev.endlesssea.app.i18n.t("Prioriser MP4/MKV directs avant HLS"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Switch(checked = preferDirect, onCheckedChange = { preferDirect = it })
+                            }
+                            Text("Ordre des langues", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
                             RankLine(languages) { languages = it }
                             Text("Ordre des qualités", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                             RankLine(qualities.map { qualityLabel(it) }) { next ->
@@ -205,7 +234,14 @@ internal fun DownloadAllSheet(
                                 Modifier.fillMaxWidth().clickable { scheduleOffPeak = !scheduleOffPeak }.padding(top = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(dev.endlesssea.app.i18n.t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(dev.endlesssea.app.i18n.t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        dev.endlesssea.app.i18n.t("Plage WorkManager : $scheduleHoursLabel"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 Switch(checked = scheduleOffPeak, onCheckedChange = { scheduleOffPeak = it })
                             }
                         }
@@ -332,6 +368,7 @@ internal fun DownloadAllSheet(
                     onClick = {
                         val order = videoOrder + rememberedOrder
                         val ranks = order.associateWith { ServerRank(languages, qualities) }
+                        onSaveDownloadCriteria(criteriaOrder.map { it.id }, preferDirect)
                         onConfirm(
                             episodes.filter { selected[it.id] == true },
                             order,

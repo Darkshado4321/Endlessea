@@ -103,6 +103,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="endlesssea" android:host="media" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="endlesssea" android:host="auth" />
+            </intent-filter>
         </activity>
 
         <!-- Selectable launcher icons. Never disable the actual activity. -->

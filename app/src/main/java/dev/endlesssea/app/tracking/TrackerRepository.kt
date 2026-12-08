@@ -149,6 +149,119 @@ class TrackerRepository @Inject constructor(
         }
     }
 
+    /** Connexion directe Kitsu par e-mail / pseudo + mot de passe. */
+    suspend fun loginKitsuPassword(username: String, password: String): Result<String> = withContext(Dispatchers.IO) {
+        val kitsu = service("KITSU") as? KitsuService
+            ?: return@withContext Result.failure(TrackerError("Kitsu indisponible"))
+        runCatching {
+            val tokens = kitsu.loginWithPassword(username, password)
+            connectDetailed(
+                id = "KITSU",
+                token = tokens.accessToken,
+                refreshToken = tokens.refreshToken,
+                expiresAt = tokens.expiresAt,
+            ).getOrThrow()
+        }
+    }
+
+    suspend fun exchangeShikimoriCode(
+        clientId: String,
+        clientSecret: String,
+        code: String,
+        redirectUri: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val shiki = service("SHIKIMORI") as? ShikimoriService
+            ?: return@withContext Result.failure(TrackerError("Shikimori indisponible"))
+        runCatching {
+            val tokens = shiki.exchangeAuthCode(clientId, clientSecret, code, redirectUri)
+            connectDetailed(
+                id = "SHIKIMORI",
+                token = tokens.accessToken,
+                clientId = clientId,
+                refreshToken = tokens.refreshToken,
+                expiresAt = tokens.expiresAt,
+            ).getOrThrow()
+        }
+    }
+
+    suspend fun exchangeTraktCode(
+        clientId: String,
+        clientSecret: String,
+        code: String,
+        redirectUri: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val trakt = service("TRAKT") as? TraktService
+            ?: return@withContext Result.failure(TrackerError("Trakt indisponible"))
+        runCatching {
+            val tokens = trakt.exchangeAuthCode(clientId, clientSecret, code, redirectUri)
+            connectDetailed(
+                id = "TRAKT",
+                token = tokens.accessToken,
+                clientId = clientId,
+                refreshToken = tokens.refreshToken,
+                expiresAt = tokens.expiresAt,
+            ).getOrThrow()
+        }
+    }
+
+    /**
+     * Termine automatiquement une connexion OAuth lors du retour via deep-link `endlesssea://auth/<service>`.
+     */
+    suspend fun completeOAuthCallback(callback: TrackerOAuthCallback): Result<Pair<String, String>> =
+        withContext(Dispatchers.IO) {
+            if (!callback.error.isNullOrBlank()) {
+                return@withContext Result.failure(TrackerError("Autorisation refusée : ${callback.error}"))
+            }
+            val pending = TrackerOAuthCoordinator.loadPending(context)
+            val serviceId = callback.service.ifBlank { pending?.service.orEmpty() }
+            if (serviceId.isBlank()) {
+                return@withContext Result.failure(TrackerError("Service OAuth introuvable dans le lien de retour"))
+            }
+            val clientId = pending?.takeIf { it.service == serviceId }?.clientId?.takeIf { it.isNotBlank() }
+                ?: prefs.trackerClientId(serviceId)
+            val result: Result<String> = when (serviceId) {
+                "ANILIST" -> {
+                    val token = callback.accessToken
+                        ?: return@withContext Result.failure(TrackerError("Jeton AniList manquant dans l'URL de retour"))
+                    connectDetailed(id = "ANILIST", token = token, clientId = clientId.ifBlank { null })
+                }
+                "MAL" -> {
+                    val code = callback.code
+                        ?: return@withContext Result.failure(TrackerError("Code MAL manquant dans l'URL de retour"))
+                    val verifier = pending?.takeIf { it.service == "MAL" }?.codeVerifier?.takeIf { it.isNotBlank() }
+                        ?: return@withContext Result.failure(TrackerError("Session PKCE MAL expirée — relancez depuis Comptes & suivi"))
+                    val redirect = pending.redirectUri.takeIf { it.isNotBlank() }
+                    exchangeMalCode(clientId, code, verifier, redirect)
+                }
+                "SHIKIMORI" -> {
+                    val code = callback.code
+                        ?: return@withContext Result.failure(TrackerError("Code Shikimori manquant"))
+                    val secret = pending?.takeIf { it.service == "SHIKIMORI" }?.clientSecret.orEmpty()
+                    val redirect = pending?.redirectUri?.takeIf { it.isNotBlank() }
+                        ?: TrackerOAuthCoordinator.redirectUriFor("SHIKIMORI")
+                    exchangeShikimoriCode(clientId, secret, code, redirect)
+                }
+                "TRAKT" -> {
+                    val code = callback.code
+                        ?: return@withContext Result.failure(TrackerError("Code Trakt manquant"))
+                    val secret = pending?.takeIf { it.service == "TRAKT" }?.clientSecret.orEmpty()
+                    val redirect = pending?.redirectUri?.takeIf { it.isNotBlank() }
+                        ?: TrackerOAuthCoordinator.redirectUriFor("TRAKT")
+                    exchangeTraktCode(clientId, secret, code, redirect)
+                }
+                else -> {
+                    val token = callback.accessToken
+                        ?: return@withContext Result.failure(TrackerError("Jeton manquant pour $serviceId"))
+                    connectDetailed(id = serviceId, token = token, clientId = clientId.ifBlank { null })
+                }
+            }
+            TrackerOAuthCoordinator.clearPending(context)
+            result.map { userName ->
+                syncPending()
+                serviceId to userName
+            }
+        }
+
     suspend fun disconnect(id: String) = withContext(Dispatchers.IO) {
         dao.deleteAccount(id)
         // On garde les rattachements : rebrancher le même compte reprend le suivi.
@@ -185,19 +298,31 @@ class TrackerRepository @Inject constructor(
         return account.copy(accessToken = token.accessToken, refreshToken = token.refreshToken, expiresAt = token.expiresAt)
     }
 
+    private suspend fun renewKitsu(account: TrackerAccountEntity): TrackerAccountEntity? {
+        val kitsu = service("KITSU") as? KitsuService ?: return null
+        val token = kitsu.refresh(account) ?: return null
+        dao.updateTokens("KITSU", token.accessToken, token.refreshToken, token.expiresAt)
+        return account.copy(accessToken = token.accessToken, refreshToken = token.refreshToken, expiresAt = token.expiresAt)
+    }
+
     /** Une échéance inconnue est renouvelée sur HTTP 401, pas sur une durée inventée. */
     private suspend fun <T> withFreshAccount(account: TrackerAccountEntity, action: suspend (TrackerAccountEntity) -> T): T {
         val due = account.expiresAt > 0L && account.expiresAt <= System.currentTimeMillis() + 60_000L
         val fresh = when {
             due && account.service == "MAL" -> renewMal(account) ?: account
             due && account.service == "SIMKL" -> renewSimkl(account) ?: account
+            due && account.service == "KITSU" -> renewKitsu(account) ?: account
             else -> account
         }
         return try {
             action(fresh)
         } catch (error: TrackerError) {
-            if (error.httpCode != 401 || fresh.service !in setOf("MAL", "SIMKL")) throw error
-            val renewed = if (fresh.service == "SIMKL") renewSimkl(fresh) else renewMal(fresh)
+            if (error.httpCode != 401 || fresh.service !in setOf("MAL", "SIMKL", "KITSU")) throw error
+            val renewed = when (fresh.service) {
+                "SIMKL" -> renewSimkl(fresh)
+                "KITSU" -> renewKitsu(fresh)
+                else -> renewMal(fresh)
+            }
             action(renewed ?: throw error)
         }
     }

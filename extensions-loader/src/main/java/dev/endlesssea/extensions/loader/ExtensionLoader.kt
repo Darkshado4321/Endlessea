@@ -238,6 +238,7 @@ class ExtensionLoader(
                     languages = m.languages,
                     types = m.types,
                     iconUrl = m.iconUrl,
+                    nsfw = m.nsfw,
                     entryClass = null,
                     permissions = m.permissions,
                 ) to null

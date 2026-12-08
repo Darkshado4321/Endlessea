@@ -87,6 +87,9 @@ fun DetailsScreen(
     val privateOn by viewModel.privatePlayback.collectAsState()
     val linked by viewModel.trackerLink.collectAsState()
     val usePosterColor by viewModel.usePosterColor.collectAsState()
+    val scheduleStartHour by viewModel.scheduleStartHour.collectAsState()
+    val scheduleEndHour by viewModel.scheduleEndHour.collectAsState()
+    val scheduleHoursLabel = "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
     val context = LocalContext.current
 
     var localTool by remember { mutableStateOf<String?>(null) }
@@ -98,6 +101,7 @@ fun DetailsScreen(
     var batchSelectionSeed by remember { mutableStateOf<Set<String>?>(null) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var selectedLang by remember { mutableStateOf<String?>(null) }
+    var selectedEpisodeRange by remember(mediaId) { mutableStateOf<Int?>(null) }
     var episodeSelectionMode by remember(mediaId) { mutableStateOf(false) }
     var selectedEpisodeIds by remember(mediaId) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
@@ -115,7 +119,7 @@ fun DetailsScreen(
 
     LaunchedEffect(state.message) {
         val msg = state.message ?: return@LaunchedEffect
-        val important = listOf("impossible", "échec", "erreur", "refus", "indisponible", "inaccessible")
+        val important = listOf("impossible", "échec", "erreur", "refus", "indisponible", "inaccessible", "sous-titre")
             .any { msg.contains(it, ignoreCase = true) }
         if (important) snackbar.showSnackbar(msg)
         viewModel.clearMessage()
@@ -162,6 +166,11 @@ fun DetailsScreen(
                 matchesEpisodeSearch(episodeQuery, ep.number.takeIf { it.isFinite() }?.toString()?.toDoubleOrNull(), ep.title)
         }
     }
+    LaunchedEffect(episodesShown.size) {
+        val rangeCount = (episodesShown.size + EPISODE_RANGE_PAGE_SIZE - 1) / EPISODE_RANGE_PAGE_SIZE
+        val currentRange = selectedEpisodeRange
+        if (currentRange != null && currentRange >= rangeCount) selectedEpisodeRange = null
+    }
     val selectedEpisodes = episodesShown.filter { it.id in selectedEpisodeIds }
     val selectedVisibleIds = selectedEpisodes.mapTo(hashSetOf()) { it.id }
     val selectedDownloadFiles = state.deviceFiles.filter { it.managedDownload && it.episodeId in selectedVisibleIds }
@@ -174,7 +183,17 @@ fun DetailsScreen(
                 ep.title?.contains("movie", ignoreCase = true) == true
         }
     }
-    val serieEpisodes = remember(episodesShown, movieEpisodes) { episodesShown.filterNot { it in movieEpisodes } }
+    val allSerieEpisodes = remember(episodesShown, movieEpisodes) { episodesShown.filterNot { it in movieEpisodes } }
+    val serieEpisodes = remember(allSerieEpisodes, selectedEpisodeRange) {
+        val range = selectedEpisodeRange
+        if (range == null || allSerieEpisodes.size <= EPISODE_RANGE_PAGE_SIZE) {
+            allSerieEpisodes
+        } else {
+            val from = (range * EPISODE_RANGE_PAGE_SIZE).coerceAtMost(allSerieEpisodes.size)
+            val to = ((range + 1) * EPISODE_RANGE_PAGE_SIZE).coerceAtMost(allSerieEpisodes.size)
+            allSerieEpisodes.subList(from, to)
+        }
+    }
 
     var posterGlowExtract by remember { mutableStateOf<Color?>(null) }
     LaunchedEffect(state.details?.posterUrl, usePosterColor) {
@@ -298,6 +317,13 @@ fun DetailsScreen(
                                 },
                                 onSelectLang = { langChosen = true; selectedLang = it },
                             )
+                            if (allSerieEpisodes.size > EPISODE_RANGE_PAGE_SIZE) {
+                                EpisodeRangeChips(
+                                    totalEpisodes = allSerieEpisodes.size,
+                                    selectedRangeIndex = selectedEpisodeRange,
+                                    onSelectRange = { selectedEpisodeRange = it },
+                                )
+                            }
                         }
 
                         if (movieEpisodes.isNotEmpty()) {
@@ -433,21 +459,28 @@ fun DetailsScreen(
         }
     }
     downloadSheetEpisode?.let { ep ->
+        val epTitle = ep.title?.takeIf { it.isNotBlank() }
+            ?: ep.number.takeIf { it.isFinite() }?.toInt()?.let { "Épisode $it" }
+            ?: "Épisode"
         EpisodeDownloadSheet(
             episode = ep,
             links = state.linksByEpisode[ep.id].orEmpty(),
             isLoading = state.linksLoadingEpisode == ep.id,
             errorMessage = state.message,
+            scheduleHoursLabel = scheduleHoursLabel,
             onDismiss = { downloadSheetEpisode = null },
             onReload = { viewModel.reloadLinks(ep) },
             onEnqueue = { link, offPeak -> viewModel.enqueue(ep, link, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
             onEnqueueAllAudio = { offPeak -> viewModel.enqueueAllAudio(ep, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
+            onDownloadSubtitle = { link, track -> viewModel.downloadEpisodeSubtitle(epTitle, track, link.headers) },
         )
     }
     if (serverOrderDialog) {
         val scanProgress by viewModel.batchScanProgress.collectAsState()
         val storedOrder by viewModel.serverOrder.collectAsState()
         val storedRanks by viewModel.serverRanks.collectAsState()
+        val downloadCriteria by viewModel.downloadPriorityOrder.collectAsState()
+        val preferDirect by viewModel.preferDirectDownload.collectAsState()
         DownloadAllSheet(
             sourceName = sourceName,
             movie = movieNow,
@@ -458,13 +491,17 @@ fun DetailsScreen(
             initialSelection = batchSelectionSeed,
             storedOrder = storedOrder,
             storedRanks = storedRanks,
+            downloadCriteriaIds = downloadCriteria,
+            preferDirectDownloads = preferDirect,
             scanProgress = scanProgress,
+            scheduleHoursLabel = scheduleHoursLabel,
             isDownloaded = { id -> viewModel.downloadedFor(id) != null },
             onStartScan = viewModel::scanBatchServers,
             onRescan = viewModel::rescanServers,
             onCancelScan = viewModel::cancelBatchScan,
             onLoadLinks = { ep -> viewModel.loadLinks(ep, force = true) },
             onDismiss = { serverOrderDialog = false; batchSelectionSeed = null },
+            onSaveDownloadCriteria = viewModel::saveDownloadCriteria,
             onConfirm = { picked, order, excluded, ranks, language, quality, redownload, allAudio, offPeak ->
                 viewModel.saveServerOrder(order)
                 viewModel.saveServerRanks(ranks)

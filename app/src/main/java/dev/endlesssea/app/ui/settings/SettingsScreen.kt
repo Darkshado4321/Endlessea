@@ -244,14 +244,14 @@ fun SettingsScreen(
                         ),
                         SettingsDoorMeta(
                             "library", "Bibliothèque & Historique",
-                            "Fusion locale/en ligne Aniyomi, genres, historique, statistiques et TMDB",
-                            "fusion local aniyomi historique statistiques genres tmdb notifications fichiers caches",
+                            "Fusion locale/en ligne, genres, historique, statistiques et TMDB",
+                            "fusion local bibliotheque historique statistiques genres tmdb notifications fichiers caches",
                             Icons.Filled.Label,
                         ),
                         SettingsDoorMeta(
                             "sources", "Extensions & Sources",
-                            "Catalogue CloudStream, dépôts, mises à jour auto et réglages par extension",
-                            "extensions depots sources cloudstream mise a jour scraper",
+                            "Catalogue d'extensions, dépôts, mises à jour auto et réglages par source",
+                            "extensions depots sources mise a jour scraper catalogue",
                             Icons.Filled.Extension,
                         ),
                         SettingsDoorMeta(

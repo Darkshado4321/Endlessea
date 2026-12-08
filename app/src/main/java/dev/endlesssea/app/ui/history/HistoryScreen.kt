@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -18,8 +19,10 @@ import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.GlassCard
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,9 +125,65 @@ class HistoryViewModel @Inject constructor(
     }
 }
 
+private const val HISTORY_PAGE_STEP = 50
+
+private enum class HistoryStatusFilter(val label: String) {
+    ALL("Tous"),
+    IN_PROGRESS("En cours"),
+    COMPLETED("Terminés"),
+}
+
+private enum class HistoryGroupMode(val label: String) {
+    BY_EPISODE("Par épisode"),
+    BY_SERIES("Par série"),
+}
+
+private enum class HistoryDateBucket(val label: String) {
+    TODAY("Aujourd'hui"),
+    YESTERDAY("Hier"),
+    THIS_WEEK("Cette semaine"),
+    OLDER("Plus ancien"),
+}
+
+private data class HistoryDisplayItem(
+    val key: String,
+    val primaryEntry: dev.endlesssea.data.db.WatchHistoryEntity,
+    val title: String,
+    val episodeLabel: String,
+    val poster: String?,
+    val timeLabel: String,
+    val dateBucket: HistoryDateBucket,
+    val episodeCount: Int = 1,
+    val watchedCount: Int = if (primaryEntry.watched) 1 else 0,
+)
+
+private fun bucketForTimestamp(
+    timestampMs: Long,
+    today: java.time.LocalDate = java.time.LocalDate.now(),
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): HistoryDateBucket {
+    val date = java.time.Instant.ofEpochMilli(timestampMs.coerceAtLeast(0L)).atZone(zone).toLocalDate()
+    return when {
+        !date.isBefore(today) -> HistoryDateBucket.TODAY
+        date == today.minusDays(1) -> HistoryDateBucket.YESTERDAY
+        !date.isBefore(today.minusDays(7)) -> HistoryDateBucket.THIS_WEEK
+        else -> HistoryDateBucket.OLDER
+    }
+}
+
+private fun formatRelativeClock(timestampMs: Long): String {
+    if (timestampMs <= 0L) return ""
+    val instant = java.time.Instant.ofEpochMilli(timestampMs).atZone(java.time.ZoneId.systemDefault())
+    return instant.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM · HH:mm"))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
+fun HistoryScreen(
+    onBack: () -> Unit,
+    onMediaClick: (String) -> Unit = {},
+    viewModel: HistoryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+) {
     val entries by viewModel.entries.collectAsState()
     val titles by viewModel.titles.collectAsState()
     val posters by viewModel.posters.collectAsState()
@@ -132,6 +191,88 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = androidx.hil
     val loadError by viewModel.loadError.collectAsState()
     val record by viewModel.recordHistory.collectAsState()
     var pending by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    var searchInput by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(searchInput) {
+        if (searchInput.isBlank()) {
+            query = ""
+        } else {
+            kotlinx.coroutines.delay(160)
+            query = searchInput.trim()
+        }
+    }
+    var statusFilter by remember { mutableStateOf(HistoryStatusFilter.ALL) }
+    var groupMode by remember { mutableStateOf(HistoryGroupMode.BY_EPISODE) }
+    var manageExpanded by remember { mutableStateOf(false) }
+    var visibleLimit by remember { mutableIntStateOf(HISTORY_PAGE_STEP) }
+
+    LaunchedEffect(query, statusFilter, groupMode) {
+        visibleLimit = HISTORY_PAGE_STEP
+    }
+
+    val filteredItems = remember(entries, titles, posters, query, statusFilter, groupMode) {
+        val statusFiltered = entries.filter { entry ->
+            when (statusFilter) {
+                HistoryStatusFilter.ALL -> true
+                HistoryStatusFilter.IN_PROGRESS -> !entry.watched
+                HistoryStatusFilter.COMPLETED -> entry.watched
+            }
+        }
+        val mapped = if (groupMode == HistoryGroupMode.BY_SERIES) {
+            statusFiltered
+                .groupBy { it.mediaId.ifBlank { it.episodeId } }
+                .values
+                .mapNotNull { group ->
+                    val latest = group.maxByOrNull { it.updatedAt } ?: return@mapNotNull null
+                    val seriesTitle = titles[latest.mediaId] ?: "Vidéo locale"
+                    val watchedTotal = group.count { it.watched }
+                    HistoryDisplayItem(
+                        key = "series:${latest.mediaId.ifBlank { latest.episodeId }}",
+                        primaryEntry = latest,
+                        title = seriesTitle,
+                        episodeLabel = latest.episodeId.substringAfterLast('/'),
+                        poster = posters[latest.mediaId],
+                        timeLabel = formatRelativeClock(latest.updatedAt),
+                        dateBucket = bucketForTimestamp(latest.updatedAt),
+                        episodeCount = group.size,
+                        watchedCount = watchedTotal,
+                    )
+                }
+                .sortedByDescending { it.primaryEntry.updatedAt }
+        } else {
+            statusFiltered
+                .sortedByDescending { it.updatedAt }
+                .map { entry ->
+                    val seriesTitle = titles[entry.mediaId] ?: "Vidéo locale"
+                    HistoryDisplayItem(
+                        key = entry.episodeId,
+                        primaryEntry = entry,
+                        title = seriesTitle,
+                        episodeLabel = entry.episodeId.substringAfterLast('/'),
+                        poster = posters[entry.mediaId],
+                        timeLabel = formatRelativeClock(entry.updatedAt),
+                        dateBucket = bucketForTimestamp(entry.updatedAt),
+                    )
+                }
+        }
+        if (query.isBlank()) {
+            mapped
+        } else {
+            val q = query.lowercase()
+            mapped.filter { item ->
+                item.title.lowercase().contains(q) ||
+                    item.episodeLabel.lowercase().contains(q)
+            }
+        }
+    }
+
+    val visibleItems = remember(filteredItems, visibleLimit) {
+        filteredItems.take(visibleLimit)
+    }
+    val remainingCount = (filteredItems.size - visibleItems.size).coerceAtLeast(0)
+    val inProgressCount = remember(entries) { entries.count { !it.watched } }
+
     Column(Modifier.fillMaxSize()) {
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -139,82 +280,161 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = androidx.hil
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("history_back_button")) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp).testTag("history_back_button"),
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
                 }
-                Text(
-                    "${t("Historique")} (${entries.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${t("Historique")} (${entries.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "$inProgressCount ${t("en cours")} · ${entries.size - inProgressCount} ${t("terminé(s)")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { manageExpanded = !manageExpanded },
+                    modifier = Modifier.testTag("history_manage_toggle"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        t(if (manageExpanded) "Masquer" else "Gérer"),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = searchInput,
+                onValueChange = { searchInput = it },
+                modifier = Modifier.fillMaxWidth().testTag("history_search_input"),
+                placeholder = { Text(t("Rechercher un titre ou épisode dans l'historique…")) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchInput.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchInput = "" },
+                            modifier = Modifier.size(48.dp).testTag("history_search_clear"),
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = t("Effacer"))
+                        }
+                    }
+                },
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryGroupMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = groupMode == mode,
+                        onClick = { groupMode = mode },
+                        modifier = Modifier.testTag("history_group_${mode.name.lowercase()}"),
+                        label = { Text(t(mode.label), maxLines = 1, softWrap = false) },
+                    )
+                }
+                Text("│", color = MaterialTheme.colorScheme.outline)
+                HistoryStatusFilter.entries.forEach { st ->
+                    FilterChip(
+                        selected = statusFilter == st,
+                        onClick = { statusFilter = st },
+                        modifier = Modifier.testTag("history_status_${st.name.lowercase()}"),
+                        label = { Text(t(st.label), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(14.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf("regular" to "Classique", "frosted" to "Verre", "bootiful" to "Affiche").forEach { (id, label) ->
-                                FilterChip(
-                                    selected = cardStyle == id,
-                                    onClick = { viewModel.setCardStyle(id) },
-                                    modifier = Modifier.testTag("history_style_$id"),
-                                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+            item(key = "history_management_panel") {
+                androidx.compose.animation.AnimatedVisibility(visible = manageExpanded) {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 22.dp,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf("regular" to "Classique", "frosted" to "Verre", "bootiful" to "Affiche").forEach { (id, label) ->
+                                    FilterChip(
+                                        selected = cardStyle == id,
+                                        onClick = { viewModel.setCardStyle(id) },
+                                        modifier = Modifier.testTag("history_style_$id"),
+                                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(t("Enregistrer l'historique"), modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = record,
+                                    onCheckedChange = viewModel::setRecord,
+                                    modifier = Modifier.testTag("history_record_switch"),
                                 )
                             }
-                        }
-                        loadError?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t("Enregistrer l'historique"), modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = record,
-                                onCheckedChange = viewModel::setRecord,
-                                modifier = Modifier.testTag("history_record_switch"),
+                            Text(
+                                t("Effacer l'historique ne supprime ni les vidéos ni le suivi envoyé aux trackers."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        Text(
-                            t("Effacer l'historique ne supprime ni les vidéos ni le suivi envoyé aux trackers."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = { pending = "Tout effacer ?" to { viewModel.clear("all") } },
-                                modifier = Modifier.testTag("history_clear_all"),
-                            ) { Text(t("Tout effacer")) }
-                            OutlinedButton(
-                                onClick = { pending = "Effacer les épisodes marqués vus ou lus à 95 % ?" to { viewModel.clear("completed") } },
-                            ) { Text(t("Effacer les vus")) }
-                            listOf(7, 30, 90).forEach { days ->
-                                TextButton(onClick = { pending = "Effacer les entrées de plus de $days jours ?" to { viewModel.clear(days.toString()) } }) {
-                                    Text("$days ${t("jours")}")
+                            Row(
+                                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { pending = "Tout effacer ?" to { viewModel.clear("all") } },
+                                    modifier = Modifier.testTag("history_clear_all"),
+                                ) { Text(t("Tout effacer")) }
+                                OutlinedButton(
+                                    onClick = { pending = "Effacer les épisodes marqués vus ou lus à 95 % ?" to { viewModel.clear("completed") } },
+                                ) { Text(t("Effacer les vus")) }
+                                listOf(7, 30, 90).forEach { days ->
+                                    TextButton(onClick = { pending = "Effacer les entrées de plus de $days jours ?" to { viewModel.clear(days.toString()) } }) {
+                                        Text("$days ${t("jours")}")
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            if (entries.isEmpty()) {
-                item {
+
+            loadError?.let { errorText ->
+                item(key = "history_error") {
+                    Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            if (filteredItems.isEmpty()) {
+                item(key = "history_empty") {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 22.dp,
@@ -223,42 +443,111 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = androidx.hil
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                             Spacer(Modifier.height(8.dp))
-                            Text(t("Aucun historique pour le moment"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                t(if (entries.isEmpty()) "Aucun historique pour le moment" else "Aucune entrée ne correspond aux filtres"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
             }
-        items(entries, key = { it.episodeId }) { entry ->
-            val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-                if (value != SwipeToDismissBoxValue.Settled) {
-                    pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) }
+
+            val groupedByDate = visibleItems.groupBy { it.dateBucket }
+            HistoryDateBucket.entries.forEach { bucket ->
+                val bucketItems = groupedByDate[bucket].orEmpty()
+                if (bucketItems.isNotEmpty()) {
+                    item(key = "bucket_${bucket.name}") {
+                        Text(
+                            t(bucket.label).uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(bucketItems, key = { it.key }) { item ->
+                        val entry = item.primaryEntry
+                        val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
+                            if (value != SwipeToDismissBoxValue.Settled) {
+                                pending = if (groupMode == HistoryGroupMode.BY_SERIES && entry.mediaId.isNotBlank()) {
+                                    "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) }
+                                } else {
+                                    "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) }
+                                }
+                            }
+                            false
+                        })
+                        SwipeToDismissBox(
+                            modifier = if (dev.endlesssea.app.ui.motion.LocalAppMotion.current.enabled) Modifier.animateItem() else Modifier,
+                            state = dismissState,
+                            backgroundContent = {
+                                Box(
+                                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
+                                    contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = t("Supprimer"), tint = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            },
+                        ) {
+                            HistoryEntry(
+                                style = cardStyle,
+                                title = item.title,
+                                episode = item.episodeLabel,
+                                poster = item.poster,
+                                position = dev.endlesssea.app.ui.player.themes.fmtTime(entry.positionMs),
+                                duration = dev.endlesssea.app.ui.player.themes.fmtTime(entry.durationMs),
+                                progress = if (entry.durationMs > 0L) entry.positionMs.toFloat() / entry.durationMs else 0f,
+                                watched = entry.watched,
+                                timeLabel = item.timeLabel,
+                                seriesSummary = if (groupMode == HistoryGroupMode.BY_SERIES) {
+                                    "${item.episodeCount} ${t("épisode(s)")} · ${item.watchedCount} ${t("vu(s)")}"
+                                } else null,
+                                onOpen = if (entry.mediaId.isNotBlank() && !entry.mediaId.startsWith("local:")) {
+                                    { onMediaClick(entry.mediaId) }
+                                } else null,
+                                onDelete = { pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) } },
+                                onDeleteSeries = if (entry.mediaId.isNotBlank()) {
+                                    { pending = "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) } }
+                                } else null,
+                            )
+                        }
+                    }
                 }
-                false
-            })
-            SwipeToDismissBox(
-                modifier = if (dev.endlesssea.app.ui.motion.LocalAppMotion.current.enabled) Modifier.animateItem() else Modifier,
-                state = dismissState, backgroundContent = {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(16.dp),
-                    contentAlignment = if (dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd) {
-                    Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = MaterialTheme.colorScheme.onErrorContainer)
+            }
+
+            if (remainingCount > 0) {
+                item(key = "history_load_more") {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(12.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "${visibleItems.size} / ${filteredItems.size} ${t("affichées")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { visibleLimit += HISTORY_PAGE_STEP },
+                                    modifier = Modifier.testTag("history_show_more"),
+                                ) { Text("+${minOf(HISTORY_PAGE_STEP, remainingCount)}") }
+                                FilledTonalButton(
+                                    onClick = { visibleLimit = filteredItems.size },
+                                    modifier = Modifier.testTag("history_show_all"),
+                                ) { Text(t("Tout")) }
+                            }
+                        }
+                    }
                 }
-            }) {
-                HistoryEntry(
-                    style = cardStyle,
-                    title = titles[entry.mediaId] ?: "Vidéo locale",
-                    episode = entry.episodeId.substringAfterLast('/'),
-                    poster = posters[entry.mediaId],
-                    position = dev.endlesssea.app.ui.player.themes.fmtTime(entry.positionMs),
-                    duration = dev.endlesssea.app.ui.player.themes.fmtTime(entry.durationMs),
-                    progress = if (entry.durationMs > 0L) entry.positionMs.toFloat() / entry.durationMs else 0f,
-                    onDelete = { pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) } },
-                    onDeleteSeries = if (entry.mediaId.isNotBlank()) {
-                        { pending = "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) } }
-                    } else null,
-                )
             }
         }
-    }
     }
     pending?.let { (label, action) ->
         AlertDialog(
@@ -279,13 +568,20 @@ private fun HistoryEntry(
     position: String,
     duration: String,
     progress: Float,
+    watched: Boolean,
+    timeLabel: String,
+    seriesSummary: String?,
+    onOpen: (() -> Unit)?,
     onDelete: () -> Unit,
     onDeleteSeries: (() -> Unit)?,
 ) {
     val bootiful = style == "bootiful"
     val shape = RoundedCornerShape(16.dp)
+    val pct = (progress * 100f).toInt().coerceIn(0, 100)
     GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
         cornerRadius = if (bootiful) 20.dp else 18.dp,
         contentPadding = PaddingValues(if (bootiful) 10.dp else 12.dp),
     ) {
@@ -302,6 +598,19 @@ private fun HistoryEntry(
                             contentDescription = title,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (watched) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    ) {
+                        Text(
+                            if (watched) t("Vu") else "$pct%",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (watched) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Box(
@@ -322,9 +631,38 @@ private fun HistoryEntry(
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (watched) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    t("Vu"),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
                     Text(episode, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("$position / $duration", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (!seriesSummary.isNullOrBlank()) {
+                        Text(seriesSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    Text(
+                        listOfNotNull("$position / $duration ($pct%)", timeLabel.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     if (!bootiful && progress > 0f) {
                         Box(
                             Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp)
@@ -339,6 +677,7 @@ private fun HistoryEntry(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDelete) { Text(t("Supprimer")) }
                 if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
+                if (onOpen != null) TextButton(onClick = onOpen) { Text(t("Ouvrir")) }
             }
         }
     }

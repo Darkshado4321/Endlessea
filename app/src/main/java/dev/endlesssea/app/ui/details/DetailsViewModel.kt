@@ -138,12 +138,20 @@ class DetailsViewModel @Inject constructor(
     val serverRanks = prefs.serverRanks
     val preferredAudioLanguage = prefs.preferredAudioLang
     val preferredPlaybackQuality = prefs.preferredPlaybackQuality
+    val scheduleStartHour = prefs.net.downloadScheduleStartHour
+    val scheduleEndHour = prefs.net.downloadScheduleEndHour
     fun saveServerOrder(order: List<String>) = prefs.setServerOrder(order)
     fun saveServerRanks(ranks: Map<String, dev.endlesssea.app.downloads.ServerRank>) = prefs.setServerRanks(ranks)
     fun saveLanguagePriority(order: List<String>) = prefs.setLanguagePriority(order)
     fun rememberSources(names: List<String>) = prefs.rememberSources(names)
     val sourcePriority = prefs.sourcePriority
     val languagePriority = prefs.languagePriority
+    val downloadPriorityOrder = prefs.downloadPriorityOrder
+    val preferDirectDownload = prefs.preferDirectDownload
+    fun saveDownloadCriteria(ids: List<String>, preferDirect: Boolean) {
+        prefs.setDownloadPriorityOrder(ids)
+        prefs.setPreferDirectDownload(preferDirect)
+    }
     val uiState: StateFlow<DetailsUiState> = _uiState
     private val extrasClient = dev.endlesssea.app.tracking.TrackerHubClient(http)
     val insights = DetailInsights(http, context)
@@ -153,6 +161,8 @@ class DetailsViewModel @Inject constructor(
     /** Paquet d'extension associé (préfixe avant le premier « : »). */
     private val extensionId = mediaId.substringBefore(":")
     fun extensionPackage(): String = extensionId
+    private suspend fun isSourceNsfw(): Boolean =
+        if (isLocal) false else runCatching { registry.isNsfw(extensionId) }.getOrDefault(false)
     private val sourceNameFallback = extensionId.substringAfterLast('.').ifBlank { "Source" }
     val sourceNameState = MutableStateFlow(sourceNameFallback)
     val sourceName: String get() = sourceNameState.value
@@ -732,6 +742,7 @@ class DetailsViewModel @Inject constructor(
         }
         if (needed.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            val sourceNsfw = isSourceNsfw()
             val extra = runCatching {
                 sharedExtractors.resolveMissingResources(
                     sourceExtId = extensionId,
@@ -741,6 +752,7 @@ class DetailsViewModel @Inject constructor(
                         mediaType = details.type,
                         needed = needed,
                     ),
+                    allowNsfw = sourceNsfw,
                 )
             }.getOrNull() ?: return@launch
             val current = _uiState.value.details ?: return@launch
@@ -1247,6 +1259,7 @@ class DetailsViewModel @Inject constructor(
         }
         linkJobs[episode.id] = viewModelScope.launch {
             val startedAt = System.currentTimeMillis()
+            val sourceNsfw = isSourceNsfw()
             val collected = mutableListOf<VideoLink>()
             val failure = runCatching {
                 dev.endlesssea.app.withCaptchaRetry {
@@ -1256,6 +1269,7 @@ class DetailsViewModel @Inject constructor(
                                 .linksFlowCompat(
                                     LinkRequest(episode = episode, mediaId = mediaId),
                                     sharedExtractors = sharedExtractors,
+                                    allowNsfw = sourceNsfw,
                                 )
                                 .collect { link ->
                                     if (linkGeneration[episode.id] != generation) return@collect
@@ -1292,11 +1306,12 @@ class DetailsViewModel @Inject constructor(
                             needed = needed,
                             hintUrl = episode.data ?: episode.id,
                         ),
+                        allowNsfw = sourceNsfw,
                     )
                 }.getOrNull()
                 if (extra != null) {
                     if (needStream && extra.links.isNotEmpty()) {
-                        val expanded = sharedExtractors.expandLinks(extra.links)
+                        val expanded = sharedExtractors.expandLinks(extra.links, allowNsfw = sourceNsfw)
                         expanded.forEach { link ->
                             if (collected.none { it.url == link.url }) collected += link
                         }
@@ -1351,30 +1366,12 @@ class DetailsViewModel @Inject constructor(
     /** §fiche-serveurs : priorité des serveurs configurée par l'utilisateur (réglages). */
     fun serverPriority(): List<String> = prefs.serverOrder.value
 
-    /** Priorise la langue préférée, le serveur mémorisé puis la qualité visée. */
+    /** Priorise selon le profil utilisateur unifié (critères, langue, serveur, qualité et santé). */
     private fun orderByLangPref(links: List<VideoLink>): List<VideoLink> {
         if (links.size < 2) return links
-        val language = prefs.titleAudio(mediaId) ?: prefs.preferredAudioLang.value
-        val quality = prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value
-        val servers = prefs.sourcePriority.value + prefs.serverOrder.value
-        val languages = prefs.languagePriority.value
-        val rememberedServer = prefs.rememberedServer(mediaId)
-        val rememberedAudio = prefs.rememberedAudio(mediaId)
-        fun serverRank(name: String): Int =
-            servers.indexOfFirst { it.equals(name, ignoreCase = true) }.let { if (it < 0) Int.MAX_VALUE else it }
-        fun languageRank(link: VideoLink): Int {
-            val index = languages.indexOfFirst { it.equals(link.audioLang.name, true) }
-            return if (index < 0) languages.size else index
-        }
-        return links.sortedWith(
-            compareBy<VideoLink> { if (rememberedAudio != null && it.audioLang.name == rememberedAudio) 0 else 1 }
-                .thenBy { if (language == "auto" || language == "all" || it.audioLang.iso == language || it.audioLang.name.equals(language, true)) 0 else 1 }
-                .thenBy { languageRank(it) }
-                .thenBy { if (rememberedServer != null && it.server.equals(rememberedServer, true)) 0 else 1 }
-                .thenBy { serverRank(it.server) }
-                .thenBy { playbackQualityRank(it.quality, quality) }
-                .thenBy { if (it.streamType == dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE) 0 else 1 }
-                .thenBy { if (it.streamType == dev.endlesssea.extensions.api.model.StreamType.EMBED) 1 else 0 },
+        return dev.endlesssea.app.downloads.SourcePriorityEngine.rankForPlayback(
+            links = links,
+            config = prefs.buildPriorityConfig(mediaId),
         )
     }
 
@@ -1497,6 +1494,8 @@ class DetailsViewModel @Inject constructor(
         playEpisode(episode, onReady = onReady)
     }
 
+    fun currentScore(): Int = insights.score(mediaId)
+
     fun setLocalScore(score: Int) = viewModelScope.launch {
         val saved = insights.setScore(mediaId, score) ?: run {
             _uiState.update { it.copy(message = "La note est gardée dès qu'un titre public est reconnu.") }
@@ -1513,11 +1512,24 @@ class DetailsViewModel @Inject constructor(
 
     fun enqueueAllAudio(episode: Episode, scheduleOffPeak: Boolean = false) = viewModelScope.launch {
         val links = _uiState.value.linksByEpisode[episode.id].orEmpty().ifEmpty { resolveBatchLinks(episode) }
+        val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            prefs.downloadPriorityOrder.value,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+        )
         val chosen = links.filter {
-            it.streamType == dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE ||
-                it.streamType == dev.endlesssea.extensions.api.model.StreamType.HLS ||
-                it.streamType == dev.endlesssea.extensions.api.model.StreamType.DASH
-        }.groupBy { it.audioLang }.mapNotNull { (_, group) -> group.maxByOrNull { it.quality.pixels } }
+            dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it)
+        }.groupBy { it.audioLang }.mapNotNull { (_, group) ->
+            selectBatchDownload(
+                links = group,
+                priority = prefs.sourcePriority.value + prefs.serverOrder.value,
+                preferredQuality = prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value,
+                preferredLanguage = prefs.titleAudio(mediaId) ?: prefs.preferredAudioLang.value,
+                serverRanks = prefs.serverRanks.value,
+                languageOrder = prefs.languagePriority.value,
+                downloadCriteria = criteria,
+                preferDirectDownloads = prefs.preferDirectDownload.value,
+            ) ?: group.maxByOrNull { it.quality.pixels }
+        }
         if (chosen.isEmpty()) {
             _uiState.update { it.copy(message = "Aucune langue téléchargeable") }
             return@launch
@@ -1534,11 +1546,19 @@ class DetailsViewModel @Inject constructor(
         val next = episodes.getOrNull(episodes.indexOfFirst { it.id == current.id } + 1) ?: return
         if (downloadedFor(next.id) != null) return
         viewModelScope.launch {
+            val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+                prefs.downloadPriorityOrder.value,
+                dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+            )
             val best = selectBatchDownload(
-                resolveBatchLinks(next), prefs.sourcePriority.value + prefs.serverOrder.value, emptySet(), null, null,
-                prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value,
-                prefs.titleAudio(mediaId) ?: prefs.preferredAudioLang.value,
+                links = resolveBatchLinks(next),
+                priority = prefs.sourcePriority.value + prefs.serverOrder.value,
+                preferredQuality = prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value,
+                preferredLanguage = prefs.titleAudio(mediaId) ?: prefs.preferredAudioLang.value,
+                serverRanks = prefs.serverRanks.value,
                 languageOrder = prefs.languagePriority.value,
+                downloadCriteria = criteria,
+                preferDirectDownloads = prefs.preferDirectDownload.value,
             ) ?: return@launch
             enqueueAndWait(next, best)
             _uiState.update { it.copy(message = "Prochain épisode préchargé en Wi-Fi") }
@@ -1599,11 +1619,13 @@ class DetailsViewModel @Inject constructor(
             } else {
                 _uiState.value.linksByEpisode[id] ?: withContext(Dispatchers.IO) {
                     val out = mutableListOf<VideoLink>()
+                    val sourceNsfw = isSourceNsfw()
                     runCatching {
                         registry.instance(extensionId)
                             .linksFlowCompat(
                                 LinkRequest(episode = ep, mediaId = mediaId),
                                 sharedExtractors = sharedExtractors,
+                                allowNsfw = sourceNsfw,
                             )
                             .collect { out += it }
                     }
@@ -1692,13 +1714,15 @@ class DetailsViewModel @Inject constructor(
             _uiState.value.linksByEpisode[episode.id]?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         val links = mutableListOf<VideoLink>()
+        val sourceNsfw = isSourceNsfw()
         dev.endlesssea.app.withCaptchaRetry {
-            withTimeoutOrNull(90_000) {
+            withTimeoutOrNull(45_000) {
                 withContext(Dispatchers.IO) {
                     registry.instance(extensionId)
                         .linksFlowCompat(
                             LinkRequest(episode = episode, mediaId = mediaId),
                             sharedExtractors = sharedExtractors,
+                            allowNsfw = sourceNsfw,
                         )
                         .collect { link -> if (links.none { it.url == link.url }) links += link }
                 }
@@ -1719,25 +1743,74 @@ class DetailsViewModel @Inject constructor(
                             needed = setOf(dev.endlesssea.extensions.api.model.ResourceKind.STREAM),
                             hintUrl = episode.data ?: episode.id,
                         ),
+                        allowNsfw = sourceNsfw,
                     )
                 }.getOrNull()
                 if (extra != null && extra.links.isNotEmpty()) {
-                    sharedExtractors.expandLinks(extra.links).forEach { link ->
+                    sharedExtractors.expandLinks(extra.links, allowNsfw = sourceNsfw).forEach { link ->
                         if (links.none { it.url == link.url }) links += link
                     }
                 }
             }
         }
-        val resolved = links.distinctBy { Triple(it.url, it.audioLang, it.quality) }
-        if (resolved.isNotEmpty()) _uiState.update {
-            it.copy(linksByEpisode = it.linksByEpisode + (episode.id to resolved))
+        val expanded = upgradeEmbedsForDownload(links, sourceNsfw)
+        val resolved = orderByLangPref(expanded.distinctBy { Triple(it.url, it.audioLang, it.quality) })
+        if (resolved.isNotEmpty()) {
+            _uiState.update { it.copy(linksByEpisode = it.linksByEpisode + (episode.id to resolved)) }
         }
         return resolved
     }
 
+    /** Tente d'extraire des flux directs (.m3u8/.mp4/.mpd) à partir d'embeds ou pages quand aucun lien direct n'existe. */
+    private suspend fun upgradeEmbedsForDownload(raw: List<VideoLink>, sourceNsfw: Boolean): List<VideoLink> {
+        if (raw.isEmpty() || raw.any { dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it) }) {
+            return raw
+        }
+        val out = raw.toMutableList()
+        val embeds = raw.filter {
+            it.streamType == dev.endlesssea.extensions.api.model.StreamType.EMBED &&
+                (it.url.startsWith("http://", true) || it.url.startsWith("https://", true))
+        }.take(3)
+        for (embed in embeds) {
+            val referer = embed.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+            val fromExtractors = runCatching {
+                sharedExtractors.resolveEmbed(embed.url, referer, allowNsfw = sourceNsfw)
+            }.getOrDefault(emptyList())
+            val directFromExt = fromExtractors.filter {
+                dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it)
+            }.map { extracted ->
+                extracted.copy(
+                    server = extracted.server.ifBlank { embed.server },
+                    audioLang = if (extracted.audioLang == dev.endlesssea.extensions.api.model.AudioLang.OTHER) embed.audioLang else extracted.audioLang,
+                    subtitles = (extracted.subtitles + embed.subtitles).distinctBy { it.url },
+                )
+            }
+            if (directFromExt.isNotEmpty()) {
+                directFromExt.forEach { d -> if (out.none { it.url == d.url }) out += d }
+                break
+            }
+            val sniffed = dev.endlesssea.app.downloads.HeadlessStreamSniffer.sniff(
+                context = context,
+                pageUrl = embed.url,
+                initialHeaders = embed.headers,
+            )
+            if (sniffed != null) {
+                val streamType = when (sniffed.streamKind) {
+                    "HLS" -> dev.endlesssea.extensions.api.model.StreamType.HLS
+                    "DASH" -> dev.endlesssea.extensions.api.model.StreamType.DASH
+                    else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
+                }
+                val upgraded = embed.copy(url = sniffed.url, streamType = streamType, headers = embed.headers + sniffed.headers)
+                if (out.none { it.url == upgraded.url }) out += upgraded
+                break
+            }
+        }
+        return out
+    }
+
     /**
-     * Dès qu'un lien téléchargeable arrive, on le prend. Les serveurs encore
-     * muets ne bloquent ni cet épisode ni les autres.
+     * Résolution en streaming : dès qu'un lien directement téléchargeable arrive, on le renvoie ;
+     * sinon les embeds/pages recueillis passent par les extracteurs + sniffer headless.
      */
     private suspend fun resolveUntilDownloadable(
         episode: Episode,
@@ -1747,38 +1820,70 @@ class DetailsViewModel @Inject constructor(
         quality: dev.endlesssea.extensions.api.model.Quality?,
         preferredQuality: String,
         preferredLanguage: String,
-    ): VideoLink? {
-        val collected = _uiState.value.linksByEpisode[episode.id].orEmpty().toMutableList()
-        fun distinct() = collected.distinctBy { Triple(it.url, it.audioLang, it.quality) }
-        fun pick(links: List<VideoLink>) = selectBatchDownload(
-            links, prefs.sourcePriority.value + serverPriority, excludedServers, language, quality, preferredQuality, preferredLanguage,
-            prefs.serverRanks.value, prefs.languagePriority.value,
+    ): List<VideoLink> {
+        val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            prefs.downloadPriorityOrder.value,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
         )
-        return dev.endlesssea.app.withCaptchaRetry {
-            var chosen: VideoLink? = null
-            withTimeoutOrNull(90_000) {
+        val combinedPriority = prefs.sourcePriority.value + serverPriority
+        fun candidates(links: List<VideoLink>, includeEmbeds: Boolean = false) = rankBatchDownloadCandidates(
+            links = links,
+            priority = combinedPriority,
+            excluded = excludedServers,
+            language = language,
+            quality = quality,
+            preferredQuality = preferredQuality,
+            preferredLanguage = preferredLanguage,
+            serverRanks = prefs.serverRanks.value,
+            languageOrder = prefs.languagePriority.value,
+            downloadCriteria = criteria,
+            preferDirectDownloads = prefs.preferDirectDownload.value,
+            includeEmbedsFallback = includeEmbeds,
+        )
+
+        val cached = _uiState.value.linksByEpisode[episode.id].orEmpty()
+        val cachedDirect = candidates(cached, includeEmbeds = false)
+        if (cachedDirect.isNotEmpty()) return cachedDirect
+
+        val collected = cached.toMutableList()
+        fun distinct() = collected.distinctBy { Triple(it.url, it.audioLang, it.quality) }
+        val sourceNsfw = isSourceNsfw()
+        dev.endlesssea.app.withCaptchaRetry {
+            var readyDirect: List<VideoLink> = emptyList()
+            withTimeoutOrNull(45_000) {
                 try {
                     registry.instance(extensionId)
                         .linksFlowCompat(
                             LinkRequest(episode = episode, mediaId = mediaId),
                             sharedExtractors = sharedExtractors,
+                            allowNsfw = sourceNsfw,
                         )
                         .collect { link ->
                             if (collected.none { it.url == link.url }) collected += link
                             val ready = distinct()
                             _uiState.update { it.copy(linksByEpisode = it.linksByEpisode + (episode.id to orderByLangPref(ready))) }
-                            val best = pick(ready)
-                            if (best != null) {
-                                chosen = best
+                            val direct = candidates(ready, includeEmbeds = false)
+                            if (direct.isNotEmpty()) {
+                                readyDirect = direct
                                 throw kotlinx.coroutines.CancellationException("link ready")
                             }
                         }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    if (chosen == null) throw cancelled
+                    if (readyDirect.isEmpty()) throw cancelled
                 }
-                chosen ?: pick(distinct())
-            } ?: chosen ?: pick(distinct())
+            }
         }
+
+        if (collected.isEmpty()) {
+            resolveBatchLinks(episode, ignoreCache = true).forEach { link ->
+                if (collected.none { it.url == link.url }) collected += link
+            }
+        }
+        val upgraded = upgradeEmbedsForDownload(distinct(), sourceNsfw)
+        if (upgraded.isNotEmpty()) {
+            _uiState.update { it.copy(linksByEpisode = it.linksByEpisode + (episode.id to orderByLangPref(upgraded))) }
+        }
+        return candidates(upgraded, includeEmbeds = true)
     }
 
     val batchScanProgress = MutableStateFlow<String?>(null)
@@ -1837,77 +1942,170 @@ class DetailsViewModel @Inject constructor(
     ) = viewModelScope.launch {
         if (_uiState.value.batchRunning || episodes.isEmpty()) return@launch
         batchScanJob?.cancel()
-        _uiState.update { it.copy(batchRunning = true, message = "Téléchargement des épisodes déjà prêts…") }
+        _uiState.update { it.copy(batchRunning = true, message = "Démarrage immédiat des épisodes prêts…") }
         val added = AtomicInteger()
         val streamOnly = AtomicInteger()
         val failed = AtomicInteger()
+        val alreadyThere = AtomicInteger()
         val preferredQuality = prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value
         val preferredLanguage = prefs.titleAudio(mediaId) ?: prefs.preferredAudioLang.value
         val ranks = prefs.serverRanks.value
-        val alreadyThere = java.util.concurrent.atomic.AtomicInteger()
+        val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            prefs.downloadPriorityOrder.value,
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+        )
+        val combinedPriority = prefs.sourcePriority.value + serverPriority
+        val preferDirect = prefs.preferDirectDownload.value
+
+        fun selectSingleCandidates(pool: List<VideoLink>, includeEmbeds: Boolean): List<VideoLink> =
+            rankBatchDownloadCandidates(
+                links = pool,
+                priority = combinedPriority,
+                excluded = excludedServers,
+                language = language,
+                quality = quality,
+                preferredQuality = preferredQuality,
+                preferredLanguage = preferredLanguage,
+                serverRanks = ranks,
+                languageOrder = prefs.languagePriority.value,
+                downloadCriteria = criteria,
+                preferDirectDownloads = preferDirect,
+                includeEmbedsFallback = includeEmbeds,
+            )
+
+        fun selectPerLang(pool: List<VideoLink>): List<VideoLink> = pool
+            .filter { dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it) }
+            .groupBy { it.audioLang }
+            .mapNotNull { (_, group) ->
+                selectBatchDownload(
+                    links = group,
+                    priority = combinedPriority,
+                    excluded = excludedServers,
+                    language = null,
+                    quality = quality,
+                    preferredQuality = preferredQuality,
+                    preferredLanguage = preferredLanguage,
+                    serverRanks = ranks,
+                    languageOrder = prefs.languagePriority.value,
+                    downloadCriteria = criteria,
+                    preferDirectDownloads = preferDirect,
+                ) ?: group.maxByOrNull { it.quality.pixels }
+            }
+
         try {
-            coroutineScope {
-                val gate = Semaphore(3)
-                episodes.map { episode ->
-                    async(Dispatchers.IO) {
-                        gate.withPermit {
-                            ensureActive()
-                            try {
-                                val already = downloadedFor(episode.id) != null
-                                if (already) resolveBatchLinks(episode, ignoreCache = true)
-                                val cached = _uiState.value.linksByEpisode[episode.id].orEmpty()
-                                if (already && !redownloadExisting) {
-                                    alreadyThere.incrementAndGet()
-                                } else if (allAudio) {
-                                    val pool = cached.ifEmpty { resolveBatchLinks(episode) }
-                                    val perLang = pool.filter {
-                                        it.streamType == dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE ||
-                                            it.streamType == dev.endlesssea.extensions.api.model.StreamType.HLS ||
-                                            it.streamType == dev.endlesssea.extensions.api.model.StreamType.DASH
-                                    }.groupBy { it.audioLang }.mapNotNull { (_, group) ->
-                                        selectBatchDownload(
-                                            group, prefs.sourcePriority.value + serverPriority, excludedServers, null, quality,
-                                            preferredQuality, preferredLanguage, ranks, prefs.languagePriority.value,
-                                        ) ?: group.maxByOrNull { it.quality.pixels }
-                                    }
-                                    if (perLang.isEmpty()) streamOnly.incrementAndGet()
-                                    else {
-                                        perLang.forEach { chosen ->
-                                            val name = enqueueAndWait(episode, chosen, scheduleOffPeak = scheduleOffPeak)
-                                            val count = added.incrementAndGet()
-                                            _uiState.update { it.copy(message = "$count téléchargement(s) · $name") }
-                                        }
-                                    }
-                                } else {
-                                    val immediate = selectBatchDownload(
-                                        cached, prefs.sourcePriority.value + serverPriority, excludedServers, language, quality,
-                                        preferredQuality, preferredLanguage, ranks, prefs.languagePriority.value,
-                                    )
-                                    val best = immediate ?: resolveUntilDownloadable(
-                                        episode, serverPriority, excludedServers, language, quality,
-                                        preferredQuality, preferredLanguage,
-                                    )
-                                    if (best == null) streamOnly.incrementAndGet()
-                                    else {
-                                        val name = enqueueAndWait(episode, best, scheduleOffPeak = scheduleOffPeak)
-                                        val count = added.incrementAndGet()
-                                        _uiState.update { it.copy(message = "$count téléchargement(s) lancé(s) · $name") }
-                                    }
-                                }
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { failed.incrementAndGet() }
-                        }
-                    }
-                }.forEach { job ->
-                    runCatching { job.await() }.onFailure { if (it is CancellationException) throw it }
+            // 1) Séparer immédiatement ce qui est déjà prêt de ce qui reste à résoudre.
+            val readyEpisodes = mutableListOf<Pair<Episode, List<VideoLink>>>()
+            val unresolvedEpisodes = mutableListOf<Episode>()
+            for (episode in episodes) {
+                val already = downloadedFor(episode.id) != null
+                if (already && !redownloadExisting) {
+                    alreadyThere.incrementAndGet()
+                    continue
+                }
+                val cached = _uiState.value.linksByEpisode[episode.id].orEmpty()
+                val readyLinks = if (allAudio) selectPerLang(cached) else selectSingleCandidates(cached, includeEmbeds = false).take(1)
+                if (readyLinks.isNotEmpty()) {
+                    readyEpisodes += episode to readyLinks
+                } else {
+                    unresolvedEpisodes += episode
                 }
             }
+
+            // 2) Phase 1 : lancer SANS ATTENDRE tous les épisodes déjà résolus !
+            for ((episode, pickedLinks) in readyEpisodes) {
+                ensureActive()
+                runCatching {
+                    pickedLinks.forEach { link ->
+                        val name = enqueueAndWait(episode, link, scheduleOffPeak = scheduleOffPeak)
+                        val count = added.incrementAndGet()
+                        _uiState.update { it.copy(message = "$count lancé(s) · $name") }
+                    }
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    failed.incrementAndGet()
+                }
+            }
+
+            if (unresolvedEpisodes.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        message = if (added.get() > 0) {
+                            "${added.get()} lancé(s) · résolution de ${unresolvedEpisodes.size} épisode(s) en cours…"
+                        } else {
+                            "Résolution de ${unresolvedEpisodes.size} épisode(s)…"
+                        },
+                    )
+                }
+                // 3) Phase 2 : résoudre et mettre en file chaque épisode restant au fur et à mesure, sans blocage global.
+                coroutineScope {
+                    val gate = Semaphore(3)
+                    unresolvedEpisodes.map { episode ->
+                        async(Dispatchers.IO) {
+                            gate.withPermit {
+                                ensureActive()
+                                try {
+                                    if (allAudio) {
+                                        val pool = resolveBatchLinks(episode)
+                                        val perLang = selectPerLang(pool).ifEmpty {
+                                            selectSingleCandidates(pool, includeEmbeds = true).take(1)
+                                        }
+                                        if (perLang.isEmpty()) {
+                                            streamOnly.incrementAndGet()
+                                        } else {
+                                            perLang.forEach { chosen ->
+                                                val name = enqueueAndWait(episode, chosen, scheduleOffPeak = scheduleOffPeak)
+                                                val count = added.incrementAndGet()
+                                                _uiState.update { it.copy(message = "$count lancé(s) · $name") }
+                                            }
+                                        }
+                                    } else {
+                                        val ranked = resolveUntilDownloadable(
+                                            episode = episode,
+                                            serverPriority = serverPriority,
+                                            excludedServers = excludedServers,
+                                            language = language,
+                                            quality = quality,
+                                            preferredQuality = preferredQuality,
+                                            preferredLanguage = preferredLanguage,
+                                        )
+                                        if (ranked.isEmpty()) {
+                                            streamOnly.incrementAndGet()
+                                        } else {
+                                            var enqueued = false
+                                            for (candidate in ranked.take(3)) {
+                                                val attempt = runCatching {
+                                                    val name = enqueueAndWait(episode, candidate, scheduleOffPeak = scheduleOffPeak)
+                                                    val count = added.incrementAndGet()
+                                                    _uiState.update { it.copy(message = "$count téléchargement(s) lancé(s) · $name") }
+                                                    enqueued = true
+                                                }
+                                                if (attempt.isSuccess) break
+                                                val err = attempt.exceptionOrNull()
+                                                if (err is CancellationException) throw err
+                                                dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(candidate.server)
+                                            }
+                                            if (!enqueued) failed.incrementAndGet()
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    failed.incrementAndGet()
+                                }
+                            }
+                        }
+                    }.forEach { job ->
+                        runCatching { job.await() }.onFailure { if (it is CancellationException) throw it }
+                    }
+                }
+            }
+
             val parts = buildList {
                 val n = added.get()
                 if (n > 0) add("$n téléchargement${if (n > 1) "s" else ""} ajouté${if (n > 1) "s" else ""}")
-                if (streamOnly.get() > 0) add("${streamOnly.get()} sans lien correspondant aux filtres")
+                if (streamOnly.get() > 0) add("${streamOnly.get()} sans lien téléchargeable")
                 if (failed.get() > 0) add("${failed.get()} sans réponse de la source")
-                if (alreadyThere.get() > 0) add("${alreadyThere.get()} déjà sur l'appareil, serveurs résolus")
+                if (alreadyThere.get() > 0) add("${alreadyThere.get()} déjà sur l'appareil")
             }
             _uiState.update {
                 it.copy(
@@ -1919,33 +2117,81 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun enqueueExtra(label: String, url: String) = viewModelScope.launch {
-        val direct = dev.endlesssea.app.downloads.ExtraFiles.mediaUrl(url)
-        if (direct == null) {
-            _uiState.value = _uiState.value.copy(message = "« $label » se lit dans l'application. Cette page ne donne pas de fichier.")
+        val trimmed = url.trim()
+        val direct = dev.endlesssea.app.downloads.ExtraFiles.mediaUrl(trimmed)
+        val resolvedLink = if (direct != null) {
+            val type = when (dev.endlesssea.app.downloads.ExtraFiles.streamType(direct)) {
+                "HLS" -> dev.endlesssea.extensions.api.model.StreamType.HLS
+                "DASH" -> dev.endlesssea.extensions.api.model.StreamType.DASH
+                else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
+            }
+            dev.endlesssea.extensions.api.model.VideoLink(
+                url = direct,
+                streamType = type,
+                quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
+                server = "Extra",
+            )
+        } else {
+            val sourceNsfw = isSourceNsfw()
+            val fromExtractors = runCatching {
+                sharedExtractors.resolveEmbed(trimmed, allowNsfw = sourceNsfw)
+            }.getOrDefault(emptyList())
+            val best = fromExtractors.firstOrNull {
+                it.streamType != dev.endlesssea.extensions.api.model.StreamType.EMBED
+            } ?: fromExtractors.firstOrNull()
+            when {
+                best != null -> best
+                trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) ->
+                    dev.endlesssea.extensions.api.model.VideoLink(
+                        url = trimmed,
+                        streamType = dev.endlesssea.extensions.api.model.StreamType.EMBED,
+                        quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
+                        server = "Extra",
+                    )
+                else -> null
+            }
+        }
+        if (resolvedLink == null) {
+            _uiState.value = _uiState.value.copy(message = "Lien invalide pour « $label ».")
             return@launch
         }
-        val type = when (dev.endlesssea.app.downloads.ExtraFiles.streamType(direct)) {
-            "HLS" -> dev.endlesssea.extensions.api.model.StreamType.HLS
-            "DASH" -> dev.endlesssea.extensions.api.model.StreamType.DASH
-            else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
-        }
         val episode = dev.endlesssea.extensions.api.model.Episode(
-            id = "extra:${direct.hashCode()}",
+            id = "extra:${resolvedLink.url.hashCode()}",
             number = 0f,
             title = label,
-            data = direct,
+            data = resolvedLink.url,
         )
-        val link = dev.endlesssea.extensions.api.model.VideoLink(
-            url = direct,
-            streamType = type,
-            quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
-            server = "Extra",
-        )
-        val fileName = runCatching { enqueueAndWait(episode, link) }.getOrElse { error ->
+        val fileName = runCatching { enqueueAndWait(episode, resolvedLink) }.getOrElse { error ->
             _uiState.value = _uiState.value.copy(message = error.message ?: "Téléchargement impossible")
             return@launch
         }
         _uiState.value = _uiState.value.copy(message = "Téléchargement ajouté : $fileName")
+    }
+
+    fun downloadEpisodeSubtitle(
+        episodeTitle: String,
+        track: dev.endlesssea.extensions.api.model.SubtitleTrack,
+        headers: Map<String, String> = emptyMap(),
+    ) = viewModelScope.launch {
+        val seriesTitle = _uiState.value.details?.title ?: mediaKey
+        _uiState.update { it.copy(message = "Téléchargement du sous-titre…") }
+        val result = dev.endlesssea.app.downloads.SubtitleDownloader.downloadSubtitleTrack(
+            context = context,
+            http = http,
+            storageRoot = prefs.storageRoot.value,
+            seriesTitle = seriesTitle,
+            episodeTitle = episodeTitle,
+            track = track,
+            headers = headers,
+        )
+        _uiState.update {
+            it.copy(
+                message = result.fold(
+                    onSuccess = { saved -> "Sous-titre enregistré : ${saved.fileName}" },
+                    onFailure = { err -> "Sous-titre impossible : ${err.message ?: "erreur"}" },
+                ),
+            )
+        }
     }
 
     fun enqueueThemeSongs() = viewModelScope.launch {

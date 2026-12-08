@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -148,6 +152,7 @@ fun HomeScreen(
                         onContinue = onContinue,
                         onOpenDetails = onOpenContinueDetails,
                         onDeleteHistory = viewModel::deleteHistoryEntry,
+                        onOpenHistory = sectionMenu.history,
                     )
                 }
             }
@@ -184,7 +189,14 @@ fun HomeScreen(
 
         if (providerSheetOpen) {
             ModalBottomSheet(onDismissRequest = { providerSheetOpen = false }) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp),
+                ) {
                     Text(t("Choisir le fournisseur"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
                         t("Quelle source alimente l'accueil « à la une » ?"),

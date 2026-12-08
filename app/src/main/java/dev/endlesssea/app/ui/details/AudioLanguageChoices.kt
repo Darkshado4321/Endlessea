@@ -20,6 +20,11 @@ object AudioLanguageChoices {
         "zh" to "ZH",
         "ko" to "KO",
         "ru" to "RU",
+        "pl" to "PL",
+        "tr" to "TR",
+        "nl" to "NL",
+        "hi" to "HI",
+        "id" to "ID",
         "multi" to "Multi",
     )
     val keys = preferred.map { it.first }.toSet()

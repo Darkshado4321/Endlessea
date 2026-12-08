@@ -35,6 +35,7 @@ class SharedExtractorRegistryTest {
         id: String,
         extractors: List<ExtractorApi> = emptyList(),
         missingResult: MissingResourceResult? = null,
+        nsfw: Boolean = false,
     ): EsExtension = object : EsExtension {
         override val info = ExtensionInfo(
             id = id,
@@ -44,6 +45,7 @@ class SharedExtractorRegistryTest {
             languages = listOf("fr"),
             types = setOf(MediaType.ANIME),
             permissions = emptySet(),
+            nsfw = nsfw,
         )
         override suspend fun search(query: String, page: Int, filters: FilterSet) = PagedResult<SearchItem>(emptyList(), page, false)
         override suspend fun load(url: String) = MediaDetails(id = url, url = url, title = "Stub", type = MediaType.ANIME)
@@ -186,5 +188,46 @@ class SharedExtractorRegistryTest {
         val resolved = registry.resolveEmbed("https://jsonhost.test/embed/42")
         assertThat(resolved).hasSize(1)
         assertThat(resolved.single().url).isEqualTo("https://media.jsonhost.test/720p.mp4")
+    }
+
+    @Test
+    fun nsfwExtensionNeverContributesServersOrExtractorsToNonNsfwSource(): Unit = runBlocking {
+        val sfwSource = stubExtension("sfw.source", nsfw = false)
+        val nsfwExtractor = object : ExtractorApi() {
+            override val name = "NsfwHost"
+            override val mainUrl = "https://sharedhost.test"
+            override val priority = 99
+            override val requiresReferer = false
+            override suspend fun getUrl(url: String, referer: String?, subtitleCallback: (SubtitleTrack) -> Unit, callback: (VideoLink) -> Unit) =
+                listOf(VideoLink("https://nsfw.cdn.test/video.mp4", StreamType.DIRECT_FILE, Quality.Q1080, "NsfwServer"))
+        }
+        val nsfwContrib = stubExtension(
+            id = "nsfw.source",
+            nsfw = true,
+            extractors = listOf(nsfwExtractor),
+            missingResult = MissingResourceResult(
+                links = listOf(VideoLink("https://nsfw.cdn.test/fallback.mp4", StreamType.DIRECT_FILE, Quality.Q1080, "NsfwSourceServer")),
+                subtitles = listOf(SubtitleTrack("https://nsfw.cdn.test/sub.vtt", "fr", format = SubtitleFormat.VTT)),
+            ),
+        )
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("SFW" to sfwSource, "NSFW" to nsfwContrib) },
+        )
+
+        val missing = registry.resolveMissingResources(
+            sourceExtId = "sfw.source",
+            request = MissingResourceRequest(
+                title = "Anime Famille",
+                needed = setOf(ResourceKind.STREAM, ResourceKind.SUBTITLE),
+            ),
+            allowNsfw = true,
+        )
+        assertThat(missing).isNull()
+
+        val sfwResolved = registry.resolveEmbed("https://sharedhost.test/e/1", allowNsfw = false)
+        assertThat(sfwResolved).isEmpty()
+
+        val nsfwResolved = registry.resolveEmbed("https://sharedhost.test/e/1", allowNsfw = true)
+        assertThat(nsfwResolved.single().server).isEqualTo("NsfwServer")
     }
 }

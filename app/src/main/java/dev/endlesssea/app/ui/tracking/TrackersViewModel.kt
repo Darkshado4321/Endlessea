@@ -1,9 +1,13 @@
 package dev.endlesssea.app.ui.tracking
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.app.di.AppPrefs
+import dev.endlesssea.app.tracking.PendingTrackerOAuth
+import dev.endlesssea.app.tracking.TrackerOAuthCoordinator
 import dev.endlesssea.app.tracking.TrackerRegistry
 import dev.endlesssea.app.tracking.TrackerRepository
 import dev.endlesssea.data.db.TrackerAccountEntity
@@ -34,6 +38,7 @@ data class TrackersUiState(
 class TrackersViewModel @Inject constructor(
     private val repo: TrackerRepository,
     private val prefs: AppPrefs,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TrackersUiState())
@@ -56,6 +61,16 @@ class TrackersViewModel @Inject constructor(
         }
         viewModelScope.launch {
             prefs.metadataLanguage.collect { v -> _uiState.value = _uiState.value.copy(metadataLanguage = v) }
+        }
+        viewModelScope.launch {
+            TrackerOAuthCoordinator.results.collect { ev ->
+                _uiState.value = _uiState.value.copy(
+                    busy = false,
+                    editing = if (!ev.isError) null else _uiState.value.editing,
+                    notice = ev.message,
+                    isErrorNotice = ev.isError,
+                )
+            }
         }
         viewModelScope.launch {
             val count = runCatching { repo.syncPending() }.getOrDefault(0)
@@ -162,6 +177,26 @@ class TrackersViewModel @Inject constructor(
         }
     }
 
+    fun savePendingOAuth(
+        service: String,
+        clientId: String,
+        clientSecret: String = "",
+        codeVerifier: String = "",
+        redirectUri: String = TrackerOAuthCoordinator.redirectUriFor(service),
+    ) {
+        if (clientId.isNotBlank()) prefs.setTrackerClientId(service, clientId.trim())
+        TrackerOAuthCoordinator.savePending(
+            context,
+            PendingTrackerOAuth(
+                service = service,
+                clientId = clientId.trim(),
+                clientSecret = clientSecret.trim(),
+                codeVerifier = codeVerifier,
+                redirectUri = redirectUri.trim(),
+            ),
+        )
+    }
+
     fun connectMalPkce(clientId: String, code: String, codeVerifier: String, redirectUri: String?) {
         viewModelScope.launch {
             prefs.setTrackerClientId("MAL", clientId.trim())
@@ -176,6 +211,59 @@ class TrackersViewModel @Inject constructor(
                 } else {
                     res.exceptionOrNull()?.message ?: "Échec de l'échange OAuth2 PKCE MyAnimeList."
                 },
+                isErrorNotice = name == null,
+            )
+            if (name != null) repo.syncPending()
+        }
+    }
+
+    fun loginKitsu(username: String, password: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(busy = true, notice = "Connexion à Kitsu…", isErrorNotice = false)
+            val res = repo.loginKitsuPassword(username, password)
+            val name = res.getOrNull()
+            _uiState.value = _uiState.value.copy(
+                busy = false,
+                editing = if (name == null) "KITSU" else null,
+                notice = if (name != null) {
+                    "Kitsu connecté en tant que $name."
+                } else {
+                    res.exceptionOrNull()?.message ?: "Connexion Kitsu impossible."
+                },
+                isErrorNotice = name == null,
+            )
+            if (name != null) repo.syncPending()
+        }
+    }
+
+    fun connectShikimoriOAuth(clientId: String, clientSecret: String, code: String, redirectUri: String) {
+        viewModelScope.launch {
+            if (clientId.isNotBlank()) prefs.setTrackerClientId("SHIKIMORI", clientId.trim())
+            _uiState.value = _uiState.value.copy(busy = true, notice = "Échange du code Shikimori…", isErrorNotice = false)
+            val res = repo.exchangeShikimoriCode(clientId, clientSecret, code, redirectUri)
+            val name = res.getOrNull()
+            _uiState.value = _uiState.value.copy(
+                busy = false,
+                editing = if (name == null) "SHIKIMORI" else null,
+                notice = if (name != null) "Shikimori connecté en tant que $name."
+                else res.exceptionOrNull()?.message ?: "Connexion Shikimori impossible.",
+                isErrorNotice = name == null,
+            )
+            if (name != null) repo.syncPending()
+        }
+    }
+
+    fun connectTraktOAuth(clientId: String, clientSecret: String, code: String, redirectUri: String) {
+        viewModelScope.launch {
+            if (clientId.isNotBlank()) prefs.setTrackerClientId("TRAKT", clientId.trim())
+            _uiState.value = _uiState.value.copy(busy = true, notice = "Échange du code Trakt…", isErrorNotice = false)
+            val res = repo.exchangeTraktCode(clientId, clientSecret, code, redirectUri)
+            val name = res.getOrNull()
+            _uiState.value = _uiState.value.copy(
+                busy = false,
+                editing = if (name == null) "TRAKT" else null,
+                notice = if (name != null) "Trakt connecté en tant que $name."
+                else res.exceptionOrNull()?.message ?: "Connexion Trakt impossible.",
                 isErrorNotice = name == null,
             )
             if (name != null) repo.syncPending()

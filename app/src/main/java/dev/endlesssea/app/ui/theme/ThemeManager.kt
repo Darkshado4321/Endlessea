@@ -22,14 +22,14 @@ import javax.inject.Singleton
 data class CustomUserTheme(
     val id: String,
     val name: String,
-    val themeMode: Int = AppPrefs.THEME_AMOLED,
+    val themeMode: Int = AppPrefs.THEME_SYSTEM,
     val dynamicColor: Boolean = false,
     val accentKey: String = AppPrefs.DEFAULT_ACCENT,
     val customAccentArgb: Long? = null,
     val paletteId: String = "mer",
     val paletteStyle: PaletteStyle = PaletteStyle.TONAL_SPOT,
     val contrastLevel: ThemeContrastLevel = ThemeContrastLevel.STANDARD,
-    val uiBrightness: Int = 10,
+    val uiBrightness: Int = 18,
     val textOutline: Boolean = true,
     val fontId: String = "system",
 ) {
@@ -126,7 +126,7 @@ class ThemeManager internal constructor(
             AppPrefs.THEME_LIGHT
         } else {
             preferredDarkMode.value.takeIf { it == AppPrefs.THEME_DARK || it == AppPrefs.THEME_AMOLED }
-                ?: AppPrefs.THEME_AMOLED
+                ?: AppPrefs.THEME_DARK
         }
         setThemeMode(nextMode)
         return nextMode
@@ -237,7 +237,7 @@ class ThemeManager internal constructor(
                 CustomUserTheme(
                     id = id,
                     name = name,
-                    themeMode = o.optInt("themeMode", AppPrefs.THEME_AMOLED)
+                    themeMode = o.optInt("themeMode", AppPrefs.THEME_SYSTEM)
                         .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),
                     dynamicColor = o.optBoolean("dynamicColor", false),
                     accentKey = o.optString("accentKey", AppPrefs.DEFAULT_ACCENT),
@@ -245,7 +245,7 @@ class ThemeManager internal constructor(
                     paletteId = AppPalettes.byId(o.optString("paletteId", "mer")).id,
                     paletteStyle = PaletteStyle.of(o.optString("paletteStyle")),
                     contrastLevel = ThemeContrastLevel.of(o.optString("contrastLevel")),
-                    uiBrightness = o.optInt("uiBrightness", 10).coerceIn(0, 40),
+                    uiBrightness = o.optInt("uiBrightness", 18).coerceIn(0, 40),
                     textOutline = o.optBoolean("textOutline", true),
                     fontId = o.optString("fontId", "system").ifBlank { "system" },
                 )

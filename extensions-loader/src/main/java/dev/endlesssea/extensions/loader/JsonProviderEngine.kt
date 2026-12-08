@@ -67,6 +67,7 @@ class JsonProviderEngine(
         val baseUrl: String = "",
         val permissions: List<String> = listOf("INTERNET"),
         val iconUrl: String? = null,
+        val nsfw: Boolean = false,
         val headers: Map<String, String> = emptyMap(),
     )
 
@@ -188,6 +189,7 @@ class JsonProviderEngine(
             permissions = rules.manifest.permissions.mapNotNull {
                 runCatching { dev.endlesssea.extensions.api.permission.ExtensionPermission.valueOf(it) }.getOrNull()
             }.toSet(),
+            nsfw = rules.manifest.nsfw,
             iconUrl = rules.manifest.iconUrl,
         )
 

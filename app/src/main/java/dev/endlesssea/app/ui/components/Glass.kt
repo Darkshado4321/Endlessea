@@ -29,28 +29,45 @@ import androidx.compose.ui.unit.dp
  * « Verre dépoli » à contraste garanti (Android 8+) :
  * voile opalescent calibré + reflet spéculaire + bord lumineux 1 dp afin que
  * les textes `onSurface` restent toujours nets en thème clair, sombre, bleu ou AMOLED.
+ * Respecte également le style d'interface M3 épuré / minimal lorsqu'il est choisi.
  */
 @Composable
 fun Modifier.glass(
     cornerRadius: Dp = 20.dp,
     dark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.45f,
+    scaleRadiusWithTuning: Boolean = true,
 ): Modifier {
-    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val radiusMult = UiTuning.radius.collectAsState().value
+    val effectiveRadius = if (scaleRadiusWithTuning) {
+        cornerRadius * radiusMult.coerceIn(0.2f, 3f)
+    } else {
+        cornerRadius
+    }
+    val shape: Shape = RoundedCornerShape(effectiveRadius)
+    val style = UiTuning.interfaceStyle.collectAsState().value
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+
+    if (style == "epure_m3") {
+        return this.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
+    }
+    if (style == "minimal") {
+        val tintAlpha = if (dark) 0.72f else 0.84f
+        return this.clip(shape).background(surfaceColor.copy(alpha = tintAlpha))
+    }
     if (!UiTuning.glassEnabled.collectAsState().value) {
-        return this.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+        return this.clip(shape).background(surfaceColor)
     }
     val overlay = UiTuning.glassOverlay.collectAsState().value / 100f
     val scrim = UiTuning.glassScrim.collectAsState().value / 100f
     val tintArgb = UiTuning.glassTint.collectAsState().value
     val liquid = (UiTuning.liquid.collectAsState().value / 100f).coerceIn(0f, 1f)
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
 
     return if (tintArgb != null) {
         val tint = Color(tintArgb)
         val veilColor = if (dark) {
             surfaceColor.copy(alpha = (0.74f + scrim * 0.18f).coerceIn(0.72f, 0.92f))
         } else {
-            Color.White.copy(alpha = (0.86f + scrim * 0.10f).coerceIn(0.84f, 0.96f))
+            surfaceColor.copy(alpha = (0.86f + scrim * 0.10f).coerceIn(0.84f, 0.96f))
         }
         val tintTop = if (dark) (0.14f + overlay * 0.35f).coerceIn(0.10f, 0.24f) else (0.08f + overlay * 0.20f).coerceIn(0.06f, 0.16f)
         val tintMid = tintTop * 0.48f
@@ -70,7 +87,7 @@ fun Modifier.glass(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = if (dark) 0.10f else 0.32f),
+                        Color.White.copy(alpha = if (dark) 0.10f else 0.24f),
                         Color.Transparent,
                     ),
                     start = Offset(0f, 0f),
@@ -88,12 +105,12 @@ fun Modifier.glass(
                 ),
             )
     } else {
-        val baseHi = if (dark) (overlay * 0.45f).coerceIn(0.04f, 0.14f) else (0.74f + overlay * 0.24f).coerceIn(0.72f, 0.92f)
-        val baseLo = if (dark) (baseHi * 0.35f) else (baseHi * 0.84f)
-        val veilAlpha = if (dark) (0.70f + scrim * 0.22f).coerceIn(0.68f, 0.90f) else 0.86f
+        val baseHi = if (dark) (overlay * 0.45f).coerceIn(0.04f, 0.14f) else (0.28f + overlay * 0.20f).coerceIn(0.24f, 0.45f)
+        val baseLo = if (dark) (baseHi * 0.35f) else (baseHi * 0.72f)
+        val veilAlpha = if (dark) (0.70f + scrim * 0.22f).coerceIn(0.68f, 0.90f) else 0.88f
         this
             .clip(shape)
-            .background(if (dark) surfaceColor.copy(alpha = veilAlpha) else Color.White.copy(alpha = veilAlpha))
+            .background(surfaceColor.copy(alpha = veilAlpha))
             .background(
                 Brush.verticalGradient(
                     listOf(Color.White.copy(alpha = baseHi), Color.White.copy(alpha = baseLo)),
@@ -101,7 +118,7 @@ fun Modifier.glass(
             )
             .background(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = if (dark) 0.12f * liquid else 0.20f * liquid), Color.Transparent),
+                    listOf(Color.White.copy(alpha = if (dark) 0.12f * liquid else 0.18f * liquid), Color.Transparent),
                     center = Offset(70f, 50f),
                     radius = 620f,
                 ),
@@ -109,7 +126,7 @@ fun Modifier.glass(
     }
 }
 
-/** Carte en verre : Surface translucide + bord lumineux + LocalContentColor garanti. */
+/** Carte en verre ou tonal M3 : Surface harmonisée + bordure optionnelle + LocalContentColor garanti. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -117,21 +134,31 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val style = UiTuning.interfaceStyle.collectAsState().value
     val radiusMult = UiTuning.radius.collectAsState().value
     val resolvedRadius = cornerRadius * radiusMult.coerceIn(0.2f, 3f)
     val shape = RoundedCornerShape(resolvedRadius)
     val tintArgb = UiTuning.glassTint.collectAsState().value
     val strength = UiTuning.borders.collectAsState().value / 100f
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val edgeColor = tintArgb?.let { Color(it) } ?: if (dark) Color.White else MaterialTheme.colorScheme.outline
-    val edge = edgeColor.copy(alpha = (if (dark) 0.34f else 0.30f) * strength)
+
+    val borderStroke = when (style) {
+        "epure_m3" -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        "minimal" -> if (strength <= 0.01f) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f * strength))
+        else -> {
+            val edgeColor = tintArgb?.let { Color(it) } ?: if (dark) Color.White else MaterialTheme.colorScheme.outline
+            val edge = edgeColor.copy(alpha = (if (dark) 0.34f else 0.30f) * strength)
+            if (strength <= 0.01f) null else BorderStroke(1.dp, edge)
+        }
+    }
+
     Surface(
-        modifier = modifier.glass(resolvedRadius, dark = dark),
+        modifier = modifier.glass(resolvedRadius, dark = dark, scaleRadiusWithTuning = false),
         shape = shape,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (strength <= 0.01f) null else BorderStroke(1.dp, edge),
-        tonalElevation = 0.dp,
+        border = borderStroke,
+        tonalElevation = if (style == "epure_m3") 2.dp else 0.dp,
         shadowElevation = 0.dp,
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {

@@ -242,7 +242,7 @@ internal fun LibrarySettingsContent(
             )
         }
 
-        SettingsSectionTitle("Fusion locale & en ligne (style Aniyomi)")
+        SettingsSectionTitle("Fusion locale & en ligne")
         SettingsGlassCard {
             SettingsSwitchRow(
                 title = "Fusionner local, téléchargements et en ligne",

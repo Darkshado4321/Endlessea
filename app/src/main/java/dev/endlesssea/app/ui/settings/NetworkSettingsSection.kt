@@ -79,8 +79,19 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
 
     var showShareDialog by remember { mutableStateOf(false) }
 
-    SettingsSectionTitle("Gardes batterie, contraintes WorkManager & horaires")
-    SettingsGlassCard {
+    val activeProfileLabel = dev.endlesssea.downloader.DownloadPowerProfile.entries
+        .firstOrNull { it.id == powerProfile }?.label ?: powerProfile
+    val wmSummary = buildString {
+        append(activeProfileLabel)
+        if (scheduleEnabled) append(" · ${startHour}h–${endHour}h")
+        if (preNextCount > 0) append(" · +$preNextCount suiv.")
+    }
+    SettingsExpandableCard(
+        title = "Batterie, WorkManager & planification",
+        subtitle = wmSummary,
+        tag = "settings_net_workmanager_card",
+        initiallyExpanded = true,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Profil d'énergie WorkManager"), style = MaterialTheme.typography.titleSmall)
             Text(
@@ -190,8 +201,17 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
         }
     }
 
-    SettingsSectionTitle("TorrServer, DHT & Proxy / User-Agent")
-    SettingsGlassCard {
+    val torrSummary = buildString {
+        append("Proxy : ${if (proxyType == "none") "Aucun" else proxyType.uppercase()}")
+        if (torrUrl.isNotBlank()) append(" · TorrServer actif")
+        if (customUa.isNotBlank()) append(" · User-Agent personnalisé")
+    }
+    SettingsExpandableCard(
+        title = "TorrServer, DHT & Proxy / User-Agent",
+        subtitle = torrSummary,
+        tag = "settings_net_proxy_card",
+        initiallyExpanded = torrUrl.isNotBlank() || proxyType != "none",
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = torrUrl,
@@ -246,8 +266,13 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
         }
     }
 
-    SettingsSectionTitle("Partages réseau (SMB / FTP / WebDAV) & Serveurs")
-    SettingsGlassCard {
+    val configuredServers = listOf(jellyUrl, seerrUrl, navidromeUrl, audiobookshelfUrl, syncplayServer).count { it.isNotBlank() }
+    SettingsExpandableCard(
+        title = "Partages réseau & serveurs médias",
+        subtitle = "${shares.size} partage(s) · $configuredServers serveur(s) configuré(s)",
+        tag = "settings_net_shares_card",
+        initiallyExpanded = shares.isNotEmpty() || configuredServers > 0,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shares.isEmpty()) {
                 Text(t("Aucun partage réseau configuré."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -62,6 +62,18 @@ class ExtensionRegistry(
         }
     }
 
+    suspend fun isNsfw(pkg: String): Boolean = withContext(Dispatchers.IO) {
+        val loadedNsfw = mutex.withLock { cache[pkg] }?.let { runCatching { it.info.nsfw }.getOrDefault(false) } ?: false
+        if (loadedNsfw) return@withContext true
+        val row = runCatching { extensionDao.byId(pkg) }.getOrNull()
+        val capNsfw = row?.capabilitiesJson?.contains("\"nsfw\":true", ignoreCase = true) == true
+        if (capNsfw) return@withContext true
+        if (row != null) {
+            return@withContext runCatching { instance(pkg).info.nsfw }.getOrDefault(false)
+        }
+        false
+    }
+
     suspend fun invalidate(pkg: String) {
         mutex.withLock { cache.remove(pkg) }
         onChangeListeners.forEach { it() }

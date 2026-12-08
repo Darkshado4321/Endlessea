@@ -5,36 +5,55 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.SafeAsyncImage
@@ -44,6 +63,9 @@ import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.local.LocalVideoThumbnail
 import dev.endlesssea.app.ui.motion.LocalAppMotion
 import dev.endlesssea.core.model.DownloadStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class DownloadRowUi(
     val id: String,
@@ -62,6 +84,9 @@ data class DownloadRowUi(
     val sourceUrl: String = "",
     val server: String = "",
     val quality: String = "",
+    val scheduledAtEpochMs: Long? = null,
+    val mediaId: String? = null,
+    val episodeId: String? = null,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -77,6 +102,8 @@ internal fun DownloadCard(
     onPlay: () -> Unit = {},
     onMove: () -> Unit = {},
     onExtractArchive: () -> Unit = {},
+    onUpdateLink: (String) -> Unit = {},
+    onRefreshLink: () -> Unit = {},
     onLongPress: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -87,40 +114,124 @@ internal fun DownloadCard(
         label = "downloadProgress",
     )
     val isArchive = row.title.endsWith(".zip", true) || row.title.endsWith(".cbz", true)
+    val isScheduled = row.scheduledAtEpochMs != null || row.error == "off_peak_wait"
+    var editLinkDialogOpen by remember(row.id) { mutableStateOf(false) }
+    var editedUrl by remember(row.id, row.sourceUrl) { mutableStateOf(row.sourceUrl) }
+
+    if (editLinkDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { editLinkDialogOpen = false },
+            title = { Text(t("Mettre à jour le lien"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        t("Remplacez l'URL expirée tout en conservant les octets déjà téléchargés."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = editedUrl,
+                        onValueChange = { editedUrl = it },
+                        singleLine = true,
+                        label = { Text(t("Nouvelle URL HTTP/HTTPS")) },
+                        modifier = Modifier.fillMaxWidth().testTag("download_edit_link_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        editLinkDialogOpen = false
+                        onUpdateLink(editedUrl.trim())
+                    },
+                    enabled = editedUrl.trim().startsWith("http", ignoreCase = true),
+                    modifier = Modifier.testTag("download_edit_link_confirm"),
+                ) { Text(t("Enregistrer & reprendre")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editLinkDialogOpen = false }) { Text(t("Annuler")) }
+            },
+        )
+    }
+
+    val (badgeText, badgeContainer, badgeContent) = when {
+        row.status == DownloadStatus.DOWNLOADING.name ->
+            Triple(t("En cours"), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+        isScheduled ->
+            Triple(
+                row.scheduledAtEpochMs?.let { t("Planifié · ${formatScheduleHour(it)}") } ?: t("Planifié"),
+                MaterialTheme.colorScheme.tertiaryContainer,
+                MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        row.status == DownloadStatus.FAILED.name ->
+            Triple(t("Échec"), MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+        row.status == DownloadStatus.COMPLETED.name ->
+            Triple(t("Terminé"), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+        row.status == DownloadStatus.PAUSED.name ->
+            Triple(t("En pause"), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        else ->
+            Triple(t(statusLabel(row.status)), MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onPlay, onLongClick = onLongPress),
-        cornerRadius = 18.dp,
-        contentPadding = PaddingValues(12.dp),
+            .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
+            .testTag("download_card_${row.id}"),
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!row.thumbUrl.isNullOrBlank()) {
                     SafeAsyncImage(
                         url = row.thumbUrl,
                         contentDescription = row.title,
-                        modifier = Modifier.size(72.dp, 48.dp).clip(RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(76.dp, 52.dp).clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Crop,
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                 } else if (row.targetUri.isNotBlank()) {
                     LocalVideoThumbnail(
                         uri = row.targetUri,
                         bytes = row.totalBytes,
-                        modifier = Modifier.size(72.dp, 48.dp).clip(RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(76.dp, 52.dp).clip(RoundedCornerShape(10.dp)),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(t(row.title), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            t(row.title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Surface(
+                            color = badgeContainer,
+                            contentColor = badgeContent,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     Text(
                         row.detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -136,7 +247,13 @@ internal fun DownloadCard(
                     DownloadStatus.DOWNLOADING.name, DownloadStatus.QUEUED.name ->
                         IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Pause, t("Pause")) }
                     DownloadStatus.PAUSED.name ->
-                        IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.PlayArrow, t("Reprendre")) }
+                        IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                if (isScheduled) Icons.Filled.Schedule else Icons.Filled.PlayArrow,
+                                t("Reprendre"),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     DownloadStatus.FAILED.name ->
                         IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.Refresh, t("Réessayer"), tint = MaterialTheme.colorScheme.error)
@@ -172,25 +289,70 @@ internal fun DownloadCard(
                 }
                 IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, t("Annuler")) }
             }
-            if (row.status == DownloadStatus.DOWNLOADING.name || row.status == DownloadStatus.QUEUED.name ||
+
+            if (row.status == DownloadStatus.DOWNLOADING.name ||
+                row.status == DownloadStatus.QUEUED.name ||
                 row.status == DownloadStatus.PAUSED.name ||
                 (row.status == DownloadStatus.FAILED.name && row.fraction > 0f)
             ) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { visualProgress.value }, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { visualProgress.value },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                    color = if (row.status == DownloadStatus.FAILED.name) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
                 Text(
                     row.progressLabel.ifBlank { statusLabel(row.status) },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (row.error != null) {
-                Text(row.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+
+            if (row.error != null && row.error != "off_peak_wait") {
+                val friendlyError = when (row.error) {
+                    "low_battery" -> t("En pause — batterie faible")
+                    else -> row.error
+                }
+                Text(friendlyError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+
+            if (row.status != DownloadStatus.COMPLETED.name) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AssistChip(
+                        onClick = onRefreshLink,
+                        modifier = Modifier.testTag("download_refresh_link_btn"),
+                        leadingIcon = {
+                            Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(t("Régénérer le lien"), maxLines = 1, softWrap = false) },
+                    )
+                    AssistChip(
+                        onClick = {
+                            editedUrl = row.sourceUrl
+                            editLinkDialogOpen = true
+                        },
+                        modifier = Modifier.testTag("download_edit_link_btn"),
+                        leadingIcon = {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(t("Mettre à jour le lien"), maxLines = 1, softWrap = false) },
+                    )
+                }
             }
         }
     }
 }
+
+private fun formatScheduleHour(epochMs: Long): String =
+    runCatching { SimpleDateFormat("HH'h'mm", Locale.FRANCE).format(Date(epochMs)) }.getOrDefault("--h--")
 
 private fun statusLabel(status: String) = when (status) {
     DownloadStatus.QUEUED.name -> "En file"

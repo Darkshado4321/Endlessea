@@ -3,8 +3,8 @@ package dev.endlesssea.app.ui.settings
 import java.text.Normalizer
 
 /**
- * Index de recherche individuel des paramètres (style recherche directe Aniyomi / CloudStream)
- * permettant de sauter directement vers la catégorie et l'onglet exacts d'un réglage.
+ * Index de recherche individuel des paramètres permettant de sauter directement
+ * vers la catégorie et l'onglet exacts d'un réglage.
  */
 data class SettingSearchEntry(
     val id: String,
@@ -25,7 +25,8 @@ object SettingsSearchIndex {
         SettingSearchEntry("bg_image", "Image d'arrière-plan & opacité", "Interface & Thème", "look", "look", "fond image background wallpaper dim"),
         SettingSearchEntry("font_id", "Police & contour des textes", "Interface & Thème", "look", "look", "police typographie outfit rubik lora contour"),
         SettingSearchEntry("floating_bar", "Barre de navigation flottante & onglets", "Interface & Thème", "look", "layout", "barre flottante onglet demarrage start tab"),
-        SettingSearchEntry("card_style", "Style des cartes, historique & carrousel", "Interface & Thème", "look", "layout", "carte saikou exotic bootiful carrousel pour vous"),
+        SettingSearchEntry("interface_style", "Style d'interface global (Endless Sea / Épuré M3 / Minimal)", "Interface & Thème", "look", "look", "style interface epure material 3 minimal sans encombrement"),
+        SettingSearchEntry("card_style", "Style des cartes, historique & carrousel", "Interface & Thème", "look", "layout", "carte portrait vitrine moderne affiche carrousel pour vous"),
         SettingSearchEntry("ui_language", "Langue de l'application", "Interface & Thème", "look", "language", "langue francais english espanol traduction"),
 
         // Player: lecture
@@ -54,7 +55,8 @@ object SettingsSearchIndex {
         SettingSearchEntry("playerflow", "PlayerFlow (interpolation FPS, OpenCL/Vulkan, tscale)", "Lecteur, HDR & Image", "playback", "extra", "playerflow interpolation 60fps 120fps tscale oversample"),
         SettingSearchEntry("ambient_mode", "Mode Ambiant (6 styles, profils & économie batterie)", "Lecteur, HDR & Image", "playback", "extra", "ambient mode ambiance lumiere bordures"),
         SettingSearchEntry("audio_eq_autoeq", "Audio Pro : EQ 7 bandes, Tone Pad, AutoEq, DRC, Spatializer", "Lecteur, HDR & Image", "playback", "extra", "audio equaliseur eq autoeq tone pad drc spatializer visualizer lrclib"),
-        SettingSearchEntry("player_hud_theme", "Apparence HUD (Classique / Glass / Glossy), 8 barres & Danmaku", "Lecteur, HDR & Image", "playback", "extra", "hud classic glass glossy seekbar danmaku capture player.conf input.conf"),
+        SettingSearchEntry("player_hud_theme", "Apparence HUD (Classique / Glass / Glossy / Pur), 8 barres & Danmaku", "Lecteur, HDR & Image", "playback", "extra", "hud classic glass glossy pur seekbar danmaku capture player.conf input.conf"),
+        SettingSearchEntry("hud_customization", "Opacité HUD, délai de masquage auto & mode compact", "Lecteur, HDR & Image", "playback", "extra", "hud opacite transparence autohide compact lecture vue"),
         SettingSearchEntry("subtitle_ass_providers", "Sous-titres ASS (5 modes), traduction auto & clés API", "Lecteur, HDR & Image", "playback", "extra", "sous titre ass override traduction wyzie opensubtitles subdl subsource betaseries"),
 
         // Player: langues
@@ -69,11 +71,11 @@ object SettingsSearchIndex {
         SettingSearchEntry("dl_media_servers", "Serveurs médias (Jellyfin, Seerr, Navidrome, Syncplay)", "Téléchargements & Réseau", "downloads", "downloads", "jellyfin seerr navidrome audiobookshelf syncplay"),
 
         // Library
-        SettingSearchEntry("lib_merge_aniyomi", "Fusion bibliothèque locale & en ligne (style Aniyomi)", "Bibliothèque & Historique", "library", "library", "fusion local en ligne aniyomi historique caches"),
+        SettingSearchEntry("lib_merge_local", "Fusion bibliothèque locale & en ligne", "Bibliothèque & Historique", "library", "library", "fusion local en ligne bibliotheque historique caches"),
         SettingSearchEntry("lib_genres_tmdb", "Genres, alertes de diffusion, suivi auto & TMDB", "Bibliothèque & Historique", "library", "library", "genre alerte airing tmdb statistique"),
 
         // External / Other doors
-        SettingSearchEntry("ext_cloudstream", "Catalogue d'extensions CloudStream & dépôts", "Extensions & Sources", "sources", "sources", "extension depot repo cloudstream mise a jour scraper"),
+        SettingSearchEntry("ext_catalog", "Catalogue d'extensions & dépôts", "Extensions & Sources", "sources", "sources", "extension depot repo mise a jour source"),
         SettingSearchEntry("trackers_11", "Trackers : LocalList, AniList, MAL, Kitsu, Trakt, TMDB…", "Comptes & suivi", "trackers", "trackers", "locallist anilist mal myanimelist kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb"),
         SettingSearchEntry("security_privacy", "Code PIN, blocage captures, contenu 18+, analytique Opt-In & reset", "Confidentialité & Maintenance", "data", "data", "pin verrouillage capture nsfw 18+ analytique opt-in diagnostics stats extension vider cache reset"),
         SettingSearchEntry("about_diag", "Mises à jour GitHub & journal technique", "À propos & Diagnostic", "about", "about", "mise a jour github journal log erreur diagnostic version"),

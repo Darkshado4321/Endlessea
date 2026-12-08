@@ -82,6 +82,7 @@ import dev.endlesssea.app.ui.search.SearchScreen
 import dev.endlesssea.app.ui.settings.SettingsScreen
 import dev.endlesssea.app.ui.statistics.StatisticsScreen
 import dev.endlesssea.app.ui.tracking.TrackersScreen
+import dev.endlesssea.app.ui.analytics.LocalAnalyticsScreen
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     data object Home : Screen("home", "Accueil", Icons.Filled.Home)
@@ -134,6 +135,7 @@ fun EsBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val motion = LocalAppMotion.current
+    val interfaceStyle = dev.endlesssea.app.ui.components.UiTuning.interfaceStyle.collectAsState().value
     val byRoute = allTabScreens.associateBy { it.route }
     val shown = order.mapNotNull { byRoute[it] }.filter { it.route in tabs }.ifEmpty { listOf(Screen.Home) }
     val mainTabs = shown.filter { it.route != Screen.Search.route }.ifEmpty { shown.take(1) }
@@ -142,8 +144,12 @@ fun EsBottomBar(
 
     val pillShape = RoundedCornerShape(if (floating) 28.dp else 0.dp)
     val barDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val borderColor = (if (barDark) Color.White else MaterialTheme.colorScheme.outline)
-        .copy(alpha = if (barDark) 0.24f else 0.30f)
+    val borderColor = when (interfaceStyle) {
+        "epure_m3" -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        "minimal" -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+        else -> (if (barDark) Color.White else MaterialTheme.colorScheme.outline)
+            .copy(alpha = if (barDark) 0.24f else 0.30f)
+    }
 
     fun navigateTo(route: String) {
         NavigationBranches.navigateToBranch(
@@ -165,7 +171,11 @@ fun EsBottomBar(
                         )
                         .padding(bottom = (barLift + 6).dp)
                 } else {
-                    Modifier.background(plate).padding(horizontal = 8.dp, vertical = 4.dp)
+                    val dockedBg = if (plate != Color.Transparent) plate else MaterialTheme.colorScheme.surfaceContainer
+                    Modifier
+                        .background(dockedBg)
+                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 },
             )
             .graphicsLayer {
@@ -179,16 +189,18 @@ fun EsBottomBar(
             Row(
                 modifier = Modifier
                     .weight(1f, fill = barWide || searchStandalone != null)
-                    .then(if (floating) Modifier.shadow(12.dp, pillShape) else Modifier)
+                    .then(if (floating && interfaceStyle == "endless_sea") Modifier.shadow(12.dp, pillShape) else Modifier)
                     .then(
                         when {
-                            !floating -> Modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            translucent -> Modifier.glass(cornerRadius = 28.dp)
+                            !floating -> Modifier.background(Color.Transparent)
+                            interfaceStyle == "epure_m3" -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            interfaceStyle == "minimal" -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f))
+                            translucent -> Modifier.glass(cornerRadius = 28.dp, scaleRadiusWithTuning = false)
                             else -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f))
                         },
                     )
                     .then(if (floating) Modifier.border(1.dp, borderColor, pillShape) else Modifier)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = if (floating) 6.dp else 2.dp, vertical = if (floating) 4.dp else 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -238,7 +250,7 @@ fun EsBottomBar(
                 val searchSelected = activeBranch == searchStandalone.route
                 val orbBg = if (searchSelected) {
                     MaterialTheme.colorScheme.primary
-                } else if (translucent && floating) {
+                } else if (interfaceStyle == "endless_sea" && translucent && floating) {
                     Color.Transparent
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHigh
@@ -251,12 +263,12 @@ fun EsBottomBar(
 
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(if (floating) 54.dp else 48.dp)
                         .minimumInteractiveComponentSize()
-                        .shadow(if (floating) 12.dp else 4.dp, CircleShape)
+                        .shadow(if (floating && interfaceStyle == "endless_sea") 12.dp else 2.dp, CircleShape)
                         .then(
-                            if (!searchSelected && translucent && floating) {
-                                Modifier.glass(cornerRadius = 27.dp)
+                            if (!searchSelected && interfaceStyle == "endless_sea" && translucent && floating) {
+                                Modifier.glass(cornerRadius = 27.dp, scaleRadiusWithTuning = false)
                             } else {
                                 Modifier.clip(CircleShape).background(orbBg)
                             },
@@ -414,12 +426,16 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                 )
             }
             Screen.Statistics.route -> {
-                StatisticsScreen(onBack = { NavigationBranches.navigateToBranch(nav, Screen.Library.route) })
+                StatisticsScreen(
+                    onBack = { NavigationBranches.navigateToBranch(nav, Screen.Library.route) },
+                    onOpenLocalAnalytics = { nav.navigate("$branch/localAnalytics") },
+                )
             }
             Screen.Downloads.route -> {
                 DownloadsScreen(
                     onOpenTorrents = { nav.navigate("$branch/torrents") },
                     onOpenIptv = { nav.navigate("$branch/iptv") },
+                    onOpenLocalAnalytics = { nav.navigate("$branch/localAnalytics") },
                 )
             }
             Screen.Settings.route -> {
@@ -439,7 +455,10 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
 
 private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHostController) {
     composable("$branch/history") {
-        HistoryScreen(onBack = { nav.popBackStack() })
+        HistoryScreen(
+            onBack = { nav.popBackStack() },
+            onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+        )
     }
     composable("$branch/forYou") {
         ForYouScreen(onMediaClick = { id -> openDetailsInBranch(nav, branch, id) }, onBack = { nav.popBackStack() })
@@ -540,11 +559,20 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
         DownloadsScreen(
             onOpenTorrents = { nav.navigate("$branch/torrents") },
             onOpenIptv = { nav.navigate("$branch/iptv") },
+            onOpenLocalAnalytics = { nav.navigate("$branch/localAnalytics") },
         )
     }
     composable("$branch/torrents") { TorrentScreen(onBack = { nav.popBackStack() }) }
     composable("$branch/iptv") { IptvScreen(onBack = { nav.popBackStack() }) }
-    composable("$branch/statistics") { StatisticsScreen(onBack = { nav.popBackStack() }) }
+    composable("$branch/statistics") {
+        StatisticsScreen(
+            onBack = { nav.popBackStack() },
+            onOpenLocalAnalytics = { nav.navigate("$branch/localAnalytics") },
+        )
+    }
+    composable("$branch/localAnalytics") {
+        LocalAnalyticsScreen(onBack = { nav.popBackStack() })
+    }
     composable("$branch/extensionTest/{pkg}") {
         ExtensionTestScreen(
             onBack = { nav.popBackStack() },

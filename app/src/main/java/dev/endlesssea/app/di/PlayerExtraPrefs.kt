@@ -24,7 +24,8 @@ import org.json.JSONObject
 enum class PlayerControlTheme(val id: String, val label: String) {
     CLASSIC("classic", "Classique"),
     GLASS("glass", "Verre (Glass)"),
-    GLOSSY("glossy", "Brillant (Glossy)");
+    GLOSSY("glossy", "Brillant (Glossy)"),
+    PURE("pure", "Vue pure");
 
     companion object {
         fun of(id: String?): PlayerControlTheme = entries.firstOrNull { it.id == id } ?: GLASS
@@ -331,13 +332,47 @@ class PlayerExtraPrefs(private val p: SharedPreferences) {
     val persistentHud: StateFlow<Boolean> = _persistentHud
     fun setPersistentHud(v: Boolean) { p.edit().putBoolean("player_persistent_hud", v).apply(); _persistentHud.value = v }
 
-    private val _hiddenPlayerButtons = MutableStateFlow(loadStringSet("hidden_player_buttons"))
+    private val _hudOpacity = MutableStateFlow(p.getFloat("player_hud_opacity", 0.85f).coerceIn(0.25f, 1.0f))
+    val hudOpacity: StateFlow<Float> = _hudOpacity
+    fun setHudOpacity(v: Float) {
+        val c = v.coerceIn(0.25f, 1.0f)
+        p.edit().putFloat("player_hud_opacity", c).apply()
+        _hudOpacity.value = c
+    }
+
+    private val _hudAutoHideSec = MutableStateFlow(p.getInt("player_hud_autohide_sec", 3).coerceIn(1, 15))
+    val hudAutoHideSec: StateFlow<Int> = _hudAutoHideSec
+    fun setHudAutoHideSec(v: Int) {
+        val c = v.coerceIn(1, 15)
+        p.edit().putInt("player_hud_autohide_sec", c).apply()
+        _hudAutoHideSec.value = c
+    }
+
+    private val _hudCompactMode = MutableStateFlow(p.getBoolean("player_hud_compact", false))
+    val hudCompactMode: StateFlow<Boolean> = _hudCompactMode
+    fun setHudCompactMode(v: Boolean) {
+        p.edit().putBoolean("player_hud_compact", v).apply()
+        _hudCompactMode.value = v
+    }
+
+    private val _hiddenPlayerButtons = MutableStateFlow(loadHiddenPlayerButtons())
     val hiddenPlayerButtons: StateFlow<Set<String>> = _hiddenPlayerButtons
     fun togglePlayerButtonVisible(id: String) {
         val next = _hiddenPlayerButtons.value.toMutableSet().apply { if (!add(id)) remove(id) }
         p.edit().putStringSet("hidden_player_buttons", next).apply()
         _hiddenPlayerButtons.value = next
     }
+    fun setHiddenPlayerButtons(hidden: Set<String>) {
+        p.edit().putStringSet("hidden_player_buttons", hidden.toSet()).apply()
+        _hiddenPlayerButtons.value = hidden.toSet()
+    }
+
+    private fun loadHiddenPlayerButtons(): Set<String> =
+        if (p.contains("hidden_player_buttons")) {
+            loadStringSet("hidden_player_buttons")
+        } else {
+            dev.endlesssea.app.ui.player.themes.PlayerButtonPresets.ESSENTIEL_HIDDEN
+        }
 
     private val _danmakuEnabled = MutableStateFlow(p.getBoolean("danmaku_enabled", false))
     val danmakuEnabled: StateFlow<Boolean> = _danmakuEnabled

@@ -40,6 +40,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -275,6 +278,8 @@ fun TrackersScreen(
                         }
 
                         if (state.editing == id && id != "LOCAL") {
+                            var showManual by remember(id) { mutableStateOf(false) }
+                            val hasPrimaryFlow = id in setOf("SIMKL", "ANILIST", "MAL", "KITSU", "SHIKIMORI", "TRAKT")
                             when (id) {
                                 "SIMKL" -> SimklConnectForm(
                                     savedClientId = viewModel.savedClientId(id),
@@ -283,23 +288,68 @@ fun TrackersScreen(
                                     busy = state.busy,
                                     onStart = viewModel::startSimklPin,
                                 )
-                                "ANILIST" -> AniListBrowserConnect(viewModel.savedClientId(id), state.busy) { clientId, token ->
+                                "ANILIST" -> AniListBrowserConnect(
+                                    savedClientId = viewModel.savedClientId(id),
+                                    busy = state.busy,
+                                    onPrepareExternal = { cid, redir ->
+                                        viewModel.savePendingOAuth("ANILIST", cid, redirectUri = redir)
+                                    },
+                                ) { clientId, token ->
                                     viewModel.rememberClientId(id, clientId)
                                     viewModel.connect(id, token, "", clientId, "")
                                 }
-                                "MAL" -> MalPkceBrowserConnect(viewModel.savedClientId(id), state.busy) { clientId, code, verifier, redirectUri ->
+                                "MAL" -> MalPkceBrowserConnect(
+                                    savedClientId = viewModel.savedClientId(id),
+                                    busy = state.busy,
+                                    onPrepareExternal = { cid, verifier, redir ->
+                                        viewModel.savePendingOAuth("MAL", cid, codeVerifier = verifier, redirectUri = redir)
+                                    },
+                                ) { clientId, code, verifier, redirectUri ->
                                     viewModel.connectMalPkce(clientId, code, verifier, redirectUri)
                                 }
+                                "KITSU" -> KitsuPasswordConnect(
+                                    busy = state.busy,
+                                    onLogin = viewModel::loginKitsu,
+                                )
+                                "SHIKIMORI" -> CodeFlowOAuthConnect(
+                                    serviceId = "SHIKIMORI",
+                                    title = "Shikimori",
+                                    savedClientId = viewModel.savedClientId("SHIKIMORI"),
+                                    busy = state.busy,
+                                    authorizeUrlBuilder = ::shikimoriAuthorizeUrl,
+                                    onPrepareExternal = { cid, sec, redir ->
+                                        viewModel.savePendingOAuth("SHIKIMORI", cid, clientSecret = sec, redirectUri = redir)
+                                    },
+                                    onCode = viewModel::connectShikimoriOAuth,
+                                )
+                                "TRAKT" -> CodeFlowOAuthConnect(
+                                    serviceId = "TRAKT",
+                                    title = "Trakt",
+                                    savedClientId = viewModel.savedClientId("TRAKT"),
+                                    busy = state.busy,
+                                    authorizeUrlBuilder = ::traktAuthorizeUrl,
+                                    onPrepareExternal = { cid, sec, redir ->
+                                        viewModel.savePendingOAuth("TRAKT", cid, clientSecret = sec, redirectUri = redir)
+                                    },
+                                    onCode = viewModel::connectTraktOAuth,
+                                )
                             }
-                            ConnectForm(
-                                serviceId = id,
-                                isTmdb = id == "TMDB",
-                                savedClientId = viewModel.savedClientId(id),
-                                busy = state.busy,
-                                onSubmit = { token, apiKey, clientId, refresh ->
-                                    viewModel.connect(id, token, apiKey, clientId, refresh)
-                                },
-                            )
+                            if (hasPrimaryFlow) {
+                                TextButton(onClick = { showManual = !showManual }) {
+                                    Text(if (showManual) t("Masquer le jeton manuel") else t("Mode avancé : coller un jeton"))
+                                }
+                            }
+                            if (!hasPrimaryFlow || showManual) {
+                                ConnectForm(
+                                    serviceId = id,
+                                    isTmdb = id == "TMDB",
+                                    savedClientId = viewModel.savedClientId(id),
+                                    busy = state.busy,
+                                    onSubmit = { token, apiKey, clientId, refresh ->
+                                        viewModel.connect(id, token, apiKey, clientId, refresh)
+                                    },
+                                )
+                            }
                         }
 
                         val followed = viewModel.linksFor(id)

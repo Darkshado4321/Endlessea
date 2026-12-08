@@ -40,17 +40,17 @@ private val SeaDark = darkColorScheme(
     onTertiary = Color(0xFF002424),
     tertiaryContainer = Color(0xFF123B3E),
     onTertiaryContainer = Color(0xFFD2FAFA),
-    background = Color(0xFF080A14),
-    onBackground = Color(0xFFF1F4FA),
-    surface = Color(0xFF0B0E1A),
-    onSurface = Color(0xFFF1F4FA),
-    surfaceVariant = Color(0xFF141830),
-    onSurfaceVariant = Color(0xFFC2C9DA),
-    surfaceContainerLowest = Color(0xFF070912),
-    surfaceContainerLow = Color(0xFF0D1120),
-    surfaceContainer = Color(0xFF111629),
-    surfaceContainerHigh = Color(0xFF161C34),
-    surfaceContainerHighest = Color(0xFF1D2442),
+    background = Color(0xFF141B2D),
+    onBackground = Color(0xFFF3F6FC),
+    surface = Color(0xFF192238),
+    onSurface = Color(0xFFF3F6FC),
+    surfaceVariant = Color(0xFF24304D),
+    onSurfaceVariant = Color(0xFFC8D0E2),
+    surfaceContainerLowest = Color(0xFF101625),
+    surfaceContainerLow = Color(0xFF172034),
+    surfaceContainer = Color(0xFF1D2740),
+    surfaceContainerHigh = Color(0xFF243150),
+    surfaceContainerHighest = Color(0xFF2D3C60),
     outline = Color(0xFF6B7490),
     outlineVariant = Color(0xFF2D3448),
     error = Color(0xFFFF8A8A),
@@ -237,7 +237,7 @@ internal fun resolveEndlessSeaColorScheme(
         )
     }
 
-    val lift = (config.uiBrightness.coerceIn(0, 40)) / 100f
+    val lift = if (config.contrastLevel == ThemeContrastLevel.HIGH) 0f else (config.uiBrightness.coerceIn(0, 40)) / 100f
     val lifted = if (lift <= 0f || !dark || amoled) {
         styled
     } else {

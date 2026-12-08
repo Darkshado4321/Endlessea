@@ -72,11 +72,13 @@ class PlaybackRecoveryResolver @Inject constructor(
         val extensionId = mediaId.substringBefore(':').takeIf(String::isNotBlank)
             ?: error("Source vidéo introuvable pour cette fiche.")
         val extension = withContext(Dispatchers.IO) { extensionRegistry.instance(extensionId) }
+        val sourceNsfw = runCatching { extension.info.nsfw || extensionRegistry.isNsfw(extensionId) }.getOrDefault(false)
         val links = withTimeout(90_000L) {
             withContext(Dispatchers.IO) {
                 extension.linksFlowCompat(
                     LinkRequest(episode = episode, mediaId = mediaId),
                     sharedExtractors = sharedExtractors,
+                    allowNsfw = sourceNsfw,
                 ).toList()
             }
         }
@@ -95,12 +97,13 @@ class PlaybackRecoveryResolver @Inject constructor(
                         needed = setOf(dev.endlesssea.extensions.api.model.ResourceKind.STREAM),
                         hintUrl = episode.data ?: episode.id,
                     ),
+                    allowNsfw = sourceNsfw,
                 )?.links.orEmpty()
             }.orEmpty()
-            if (fallback.isNotEmpty()) sharedExtractors.expandLinks(fallback) else emptyList()
+            if (fallback.isNotEmpty()) sharedExtractors.expandLinks(fallback, allowNsfw = sourceNsfw) else emptyList()
         }
         check(effectiveLinks.isNotEmpty()) { "La source n'a fourni aucun lien pour « ${episode.title ?: episodeId} »." }
-        return orderByPreferredAudio(effectiveLinks)
+        return orderByPreferredAudio(effectiveLinks, mediaId)
     }
 
     private suspend fun rebuildQueue(state: PlaybackRecoveryState): Pair<List<PlayerLaunchStore.QueueItem>, Int> {
@@ -189,12 +192,11 @@ class PlaybackRecoveryResolver @Inject constructor(
         return "$mediaTitle $season$label"
     }
 
-    private fun orderByPreferredAudio(links: List<VideoLink>): List<VideoLink> {
-        val preferred = prefs.preferredAudioLang.value
-        if (preferred == "auto" || links.size < 2) return links
-        return links.sortedWith(
-            compareBy<VideoLink> { LanguageMatch.rank(preferred, it) }
-                .thenByDescending { it.quality.ordinal },
+    private fun orderByPreferredAudio(links: List<VideoLink>, mediaId: String): List<VideoLink> {
+        if (links.size < 2) return links
+        return dev.endlesssea.app.downloads.SourcePriorityEngine.rankForPlayback(
+            links = links,
+            config = prefs.buildPriorityConfig(mediaId),
         )
     }
 

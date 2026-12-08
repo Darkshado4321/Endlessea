@@ -87,6 +87,7 @@ val ALL_PLAYER_BUTTONS: List<Pair<String, String>> = listOf(
     "sleep_shortcut" to "Minuterie veille rapide",
     "skip_editor" to "Boutons de saut perso",
     "time_remaining" to "Temps restant / total",
+    "battery_saver" to "Mode Économie d'énergie",
     "customize" to "Personnaliser le HUD",
 )
 
@@ -104,21 +105,39 @@ object PlayerButtonPresets {
         "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
         "sleep_shortcut", "skip_editor", "customize",
     )
+    val EPURE_HIDDEN = setOf(
+        "decoder_pill", "chapters", "stats", "framing", "pip", "battery_saver",
+        "prev_ep", "next_ep", "skip_back", "skip_fwd",
+        "playlist", "filters", "audio", "speed", "cast", "orientation",
+        "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
+        "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
+        "sleep_shortcut", "skip_editor",
+    )
 }
 
 @Composable
 fun HudSurfaceContainer(
     theme: PlayerControlTheme,
     top: Boolean,
+    opacity: Float = 0.85f,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val alphaFactor = opacity.coerceIn(0.25f, 1.0f)
     when (theme) {
+        PlayerControlTheme.PURE -> {
+            val subtleScrim = if (top) {
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.36f * alphaFactor), Color.Transparent))
+            } else {
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.44f * alphaFactor)))
+            }
+            Box(modifier.background(subtleScrim), content = content)
+        }
         PlayerControlTheme.CLASSIC -> {
             val brush = if (top) {
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent))
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.88f * alphaFactor), Color.Transparent))
             } else {
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f)))
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f * alphaFactor)))
             }
             Box(modifier.background(brush), content = content)
         }
@@ -126,13 +145,13 @@ fun HudSurfaceContainer(
             Surface(
                 modifier = modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(22.dp),
-                color = Color(0x9E0B101B),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                color = Color(0xFF0B101B).copy(alpha = (0.62f * alphaFactor).coerceIn(0.16f, 0.86f)),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = (0.22f * alphaFactor).coerceIn(0.08f, 0.34f))),
             ) {
                 Box(
                     Modifier.background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+                            listOf(Color.White.copy(alpha = 0.12f * alphaFactor), Color.Transparent),
                         ),
                     ),
                     content = content,
@@ -143,16 +162,16 @@ fun HudSurfaceContainer(
             Surface(
                 modifier = modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xC2090C14),
-                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),
+                color = Color(0xFF090C14).copy(alpha = (0.76f * alphaFactor).coerceIn(0.20f, 0.92f)),
+                border = BorderStroke(1.2.dp, Color.White.copy(alpha = (0.36f * alphaFactor).coerceIn(0.10f, 0.45f))),
             ) {
                 Box(
                     Modifier.background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.04f),
-                                Color.Black.copy(alpha = 0.25f),
+                                Color.White.copy(alpha = 0.24f * alphaFactor),
+                                Color.White.copy(alpha = 0.04f * alphaFactor),
+                                Color.Black.copy(alpha = 0.25f * alphaFactor),
                             ),
                         ),
                     ),
@@ -161,6 +180,23 @@ fun HudSurfaceContainer(
             }
         }
     }
+}
+
+fun formatEstimatedFinishTime(
+    remainingMs: Long,
+    speed: Float = 1f,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    if (remainingMs <= 0L) return ""
+    val safeSpeed = speed.coerceAtLeast(0.5f)
+    val adjustedRemainingMs = (remainingMs / safeSpeed).toLong()
+    val cal = java.util.Calendar.getInstance().apply {
+        timeInMillis = nowMs + adjustedRemainingMs
+    }
+    return "Fin ~%02d:%02d".format(
+        cal.get(java.util.Calendar.HOUR_OF_DAY),
+        cal.get(java.util.Calendar.MINUTE),
+    )
 }
 
 @Composable
@@ -351,15 +387,32 @@ fun MultiStyleSeekBar(
             }
         }
         if ("time_remaining" !in state.hiddenButtons) {
-            Text(
-                if (invertRemaining) "-${fmtTime(remaining)}" else fmtTime(state.durationMs),
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
+            val finishEta = if (state.durationMs > 0L && remaining > 0L) {
+                formatEstimatedFinishTime(remaining, state.speed)
+            } else {
+                ""
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
                 modifier = Modifier
                     .clickable(enabled = state.durationMs > 0L) { invertRemaining = !invertRemaining }
                     .padding(horizontal = 2.dp),
-            )
+            ) {
+                Text(
+                    if (invertRemaining) "-${fmtTime(remaining)}" else fmtTime(state.durationMs),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+                if (finishEta.isNotEmpty()) {
+                    Text(
+                        finishEta,
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

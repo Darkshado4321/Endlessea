@@ -465,17 +465,31 @@ internal fun ContinueWatchingRow(
     onContinue: (ContinueItemUi) -> Unit,
     onOpenDetails: (ContinueItemUi) -> Unit,
     onDeleteHistory: (String) -> Unit,
+    onOpenHistory: (() -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
     Column {
-        Text(
-            t("Reprendre la lecture"),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                t("Reprendre la lecture"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (onOpenHistory != null) {
+                TextButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.testTag("home_continue_history_button"),
+                ) {
+                    Text(t("Historique"), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         val cardStyle by UiTuning.historyCardStyle.collectAsState()
         if (cardStyle == "bootiful") {
             LazyRow(

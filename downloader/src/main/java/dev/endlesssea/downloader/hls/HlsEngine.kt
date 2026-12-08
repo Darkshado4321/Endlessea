@@ -45,9 +45,18 @@ class HlsEngine(private val client: OkHttpClient) {
 
     private fun get(url: String, headers: Map<String, String>): okhttp3.Response {
         val req = Request.Builder().url(url)
-            .apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+            .apply {
+                if (headers.keys.none { it.equals("Accept", true) }) header("Accept", "*/*")
+                if (headers.keys.none { it.equals("Accept-Language", true) }) {
+                    header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
+                }
+                headers.forEach { (k, v) -> header(k, v) }
+            }.build()
         val res = client.newCall(req).execute()
-        if (res.code !in 200..299) throw SegmentEngine.SourceError("HTTP ${res.code}")
+        if (res.code !in 200..299) {
+            res.close()
+            throw SegmentEngine.SourceError("HTTP ${res.code}")
+        }
         return res
     }
 

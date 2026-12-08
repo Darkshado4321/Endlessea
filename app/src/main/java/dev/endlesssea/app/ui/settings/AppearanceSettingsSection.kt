@@ -110,11 +110,51 @@ internal fun AppearanceSettingsContent(
                 StartTabAndBarOrderCard(viewModel, state)
             }
             else -> {
+                InterfaceStyleCard(viewModel)
                 ThemeAndPaletteCard(viewModel, state)
                 BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
                 FontAndEffectsCard(viewModel, state)
                 UiSettingsSection(viewModel, state, "look")
                 LogoSettingsSection(appLogo, viewModel::setAppLogo)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
+    val interfaceStyle by viewModel.interfaceStyle.collectAsState()
+    SettingsSectionTitle("Style d'interface")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("Préréglage d'interface global"), style = MaterialTheme.typography.titleSmall)
+            Text(
+                t(
+                    when (interfaceStyle) {
+                        "epure_m3" -> "Épuré M3 : cartes Material Design 3 nettes sans effet verre ni halos."
+                        "minimal" -> "Minimal : surfaces plates, bordures légères et densité calme."
+                        else -> "Endless Sea : verre dépoli adaptatif, dégradés doux et barre flottante."
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "endless_sea" to "Endless Sea",
+                    "epure_m3" to "Épuré M3",
+                    "minimal" to "Minimal",
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = interfaceStyle == id,
+                        onClick = { viewModel.setInterfaceStyle(id) },
+                        modifier = Modifier.testTag("interface_style_$id"),
+                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    )
+                }
             }
         }
     }
@@ -245,84 +285,6 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-
-            SettingsDivider()
-            Text(t("Mes thèmes personnalisés"), style = MaterialTheme.typography.titleSmall)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = customThemeNameInput,
-                    onValueChange = { customThemeNameInput = it },
-                    placeholder = { Text(t("Nom du thème (ex. Abysse nuit)")) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("custom_theme_name_input"),
-                )
-                FilledTonalButton(
-                    onClick = {
-                        viewModel.saveCustomTheme(customThemeNameInput)
-                        customThemeNameInput = ""
-                    },
-                    enabled = customThemeNameInput.isNotBlank(),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("save_custom_theme_button"),
-                ) {
-                    Icon(Icons.Filled.Save, contentDescription = t("Enregistrer ce thème"), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(t("Sauver"), maxLines = 1, softWrap = false)
-                }
-            }
-            if (customThemes.isNotEmpty()) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    customThemes.forEach { preset ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("custom_theme_card_${preset.id}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .background(Color(preset.effectiveAccentArgb()), CircleShape),
-                                )
-                                TextButton(
-                                    onClick = { viewModel.applyCustomTheme(preset.id, preset.name) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("apply_custom_theme_${preset.id}"),
-                                ) {
-                                    Text(preset.name, maxLines = 1, softWrap = false)
-                                }
-                                IconButton(
-                                    onClick = { viewModel.deleteCustomTheme(preset.id) },
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("delete_custom_theme_${preset.id}"),
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = t("Supprimer") + " ${preset.name}",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             SettingsDivider()
@@ -545,6 +507,91 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
             checked = outline,
             onCheckedChange = viewModel::setTextOutline,
         )
+    }
+
+    SettingsExpandableCard(
+        title = "Mes thèmes personnalisés",
+        subtitle = if (customThemes.isEmpty()) "Enregistrer votre configuration actuelle" else "${customThemes.size} thème(s) enregistré(s)",
+        tag = "appearance_custom_themes_card",
+        initiallyExpanded = customThemes.isNotEmpty(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = customThemeNameInput,
+                    onValueChange = { customThemeNameInput = it },
+                    placeholder = { Text(t("Nom du thème (ex. Abysse nuit)")) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("custom_theme_name_input"),
+                )
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.saveCustomTheme(customThemeNameInput)
+                        customThemeNameInput = ""
+                    },
+                    enabled = customThemeNameInput.isNotBlank(),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("save_custom_theme_button"),
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = t("Enregistrer ce thème"), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(t("Sauver"), maxLines = 1, softWrap = false)
+                }
+            }
+            if (customThemes.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    customThemes.forEach { preset ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("custom_theme_card_${preset.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .background(Color(preset.effectiveAccentArgb()), CircleShape),
+                                )
+                                TextButton(
+                                    onClick = { viewModel.applyCustomTheme(preset.id, preset.name) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("apply_custom_theme_${preset.id}"),
+                                ) {
+                                    Text(preset.name, maxLines = 1, softWrap = false)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteCustomTheme(preset.id) },
+                                    modifier = Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("delete_custom_theme_${preset.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = t("Supprimer") + " ${preset.name}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

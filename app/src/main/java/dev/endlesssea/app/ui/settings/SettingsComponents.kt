@@ -92,6 +92,57 @@ internal fun SettingsDivider() {
 }
 
 @Composable
+internal fun SettingsExpandableCard(
+    title: String,
+    subtitle: String,
+    tag: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    SettingsGlassCard(modifier = Modifier.testTag(tag)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("${tag}_header"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    t(title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        t(subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = t(if (expanded) "Réduire" else "Développer"),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Column(Modifier.fillMaxWidth()) {
+                SettingsDivider()
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SettingsCategoryDoor(
     tag: String,
     icon: ImageVector,

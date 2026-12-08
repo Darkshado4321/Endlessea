@@ -106,6 +106,7 @@ class PlayerViewModel @Inject constructor(
 
     val pipEnabled = prefs.pipEnabled
     val engine = EsPlayer(context, okHttp, viewModelScope)
+    private val okHttpClient = okHttp
     private val appContext = context
 
     /** §thermique (conversation 1) : surveille la chauffe pendant la lecture. */
@@ -126,6 +127,30 @@ class PlayerViewModel @Inject constructor(
     }
     val lowBatteryWarningPercent: StateFlow<Int?> = batteryMonitor.lowBatteryWarningPercent
     fun dismissLowBatteryWarning() = batteryMonitor.dismissWarning()
+
+    private val batterySaverController = dev.endlesssea.player.PlayerBatterySaverController(appContext)
+    val batterySaverState: StateFlow<dev.endlesssea.player.BatterySaverState> = batterySaverController.state
+
+    fun toggleBatterySaver() {
+        batterySaverController.toggleUserMode()
+        val active = batterySaverController.state.value.active
+        showBriefToast(
+            if (active) "Économie d'énergie lecteur activée (720p max, GPU & réseau allégés)"
+            else "Économie d'énergie lecteur désactivée",
+        )
+    }
+
+    fun setBatterySaverOverride(enabled: Boolean?) {
+        batterySaverController.setUserEnabled(enabled)
+        val st = batterySaverController.state.value
+        showBriefToast(
+            when {
+                enabled == null -> if (st.active) "Économie d'énergie auto (active)" else "Économie d'énergie auto (désactivée)"
+                enabled -> "Économie d'énergie lecteur activée (720p max, GPU & réseau allégés)"
+                else -> "Économie d'énergie lecteur désactivée"
+            },
+        )
+    }
 
     private val castController = dev.endlesssea.player.PlayerCastController(appContext)
     val castDevices: StateFlow<List<dev.endlesssea.player.CastDeviceUi>> = castController.devices
@@ -365,9 +390,16 @@ class PlayerViewModel @Inject constructor(
         }
         // §sous-titres / §audio : décalage des pistes externes
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
-        // §thermique & batterie : surveillance thermique et coupure préventive < 15 %
+        // §thermique & batterie : surveillance thermique, économie d'énergie et coupure préventive < 15 %
         thermal.start()
         batteryMonitor.start()
+        batterySaverController.start()
+        viewModelScope.launch {
+            batterySaverController.state.collect { st ->
+                engine.setBatterySaverActive(st.active, st.capVideoHeightPx ?: 720)
+                rebuildEffects()
+            }
+        }
         viewModelScope.launch {
             engine.playbackEnded.collect { generation ->
                 if (generation != engine.currentPlaybackGeneration) return@collect
@@ -450,7 +482,7 @@ class PlayerViewModel @Inject constructor(
                     loadSkipSegments(force = true)
                 }
                 if (engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED) persistPosition()
-                delay(500)
+                delay(if (batterySaverController.state.value.active) 1_200L else 500L)
             }
         }
         // Préférences lecteur : saut double appui + dernier filtre utilisé
@@ -639,6 +671,7 @@ class PlayerViewModel @Inject constructor(
             prefs.extra.colorTemperature.value, prefs.extra.colorHue.value,
             prefs.extra.colorSharpness.value, prefs.extra.fxBloom.value,
             prefs.extra.fxScanlines.value, prefs.extra.fxVignette.value,
+            batterySaverController.state.value.suppressGpuShaders,
         )
     }
 
@@ -661,6 +694,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun buildEffectiveVideoSettings(): dev.endlesssea.player.LiveVideoSettings {
+        if (batterySaverController.state.value.suppressGpuShaders) {
+            return dev.endlesssea.player.LiveVideoSettings()
+        }
         val st = _uiState.value
         val cfg = prefs.buildPlayerRenderConfig()
         val style = when (st.enhance) {
@@ -1010,8 +1046,9 @@ class PlayerViewModel @Inject constructor(
             return@launch
         }
         _uiState.value = _uiState.value.copy(skipLoading = true)
+        val cacheOnly = !force && batterySaverController.state.value.suppressBackgroundNetworkLookups
         val segments = runCatching {
-            skipRepository.load(target, _uiState.value.skipSettings, force)
+            skipRepository.load(target, _uiState.value.skipSettings, force, cacheOnly = cacheOnly)
         }.getOrDefault(emptyList())
         skippedSegments.clear()
         _uiState.value = _uiState.value.copy(
@@ -1373,7 +1410,8 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun searchLyrics(query: String, artist: String = "") {
+    fun searchLyrics(query: String, artist: String = "", force: Boolean = true) {
+        if (!force && batterySaverController.state.value.suppressBackgroundNetworkLookups) return
         viewModelScope.launch {
             _lyricsLoading.value = true
             val found = runCatching { LrclibClient.search(query, artist) }.getOrDefault(emptyList())
@@ -1413,6 +1451,48 @@ class PlayerViewModel @Inject constructor(
             season = season,
             episode = episode,
         )
+    }
+
+    fun downloadOnlineSubtitleToStorage(sub: OnlineSubtitle, attachAfter: Boolean = false) {
+        viewModelScope.launch {
+            val title = _uiState.value.title.ifBlank { "Sous-titre" }
+            val res = dev.endlesssea.app.downloads.SubtitleDownloader.downloadOnlineSubtitle(
+                context = appContext,
+                http = okHttpClient,
+                storageRoot = prefs.storageRoot.value,
+                seriesTitle = title,
+                sub = sub,
+            )
+            res.onSuccess { saved ->
+                if (attachAfter) engine.addExternalSubtitle(saved.cacheUri, "${sub.lang} · ${sub.source}")
+                showBriefToast("Sous-titre enregistré : ${saved.fileName}")
+            }.onFailure { err ->
+                showBriefToast("Téléchargement impossible : ${err.message ?: "erreur réseau"}")
+            }
+        }
+    }
+
+    fun downloadSubtitleTrackToStorage(
+        track: dev.endlesssea.extensions.api.model.SubtitleTrack,
+        headers: Map<String, String> = emptyMap(),
+    ) {
+        viewModelScope.launch {
+            val title = _uiState.value.title.ifBlank { "Sous-titre" }
+            val res = dev.endlesssea.app.downloads.SubtitleDownloader.downloadSubtitleTrack(
+                context = appContext,
+                http = okHttpClient,
+                storageRoot = prefs.storageRoot.value,
+                seriesTitle = title,
+                episodeTitle = title,
+                track = track,
+                headers = headers,
+            )
+            res.onSuccess { saved ->
+                showBriefToast("Sous-titre enregistré : ${saved.fileName}")
+            }.onFailure { err ->
+                showBriefToast("Téléchargement impossible : ${err.message ?: "erreur réseau"}")
+            }
+        }
     }
 
     fun translateAndAttachSubtitle(sourceUri: String, label: String, targetLangIso2: String) {
@@ -1579,6 +1659,7 @@ class PlayerViewModel @Inject constructor(
     override fun onCleared() {
         viewModelScope.launch { persistPosition() }
         batteryMonitor.stop()
+        batterySaverController.stop()
         castController.release()
         engine.release()
         super.onCleared()

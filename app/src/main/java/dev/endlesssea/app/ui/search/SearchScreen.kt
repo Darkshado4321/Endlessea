@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -253,10 +255,21 @@ fun SearchScreen(
                 },
                 title = { Text(t("Sources interrogées")) },
                 text = {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         if (sources.isEmpty()) Text(t("Aucune extension activée."))
                         sources.forEach { (id, name) ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.toggleSearchSource(id) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 androidx.compose.material3.Checkbox(
                                     checked = id !in excluded,
                                     onCheckedChange = { viewModel.toggleSearchSource(id) },
@@ -314,6 +327,8 @@ fun SearchScreen(
         }
 
         if (state.query.isBlank() && history.isNotEmpty()) {
+            var showAllHistory by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val visibleHistory = if (showAllHistory) history else history.take(6)
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,7 +351,7 @@ fun SearchScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                t("Recherches récentes"),
+                                "${t("Recherches récentes")} (${history.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -351,7 +366,7 @@ fun SearchScreen(
                             Text(t("Tout effacer"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    history.forEachIndexed { index, pastQuery ->
+                    visibleHistory.forEachIndexed { index, pastQuery ->
                         if (index > 0) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         }
@@ -404,6 +419,17 @@ fun SearchScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
+                        }
+                    }
+                    if (history.size > 6) {
+                        TextButton(
+                            onClick = { showAllHistory = !showAllHistory },
+                            modifier = Modifier.align(Alignment.End).testTag("search_history_expand_toggle"),
+                        ) {
+                            Text(
+                                if (showAllHistory) t("Réduire") else "${t("Afficher tout")} (${history.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
                 }

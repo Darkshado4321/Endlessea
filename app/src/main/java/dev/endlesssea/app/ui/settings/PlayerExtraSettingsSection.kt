@@ -65,6 +65,9 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
     val hudTheme by extra.playerControlTheme.collectAsState()
     val seekStyle by extra.seekbarStyle.collectAsState()
     val persistentHud by extra.persistentHud.collectAsState()
+    val hudOpacity by extra.hudOpacity.collectAsState()
+    val hudAutoHideSec by extra.hudAutoHideSec.collectAsState()
+    val hudCompactMode by extra.hudCompactMode.collectAsState()
     val danmakuOn by extra.danmakuEnabled.collectAsState()
     val assMode by extra.assOverrideMode.collectAsState()
     val shotFmt by extra.screenshotFormat.collectAsState()
@@ -220,12 +223,54 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         SettingsDivider()
         SettingsSwitchRow(title = "HUD persistant", subtitle = "Garde les contrôles visibles en permanence", checked = persistentHud, onCheckedChange = extra::setPersistentHud)
         SettingsDivider()
+        SettingsSwitchRow(
+            title = "Mode compact HUD",
+            subtitle = "Réduit les marges et allège les commandes pour dégager l'image",
+            checked = hudCompactMode,
+            tag = "settings_hud_compact_switch",
+            onCheckedChange = extra::setHudCompactMode,
+        )
+        SettingsDivider()
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "${t("Opacité du HUD")} : ${(hudOpacity * 100).toInt()} %",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Slider(
+                value = hudOpacity,
+                onValueChange = extra::setHudOpacity,
+                valueRange = 0.25f..1.0f,
+                modifier = Modifier.testTag("settings_hud_opacity_slider"),
+            )
+            Text(
+                "${t("Masquage automatique")} : ${hudAutoHideSec}s",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3, 5, 8, 12).forEach { sec ->
+                    FilterChip(
+                        selected = hudAutoHideSec == sec,
+                        onClick = { extra.setHudAutoHideSec(sec) },
+                        modifier = Modifier.testTag("settings_hud_autohide_$sec"),
+                        label = { Text("${sec}s", maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        SettingsDivider()
         SettingsSwitchRow(title = "Danmaku (commentaires défilants)", subtitle = "Affiche les commentaires XML/JSON Niconico/Bilibili", checked = danmakuOn, onCheckedChange = extra::setDanmakuEnabled)
         SettingsDivider()
         SettingsSwitchRow(title = "Inclure les sous-titres traduits par IA", subtitle = "Autorise les pistes générées automatiquement (Wyzie / Libre)", checked = includeAiSubs, onCheckedChange = extra::setIncludeAiSubtitles)
-        SettingsDivider()
+    }
+
+    val configuredKeysCount = listOf(wyzieKey, osKey, subdlKey, subsourceKey, betaKey, transKey).count { it.isNotBlank() }
+    SettingsExpandableCard(
+        title = "Clés API sous-titres & traducteur",
+        subtitle = if (configuredKeysCount == 0) "Optionnel · aucune clé configurée" else "$configuredKeysCount clé(s) configurée(s) · Traduction : $transProvider",
+        tag = "settings_subtitle_keys_card",
+        initiallyExpanded = false,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Clés API sous-titres & traducteur (facultatives)"), style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(value = wyzieKey, onValueChange = extra::setWyzieApiKey, label = { Text("Wyzie API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = osKey, onValueChange = extra::setOpenSubtitlesApiKey, label = { Text("OpenSubtitles REST API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = subdlKey, onValueChange = extra::setSubdlApiKey, label = { Text("SubDL API Key") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())

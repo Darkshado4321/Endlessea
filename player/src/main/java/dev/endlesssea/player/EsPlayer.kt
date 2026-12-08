@@ -141,6 +141,9 @@ class EsPlayer(
     private val _adaptiveBitrateEnabled = MutableStateFlow(true)
     val adaptiveBitrateEnabled: StateFlow<Boolean> = _adaptiveBitrateEnabled
 
+    private val _batterySaverActive = MutableStateFlow(false)
+    val batterySaverActive: StateFlow<Boolean> = _batterySaverActive
+
     /** Pistes externes rattachées à la volée (décalage possible). */
     private data class ExtSub(
         val original: String,
@@ -322,10 +325,16 @@ class EsPlayer(
                     playbackState = player.playbackState,
                     bandwidthEstimateBps = bandwidthMeter.bitrateEstimate.coerceAtLeast(0L),
                 )
-                val pollInterval = when {
+                val basePoll = when {
                     _abLoop.value.first != null && _abLoop.value.second != null -> 150L
                     secondaryCues.isNotEmpty() -> 250L
                     else -> 1_000L
+                }
+                val pollInterval = if (_batterySaverActive.value) {
+                    val floor = if (_abLoop.value.first != null && _abLoop.value.second != null) 500L else 2_500L
+                    maxOf(basePoll, floor)
+                } else {
+                    basePoll
                 }
                 delay(pollInterval)
             }
@@ -615,10 +624,26 @@ class EsPlayer(
     /** Active ou verrouille le changement adaptatif de débit vidéo (ABR) selon la bande passante. */
     fun setAdaptiveBitrateEnabled(enabled: Boolean) {
         _adaptiveBitrateEnabled.value = enabled
-        player.trackSelectionParameters = buildAbrTrackSelectionParameters(
+        val builder = buildAbrTrackSelectionParameters(
             current = player.trackSelectionParameters,
             adaptiveEnabled = enabled,
-        )
+        ).buildUpon()
+        if (_batterySaverActive.value) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, 720)
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    /** Mode économie d'énergie lecteur : plafonne à 720p et espace les sondes de position. */
+    fun setBatterySaverActive(enabled: Boolean, maxHeightPx: Int = 720) {
+        _batterySaverActive.value = enabled
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (enabled) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, maxHeightPx.coerceAtLeast(360))
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        player.trackSelectionParameters = builder.build()
     }
 
     fun setLoopA(positionMs: Long = player.currentPosition.coerceAtLeast(0L)) {

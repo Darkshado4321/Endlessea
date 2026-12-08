@@ -96,38 +96,38 @@ internal fun DetailsHeroBackdrop(
 ) {
     val bg = MaterialTheme.colorScheme.background
     val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    Box(Modifier.fillMaxWidth().height(400.dp)) {
+    Box(Modifier.fillMaxWidth().height(430.dp)) {
         (details?.bannerUrl ?: details?.posterUrl)?.let { img ->
             SafeAsyncImage(
                 url = img,
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
-                    .then(if (blurOk) Modifier.blur(28.dp) else Modifier)
-                    .graphicsLayer(alpha = 0.85f),
+                    .height(360.dp)
+                    .then(if (blurOk) Modifier.blur(24.dp) else Modifier)
+                    .graphicsLayer(alpha = 0.88f),
                 contentScale = ContentScale.Crop,
             )
         }
-        Canvas(Modifier.fillMaxWidth().height(340.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(360.dp)) {
             drawCircle(
-                posterGlow.copy(alpha = 0.30f),
-                radius = size.width * 0.34f,
-                center = Offset(size.width * 0.80f, size.height * 0.30f),
+                posterGlow.copy(alpha = 0.34f),
+                radius = size.width * 0.36f,
+                center = Offset(size.width * 0.82f, size.height * 0.28f),
             )
             drawCircle(
-                posterGlow.copy(alpha = 0.16f),
-                radius = size.width * 0.30f,
-                center = Offset(size.width * 0.12f, size.height * 0.72f),
+                posterGlow.copy(alpha = 0.20f),
+                radius = size.width * 0.32f,
+                center = Offset(size.width * 0.14f, size.height * 0.72f),
             )
         }
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(400.dp)
+                .height(430.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(bg.copy(alpha = 0.16f), bg.copy(alpha = 0.68f), bg.copy(alpha = 0.96f), bg),
+                        listOf(bg.copy(alpha = 0.12f), bg.copy(alpha = 0.58f), bg.copy(alpha = 0.94f), bg),
                     ),
                 ),
         )
@@ -197,38 +197,54 @@ internal fun DetailsHeroHeader(
     posterGlow: Color,
     isLocal: Boolean,
 ) {
+    val studioSubtitle = state.details?.studios?.filter { it.isNotBlank() }?.take(2)?.joinToString(" · ")
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 6.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(top = 10.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
         Box {
-            Canvas(Modifier.size(width = 134.dp, height = 194.dp)) {
+            Canvas(Modifier.size(width = 138.dp, height = 200.dp)) {
                 drawCircle(
-                    color = posterGlow.copy(alpha = 0.34f),
-                    radius = size.minDimension * 0.52f,
+                    color = posterGlow.copy(alpha = 0.36f),
+                    radius = size.minDimension * 0.56f,
                     center = center,
                 )
             }
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(0.dp)) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            ) {
                 SafeAsyncImage(
                     url = state.details?.posterUrl,
                     contentDescription = state.details?.title,
-                    modifier = Modifier.size(width = 118.dp, height = 176.dp),
+                    modifier = Modifier.size(width = 124.dp, height = 184.dp),
                     contentScale = ContentScale.Crop,
                 )
             }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).padding(top = 2.dp)) {
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
             ExpandableText(
                 text = state.details?.title ?: t("Chargement de la fiche…"),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 maxLines = 3,
                 dialogTitle = t("Titre complet"),
             )
+            if (!studioSubtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = studioSubtitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -239,8 +255,8 @@ internal fun DetailsHeroHeader(
                     state.details?.status?.takeIf { it.name != "UNKNOWN" }?.let { t(mediaStatusLabel(it.name)) },
                     state.details?.type?.name?.lowercase()?.replaceFirstChar { it.uppercase() },
                     state.details?.year?.toString(),
-                    state.details?.episodeCount?.takeIf { it > 0 }?.let { "Ép. $it" }
-                        ?: state.episodes.size.takeIf { it > 0 }?.let { "Ép. $it" },
+                    state.details?.episodeCount?.takeIf { it > 0 }?.let { "$it ép." }
+                        ?: state.episodes.size.takeIf { it > 0 }?.let { "$it ép." },
                     if (isLocal) t("Local") else null,
                 ).forEach { MetaPill(it) }
             }
@@ -267,6 +283,47 @@ internal fun DetailsActionBar(
     onSearchSources: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val playLabel = playButtonLabel(state)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = onPlayMain,
+                enabled = playTargetAvailable || state.deviceFiles.isNotEmpty(),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.weight(1.45f).height(54.dp).testTag("details_play_button"),
+            ) {
+                Icon(Icons.Filled.PlayArrow, null)
+                Spacer(Modifier.width(6.dp))
+                Text(playLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+            if (state.episodes.size > 1 && !isLocal) {
+                OutlinedButton(
+                    onClick = onBatchDownload,
+                    enabled = !state.batchRunning,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f).height(54.dp).testTag("details_batch_download_button"),
+                ) {
+                    if (state.batchRunning) {
+                        EsLoadingIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(t("Tout"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            } else if (isLocal && !state.details?.title.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = onSearchSources,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f).height(54.dp),
+                ) {
+                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("Sources"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
         GlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -311,47 +368,6 @@ internal fun DetailsActionBar(
                     IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = MaterialTheme.colorScheme.primary)
                     }
-                }
-            }
-        }
-
-        val playLabel = playButtonLabel(state)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onPlayMain,
-                enabled = playTargetAvailable || state.deviceFiles.isNotEmpty(),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.weight(1.4f).height(52.dp).testTag("details_play_button"),
-            ) {
-                Icon(Icons.Filled.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text(playLabel, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-            if (state.episodes.size > 1 && !isLocal) {
-                OutlinedButton(
-                    onClick = onBatchDownload,
-                    enabled = !state.batchRunning,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).height(52.dp).testTag("details_batch_download_button"),
-                ) {
-                    if (state.batchRunning) {
-                        EsLoadingIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
-                    } else {
-                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(t("Tout"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            } else if (isLocal && !state.details?.title.isNullOrBlank()) {
-                OutlinedButton(
-                    onClick = onSearchSources,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).height(52.dp),
-                ) {
-                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t("Sources"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

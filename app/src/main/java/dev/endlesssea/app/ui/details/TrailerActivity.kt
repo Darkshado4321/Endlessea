@@ -21,11 +21,16 @@ import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import dagger.hilt.android.AndroidEntryPoint
 import dev.endlesssea.app.ui.theme.EndlessSeaTheme
+import dev.endlesssea.app.ui.theme.ThemeManager
 import java.net.URI
+import javax.inject.Inject
 
 fun startExtraPlayer(context: android.content.Context, url: String, title: String) {
     context.startActivity(
@@ -36,8 +41,10 @@ fun startExtraPlayer(context: android.content.Context, url: String, title: Strin
 }
 
 /** Lecteur distinct : ne remplace pas la file du lecteur principal. */
+@AndroidEntryPoint
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class TrailerActivity : ComponentActivity() {
+    @Inject lateinit var themeManager: ThemeManager
     private var engine: ExoPlayer? = null
     private var webView: WebView? = null
     private var fullScreen by mutableStateOf(false)
@@ -65,6 +72,7 @@ class TrailerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -77,11 +85,18 @@ class TrailerActivity : ComponentActivity() {
         val heading = intent.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "Lecture"
         val embed = TrailerUrls.embed(url)
         setContent {
-            EndlessSeaTheme {
-                Surface {
-                    Column(Modifier.fillMaxSize()) {
-                        if (!fullScreen) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            TextButton(onClick = { finish() }) { Text(dev.endlesssea.app.i18n.t("Fermer")) }
+            val themeConfig by themeManager.themeConfig.collectAsState()
+            EndlessSeaTheme(themeConfig = themeConfig) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (fullScreen) Modifier else Modifier.systemBarsPadding()),
+                    ) {
+                        if (!fullScreen) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            TextButton(onClick = { finish() }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                Text(dev.endlesssea.app.i18n.t("Fermer"))
+                            }
                             Text(dev.endlesssea.app.i18n.t(heading), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         }
                         when {

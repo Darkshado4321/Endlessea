@@ -23,6 +23,7 @@ import dev.endlesssea.app.ui.components.GlassCard
 @Composable
 fun StatisticsScreen(
     onBack: () -> Unit,
+    onOpenLocalAnalytics: () -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -126,6 +127,42 @@ fun StatisticsScreen(
                 }
             }
             DataUsageCard(viewModel)
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Default.PieChart,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t("Analytics stockage & téléchargements"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            t("Graphiques locaux : espace disque, tendances sur 7–30 jours et sources."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = onOpenLocalAnalytics,
+                        modifier = Modifier.testTag("stats_open_local_analytics"),
+                    ) {
+                        Text(t("Ouvrir"))
+                    }
+                }
+            }
             Text(
                 t("Estimation basée sur les positions enregistrées, pas sur le temps réellement regardé."),
                 style = MaterialTheme.typography.bodySmall,

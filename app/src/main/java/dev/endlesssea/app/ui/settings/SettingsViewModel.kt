@@ -103,7 +103,18 @@ class SettingsViewModel @Inject constructor(
         }.onFailure { toastState("Impossible de changer l'icône : ${it.message}") }
     }
 
-    // ---- §anymex-theme : réglages de la page Thème exposés en direct
+    // ---- Thème & style global d'interface exposés en direct
+    val interfaceStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.interfaceStyle
+    fun setInterfaceStyle(v: String) {
+        prefs.setInterfaceStyle(v)
+        toastState(
+            when (v) {
+                "epure_m3" -> "Interface : Épuré M3"
+                "minimal" -> "Interface : Minimal"
+                else -> "Interface : Endless Sea"
+            },
+        )
+    }
     val usePosterColor = prefs.usePosterColor
     fun setUsePosterColor(v: Boolean) = prefs.setUsePosterColor(v)
     val bloom = prefs.bloom
@@ -113,7 +124,7 @@ class SettingsViewModel @Inject constructor(
     val navBarStyle = prefs.navBarStyle
     fun setNavBarStyle(v: String) = prefs.setNavBarStyle(v)
 
-    // ------------------------------------------------ §anymex-ui : page « Interface »
+    // ------------------------------------------------ Page « Interface »
     val navBarLayout: kotlinx.coroutines.flow.StateFlow<String> = prefs.navBarLayout
     fun setNavBarLayout(v: String) = prefs.setNavBarLayout(v)
     val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle

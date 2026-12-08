@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +85,7 @@ import dev.endlesssea.downloader.hls.HlsSizeEstimator
 import dev.endlesssea.extensions.api.model.AudioLang
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.StreamType
+import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -198,6 +203,42 @@ internal fun EpisodesHeaderBlock(
         }
         if (seasonLangs.size > 1) {
             DubSectionRow(seasonLangs, effectiveLang, onSelectLang)
+        }
+    }
+}
+
+internal const val EPISODE_RANGE_PAGE_SIZE = 25
+
+@Composable
+internal fun EpisodeRangeChips(
+    totalEpisodes: Int,
+    selectedRangeIndex: Int?,
+    onSelectRange: (Int?) -> Unit,
+) {
+    if (totalEpisodes <= EPISODE_RANGE_PAGE_SIZE) return
+    val rangeCount = (totalEpisodes + EPISODE_RANGE_PAGE_SIZE - 1) / EPISODE_RANGE_PAGE_SIZE
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = selectedRangeIndex == null,
+            onClick = { onSelectRange(null) },
+            modifier = Modifier.testTag("episode_range_all"),
+            label = { Text(t("Tous ($totalEpisodes)"), maxLines = 1, softWrap = false) },
+        )
+        for (idx in 0 until rangeCount) {
+            val start = idx * EPISODE_RANGE_PAGE_SIZE + 1
+            val end = minOf((idx + 1) * EPISODE_RANGE_PAGE_SIZE, totalEpisodes)
+            FilterChip(
+                selected = selectedRangeIndex == idx,
+                onClick = { onSelectRange(idx) },
+                modifier = Modifier.testTag("episode_range_$idx"),
+                label = { Text("$start–$end", maxLines = 1, softWrap = false) },
+            )
         }
     }
 }
@@ -376,10 +417,12 @@ internal fun EpisodeDownloadSheet(
     links: List<VideoLink>,
     isLoading: Boolean,
     errorMessage: String?,
+    scheduleHoursLabel: String = "00h–07h",
     onDismiss: () -> Unit,
     onReload: () -> Unit,
     onEnqueue: (VideoLink, scheduleOffPeak: Boolean) -> Unit,
     onEnqueueAllAudio: (scheduleOffPeak: Boolean) -> Unit,
+    onDownloadSubtitle: (VideoLink, SubtitleTrack) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(episode.id) { if (links.isEmpty()) onReload() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -405,11 +448,25 @@ internal fun EpisodeDownloadSheet(
                 Text(t(if (isLoading) "Recherche…" else "Relancer"))
             }
             Row(
-                Modifier.fillMaxWidth().clickable { scheduleOffPeak = !scheduleOffPeak }.padding(vertical = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { scheduleOffPeak = !scheduleOffPeak }
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                androidx.compose.material3.Switch(checked = scheduleOffPeak, onCheckedChange = { scheduleOffPeak = it })
+                Column(Modifier.weight(1f)) {
+                    Text(t("Programmer en heures creuses"), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        t("Fenêtre WorkManager : $scheduleHoursLabel"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = scheduleOffPeak,
+                    onCheckedChange = { scheduleOffPeak = it },
+                    modifier = Modifier.testTag("episode_schedule_offpeak_switch"),
+                )
             }
             val qualities = links.map { it.quality.label }.filter { it.isNotBlank() && it != "?" }.distinct()
             if (qualities.isNotEmpty()) {
@@ -446,7 +503,12 @@ internal fun EpisodeDownloadSheet(
                 grouped.forEach { (lang, langLinks) ->
                     Text(audioSectionLabel(lang), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp))
                     langLinks.sortedByDescending { it.quality.pixels }.forEach { link ->
-                        DownloadLinkRow(link = link, durationMs = episode.durationMs, onEnqueue = { onEnqueue(link, scheduleOffPeak) })
+                        DownloadLinkRow(
+                            link = link,
+                            durationMs = episode.durationMs,
+                            onEnqueue = { onEnqueue(link, scheduleOffPeak) },
+                            onDownloadSubtitle = { sub -> onDownloadSubtitle(link, sub) },
+                        )
                     }
                 }
             }
@@ -456,40 +518,101 @@ internal fun EpisodeDownloadSheet(
 }
 
 @Composable
-private fun DownloadLinkRow(link: VideoLink, durationMs: Long?, onEnqueue: () -> Unit) {
+private fun DownloadLinkRow(
+    link: VideoLink,
+    durationMs: Long?,
+    onEnqueue: () -> Unit,
+    onDownloadSubtitle: (SubtitleTrack) -> Unit = {},
+) {
     val kind = downloadSourceKind(link.streamType.name, link.url)
-    val direct = kind == DownloadSourceKind.DIRECT || kind == DownloadSourceKind.HLS || kind == DownloadSourceKind.DASH
+    val isHttp = link.url.startsWith("http://", ignoreCase = true) ||
+        link.url.startsWith("https://", ignoreCase = true) ||
+        link.url.startsWith("magnet:", ignoreCase = true)
+    val downloadable = kind == DownloadSourceKind.DIRECT ||
+        kind == DownloadSourceKind.HLS ||
+        kind == DownloadSourceKind.DASH ||
+        isHttp
     var sizeLabel by remember(link) {
         mutableStateOf(if (kind == DownloadSourceKind.HLS) "Estimation de la taille…" else "Vérification de la taille…")
     }
     LaunchedEffect(link) {
-        if (direct) sizeLabel = withContext(Dispatchers.IO) { probeLinkSize(link, durationMs) ?: roughSizeLabel(link.quality.pixels, durationMs) ?: "Taille non annoncée" }
-    }
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = direct, onClick = onEnqueue).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "${link.server} · ${link.quality.label}",
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (direct) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val extras = buildList {
-                if (direct) add(sizeLabel)
-                if (link.subtitles.isNotEmpty()) add("${link.subtitles.size} sous-titres")
-                add(
-                    when (kind) {
-                        DownloadSourceKind.DIRECT -> "Fichier direct"
-                        DownloadSourceKind.HLS -> "Flux HLS"
-                        DownloadSourceKind.DASH -> "Flux DASH"
-                        DownloadSourceKind.UNSUPPORTED -> "Lecture en ligne uniquement"
-                    },
-                )
-            }.joinToString(" · ")
-            Text(extras, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (downloadable) {
+            sizeLabel = withContext(Dispatchers.IO) {
+                probeLinkSize(link, durationMs)
+                    ?: EsNet.contentLength(link.url, link.headers)?.let { "${formatVideoSize(it)} annoncés" }
+                    ?: roughSizeLabel(link.quality.pixels, durationMs)
+                    ?: "Taille non annoncée"
+            }
         }
-        if (direct) Icon(Icons.Filled.Download, t("Télécharger"), tint = MaterialTheme.colorScheme.primary)
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(enabled = downloadable, onClick = onEnqueue)
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${link.server} · ${link.quality.label}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (downloadable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val extras = buildList {
+                    if (downloadable) add(sizeLabel)
+                    if (link.subtitles.isNotEmpty()) add("${link.subtitles.size} sous-titre(s)")
+                    add(
+                        when {
+                            kind == DownloadSourceKind.DIRECT -> "Fichier direct"
+                            kind == DownloadSourceKind.HLS -> "Flux HLS"
+                            kind == DownloadSourceKind.DASH -> "Flux DASH"
+                            isHttp -> "Extraction auto (1DM+)"
+                            else -> "Lien non pris en charge"
+                        },
+                    )
+                }.joinToString(" · ")
+                Text(extras, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (downloadable) {
+                Icon(Icons.Filled.Download, t("Télécharger"), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        val httpSubs = link.subtitles.filter {
+            it.url.startsWith("http://", ignoreCase = true) || it.url.startsWith("https://", ignoreCase = true)
+        }
+        if (httpSubs.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                httpSubs.forEachIndexed { idx, sub ->
+                    val labelText = sub.label.ifBlank { sub.lang.ifBlank { "ST ${idx + 1}" } }
+                    AssistChip(
+                        onClick = { onDownloadSubtitle(sub) },
+                        modifier = Modifier.testTag("episode_sub_download_btn_$idx"),
+                        leadingIcon = {
+                            Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            Text(
+                                "${t("Sous-titre")} · $labelText",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

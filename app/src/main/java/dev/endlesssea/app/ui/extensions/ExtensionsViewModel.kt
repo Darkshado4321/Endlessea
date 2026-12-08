@@ -73,6 +73,7 @@ class ExtensionsViewModel @Inject constructor(
     private val repoManager: RepoManager,
     private val loader: ExtensionLoader,
     private val registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+    private val sharedExtractors: dev.endlesssea.extensions.loader.SharedExtractorRegistry,
     private val extSettingsStore: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
@@ -93,9 +94,17 @@ class ExtensionsViewModel @Inject constructor(
     fun setAutoUpdateExtensions(v: Boolean) = prefs.setAutoUpdateExtensions(v)
     val sourcePriority = prefs.sourcePriority
     val languagePriority = prefs.languagePriority
+    val playbackPriorityOrder = prefs.playbackPriorityOrder
+    val downloadPriorityOrder = prefs.downloadPriorityOrder
+    val preferDirectDownload = prefs.preferDirectDownload
     fun saveSourcePriority(sources: List<String>, languages: List<String>) {
         prefs.setSourcePriority(sources)
         prefs.setLanguagePriority(languages)
+    }
+    fun savePriorityCriteria(playbackIds: List<String>, downloadIds: List<String>, preferDirect: Boolean) {
+        prefs.setPlaybackPriorityOrder(playbackIds)
+        prefs.setDownloadPriorityOrder(downloadIds)
+        prefs.setPreferDirectDownload(preferDirect)
     }
     val showNsfw = prefs.showNsfw
     fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)
@@ -115,12 +124,19 @@ class ExtensionsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ExtensionsUiState())
     val uiState: StateFlow<ExtensionsUiState> = _uiState
 
+    private val _contributedExtractors = MutableStateFlow<List<dev.endlesssea.extensions.loader.SharedExtractorRegistry.ContributedExtractorInfo>>(emptyList())
+    val contributedExtractors: StateFlow<List<dev.endlesssea.extensions.loader.SharedExtractorRegistry.ContributedExtractorInfo>> = _contributedExtractors
+
+    private val _extractorTestResult = MutableStateFlow<String?>(null)
+    val extractorTestResult: StateFlow<String?> = _extractorTestResult
+
     /** Derniers index synchronisés (mémoire — re-synchronisation manuelle possible). */
     private val cachedIndexes = linkedMapOf<String, RepositoryIndex>()
     private val repoErrors = linkedMapOf<String, String>()
     private val extSettingsLoading = MutableStateFlow(false)
 
     init {
+        refreshContributedExtractors()
         viewModelScope.launch {
             runCatching { dev.endlesssea.app.extensions.RepoBootstrap.ensure(repoDao, prefs) }
             repoDao.all().forEach { repo ->
@@ -154,6 +170,7 @@ class ExtensionsViewModel @Inject constructor(
                     extensions = exts.map { e -> e.toUi().let { u -> u.copy(iconUrl = u.iconUrl ?: icons[e.pkg]) } },
                     repoEntries = buildEntries(exts),
                 )
+                refreshContributedExtractors()
             }
         }
     }
@@ -261,6 +278,7 @@ class ExtensionsViewModel @Inject constructor(
             return
         }
         pendingSha = ""
+        pendingNsfw = false
         val result = loader.installLocal(
             src = file,
             locale = locale(),
@@ -472,6 +490,7 @@ class ExtensionsViewModel @Inject constructor(
                 is ExtensionLoader.InstallResult.Success -> {
                     pendingRepoUrl = row.repoUrl
                     pendingSha = row.entry.sha256
+                    pendingNsfw = row.entry.nsfw
                     persistExtension(res.manifest)
                     registry.invalidate(res.manifest.id)
                     updated++
@@ -491,6 +510,7 @@ class ExtensionsViewModel @Inject constructor(
 
     private var pendingRepoUrl: String? = null
     private var pendingSha: String = ""
+    private var pendingNsfw: Boolean = false
 
     fun installEntry(entry: RepoExtensionEntry) = viewModelScope.launch {
         _uiState.value = _uiState.value.copy(
@@ -498,6 +518,7 @@ class ExtensionsViewModel @Inject constructor(
         )
         pendingRepoUrl = _uiState.value.repoEntries.firstOrNull { it.entry.id == entry.id }?.repoUrl
         pendingSha = entry.sha256
+        pendingNsfw = entry.nsfw
         val pinned = extensionDao.byId(entry.id)?.certSha256
         val result = loader.install(
             url = entry.apkUrl,
@@ -513,6 +534,7 @@ class ExtensionsViewModel @Inject constructor(
 
     fun installFromFile(src: File) = viewModelScope.launch {
         pendingSha = ""
+        pendingNsfw = false
         _uiState.value = _uiState.value.copy(busy = true)
         val result = loader.installLocal(src, locale())
         handleInstallResult(result)
@@ -541,6 +563,9 @@ class ExtensionsViewModel @Inject constructor(
         }
         val previous = extensionDao.byId(manifest.id)
         val description = manifest.description["fr"] ?: manifest.description.values.firstOrNull() ?: ""
+        val previousNsfw = previous?.capabilitiesJson?.contains("\"nsfw\":true", ignoreCase = true) == true
+        val isNsfw = manifest.nsfw || pendingNsfw || previousNsfw
+        pendingNsfw = false
         extensionDao.upsert(
             ExtensionEntity(
                 pkg = manifest.id, name = manifest.name,
@@ -551,7 +576,7 @@ class ExtensionsViewModel @Inject constructor(
                 iconUrl = manifest.iconUrl,
                 languagesJson = jsonList(manifest.languages),
                 typesJson = jsonList(manifest.types),
-                capabilitiesJson = "{\"search\":${manifest.capabilities.search},\"servers\":${manifest.capabilities.servers}}",
+                capabilitiesJson = "{\"search\":${manifest.capabilities.search},\"servers\":${manifest.capabilities.servers},\"nsfw\":$isNsfw}",
                 repoUrl = pendingRepoUrl ?: previous?.repoUrl,
                 status = previous?.status ?: "ENABLED",
                 trust = "USER_INSTALLED",
@@ -566,6 +591,19 @@ class ExtensionsViewModel @Inject constructor(
     fun setExtensionEnabled(pkg: String, enabled: Boolean) = viewModelScope.launch {
         extensionDao.setStatus(pkg, if (enabled) "ENABLED" else "DISABLED")
         registry.invalidate(pkg)
+    }
+
+    fun setAllExtensionsEnabled(enabled: Boolean) = viewModelScope.launch {
+        val status = if (enabled) "ENABLED" else "DISABLED"
+        _uiState.value.extensions.forEach { ext ->
+            if (ext.enabled != enabled) {
+                extensionDao.setStatus(ext.pkg, status)
+                registry.invalidate(ext.pkg)
+            }
+        }
+        _uiState.value = _uiState.value.copy(
+            message = if (enabled) "Toutes les extensions activées" else "Toutes les extensions désactivées",
+        )
     }
 
     fun clearExtensionError(pkg: String) = viewModelScope.launch {
@@ -625,6 +663,35 @@ class ExtensionsViewModel @Inject constructor(
     }
 
     fun closeExtSettings() { _uiState.value = _uiState.value.copy(editingExt = null) }
+
+    fun refreshContributedExtractors() = viewModelScope.launch {
+        _contributedExtractors.value = runCatching {
+            sharedExtractors.listContributedExtractors()
+        }.getOrDefault(emptyList())
+    }
+
+    fun testSharedExtractor(rawUrl: String) = viewModelScope.launch {
+        val url = rawUrl.trim()
+        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+            _extractorTestResult.value = "Collez une URL HTTP/HTTPS valide à résoudre."
+            return@launch
+        }
+        _extractorTestResult.value = "Résolution en cours via les extracteurs d'extensions…"
+        val matches = runCatching { sharedExtractors.canResolve(url) }.getOrDefault(false)
+        val resolved = runCatching { sharedExtractors.resolveEmbed(url) }.getOrDefault(emptyList())
+        _extractorTestResult.value = when {
+            resolved.isNotEmpty() -> buildString {
+                append("${resolved.size} flux résolu(s) :\n")
+                resolved.take(4).forEach { link ->
+                    append("• ${link.server} [${link.quality.label}/${link.streamType.name}] -> ${link.url.take(72)}\n")
+                }
+            }.trim()
+            matches -> "Un extracteur correspond à l'hôte, mais aucun flux actif n'a été renvoyé."
+            else -> "Aucun extracteur d'extension ne revendique ce domaine (le sniffer universel prendra le relais au téléchargement)."
+        }
+    }
+
+    fun clearExtractorTestResult() { _extractorTestResult.value = null }
 
     fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }
 

@@ -624,8 +624,49 @@ class ShikimoriService(private val http: OkHttpClient) : TrackerService {
         true
     }
 
+    data class ShikimoriTokens(val accessToken: String, val refreshToken: String?, val expiresAt: Long)
+
+    suspend fun exchangeAuthCode(
+        clientId: String,
+        clientSecret: String,
+        code: String,
+        redirectUri: String,
+    ): ShikimoriTokens = withContext(Dispatchers.IO) {
+        val form = buildString {
+            append("grant_type=authorization_code")
+            append("&client_id=").append(URLEncoder.encode(clientId.trim(), "UTF-8"))
+            if (clientSecret.isNotBlank()) {
+                append("&client_secret=").append(URLEncoder.encode(clientSecret.trim(), "UTF-8"))
+            }
+            append("&code=").append(URLEncoder.encode(code.trim(), "UTF-8"))
+            append("&redirect_uri=").append(URLEncoder.encode(redirectUri.trim(), "UTF-8"))
+        }
+        val req = Request.Builder()
+            .url("https://shikimori.one/oauth/token")
+            .post(form.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            .header("User-Agent", TRACKER_UA)
+            .header("Accept", "application/json")
+            .build()
+        val body = http.call(req)
+        val json = JSONObject(body)
+        val token = json.optString("access_token").takeIf { it.isNotBlank() }
+            ?: throw TrackerError("Shikimori n'a pas renvoyé de jeton")
+        val expires = json.optLong("expires_in", 24L * 3600).coerceIn(60L, 365L * 24 * 3600)
+        ShikimoriTokens(
+            accessToken = token,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            expiresAt = System.currentTimeMillis() + expires * 1000L,
+        )
+    }
+
     companion object {
         private const val API = "https://shikimori.one/api"
+
+        fun authorizeUrl(clientId: String, redirectUri: String): String =
+            "https://shikimori.one/oauth/authorize?response_type=code&client_id=" +
+                URLEncoder.encode(clientId.trim(), "UTF-8") +
+                "&redirect_uri=" + URLEncoder.encode(redirectUri.trim(), "UTF-8") +
+                "&scope=user_rates"
     }
 }
 
@@ -761,12 +802,12 @@ object TrackerRegistry {
 
     val HINTS: Map<String, String> = mapOf(
         "LOCAL" to "Suivi 100 % local sans compte requis : notez vos épisodes, statuts et notes privées sur cet appareil.",
-        "ANILIST" to "Connexion intégrée via votre application OAuth AniList ou en collant l'URL / le jeton retourné.",
-        "MAL" to "Connexion OAuth2 PKCE intégrée avec votre Client ID natif, ou collage d'un access_token.",
-        "KITSU" to "Collez votre jeton OAuth Kitsu pour synchroniser vos anime et chapitres.",
-        "SHIKIMORI" to "Collez l'URL de retour ou le jeton généré depuis votre application OAuth Shikimori.",
+        "ANILIST" to "Connexion en 1 clic (intégrée ou navigateur avec retour automatique endlesssea://auth/anilist).",
+        "MAL" to "Connexion OAuth2 PKCE sans secret (retour automatique endlesssea://auth/mal).",
+        "KITSU" to "Connectez-vous directement avec votre e-mail et mot de passe Kitsu, ou utilisez un jeton.",
+        "SHIKIMORI" to "Connexion OAuth2 intégrée ou via navigateur (redirection endlesssea://auth/shikimori).",
         "SIMKL" to "Créez une application AUTH V2 sur simkl.com/settings/developer, collez son Client ID et validez le code PIN.",
-        "TRAKT" to "Renseignez votre Client ID et jeton OAuth Trakt pour vos films et séries.",
+        "TRAKT" to "Connexion OAuth2 intégrée ou via navigateur (redirection endlesssea://auth/trakt) pour vos films et séries.",
         "BANGUMI" to "Renseignez votre jeton personnel Bangumi (next.bgm.tv/demo/access-token).",
         "MANGAUPDATES" to "Collez votre jeton MangaUpdates API v1.",
         "MANGABAKA" to "Collez votre jeton personnel MangaBaka.",

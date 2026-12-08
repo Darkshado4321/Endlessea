@@ -44,6 +44,13 @@ interface DownloadEngine {
     suspend fun resumeLowBatteryTasks() {}
     suspend fun resumeConstrainedTasks() {}
     suspend fun runScheduledDue(): Int = 0
+    suspend fun updateTaskLink(
+        taskId: String,
+        newUrl: String,
+        headers: Map<String, String> = emptyMap(),
+        resumeImmediately: Boolean = true,
+    ): Boolean = false
+    suspend fun refreshTaskLink(taskId: String): Boolean = false
     suspend fun cancel(taskId: String, deleteFiles: Boolean = true)
     suspend fun recoverQueue()
 
@@ -94,6 +101,12 @@ class DownloadManager(
     private val networkBlockedReason: () -> String = { "En attente du Wi-Fi (données mobiles bloquées)" },
     /** Régénère automatiquement un lien expiré (après plusieurs jours/semaines en pause) pour reprendre au même octet. */
     private val linkRefresher: (suspend (DownloadTaskEntity) -> Pair<String, Map<String, String>>?)? = null,
+    /** Résout une URL de lecteur / embed via les extracteurs partagés par les extensions. */
+    private val urlExtractor: (suspend (String, Map<String, String>) -> Pair<String, Map<String, String>>?)? = null,
+    /** Économie d'énergie active : ralentit les sondes et points de contrôle. */
+    private val isBatterySaverActive: () -> Boolean = { false },
+    /** Notifie la réussite ou l'échec d'un serveur pour ajuster sa priorité dynamique. */
+    private val onServerOutcome: ((server: String, success: Boolean) -> Unit)? = null,
 ) : DownloadEngine {
 
     private val engine = SegmentEngine(http)
@@ -152,6 +165,60 @@ class DownloadManager(
         dao.clearScheduleAndQueue(taskId)
         runCatching { ensureService?.invoke() }
         kick(taskId)
+    }
+
+    override suspend fun updateTaskLink(
+        taskId: String,
+        newUrl: String,
+        headers: Map<String, String>,
+        resumeImmediately: Boolean,
+    ): Boolean {
+        val clean = newUrl.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val task = dao.byId(taskId) ?: return false
+        jobs[taskId]?.cancelAndJoin()
+        val headersJson = if (headers.isEmpty()) task.headersJson else org.json.JSONObject(headers).toString()
+        dao.updateSourceLink(taskId, clean, headersJson)
+        if (resumeImmediately) {
+            dao.clearScheduleAndQueue(taskId)
+            runCatching { ensureService?.invoke() }
+            kick(taskId)
+        }
+        notices.trySend(
+            DownloadNotice(
+                taskId,
+                task.fileName.removeSuffix(".part"),
+                "Lien de téléchargement mis à jour — reprise prête",
+                ok = true,
+            ),
+        )
+        return true
+    }
+
+    override suspend fun refreshTaskLink(taskId: String): Boolean {
+        val task = dao.byId(taskId) ?: return false
+        jobs[taskId]?.cancelAndJoin()
+        val refreshed = tryRefreshTaskLink(task)
+            ?: urlExtractor?.invoke(task.url, task.headersMap())?.let { (resolvedUrl, resolvedHeaders) ->
+                val headersJson = if (resolvedHeaders.isEmpty()) task.headersJson else org.json.JSONObject(resolvedHeaders).toString()
+                dao.updateSourceLink(task.id, resolvedUrl, headersJson)
+                dao.byId(task.id)
+            }
+            ?: return false
+        dao.clearScheduleAndQueue(refreshed.id)
+        runCatching { ensureService?.invoke() }
+        kick(refreshed.id)
+        notices.trySend(
+            DownloadNotice(
+                taskId,
+                task.fileName.removeSuffix(".part"),
+                "Lien régénéré automatiquement",
+                ok = true,
+            ),
+        )
+        return true
     }
 
     override suspend fun pauseAllForLowBattery() {
@@ -393,7 +460,13 @@ class DownloadManager(
         return dao.byId(task.id) ?: task.copy(url = newUrl, headersJson = headersJson, etag = null, error = null)
     }
 
-    private suspend fun runTask(taskId: String, linkAlreadyRefreshed: Boolean = false) {
+    private suspend fun runTask(
+        taskId: String,
+        linkAlreadyRefreshed: Boolean = false,
+        extractorTried: Boolean = false,
+        browserRetryTried: Boolean = false,
+        hlsFreshRetry: Boolean = false,
+    ) {
         val task = dao.byId(taskId) ?: return
         val scheduledAt = task.scheduledAtEpochMs
         if (scheduledAt != null && scheduledAt > System.currentTimeMillis()) {
@@ -405,23 +478,55 @@ class DownloadManager(
             notices.trySend(DownloadNotice(taskId, task.fileName, networkBlockedReason(), ok = false))
             return
         }
+        var workingTask = task
+        var didExtract = extractorTried
+        // Résolution préalable des liens d'embed/lecteur via les extracteurs des extensions.
+        val initialKind = dev.endlesssea.core.download.downloadSourceKind(workingTask.streamType, workingTask.url)
+        if (initialKind == dev.endlesssea.core.download.DownloadSourceKind.EMBED && !didExtract) {
+            didExtract = true
+            val resolved = runCatching { urlExtractor?.invoke(workingTask.url, workingTask.headersMap()) }.getOrNull()
+            if (resolved != null && resolved.first.isNotBlank() && resolved.first != workingTask.url) {
+                val headersJson = if (resolved.second.isEmpty()) workingTask.headersJson
+                else org.json.JSONObject(workingTask.headersMap() + resolved.second).toString()
+                dao.updateSourceLink(taskId, resolved.first, headersJson)
+                workingTask = dao.byId(taskId) ?: workingTask.copy(url = resolved.first, headersJson = headersJson)
+            }
+        }
         // Aiguillage par type de source (un m3u8/dash mal renseigné est détecté aussi)
-        val kind = dev.endlesssea.core.download.downloadSourceKind(task.streamType, task.url)
+        val kind = dev.endlesssea.core.download.downloadSourceKind(workingTask.streamType, workingTask.url)
         val isHls = kind == dev.endlesssea.core.download.DownloadSourceKind.HLS
         val isDash = kind == dev.endlesssea.core.download.DownloadSourceKind.DASH
         if (isDash) {
-            runDashTask(taskId, task, linkAlreadyRefreshed)
+            runDashTask(taskId, workingTask, linkAlreadyRefreshed)
             return
         }
         if (isHls) {
-            runHlsTask(taskId, task, linkAlreadyRefreshed)
+            runHlsTask(taskId, workingTask, linkAlreadyRefreshed, hlsFreshRetry)
             return
         }
         try {
             dao.updateStatus(taskId, DownloadStatus.PROBING.name)
-            val probe = engine.probe(task.url, task.headersMap())
-            val expected = if (probe.contentLength > 0) probe.contentLength else task.totalBytes
-            dao.upsert(task.copy(totalBytes = expected, etag = probe.etag))
+            val probe = engine.probe(workingTask.url, workingTask.headersMap())
+            val probedUrl = probe.url.takeIf { it.isNotBlank() } ?: workingTask.url
+            val probedKind = when (probe.detectedStreamType) {
+                "HLS" -> dev.endlesssea.core.download.DownloadSourceKind.HLS
+                "DASH" -> dev.endlesssea.core.download.DownloadSourceKind.DASH
+                else -> dev.endlesssea.core.download.downloadSourceKind(workingTask.streamType, probedUrl)
+            }
+            if (probedKind == dev.endlesssea.core.download.DownloadSourceKind.HLS ||
+                probedKind == dev.endlesssea.core.download.DownloadSourceKind.DASH) {
+                val updated = workingTask.copy(url = probedUrl, streamType = probedKind.name)
+                dao.upsert(updated)
+                if (probedKind == dev.endlesssea.core.download.DownloadSourceKind.DASH) {
+                    runDashTask(taskId, updated, linkAlreadyRefreshed)
+                } else {
+                    runHlsTask(taskId, updated, linkAlreadyRefreshed, hlsFreshRetry)
+                }
+                return
+            }
+
+            val expected = if (probe.contentLength > 0) probe.contentLength else workingTask.totalBytes
+            dao.upsert(workingTask.copy(url = probedUrl, totalBytes = expected, etag = probe.etag))
 
             // §espace-disque (conversation 10) : un téléchargement qui ne tient pas
             // échoue AVANT de saturer la mémoire de stockage (et proprement).
@@ -435,104 +540,98 @@ class DownloadManager(
             }
 
             val parts = tempDirProvider().resolve(".tmp").apply { mkdirs() }
-            val part = File(parts, "${task.fileName}.part")
+            val part = File(parts, "${workingTask.fileName}.part")
 
             var table = dao.segments(taskId).ifEmpty {
                 engine.plan(expected, probe.acceptRanges, parallelism().parts).map {
                     DownloadSegmentEntity(taskId, it.idx, it.start, it.end)
                 }.also { dao.upsertSegments(it) }
             }
-            // Plan vide = le serveur n'a pas donné de taille exploitable (le plus souvent
-            // un lien « lecture seule » — flux, page de lecteur, URL éphémère). On le dit
-            // clairement au lieu de planter plus bas sur une liste vide (« List is empty. »).
-            if (table.isEmpty()) {
-                throw SegmentEngine.SourceError(
-                    "Téléchargement impossible : la source ne fournit pas un fichier direct " +
-                        "(lecture en ligne uniquement, ou lien expiré).",
-                )
-            }
-            val claimed = claimedDownloadEnd(table.map { it.startByte }, table.map { it.downloadedBytes })
-            if (!directPartCanResume(part.isFile, part.length(), claimed)) {
-                dao.resetSegments(taskId)
-                if (part.exists()) part.delete()
-                table = table.map { it.copy(downloadedBytes = 0, done = false) }
-            }
-            val progressLock = Any()
-            val liveSegmentBytes = LongArray(table.size) { idx -> table[idx].downloadedBytes }
-            var totalDownloaded = liveSegmentBytes.sum()
-            var speedWindowBytes = 0L
-            var speedWindowStart = System.currentTimeMillis()
 
-            dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
-            engine.download(
-                url = probe.url.takeIf { it.isNotBlank() } ?: task.url,
-                headers = task.headersMap(),
-                segments = table.map { SegmentEngine.Segment(it.idx, it.startByte, it.endByte, it.downloadedBytes) },
-                target = part,
-                throttleBytesPerSec = runCatching { throttleBytesPerSec() }.getOrDefault(0L),
-                etag = task.etag,
-            ) { seg ->
-                if (!networkAllowed()) {
-                    throw java.io.IOException("wifi_wait")
+            if (table.isEmpty()) {
+                streamUnknownLength(taskId, workingTask, probedUrl, workingTask.headersMap(), part)
+            } else {
+                val claimed = claimedDownloadEnd(table.map { it.startByte }, table.map { it.downloadedBytes })
+                if (!directPartCanResume(part.isFile, part.length(), claimed)) {
+                    dao.resetSegments(taskId)
+                    if (part.exists()) part.delete()
+                    table = table.map { it.copy(downloadedBytes = 0, done = false) }
                 }
-                scope.launch(Dispatchers.IO) { dao.checkpoint(taskId, seg.idx, seg.downloaded, seg.done) }
-                val progressSnapshot = synchronized(progressLock) {
-                    val prev = liveSegmentBytes.getOrNull(seg.idx) ?: 0L
-                    val delta = (seg.downloaded - prev).coerceAtLeast(0L)
-                    if (seg.idx in liveSegmentBytes.indices) {
-                        liveSegmentBytes[seg.idx] = seg.downloaded
+                val progressLock = Any()
+                val liveSegmentBytes = LongArray(table.size) { idx -> table[idx].downloadedBytes }
+                var totalDownloaded = liveSegmentBytes.sum()
+                var speedWindowBytes = 0L
+                var speedWindowStart = System.currentTimeMillis()
+
+                dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
+                try {
+                    engine.download(
+                        url = probedUrl,
+                        headers = workingTask.headersMap(),
+                        segments = table.map { SegmentEngine.Segment(it.idx, it.startByte, it.endByte, it.downloadedBytes) },
+                        target = part,
+                        throttleBytesPerSec = runCatching { throttleBytesPerSec() }.getOrDefault(0L),
+                        etag = workingTask.etag,
+                        isBatterySaver = isBatterySaverActive,
+                    ) { seg ->
+                        if (!networkAllowed()) {
+                            throw java.io.IOException("wifi_wait")
+                        }
+                        scope.launch(Dispatchers.IO) { dao.checkpoint(taskId, seg.idx, seg.downloaded, seg.done) }
+                        val progressSnapshot = synchronized(progressLock) {
+                            val prev = liveSegmentBytes.getOrNull(seg.idx) ?: 0L
+                            val delta = (seg.downloaded - prev).coerceAtLeast(0L)
+                            if (seg.idx in liveSegmentBytes.indices) {
+                                liveSegmentBytes[seg.idx] = seg.downloaded
+                            }
+                            totalDownloaded += delta
+                            speedWindowBytes += delta
+                            val now = System.currentTimeMillis()
+                            var elapsed = now - speedWindowStart
+                            if (elapsed > 6_000L) {
+                                speedWindowStart = now - 2_000L
+                                speedWindowBytes /= 2L
+                                elapsed = now - speedWindowStart
+                            }
+                            if (elapsed > 0L) {
+                                val speed = speedWindowBytes * 1_000L / elapsed
+                                val remaining = (expected - totalDownloaded).coerceAtLeast(0L)
+                                DownloadProgress(
+                                    taskId,
+                                    DownloadStatus.DOWNLOADING,
+                                    expected,
+                                    totalDownloaded.coerceAtMost(expected),
+                                    speed,
+                                    etaSeconds = if (speed > 0 && remaining > 0) remaining / speed else -1,
+                                )
+                            } else null
+                        }
+                        progressSnapshot?.let(::publishProgress)
                     }
-                    totalDownloaded += delta
-                    speedWindowBytes += delta
-                    val now = System.currentTimeMillis()
-                    var elapsed = now - speedWindowStart
-                    if (elapsed > 6_000L) {
-                        speedWindowStart = now - 2_000L
-                        speedWindowBytes /= 2L
-                        elapsed = now - speedWindowStart
-                    }
-                    if (elapsed > 0L) {
-                        val speed = speedWindowBytes * 1_000L / elapsed
-                        val remaining = (expected - totalDownloaded).coerceAtLeast(0L)
-                        DownloadProgress(
-                            taskId,
-                            DownloadStatus.DOWNLOADING,
-                            expected,
-                            totalDownloaded.coerceAtMost(expected),
-                            speed,
-                            etaSeconds = if (speed > 0 && remaining > 0) remaining / speed else -1,
-                        )
-                    } else null
+                } catch (rangeErr: Exception) {
+                    if (rangeErr is kotlinx.coroutines.CancellationException) throw rangeErr
+                    if (!isRangeRejectionError(rangeErr)) throw rangeErr
+                    // Repli automatique style 1DM+ : certains CDN refusent les requêtes Range en cours de route -> flux séquentiel complet.
+                    dao.resetSegments(taskId)
+                    if (part.exists()) part.delete()
+                    streamUnknownLength(taskId, workingTask, probedUrl, workingTask.headersMap(), part)
                 }
-                progressSnapshot?.let(::publishProgress)
             }
 
             dao.updateStatus(taskId, DownloadStatus.VERIFYING.name)
             val finalName = task.fileName.removeSuffix(".part")
             val finalFile = part.parentFile?.resolve(finalName) ?: File(finalName)
-            part.renameTo(finalFile)
-            // Garde « 36 Ko » (spec §6, renforcée) : taille ET contenu. Une page
-            // d'erreur déguisée en vidéo se repère aussi à ses PREMIERS octets.
-            val isVideoExt = finalName.substringAfterLast('.', "").lowercase() in
-                setOf("mp4", "mkv", "ts", "avi", "webm", "mov", "m4v")
-            val firstByte = runCatching {
-                finalFile.inputStream().use { if (it.read() >= 0) it else -1 }
-            }.getOrDefault(-1)
-            val looksText = firstByte == 0x3C /* '<' */ || firstByte == 0x7B /* '{' */
-            if (finalFile.length() > 0 && (looksText ||
-                    (isVideoExt && finalFile.length() < 256 * 1024))) {
+            moveOrCopyFile(part, finalFile)
+            val suspiciousReason = inspectSuspiciousDownloadedFile(finalFile, finalName)
+            if (suspiciousReason != null) {
                 val ko = finalFile.length() / 1024
                 finalFile.delete()
                 dev.endlesssea.core.diag.EsLog.e(
                     "Download", "36KB guard",
-                    "Fichier suspect refusé: $finalName ($ko Ko)",
+                    "Fichier suspect refusé: $finalName ($ko Ko) — $suspiciousReason",
                 )
-                dao.updateStatus(
-                    taskId, DownloadStatus.FAILED.name,
-                    "Téléchargement invalide : $ko Ko seulement — le serveur a probablement " +
-                        "renvoyé une page d'erreur au lieu de la vidéo. Réessaie plus tard " +
-                        "ou choisis un autre serveur/qualité.",
-                )
+                onServerOutcome?.invoke(workingTask.server, false)
+                dao.updateStatus(taskId, DownloadStatus.FAILED.name, suspiciousReason)
                 notices.trySend(DownloadNotice(taskId, finalName, "Fichier suspect refusé", ok = false))
                 return
             }
@@ -542,45 +641,126 @@ class DownloadManager(
             if (hash != null) dao.setHash(taskId, hash)
             publishFinal(taskId, task, finalFile)
             downloadDeclaredSubtitles(dao.byId(taskId) ?: task)
+            onServerOutcome?.invoke(workingTask.server, true)
             dao.updateStatus(taskId, DownloadStatus.COMPLETED.name)
             notices.trySend(DownloadNotice(taskId, finalName, "Téléchargement terminé", ok = true))
         } catch (e: kotlinx.coroutines.CancellationException) {
             onTaskCancelled(taskId)
             throw e
         } catch (e: SegmentEngine.IntegrityError) {
+            onServerOutcome?.invoke(workingTask.server, false)
             dao.updateStatus(taskId, DownloadStatus.FAILED.name, "integrity:${e.message}")
             notices.trySend(DownloadNotice(taskId, task.fileName, "Fichier corrompu — vérification échouée", ok = false))
         } catch (e: Exception) {
-            if (!linkAlreadyRefreshed && shouldRefreshExpiredLink(e)) {
-                val refreshed = tryRefreshTaskLink(task)
-                if (refreshed != null) {
-                    runTask(taskId, linkAlreadyRefreshed = true)
+            if (!browserRetryTried && isAntiBotOrForbidden(e)) {
+                val boosted = augmentBrowserHeaders(workingTask.url, workingTask.headersMap())
+                if (boosted != workingTask.headersMap()) {
+                    dao.updateSourceLink(taskId, workingTask.url, org.json.JSONObject(boosted).toString())
+                    runTask(taskId, linkAlreadyRefreshed, didExtract, browserRetryTried = true, hlsFreshRetry = hlsFreshRetry)
                     return
                 }
             }
+            if (!didExtract && urlExtractor != null && shouldExtractStreamFallback(e)) {
+                val extracted = runCatching { urlExtractor?.invoke(workingTask.url, workingTask.headersMap()) }.getOrNull()
+                if (extracted != null && extracted.first.isNotBlank() && extracted.first != workingTask.url) {
+                    val merged = workingTask.headersMap() + extracted.second
+                    dao.resetSegments(taskId)
+                    dao.updateSourceLink(taskId, extracted.first, org.json.JSONObject(merged).toString())
+                    runTask(taskId, linkAlreadyRefreshed, extractorTried = true, browserRetryTried = browserRetryTried, hlsFreshRetry = hlsFreshRetry)
+                    return
+                }
+            }
+            if (!linkAlreadyRefreshed && shouldRefreshExpiredLink(e)) {
+                val refreshed = tryRefreshTaskLink(task)
+                if (refreshed != null) {
+                    runTask(taskId, linkAlreadyRefreshed = true, extractorTried = false, browserRetryTried = false, hlsFreshRetry = false)
+                    return
+                }
+            }
+            onServerOutcome?.invoke(workingTask.server, false)
             dev.endlesssea.core.diag.EsLog.e("Download", "runTask", "Échec de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
     }
 
+    private suspend fun streamUnknownLength(
+        taskId: String,
+        workingTask: DownloadTaskEntity,
+        url: String,
+        headers: Map<String, String>,
+        part: File,
+    ) {
+        dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
+        var speedWindowBytes = 0L
+        var prevBytes = 0L
+        var speedWindowStart = System.currentTimeMillis()
+        val downloaded = engine.downloadUnknownLength(
+            url = url,
+            headers = headers,
+            target = part,
+            throttleBytesPerSec = runCatching { throttleBytesPerSec() }.getOrDefault(0L),
+            isBatterySaver = isBatterySaverActive,
+        ) { totalSoFar ->
+            if (!networkAllowed()) throw java.io.IOException("wifi_wait")
+            val delta = (totalSoFar - prevBytes).coerceAtLeast(0L)
+            prevBytes = totalSoFar
+            speedWindowBytes += delta
+            val now = System.currentTimeMillis()
+            var elapsed = now - speedWindowStart
+            if (elapsed > 6_000L) {
+                speedWindowStart = now - 2_000L
+                speedWindowBytes /= 2L
+                elapsed = now - speedWindowStart
+            }
+            val speed = if (elapsed > 0L) speedWindowBytes * 1_000L / elapsed else 0L
+            publishProgress(
+                DownloadProgress(
+                    taskId = taskId,
+                    status = DownloadStatus.DOWNLOADING,
+                    totalBytes = 0L,
+                    downloadedBytes = totalSoFar,
+                    speedBytesPerSec = speed,
+                    etaSeconds = -1L,
+                ),
+            )
+        }
+        dao.upsert((dao.byId(taskId) ?: workingTask).copy(totalBytes = downloaded, updatedAt = System.currentTimeMillis()))
+    }
+
     /** Chemin flux HLS : segments récupérés un par un avec reprise par index (diag « 36 Ko »). */
-    private suspend fun runHlsTask(taskId: String, task: DownloadTaskEntity, linkAlreadyRefreshed: Boolean = false) {
+    private suspend fun runHlsTask(
+        taskId: String,
+        task: DownloadTaskEntity,
+        linkAlreadyRefreshed: Boolean = false,
+        hlsFreshRetry: Boolean = false,
+    ) {
+        val partsDir = tempDirProvider().resolve(".tmp").apply { mkdirs() }
+        val part = File(partsDir, "${task.fileName}.part")
+        val markerId = java.security.MessageDigest.getInstance("SHA-256").digest(taskId.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val marker = File(partsDir, "$markerId.hls-plan")
         try {
             dao.updateStatus(taskId, DownloadStatus.PROBING.name)
             val requestedHeight = dev.endlesssea.extensions.api.model.Quality.entries
                 .firstOrNull { it.name == task.quality || it.label == task.quality }?.pixels ?: 0
             val plan = hlsEngine.resolve(task.url, task.headersMap(), requestedHeight)
-            val partsDir = tempDirProvider().resolve(".tmp").apply { mkdirs() }
-            val part = File(partsDir, "${task.fileName}.part")
             val existing = dao.segments(taskId)
             val done = existing.filter { it.done }.sortedBy { it.idx }
-            if (existing.isNotEmpty() && (existing.map { it.idx } != plan.segments.map { it.idx } || done.map { it.idx } != (0 until done.size).toList())) {
-                throw java.io.IOException("Les segments HLS ont changé. Annule cette tâche et relance le téléchargement.")
+            try {
+                if (existing.isNotEmpty() && (existing.map { it.idx } != plan.segments.map { it.idx } || done.map { it.idx } != (0 until done.size).toList())) {
+                    throw java.io.IOException("Les segments HLS ont changé. Annule cette tâche et relance le téléchargement.")
+                }
+                dev.endlesssea.downloader.hls.prepareHlsResume(part, marker, hlsEngine.fingerprint(plan), done.lastOrNull()?.downloadedBytes)
+            } catch (resumeErr: java.io.IOException) {
+                if (!hlsFreshRetry) {
+                    dao.resetSegments(taskId)
+                    if (part.exists()) part.delete()
+                    if (marker.exists()) marker.delete()
+                    runHlsTask(taskId, task, linkAlreadyRefreshed, hlsFreshRetry = true)
+                    return
+                }
+                throw resumeErr
             }
-            val markerId = java.security.MessageDigest.getInstance("SHA-256").digest(taskId.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-            val marker = File(partsDir, "$markerId.hls-plan")
-            dev.endlesssea.downloader.hls.prepareHlsResume(part, marker, hlsEngine.fingerprint(plan), done.lastOrNull()?.downloadedBytes)
             if (existing.isEmpty()) dao.upsertSegments(plan.segments.map { DownloadSegmentEntity(taskId, it.idx, 0, 0) })
             val fromIdx = done.size
             dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
@@ -609,7 +789,10 @@ class DownloadManager(
             dao.updateStatus(taskId, DownloadStatus.VERIFYING.name)
             val finalName = task.fileName.removeSuffix(".part")
             val finalFile = part.parentFile?.resolve(finalName) ?: File(finalName)
-            part.renameTo(finalFile)
+            moveOrCopyFile(part, finalFile)
+            if (!finalFile.isFile || finalFile.length() <= 0L) {
+                throw SegmentEngine.SourceError("Fichier HLS assemblé vide (0 octet)")
+            }
             val hash = runCatching { sha256(finalFile) }.getOrNull()
             dao.upsert(
                 task.copy(
@@ -622,6 +805,7 @@ class DownloadManager(
             downloadHlsSubtitles(task, hlsEngine)
             downloadHlsAudio(task, hlsEngine)
             downloadDeclaredSubtitles(dao.byId(taskId) ?: task)
+            onServerOutcome?.invoke(task.server, true)
             dao.updateStatus(taskId, DownloadStatus.COMPLETED.name)
             marker.delete()
             notices.trySend(
@@ -638,6 +822,7 @@ class DownloadManager(
                     return
                 }
             }
+            onServerOutcome?.invoke(task.server, false)
             dev.endlesssea.core.diag.EsLog.e("Download", "HlsEngine", "Échec HLS de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
@@ -653,11 +838,13 @@ class DownloadManager(
             val part = File(partsDir, "${task.fileName}.part")
             val existing = dao.segments(taskId)
             if (existing.isNotEmpty() && existing.size != plan.video.segments.size) {
-                throw java.io.IOException("Le manifeste DASH a changé. Annule cette tâche et relance le téléchargement.")
+                dao.resetSegments(taskId)
+                if (part.exists()) part.delete()
             }
-            if (existing.isEmpty()) dao.upsertSegments(plan.video.segments.map { DownloadSegmentEntity(taskId, it.idx, 0, 0) })
-            var fromIdx = existing.count { it.done }
-            val checkpoint = existing.filter { it.done }.maxOfOrNull { it.downloadedBytes } ?: 0L
+            val currentExisting = dao.segments(taskId)
+            if (currentExisting.isEmpty()) dao.upsertSegments(plan.video.segments.map { DownloadSegmentEntity(taskId, it.idx, 0, 0) })
+            var fromIdx = currentExisting.count { it.done }
+            val checkpoint = currentExisting.filter { it.done }.maxOfOrNull { it.downloadedBytes } ?: 0L
             if (fromIdx > 0 && (checkpoint <= 0L || !part.isFile || part.length() < checkpoint)) {
                 dao.resetSegments(taskId)
                 if (part.exists()) part.delete()
@@ -681,9 +868,13 @@ class DownloadManager(
                     ),
                 )
             }
+            dao.updateStatus(taskId, DownloadStatus.VERIFYING.name)
             val finalName = task.fileName.removeSuffix(".part")
             val finalFile = part.parentFile?.resolve(finalName) ?: File(finalName)
-            part.renameTo(finalFile)
+            moveOrCopyFile(part, finalFile)
+            if (!finalFile.isFile || finalFile.length() <= 0L) {
+                throw SegmentEngine.SourceError("Fichier DASH assemblé vide (0 octet)")
+            }
             val hash = runCatching { sha256(finalFile) }.getOrNull()
             dao.upsert(task.copy(totalBytes = finalFile.length(), sha256 = hash, updatedAt = System.currentTimeMillis()))
             publishFinal(taskId, dao.byId(taskId) ?: task, finalFile)
@@ -700,6 +891,7 @@ class DownloadManager(
                 publishExtra(task, file, file.name)
             }
             downloadDeclaredSubtitles(dao.byId(taskId) ?: task)
+            onServerOutcome?.invoke(task.server, true)
             dao.updateStatus(taskId, DownloadStatus.COMPLETED.name)
             notices.trySend(DownloadNotice(taskId, finalName, "Téléchargement DASH terminé", ok = true))
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -713,6 +905,7 @@ class DownloadManager(
                     return
                 }
             }
+            onServerOutcome?.invoke(task.server, false)
             dev.endlesssea.core.diag.EsLog.e("Download", "DashEngine", "Échec DASH de ${task.fileName}", e.message ?: e.javaClass.simpleName)
             onTaskFailed(taskId, task.fileName, e)
         }
@@ -725,7 +918,8 @@ class DownloadManager(
      */
     private suspend fun acquireSlot() {
         while (true) {
-            val max = parallelism().tasks.coerceIn(1, 10)
+            val saver = isBatterySaverActive()
+            val max = if (saver) 1 else parallelism().tasks.coerceIn(1, 10)
             val acquired = synchronized(slotLock) {
                 if (activeSlots < max) {
                     activeSlots++
@@ -733,7 +927,7 @@ class DownloadManager(
                 } else false
             }
             if (acquired) return
-            kotlinx.coroutines.delay(250)
+            kotlinx.coroutines.delay(if (saver) 900L else 250L)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
         }
     }
@@ -923,6 +1117,9 @@ class DownloadManager(
     companion object {
         /** §espace-disque : marge gardée libre en plus de la taille du fichier. */
         private const val DISK_MARGIN_BYTES = 64L * 1024 * 1024
+        private const val BROWSER_FALLBACK_UA =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
         fun sha256(file: File): String =
             file.inputStream().use { input ->
                 val md = MessageDigest.getInstance("SHA-256")
@@ -933,6 +1130,129 @@ class DownloadManager(
                 }
                 md.digest().joinToString("") { "%02x".format(it) }
             }
+
+        /** Déplacement atomique ou copie vérifiée de [src] vers [dst], sans jamais ignorer un échec renameTo. */
+        internal fun moveOrCopyFile(src: File, dst: File) {
+            if (!src.isFile) throw java.io.IOException("Fichier temporaire absent avant finalisation : ${src.name}")
+            dst.parentFile?.mkdirs()
+            if (dst.exists() && src.absolutePath != dst.absolutePath) dst.delete()
+            if (src.absolutePath == dst.absolutePath) return
+            val movedNio = runCatching {
+                java.nio.file.Files.move(
+                    src.toPath(),
+                    dst.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+                true
+            }.getOrDefault(false)
+            if (movedNio && dst.isFile && dst.length() > 0L) return
+            if (src.renameTo(dst) && dst.isFile && dst.length() > 0L) return
+            val srcLen = src.length()
+            src.inputStream().use { input ->
+                dst.outputStream().use { output ->
+                    val buf = ByteArray(128 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                    }
+                    output.flush()
+                }
+            }
+            if (!dst.isFile || dst.length() != srcLen) {
+                throw java.io.IOException("Copie finale incomplète pour ${dst.name}")
+            }
+            src.delete()
+        }
+
+        /** Vérifie qu'un fichier finalisé n'est pas vide ou une page d'erreur HTML/JSON déguisée. */
+        internal fun inspectSuspiciousDownloadedFile(file: File, finalName: String): String? {
+            if (!file.isFile || file.length() <= 0L) {
+                return "Téléchargement vide (0 octet) — le serveur a coupé le flux avant l'envoi."
+            }
+            val size = file.length()
+            val headBytes = runCatching {
+                file.inputStream().use { input ->
+                    val buf = ByteArray(minOf(4096L, size).toInt())
+                    val n = input.read(buf)
+                    if (n <= 0) ByteArray(0) else buf.copyOf(n)
+                }
+            }.getOrDefault(ByteArray(0))
+            val textPrefix = runCatching {
+                String(headBytes, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            }.getOrDefault("")
+            val lowerPrefix = textPrefix.take(96).lowercase()
+            val isTextPayload = lowerPrefix.startsWith("<!doctype") ||
+                lowerPrefix.startsWith("<html") ||
+                lowerPrefix.startsWith("<head") ||
+                lowerPrefix.startsWith("<body") ||
+                lowerPrefix.startsWith("<script") ||
+                lowerPrefix.startsWith("<?xml") ||
+                lowerPrefix.startsWith("<error") ||
+                lowerPrefix.startsWith("{")
+            if (isTextPayload) {
+                val ko = size / 1024
+                return "Téléchargement invalide : $ko Ko — le serveur a renvoyé du texte/HTML au lieu de la vidéo."
+            }
+            val isVideoExt = finalName.substringAfterLast('.', "").lowercase() in
+                setOf("mp4", "mkv", "ts", "avi", "webm", "mov", "m4v")
+            if (isVideoExt && size < 16 * 1024 && !hasVideoContainerMagic(headBytes)) {
+                val ko = size / 1024
+                return "Téléchargement suspect ($ko Ko seulement, en-tête vidéo absent)."
+            }
+            return null
+        }
+
+        private fun hasVideoContainerMagic(bytes: ByteArray): Boolean {
+            if (bytes.size < 4) return false
+            // MPEG-TS sync byte 0x47
+            if ((bytes[0].toInt() and 0xFF) == 0x47) return true
+            // Matroska / WebM EBML header: 1A 45 DF A3
+            if (bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+                bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()) return true
+            // MP4 / MOV 'ftyp' at offset 4
+            if (bytes.size >= 8 && bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
+                bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte()) return true
+            // AVI RIFF
+            if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte()) return true
+            return false
+        }
+
+        internal fun isRangeRejectionError(error: Throwable): Boolean {
+            val msg = (error.message ?: "").lowercase()
+            return msg.contains("ranges denied") ||
+                msg.contains("no bytes received") ||
+                msg.contains("ont changé") ||
+                Regex("\\b416\\b").containsMatchIn(msg)
+        }
+
+        internal fun isAntiBotOrForbidden(error: Throwable): Boolean {
+            val msg = (error.message ?: "").lowercase()
+            return Regex("\\b(401|403)\\b").containsMatchIn(msg)
+        }
+
+        internal fun shouldExtractStreamFallback(error: Throwable): Boolean {
+            val msg = (error.message ?: "").lowercase()
+            return msg.contains("page de site") ||
+                msg.contains("du texte") ||
+                msg.contains("html") ||
+                Regex("\\b(400|401|403|404)\\b").containsMatchIn(msg)
+        }
+
+        internal fun augmentBrowserHeaders(url: String, existing: Map<String, String>): Map<String, String> {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return existing
+            val scheme = uri.scheme ?: return existing
+            val host = uri.host ?: return existing
+            val origin = "$scheme://$host"
+            return buildMap {
+                putAll(existing)
+                put("User-Agent", BROWSER_FALLBACK_UA)
+                if (keys.none { it.equals("Referer", true) }) put("Referer", "$origin/")
+                if (keys.none { it.equals("Origin", true) }) put("Origin", origin)
+                if (keys.none { it.equals("Accept", true) }) put("Accept", "*/*")
+            }
+        }
     }
 }
 

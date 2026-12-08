@@ -28,21 +28,30 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,10 +71,12 @@ import dev.endlesssea.app.ui.motion.LocalAppMotion
 import dev.endlesssea.app.ui.player.PlayConfirm
 import dev.endlesssea.app.ui.player.PlayerActivity
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
     onOpenTorrents: () -> Unit = {},
     onOpenIptv: () -> Unit = {},
+    onOpenLocalAnalytics: () -> Unit = {},
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -127,6 +138,7 @@ fun DownloadsScreen(
 
     var collapsedSeries by remember { mutableStateOf(setOf<String>()) }
     var moreOpen by remember { mutableStateOf(false) }
+    var schedulerOpen by remember { mutableStateOf(false) }
     var languageFilter by remember { mutableStateOf<String?>(null) }
     var serverFilter by remember { mutableStateOf<String?>(null) }
     var qualityFilter by remember { mutableStateOf<String?>(null) }
@@ -231,6 +243,7 @@ fun DownloadsScreen(
                                     DownloadFilter.TOUS -> Icons.Filled.Apps
                                     DownloadFilter.EN_COURS -> Icons.Filled.Download
                                     DownloadFilter.PAUSE -> Icons.Filled.Pause
+                                    DownloadFilter.PLANIFIE -> Icons.Filled.Schedule
                                     DownloadFilter.ECHEC -> Icons.Filled.Error
                                     DownloadFilter.TERMINE -> Icons.Filled.Check
                                 },
@@ -248,6 +261,20 @@ fun DownloadsScreen(
                         }
                     }
                     Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { schedulerOpen = true },
+                        modifier = Modifier.size(48.dp).testTag("downloads_scheduler_button"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Schedule,
+                            t("Planificateur WorkManager"),
+                            tint = if (scheduleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenLocalAnalytics,
+                        modifier = Modifier.size(48.dp).testTag("downloads_analytics_button"),
+                    ) { Icon(Icons.Filled.PieChart, t("Analytics locales")) }
                     IconButton(
                         onClick = { zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                         modifier = Modifier.size(48.dp).testTag("downloads_extract_zip_button"),
@@ -409,8 +436,161 @@ fun DownloadsScreen(
                         },
                         onMove = { exportTargetId = task.id; treeLauncher.launch(null) },
                         onExtractArchive = { viewModel.extractArchive(task.id) },
+                        onUpdateLink = { newUrl -> viewModel.updateTaskLink(task.id, newUrl) },
+                        onRefreshLink = { viewModel.refreshTaskLink(task.id) },
                         onLongPress = { deleteCandidate = task },
                     )
+                }
+            }
+        }
+    }
+
+    if (schedulerOpen) {
+        var draftEnabled by remember(scheduleEnabled) { mutableStateOf(scheduleEnabled) }
+        var draftStart by remember(scheduleStart) { mutableIntStateOf(scheduleStart.coerceIn(0, 23)) }
+        var draftEnd by remember(scheduleEnd) { mutableIntStateOf(scheduleEnd.coerceIn(0, 23)) }
+        var draftWifi by remember(wifiOnly) { mutableStateOf(wifiOnly) }
+        var draftCharging by remember(requireCharging) { mutableStateOf(requireCharging) }
+        var draftBatteryOk by remember(requireBatteryNotLow) { mutableStateOf(requireBatteryNotLow) }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+        ModalBottomSheet(
+            onDismissRequest = { schedulerOpen = false },
+            sheetState = sheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    t("Planificateur WorkManager"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    t("Programmez les téléchargements automatiques sur votre plage horaire et selon l'état du réseau ou de la batterie."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { draftEnabled = !draftEnabled },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t("Activer la fenêtre horaire"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(
+                        checked = draftEnabled,
+                        onCheckedChange = { draftEnabled = it },
+                        modifier = Modifier.testTag("scheduler_enable_switch"),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(Triple("00h–07h", 0, 7), Triple("23h–06h", 23, 6), Triple("01h–08h", 1, 8)).forEach { (lbl, s, e) ->
+                        FilterChip(
+                            selected = draftStart == s && draftEnd == e,
+                            onClick = { draftStart = s; draftEnd = e; draftEnabled = true },
+                            label = { Text(lbl, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(10.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            Text(t("Début"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                IconButton(
+                                    onClick = { draftStart = (draftStart + 23) % 24 },
+                                    modifier = Modifier.size(48.dp),
+                                ) { Text("-", style = MaterialTheme.typography.titleLarge) }
+                                Text("%02dh".format(draftStart), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                IconButton(
+                                    onClick = { draftStart = (draftStart + 1) % 24 },
+                                    modifier = Modifier.size(48.dp),
+                                ) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                            }
+                        }
+                    }
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(10.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            Text(t("Fin"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                IconButton(
+                                    onClick = { draftEnd = (draftEnd + 23) % 24 },
+                                    modifier = Modifier.size(48.dp),
+                                ) { Text("-", style = MaterialTheme.typography.titleLarge) }
+                                Text("%02dh".format(draftEnd), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                IconButton(
+                                    onClick = { draftEnd = (draftEnd + 1) % 24 },
+                                    modifier = Modifier.size(48.dp),
+                                ) { Text("+", style = MaterialTheme.typography.titleLarge) }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { draftWifi = !draftWifi },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t("Wi-Fi uniquement (réseau illimité)"), modifier = Modifier.weight(1f))
+                    Switch(checked = draftWifi, onCheckedChange = { draftWifi = it }, modifier = Modifier.testTag("scheduler_wifi_switch"))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { draftCharging = !draftCharging },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t("Uniquement en charge"), modifier = Modifier.weight(1f))
+                    Switch(checked = draftCharging, onCheckedChange = { draftCharging = it }, modifier = Modifier.testTag("scheduler_charging_switch"))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { draftBatteryOk = !draftBatteryOk },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t("Pause automatique si batterie faible"), modifier = Modifier.weight(1f))
+                    Switch(checked = draftBatteryOk, onCheckedChange = { draftBatteryOk = it }, modifier = Modifier.testTag("scheduler_battery_switch"))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(onClick = { schedulerOpen = false }, modifier = Modifier.weight(1f)) {
+                        Text(t("Fermer"))
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.updateGlobalSchedule(
+                                enabled = draftEnabled,
+                                startHour = draftStart,
+                                endHour = draftEnd,
+                                wifiOnly = draftWifi,
+                                requireCharging = draftCharging,
+                                requireBatteryNotLow = draftBatteryOk,
+                            )
+                            schedulerOpen = false
+                        },
+                        modifier = Modifier.weight(1.4f).testTag("scheduler_apply_button"),
+                    ) {
+                        Text(t("Appliquer"))
+                    }
                 }
             }
         }

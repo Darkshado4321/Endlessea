@@ -23,6 +23,7 @@ enum class DownloadFilter(val label: String) {
     TOUS("Tous"),
     EN_COURS("En cours"),
     PAUSE("En pause"),
+    PLANIFIE("Planifiés"),
     ECHEC("Échoués"),
     TERMINE("Terminés"),
 }
@@ -138,6 +139,9 @@ class DownloadsViewModel @Inject constructor(
                             targetUri = t.targetUri,
                             seriesKey = t.mediaId ?: t.displayPath.substringBeforeLast('/').ifBlank { t.id },
                             seriesTitle = t.displayPath.substringBeforeLast('/').substringAfterLast('/').ifBlank { "Téléchargements" },
+                            scheduledAtEpochMs = t.scheduledAtEpochMs,
+                            mediaId = t.mediaId,
+                            episodeId = t.episodeId,
                         )
                     }
                     applyView(rawRows)
@@ -160,7 +164,8 @@ class DownloadsViewModel @Inject constructor(
                 DownloadFilter.EN_COURS -> row.status in setOf(
                     DownloadStatus.QUEUED.name, DownloadStatus.PROBING.name, DownloadStatus.DOWNLOADING.name,
                 )
-                DownloadFilter.PAUSE -> row.status == DownloadStatus.PAUSED.name
+                DownloadFilter.PAUSE -> row.status == DownloadStatus.PAUSED.name && row.scheduledAtEpochMs == null && row.error != "off_peak_wait"
+                DownloadFilter.PLANIFIE -> row.scheduledAtEpochMs != null || row.error == "off_peak_wait"
                 DownloadFilter.ECHEC -> row.status == DownloadStatus.FAILED.name
                 DownloadFilter.TERMINE -> row.status == DownloadStatus.COMPLETED.name
             }
@@ -471,6 +476,84 @@ class DownloadsViewModel @Inject constructor(
     }
     fun cancel(id: String) = viewModelScope.launch { engine.cancel(id) }
     fun reorder(id: String, up: Boolean) = viewModelScope.launch { engine.reorder(id, up) }
+
+    fun updateTaskLink(id: String, newUrl: String) = viewModelScope.launch {
+        val clean = newUrl.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) {
+            _uiState.value = _uiState.value.copy(notice = "Lien invalide : HTTP ou HTTPS requis.")
+            return@launch
+        }
+        val ok = engine.updateTaskLink(id, clean, emptyMap(), resumeImmediately = true)
+        if (ok) {
+            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                context,
+                policy = currentConstraintPolicy(),
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            notice = if (ok) "Lien mis à jour — reprise conservée à l'octet existant" else "Impossible de mettre à jour ce lien",
+        )
+    }
+
+    fun refreshTaskLink(id: String) = viewModelScope.launch {
+        _uiState.value = _uiState.value.copy(notice = "Régénération du lien en cours…")
+        val ok = engine.refreshTaskLink(id)
+        if (ok) {
+            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                context,
+                policy = currentConstraintPolicy(),
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            notice = if (ok) "Nouveau lien trouvé — reprise lancée" else "Impossible de régénérer automatiquement. Remplacez le lien manuellement.",
+        )
+    }
+
+    fun scheduleTaskWindow(id: String, triggerAtEpochMs: Long) = viewModelScope.launch {
+        dao.markScheduled(id, triggerAtEpochMs)
+        val policy = currentConstraintPolicy().copy(offPeakOnly = true)
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleOffPeak(context, policy)
+        _uiState.value = _uiState.value.copy(notice = "Téléchargement planifié pour la plage choisie")
+    }
+
+    fun updateGlobalSchedule(
+        enabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        wifiOnly: Boolean,
+        requireCharging: Boolean,
+        requireBatteryNotLow: Boolean,
+    ) = viewModelScope.launch {
+        prefs.setWifiOnly(wifiOnly)
+        prefs.net.setDownloadScheduleEnabled(enabled)
+        prefs.net.setDownloadScheduleStartHour(startHour)
+        prefs.net.setDownloadScheduleEndHour(endHour)
+        prefs.net.setDownloadRequireCharging(requireCharging)
+        prefs.net.setDownloadRequireBatteryNotLow(requireBatteryNotLow)
+
+        val policy = currentConstraintPolicy()
+        batteryScheduler.updatePolicy(
+            dev.endlesssea.downloader.BatteryAwarePolicy(
+                enabled = prefs.batteryOptimization.value || requireBatteryNotLow || requireCharging,
+                pauseInPowerSaveMode = true,
+                minBatteryPct = prefs.net.downloadMinBattery.value,
+                requiresCharging = requireCharging,
+                requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
+                autoResumeOnRecovery = prefs.autoResume.value,
+            ),
+        )
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(context, policy)
+        if (enabled) {
+            dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleOffPeak(context, policy)
+        }
+        _uiState.value = _uiState.value.copy(
+            notice = if (enabled) {
+                "Planification active (${startHour}h–${endHour}h)"
+            } else {
+                "Planification horaire mise à jour"
+            },
+        )
+    }
 
     companion object {
         fun remainingSuffix(etaSeconds: Long): String =
