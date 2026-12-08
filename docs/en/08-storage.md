@@ -24,7 +24,7 @@ The Settings screen shows the resolved human path: `Emplacement des télécharge
 ```
 
 Rules:
-- Sanitized names (no `\/:*?"<>|`, Unicode-aware ellipsis, ≤ 100 chars per component → FAT/SD safe; ABDM's `IncompleteFileUtil` lesson).
+- Sanitized names (no `\/:*?"<>|`, Unicode-aware ellipsis, ≤ 100 chars per component → FAT/SD safe).
 - Naming template (Settings): `{title} - S{season:00}E{episode:00} [{quality}][{lang}].{ext}` with editable tokens (spec §24 "renommage automatique").
 - Category folders follow the media's *library category*, user-overridable per download.
 

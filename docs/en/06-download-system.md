@@ -27,7 +27,7 @@ Parallel segmented downloads · resume after interruption/crash/reboot · pause/
 `QUEUED → PROBING → DOWNLOADING ⇄ PAUSED → MERGING/VERIFYING → COMPLETED`
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;any state `→ FAILED(reason)` (retryable) · `CANCELLED` removes artifacts.
 
-Persisted in Room (`download_tasks`, `download_segments`) on every checkpoint → the app may be killed at any moment; on boot the manager restores `DOWNLOADING/PAUSED` tasks and recomputes progress **from real on-disk bytes** (size check vs segment table), à la ABDM "honest resume".
+Persisted in Room (`download_tasks`, `download_segments`) on every checkpoint → the app may be killed at any moment; on boot the manager restores `DOWNLOADING/PAUSED` tasks and recomputes progress **from real on-disk bytes** (size check vs segment table), an honest resume based on real bytes.
 
 ## 4. Segment planning (direct files)
 
@@ -45,7 +45,7 @@ run():
 ```
 
 Key decisions:
-- **Single `.part` file with positioned writes** (ABDM `SegmentedDownloadDestination` idea) → no merge step, pause = cancel coroutines only.
+- **Single `.part` file with positioned writes** → no merge step, pause = cancel coroutines only.
 - Fallback for FAT/exFAT SD targets (no sparse files, slow random I/O): per-part files + concat at the end (doc 08).
 - **Adaptive throttling**: on HTTP 429/503 the active segment count steps down; retries with exponential backoff + jitter; `Retry-After` honored.
 - **Integrity**: total-size verification mandatory; optional server-provided `ETag`/`Content-MD5`/extension-provided SHA-256 check.
@@ -94,6 +94,6 @@ Sheet "Télécharger"  (from media page or player)
 
 "Download season" = the same sheet applied to a selection of episodes.
 
-## 10. Mapping to ABDM blueprint (credit)
+## 10. Download engine design
 
-Concepts adapted: `HttpDownloaderClient`-style probe, segmented destination with positioned writes, part-state persistence, queue with priority/concurrency, speed limiting, HLS part strategy. Implementation is original Kotlin for Android (`:downloader`); ABDM is Apache-2.0 and credited in `NOTICE`.
+Design: probe, segmented destination with positioned writes, part-state persistence, queue with priority/concurrency, speed limiting, HLS part strategy. The implementation is original Kotlin for Android (`:downloader`).

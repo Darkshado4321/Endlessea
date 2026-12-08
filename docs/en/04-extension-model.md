@@ -1,6 +1,6 @@
 # 04 — Extension Model
 
-> 🇫🇷 **Résumé** : modèle d'extensions inspiré de un catalogue d'extensions (plugins compilés chargés à l'exécution), une bibliothèque locale (dépôts + versions), Stremio (manifeste déclaratif) et un lecteur de flux (installation par URL), avec sécurité renforcée : checksums SHA-256, permissions déclarées, niveaux de confiance explicites, aucune source imposée.
+> 🇫🇷 **Résumé** : trois saveurs d'extensions — plugins compilés chargés à l'exécution, manifestes déclaratifs sans code, et addons HTTP distants — servies par des dépôts versionnés et installables par URL. Sécurité : checksums SHA-256, permissions déclarées, niveaux de confiance explicites, aucune source imposée.
 
 ---
 
@@ -23,7 +23,7 @@ The full-power flavor (un catalogue d'extensions/une bibliothèque locale-style)
 - **Distribution**: repository `index.json` → `apkUrl` + `sha256`.
 
 ### 2.2 Declarative JSON providers
-No code execution — inspired by Stremio's manifest philosophy. A JSON bundle describes:
+No code execution — a declarative manifest. A JSON bundle describes:
 
 ```jsonc
 {

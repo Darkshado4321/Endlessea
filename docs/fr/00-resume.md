@@ -11,7 +11,7 @@ Ce document résume en français les décisions détaillées dans `docs/en/01…
 - **l'arborescence par série** → mpv-android, suivi par épisode, trackers (AniList/MAL).
 - **un catalogue d'extensions** (GPL-3.0) → plugins Kotlin compilés chargés à l'exécution, `MainAPI` (search → load → loadLinks), extracteurs d'hébergeurs, WebView anti-bot.
 - **un lecteur de flux** (GPL-3.0) → providers JavaScript installés par URL, libass pour les sous-titres.
-- **Stremio** → addons = services HTTP déclaratifs (aucun code exécuté) : modèle le plus sûr.
+- **Addons HTTP déclaratifs** (aucun code exécuté) : le modèle le plus sûr.
 - **un gestionnaire de téléchargement segmenté** (Apache-2.0) → le plan directeur de notre moteur : segments multi-connexions, écritures positionnées, persistance, files.
 
 Aucun code n'est copié : nous réutilisons les **concepts** (compatibles licences) et ré-implémentons.
@@ -33,7 +33,7 @@ Kotlin 2.1 · Jetpack Compose Material 3 · Hilt · Room · DataStore · OkHttp 
 Trois saveurs, un seul contrat :
 1. **Plugins Kotlin compilés `.esx`** (DEX + `assets/extension.json`), chargés en interne via `PathClassLoader` — pas d'installation système ;
 2. **Providers déclaratifs JSON** (aucune exécution de code) pour les sites simples ;
-3. **Addons HTTP distants** compatibles Stremio (futur).
+3. **Addons HTTP distants** (futur).
 
 Dépôts multiples par URL (`index.json`), vérification **SHA-256**, niveaux de confiance (officiel/dépôt/inconnu), refus des mises à jour au signataire différent, journal d'erreurs par extension.
 
@@ -78,4 +78,4 @@ Le squelette livré ici contient : configuration Gradle complète, contrat `exte
 2. Écran fiche média + feuille « Télécharger » câblée au `DownloadManager`.
 3. `PlayerActivity` complète (gestes, verrouillage) branchée sur `EsPlayer`.
 4. Repo officiel publié (GitHub Pages) + signatures réelles des `.esx` de démo.
-5. Addons HTTP distants (saveur Stremio), backend mpv, profils de base de perf.
+5. Addons HTTP distants, backend alternatif, profils de base de perf.
