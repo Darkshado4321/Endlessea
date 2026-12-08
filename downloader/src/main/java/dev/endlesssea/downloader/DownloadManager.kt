@@ -1050,7 +1050,8 @@ class DownloadManager(
         }
         val name = dev.endlesssea.core.subtitle.sidecarFileName(task.fileName, role, ext)
         val file = tempDirProvider().resolve(".tmp").apply { mkdirs() }.resolve(name)
-        val request = okhttp3.Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+        val request = okhttp3.Request.Builder().url(url)
+            .apply { DownloadHeaders.withBrowserDefaults(url, headers).forEach { (k, v) -> header(k, v) } }.build()
         var lastError: Throwable? = null
         repeat(2) { attempt ->
             try {
@@ -1092,7 +1093,8 @@ class DownloadManager(
         val chunks = playlist.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
         val body = chunks.take(400).joinToString("\n") { line ->
             val absolute = dev.endlesssea.downloader.hls.resolveHlsUrl(playlistUrl, line)
-            val request = okhttp3.Request.Builder().url(absolute).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+            val request = okhttp3.Request.Builder().url(absolute)
+                .apply { DownloadHeaders.withBrowserDefaults(absolute, headers).forEach { (k, v) -> header(k, v) } }.build()
             http.newCall(request).execute().use { it.body?.string().orEmpty() }
         }
         return if (body.contains("WEBVTT")) body else "WEBVTT\n\n$body"
@@ -1153,8 +1155,7 @@ class DownloadManager(
                 java.net.URI(url).host.orEmpty().lowercase().removePrefix("www.")
             }.getOrDefault("")
         }
-        private const val BROWSER_FALLBACK_UA =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        private val BROWSER_FALLBACK_UA = DownloadHeaders.BROWSER_UA
 
         fun sha256(file: File): String =
             file.inputStream().use { input ->

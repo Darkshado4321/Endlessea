@@ -489,18 +489,20 @@ class SegmentEngine(private val client: OkHttpClient) {
 
     private class RateLimit(val retryAfterSec: Int?) : IOException("rate limited")
 
-    private fun request(url: String, method: String, headers: Map<String, String>): Request =
-        Request.Builder().url(url).method(method, null)
+    private fun request(url: String, method: String, headers: Map<String, String>): Request {
+        val full = dev.endlesssea.downloader.DownloadHeaders.withBrowserDefaults(url, headers)
+        return Request.Builder().url(url).method(method, null)
             .apply {
-                if (headers.keys.none { it.equals("Accept", true) }) {
+                if (full.keys.none { it.equals("Accept", true) }) {
                     header("Accept", "*/*")
                 }
-                if (headers.keys.none { it.equals("Accept-Language", true) }) {
+                if (full.keys.none { it.equals("Accept-Language", true) }) {
                     header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
                 }
-                headers.forEach { (k, v) -> header(k, v) }
+                full.forEach { (k, v) -> header(k, v) }
             }
             .build()
+    }
 
     companion object {
         const val MIN_SPLIT_BYTES = 2L * 1024 * 1024          // < 2 MiB → single connection

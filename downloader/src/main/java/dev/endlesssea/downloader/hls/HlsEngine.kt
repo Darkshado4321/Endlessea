@@ -44,13 +44,14 @@ class HlsEngine(private val client: OkHttpClient) {
     class HlsError(message: String) : Exception(message)
 
     private fun get(url: String, headers: Map<String, String>): okhttp3.Response {
+        val full = dev.endlesssea.downloader.DownloadHeaders.withBrowserDefaults(url, headers)
         val req = Request.Builder().url(url)
             .apply {
-                if (headers.keys.none { it.equals("Accept", true) }) header("Accept", "*/*")
-                if (headers.keys.none { it.equals("Accept-Language", true) }) {
+                if (full.keys.none { it.equals("Accept", true) }) header("Accept", "*/*")
+                if (full.keys.none { it.equals("Accept-Language", true) }) {
                     header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
                 }
-                headers.forEach { (k, v) -> header(k, v) }
+                full.forEach { (k, v) -> header(k, v) }
             }.build()
         val res = client.newCall(req).execute()
         if (res.code !in 200..299) {
