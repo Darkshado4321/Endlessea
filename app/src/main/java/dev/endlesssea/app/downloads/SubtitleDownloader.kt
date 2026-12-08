@@ -163,7 +163,7 @@ object SubtitleDownloader {
         val fromUrl = runCatching {
             URIPathExtension(url)
         }.getOrNull()
-        if (fromUrl in known) return fromUrl!!
+        if (fromUrl != null && fromUrl in known) return fromUrl
         val head = decodedText.trimStart().take(32)
         return when {
             head.startsWith("WEBVTT", ignoreCase = true) -> "vtt"

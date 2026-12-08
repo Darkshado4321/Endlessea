@@ -173,9 +173,9 @@ fun ExtensionsScreen(
             val tmp = withContext(Dispatchers.IO) {
                 runCatching {
                     val out = File(context.cacheDir, "picked-${System.currentTimeMillis()}.esx")
-                    context.contentResolver.openInputStream(uri)!!.use { input ->
-                        out.outputStream().use { input.copyTo(it) }
-                    }
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("Fichier illisible : l'application qui l'a fourni ne le partage plus.")
+                    input.use { stream -> out.outputStream().use { stream.copyTo(it) } }
                     out
                 }.getOrNull()
             }

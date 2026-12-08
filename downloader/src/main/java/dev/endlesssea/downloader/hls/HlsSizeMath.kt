@@ -39,7 +39,7 @@ object HlsSizeMath {
             return HlsSizeEstimate(sum, sum, sum, true, count, count)
         }
         if (durations.any { it == null || !it.isFinite() || it <= 0 }) return null
-        val seconds = durations.map { it!! }
+        val seconds = durations.map { it ?: return null }
         val totalDuration = seconds.sum()
         val rates = indices.map { sizes.getValue(it).toDouble() / seconds[it] }
         // One representative per region, weighted by that region's real duration.

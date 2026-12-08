@@ -547,11 +547,12 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (state.controlsVisible) 108.dp else 20.dp),
             )
         }
-        if (!resolvedBackend.subtitlesAndOsdDisabled && !secondarySubText.isNullOrBlank()) {
+        val secondarySubLine = secondarySubText
+        if (!resolvedBackend.subtitlesAndOsdDisabled && !secondarySubLine.isNullOrBlank()) {
             Surface(
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.controlsVisible) 88.dp else 24.dp, start = 24.dp, end = 24.dp),
                 shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.72f),
-            ) { Text(secondarySubText!!, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+            ) { Text(secondarySubLine, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
         }
         if (AudioVisualizerStyle.of(visStyleId) != AudioVisualizerStyle.OFF) {
             AudioVisualizerOverlay(AudioVisualizerStyle.of(visStyleId), isPlaying, Modifier.align(Alignment.BottomCenter).padding(bottom = if (state.controlsVisible) 128.dp else 32.dp))

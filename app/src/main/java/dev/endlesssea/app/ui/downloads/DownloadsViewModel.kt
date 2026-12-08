@@ -105,17 +105,17 @@ class DownloadsViewModel @Inject constructor(
                 val (liveMap, savedMap, segsByTask) = bundle
                 rawRows = tasks.map { t ->
                     val live = liveMap[t.id]
-                    val isLive = live != null && t.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name)
+                        ?.takeIf { t.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name) }
                     val saved = savedMap[t.id]
                     val rawSegs = segsByTask[t.id].orEmpty()
                     val segmentUis = toSegmentUiList(rawSegs)
                     val completedSegs = when {
-                        isLive && live!!.totalSegments > 0 -> live.completedSegments
+                        live != null && live.totalSegments > 0 -> live.completedSegments
                         segmentUis.isNotEmpty() -> segmentUis.count { it.done }
                         else -> saved?.doneCount?.toInt() ?: 0
                     }
                     val totalSegs = when {
-                        isLive && live!!.totalSegments > 0 -> live.totalSegments
+                        live != null && live.totalSegments > 0 -> live.totalSegments
                         segmentUis.isNotEmpty() -> segmentUis.size
                         else -> saved?.totalCount?.toInt() ?: 0
                     }
@@ -136,14 +136,14 @@ class DownloadsViewModel @Inject constructor(
                         status = t.status,
                         fraction = when {
                             t.status == DownloadStatus.COMPLETED.name -> 1f
-                            isLive -> live!!.fraction
+                            live != null -> live.fraction
                             else -> savedFraction(t.streamType, t.url, t.totalBytes, saved)
                         },
                         progressLabel = buildProgressLabel(
                             status = t.status,
                             kind = kind,
                             totalBytes = t.totalBytes,
-                            live = live.takeIf { isLive },
+                            live = live,
                             saved = saved,
                             completedSegments = completedSegs,
                             totalSegments = totalSegs,

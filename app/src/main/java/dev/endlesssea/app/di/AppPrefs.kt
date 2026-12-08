@@ -202,7 +202,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             null, "detail" -> "saikou"
             "poster" -> "modern"
             "minimal" -> "minimal_exotic"
-            in CARD_STYLES -> v!!
+            in CARD_STYLES -> v ?: "saikou"
             else -> "saikou"
         }
     }

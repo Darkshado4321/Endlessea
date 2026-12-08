@@ -208,9 +208,10 @@ fun LocalDetailsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (!meta?.genres.isNullOrEmpty()) {
+                    val genres = meta?.genres.orEmpty()
+                    if (genres.isNotEmpty()) {
                         Text(
-                            meta!!.genres.joinToString(" · "),
+                            genres.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,

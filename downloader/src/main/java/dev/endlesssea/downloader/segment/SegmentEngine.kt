@@ -160,7 +160,8 @@ class SegmentEngine(private val client: OkHttpClient) {
         if (redirectedMedia != null) {
             return@withContext probeInternal(redirectedMedia, headers + ("Referer" to url), depth + 1)
         }
-        sniffOutcome.second!!
+        sniffOutcome.second
+            ?: throw SourceError("Réponse illisible du serveur : ni fichier, ni flux, ni redirection exploitable.")
     }
 
     private fun isHtmlType(type: String?): Boolean {

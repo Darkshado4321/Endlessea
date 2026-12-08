@@ -319,7 +319,8 @@ class DownloadManager(
     }
 
     private fun canRecover(task: DownloadTaskEntity): Boolean {
-        if (task.scheduledAtEpochMs != null && task.scheduledAtEpochMs!! > System.currentTimeMillis()) {
+        val scheduledAt = task.scheduledAtEpochMs
+        if (scheduledAt != null && scheduledAt > System.currentTimeMillis()) {
             return false
         }
         if (task.status == DownloadStatus.PAUSED.name) {

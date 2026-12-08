@@ -184,9 +184,10 @@ internal fun DetailsTrackerSheet(
                         TextButton(onClick = { changeTracker = false }) { Text(t("Annuler le changement")) }
                     }
 
+                    val currentLink = link
                     when {
-                        link != null && !changeTracker -> {
-                            val l = link!!
+                        currentLink != null && !changeTracker -> {
+                            val l = currentLink
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(l.title.ifBlank { l.remoteId }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

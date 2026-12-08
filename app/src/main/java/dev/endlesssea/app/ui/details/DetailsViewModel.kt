@@ -346,7 +346,7 @@ class DetailsViewModel @Inject constructor(
             customCoverUri = previous?.customCoverUri, externalIdsJson = mergedIds.toString(),
             bannerUrl = if (pinned) previous?.bannerUrl else incoming.bannerUrl,
             synopsis = if (pinned) previous?.synopsis else incoming.synopsis,
-            genresJson = if (pinned) previous!!.genresJson else incoming.genresJson,
+            genresJson = if (pinned) previous?.genresJson ?: incoming.genresJson else incoming.genresJson,
             year = if (pinned) previous?.year else incoming.year)))
         val episodes = details.seasons.flatMap { season ->
             season.episodes.map { it.toEntity(mediaId) }
