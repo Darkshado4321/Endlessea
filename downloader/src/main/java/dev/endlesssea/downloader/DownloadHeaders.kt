@@ -5,10 +5,9 @@ package dev.endlesssea.downloader
  *
  * Sans ça, OkHttp s'annonce « okhttp/4.x » et sans Referer : une bonne partie
  * des CDN de streaming répondent alors 403 ou renvoient une page HTML à la
- * place du fichier. C'est la différence de comportement avec un gestionnaire
- * de téléchargement externe comme 1DM+, qui reprend toujours l'agent et le
- * référent du navigateur. Les en-têtes fournis par l'extension gagnent
- * toujours : on ne fait que combler les trous.
+ * place du fichier. Un navigateur envoie toujours ces deux en-têtes ; le
+ * téléchargement doit faire pareil. Les en-têtes fournis par l'extension
+ * gagnent toujours : on ne fait que combler les trous.
  */
 object DownloadHeaders {
     const val BROWSER_UA =

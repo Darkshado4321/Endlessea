@@ -568,7 +568,7 @@ private fun DownloadLinkRow(
                             kind == DownloadSourceKind.DIRECT -> "Fichier direct"
                             kind == DownloadSourceKind.HLS -> "Flux HLS"
                             kind == DownloadSourceKind.DASH -> "Flux DASH"
-                            isHttp -> "Extraction auto (1DM+)"
+                            isHttp -> "Extraction automatique"
                             else -> "Lien non pris en charge"
                         },
                     )

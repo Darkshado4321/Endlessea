@@ -105,7 +105,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
         // Palettes d'accent (primary) proposées dans les réglages
         val ACCENTS = linkedMapOf(
-            // §accent-anymex (conversation 3) : le bleu #4FC3F7 est l'accent
+            // §accent (conversation 3) : le bleu #4FC3F7 est l'accent
             // par défaut — toute la palette Material 3 en découle.
             "bleu" to 0xFF4FC3F7,
             "lavande" to 0xFFB9C1FF,
@@ -194,16 +194,16 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         @Suppress("UNUSED_PARAMETER")
         fun migratePlayerTheme(old: String?): String = "cinema"
 
-        /** §anymex-ui : styles de carte média (capture « Card Style »). */
-        val CARD_STYLES = listOf("saikou", "exotic", "minimal_exotic", "modern")
+        /** Styles de carte média proposés dans la page Interface. */
+        val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern")
 
-        /** Anciennes valeurs (0.12-) → style AnyMEX équivalent. */
+        /** Anciennes valeurs (0.12-) → style équivalent actuel. */
         fun migrateCardStyle(v: String?): String = when (v) {
-            null, "detail" -> "saikou"
+            null, "detail", "portrait" -> "portrait"
             "poster" -> "modern"
             "minimal" -> "minimal_exotic"
-            in CARD_STYLES -> v ?: "saikou"
-            else -> "saikou"
+            in CARD_STYLES -> v ?: "portrait"
+            else -> "portrait"
         }
     }
 
@@ -288,10 +288,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("accent", safe).apply(); _accent.value = safe
     }
 
-    private fun normalizeAccent(name: String?): String {
-        val raw = if (name == "anymex") DEFAULT_ACCENT else name
-        return if (raw != null && ACCENTS.containsKey(raw)) raw else DEFAULT_ACCENT
-    }
+    /** Un nom d'accent inconnu — valeur héritée d'une ancienne version — retombe sur le défaut. */
+    private fun normalizeAccent(name: String?): String =
+        if (name != null && ACCENTS.containsKey(name)) name else DEFAULT_ACCENT
 
     private val _palette = MutableStateFlow(p.getString("palette", "mer") ?: "mer")
     val palette: StateFlow<String> = _palette
@@ -598,10 +597,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private fun playbackRoot() = runCatching { org.json.JSONObject(p.getString("playback_memory", "{}")) }.getOrDefault(org.json.JSONObject())
 
     // ---------------------------------------------------------------- cartes
-    private val _cardStyle = MutableStateFlow(migrateCardStyle(p.getString("card_style", "saikou")))
+    private val _cardStyle = MutableStateFlow(migrateCardStyle(p.getString("card_style", "portrait")))
     val cardStyle: StateFlow<String> = _cardStyle
     fun setCardStyle(v: String) {
-        val c = if (v in CARD_STYLES) v else "saikou"
+        val c = if (v in CARD_STYLES) v else "portrait"
         p.edit().putString("card_style", c).apply(); _cardStyle.value = c
     }
 

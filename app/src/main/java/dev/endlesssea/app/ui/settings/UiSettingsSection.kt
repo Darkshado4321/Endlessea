@@ -266,7 +266,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
 }
 
 private val CARD_STYLE_OPTIONS = listOf(
-    Triple("saikou", "Portrait net", "Affiche verticale nette, note en pastille en bas à droite."),
+    Triple("portrait", "Portrait net", "Affiche verticale nette, note en pastille en bas à droite."),
     Triple("exotic", "Vitrine", "Carte bordée, halo coloré et bandeau d'action vif."),
     Triple("minimal_exotic", "Vitrine épurée", "Carte bordée, titre sur dégradé bas, sans bandeau."),
     Triple("modern", "Moderne", "Affiche pleine, titre en surimpression sur dégradé sombre."),

@@ -1,6 +1,6 @@
 # 04 — Extension Model
 
-> 🇫🇷 **Résumé** : modèle d'extensions inspiré de Cloudstream (plugins compilés chargés à l'exécution), Mihon (dépôts + versions), Stremio (manifeste déclaratif) et Nuvio (installation par URL), avec sécurité renforcée : checksums SHA-256, permissions déclarées, niveaux de confiance explicites, aucune source imposée.
+> 🇫🇷 **Résumé** : modèle d'extensions inspiré de un catalogue d'extensions (plugins compilés chargés à l'exécution), une bibliothèque locale (dépôts + versions), Stremio (manifeste déclaratif) et un lecteur de flux (installation par URL), avec sécurité renforcée : checksums SHA-256, permissions déclarées, niveaux de confiance explicites, aucune source imposée.
 
 ---
 
@@ -15,9 +15,9 @@
 ## 2. Extension flavors
 
 ### 2.1 Compiled Kotlin plugins (`.esx`)
-The full-power flavor (Cloudstream/Kotatsu-style), re-implemented with our own contract.
+The full-power flavor (un catalogue d'extensions/une bibliothèque locale-style), re-implemented with our own contract.
 
-- **Container**: an `.esx` file is a standard APK zip containing `classes.dex` + `assets/extension.json`. It is **not installed** on the system; it is stored in the app's private `extensions/` dir and classes are loaded with `dalvik.system.PathClassLoader`. No `REQUEST_INSTALL_PACKAGES` needed (unlike Mihon).
+- **Container**: an `.esx` file is a standard APK zip containing `classes.dex` + `assets/extension.json`. It is **not installed** on the system; it is stored in the app's private `extensions/` dir and classes are loaded with `dalvik.system.PathClassLoader`. No `REQUEST_INSTALL_PACKAGES` needed (unlike une bibliothèque locale).
 - **Compilation**: extension projects `implementation(project(":extensions-api"))`-style against the **published** `dev.endlesssea:extensions-api` artifact; the API jar is marked `compileOnly` in the extension build (the app already contains these classes; the loader uses the app's ClassLoader as parent so contracts are shared).
 - **Entry point**: `assets/extension.json` declares `entryClass`, which must implement `dev.endlesssea.extensions.api.EsExtension`.
 - **Distribution**: repository `index.json` → `apkUrl` + `sha256`.
@@ -111,7 +111,7 @@ Stremio-compatible (`/manifest.json`, `/catalog`, `/meta`, `/stream`, `/subtitle
 
 Displayed as a plain-language sheet before install (FR/EN). Unknown-source installs (sideloaded `.esx`) show an additional warning banner.
 
-> **Honesty note (parity with CS3/Mihon)**: DEX plugins execute in-process; Android offers no full sandbox for them. Endless Sea therefore layers defense in depth: (1) checksum verification from the repo, (2) explicit permissions, (3) per-extension network visibility, (4) disable/kill-switch, (5) removal-from-repo propagation, (6) the declarative-JSON flavor which executes **no** code at all.
+> **Honesty note**: DEX plugins execute in-process; Android offers no full sandbox for them. Endless Sea therefore layers defense in depth: (1) checksum verification from the repo, (2) explicit permissions, (3) per-extension network visibility, (4) disable/kill-switch, (5) removal-from-repo propagation, (6) the declarative-JSON flavor which executes **no** code at all.
 
 ## 7. Trust levels & signature
 

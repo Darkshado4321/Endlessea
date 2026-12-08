@@ -11,7 +11,7 @@ import java.io.File
  * §stockage-public — où atterrissent les téléchargements.
  *
  * Objectif utilisateur : « je ne veux pas que ce soit stocké en privé » et
- * « ça doit marcher à partir d'Android 8 ». On reprend l'arborescence Aniyomi,
+ * « ça doit marcher à partir d'Android 8 ». On reprend une arborescence par série,
  * que les gestionnaires de fichiers (et l'app elle-même, hors ligne) savent lire :
  *
  * ```
@@ -77,7 +77,7 @@ object DownloadStorage {
     ): String? {
         // §carte-sd : on tente le dossier choisi (SAF) ; si la carte refuse
         // l'écriture — cas fréquent des SD externes — on NE renvoie PAS d'échec :
-        // on recopie le fichier dans le stockage public, comme le fait Aniyomi.
+        // on recopie le fichier dans le stockage public.
         val tree = root(context, rootUri)
         if (tree != null) {
             val viaTree = runCatching {
@@ -164,7 +164,7 @@ object DownloadStorage {
         }
     }
 
-    /** Télécharge l'affiche à côté de la série (cover.jpg, format Aniyomi). */
+    /** Télécharge l'affiche à côté de la série (cover.jpg). */
     fun writeCover(
         context: Context,
         rootUri: String?,

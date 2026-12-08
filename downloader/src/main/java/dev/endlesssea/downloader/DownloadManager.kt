@@ -624,7 +624,7 @@ class DownloadManager(
                 } catch (rangeErr: Exception) {
                     if (rangeErr is kotlinx.coroutines.CancellationException) throw rangeErr
                     if (!isRangeRejectionError(rangeErr)) throw rangeErr
-                    // Repli automatique style 1DM+ : certains CDN refusent les requêtes Range en cours de route -> flux séquentiel complet.
+                    // Repli automatique : certains CDN refusent les requêtes Range en cours de route -> flux séquentiel complet.
                     dao.resetSegments(taskId)
                     if (part.exists()) part.delete()
                     streamUnknownLength(taskId, workingTask, probedUrl, workingTask.headersMap(), part)

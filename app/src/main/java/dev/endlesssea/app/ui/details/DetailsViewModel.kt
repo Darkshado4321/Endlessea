@@ -496,7 +496,7 @@ class DetailsViewModel @Inject constructor(
     /** §reprise-fiche : proposer la reprise en ouvrant la fiche. */
     val resumePrompt: StateFlow<Boolean> = prefs.resumePrompt
 
-    /** §metadonnees-hors-ligne : details.json + cover.jpg façon Aniyomi. */
+    /** §metadonnees-hors-ligne : details.json + cover.jpg dans le dossier de la série. */
     private fun writeOfflineMetadata(
         seriesDirs: List<String>,
         sourceName: String,

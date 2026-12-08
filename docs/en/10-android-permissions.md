@@ -17,7 +17,7 @@
 | `WAKE_LOCK` | always | keep segments alive during transfer | manifest only |
 | `RECEIVE_BOOT_COMPLETED` | always (off by default) | optional queue restore after reboot | behind a disabled-by-default setting |
 
-**Deliberately NOT requested**: `READ_MEDIA_VIDEO`/`READ_EXTERNAL_STORAGE` (we use SAF picks), `QUERY_ALL_PACKAGES` (extensions are side-loaded containers inside our own dir), `REQUEST_INSTALL_PACKAGES` (unlike Mihon: our `.esx` never touches the package installer — smaller attack surface), location, contacts, account permissions. Legitimate site auth secrets live in `EncryptedSharedPreferences` (Keystore).
+**Deliberately NOT requested**: `READ_MEDIA_VIDEO`/`READ_EXTERNAL_STORAGE` (we use SAF picks), `QUERY_ALL_PACKAGES` (extensions are side-loaded containers inside our own dir), `REQUEST_INSTALL_PACKAGES` (unlike une bibliothèque locale: our `.esx` never touches the package installer — smaller attack surface), location, contacts, account permissions. Legitimate site auth secrets live in `EncryptedSharedPreferences` (Keystore).
 
 ## 2. Runtime UX map
 

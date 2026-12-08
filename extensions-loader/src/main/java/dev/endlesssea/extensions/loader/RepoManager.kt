@@ -114,7 +114,7 @@ class RepoManager(
         }
     }.getOrElse { SyncResult.Failed(url, it.message ?: "Erreur réseau") }
 
-    /** Refreshes multiple repositories in parallel (bounded concurrency) for fast CloudStream-style hub sync. */
+    /** Refreshes multiple repositories in parallel (bounded concurrency) for a fast hub sync. */
     suspend fun syncAll(urls: List<String>): Map<String, SyncResult> = coroutineScope {
         val gate = Semaphore(4)
         urls.distinct().map { url ->

@@ -17,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Multi-connection HTTP download engine (docs/en/06). Blueprint credit: AB Download Manager
+ * Multi-connection HTTP download engine (docs/en/06).
  * (Apache-2.0) — probe → plan → Range workers → positioned writes into ONE .part file.
  *
  * Pure Kotlin + OkHttp: fully unit-testable with MockWebServer (docs/en/12).

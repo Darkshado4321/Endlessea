@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 applyImmersiveChrome(immersiveMode)
                 onDispose { }
             }
-            // §anymex-ui : réglages de la page « Interface »
+            // §interface : réglages de la page « Interface »
             val glowMult by prefs.glowMultiplier.collectAsState()
             val radiusMult by prefs.radiusMultiplier.collectAsState()
             val blurMult by prefs.blurMultiplier.collectAsState()
@@ -434,7 +434,7 @@ class MainActivity : ComponentActivity() {
                     if (showLiquid && bgImage == null) {
                         dev.endlesssea.app.ui.components.LiquidBackground(Modifier.fillMaxSize())
                     }
-                    // §anymex-theme : texture « film grain » par-dessus tout
+                    // §theme : texture « film grain » par-dessus tout
                     if (grain) {
                         dev.endlesssea.app.ui.components.GrainOverlay()
                     }

@@ -23,7 +23,7 @@ interface PlayerEngine {
 }
 ```
 
-`EsPlayer` = Media3 implementation. Alternative backends (mpv via `aniyomiorg`-style binding, VLC/LibVLC) implement the same interface and are chosen in Settings.
+`EsPlayer` = Media3 implementation. Alternative backends implement the same interface and are chosen in Settings.
 
 ## 2. Feature coverage (spec §7)
 
@@ -34,7 +34,7 @@ interface PlayerEngine {
 | Fullscreen & auto-rotate | Sensor-driven orientation + lock toggle |
 | Playback speed | `setSpeed`, persisted per-profile |
 | Audio & subtitle tracks | `Tracks` API; external sidecars attached as `SubtitleConfiguration` |
-| Subtitle styling | `CaptionStyleCompat` wrapper (`SubtitleStyle`) incl. size, font, color, outline, background — ASS/SSA rendered faithfully if parsed to media3 cues; libass backend on roadmap for 100 % fidelity (Nuvio lesson) |
+| Subtitle styling | `CaptionStyleCompat` wrapper (`SubtitleStyle`) incl. size, font, color, outline, background — ASS/SSA rendered faithfully if parsed to media3 cues; libass backend on roadmap for 100 % fidelity (un lecteur de flux lesson) |
 | Subtitle sync offset | ±ms slider, applied to external tracks |
 | Seek/ff | Double-tap ±10 s zones, drag-to-seek with thumbnail rail |
 | Auto-resume | Position persisted every 5 s + on pause → `HistoryRepository`; "resume from 12:34" chip |

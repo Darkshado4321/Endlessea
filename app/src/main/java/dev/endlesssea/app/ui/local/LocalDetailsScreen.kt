@@ -62,7 +62,7 @@ import dev.endlesssea.app.ui.library.playLocal
  * §fiche-locale : un dossier de vidéos locales s'ouvre comme une fiche de source.
  *
  * Même structure qu'une fiche d'extension : affiche, titre, description et
- * métadonnées (lues dans `details.json` à la façon d'Aniyomi), puis la liste des
+ * métadonnées (lues dans `details.json`), puis la liste des
  * épisodes. Les repères d'intro/outro réglés ici s'appliquent à TOUT le dossier.
  */
 @OptIn(ExperimentalFoundationApi::class)

@@ -1,6 +1,6 @@
 # 06 — Download System
 
-> 🇫🇷 **Résumé** : moteur de téléchargement maison inspiré du blueprint d'AB Download Manager (Apache-2.0) : sonde HEAD → plan de segments → connexions HTTP `Range` parallèles → écriture positionnée dans un unique fichier `.part` → vérification → renommage final + sous-titres séparés. File d'attente avec priorités, pause/reprise, reprise après crash/redémarrage, service de premier plan + notifications.
+> 🇫🇷 **Résumé** : moteur de téléchargement maison inspiré du blueprint d'un gestionnaire de téléchargement segmenté (Apache-2.0) : sonde HEAD → plan de segments → connexions HTTP `Range` parallèles → écriture positionnée dans un unique fichier `.part` → vérification → renommage final + sous-titres séparés. File d'attente avec priorités, pause/reprise, reprise après crash/redémarrage, service de premier plan + notifications.
 
 ---
 
@@ -37,7 +37,7 @@ probe(url, headers):
          405?  → GET with Range: bytes=0-0 → Content-Range
 plan(length, rangesOK):
   if !rangesOK or length < 8 MiB  → 1 segment (single connection)
-  else parts = clamp(length / 8 MiB, 2, 8)  // IDM-like, bounded for mobile
+  else parts = clamp(length / 8 MiB, 2, 8)  // un gestionnaire externe-like, bounded for mobile
       segment[i] = [i*len/parts, min((i+1)*len/parts-1, len-1)]
 run():
   open "<name>.part" with positioned writes (FileChannel/SeekableByteChannel)

@@ -47,7 +47,7 @@ fun LiquidBackground(modifier: Modifier = Modifier) {
     }
 
     val isDark = base.luminance() < 0.45f
-    // §anymex-theme : Bloom amplifie les halos (~1.6×) sans changer la durée.
+    // §theme : Bloom amplifie les halos (~1.6×) sans changer la durée.
     val modeScale = if (isDark) 1f else 0.42f
     val strength = (liquid / 100f) * modeScale * if (bloom) 1.6f else 1f
     val p1 = dev.endlesssea.app.ui.motion.rememberMotionPhase(26_000, 0.2f)

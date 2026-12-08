@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.StateFlow
 object UiTuning {
     private val _glassOverlay = MutableStateFlow(12)
     private val _glassScrim = MutableStateFlow(25)
-    private val _cardStyle = MutableStateFlow("saikou")
+    private val _cardStyle = MutableStateFlow("portrait")
     private val _glassTint = MutableStateFlow<Long?>(null)
     private val _liquid = MutableStateFlow(40)
     private val _bloom = MutableStateFlow(false)
 
-    // §anymex-ui — multiplicateurs de la page « Interface »
+    // §interface — multiplicateurs de la page « Interface »
     private val _glow = MutableStateFlow(1f)
     private val _radius = MutableStateFlow(1f)
     private val _blur = MutableStateFlow(1f)
@@ -43,7 +43,7 @@ object UiTuning {
     /** Intensité du flou simulé = assombrissement du fond derrière la carte (%) — 0..100. Défaut 25. */
     val glassScrim: StateFlow<Int> = _glassScrim
 
-    /** Style des cartes : "saikou" | "exotic" | "minimal_exotic" | "modern". */
+    /** Style des cartes : "portrait" | "exotic" | "minimal_exotic" | "modern". */
     val cardStyle: StateFlow<String> = _cardStyle
 
     /** Variante Glass §24 : ARGB de teinte dominante du verre (null = neutre auto). */
@@ -52,7 +52,7 @@ object UiTuning {
     /** §verre-liquide : intensité du reflet « liquide » (0..100, défaut 40). */
     val liquid: StateFlow<Int> = _liquid
 
-    /** §anymex-theme : halos amplifiés du fond liquide (Bloom d'AnyMEX). */
+    /** §theme : halos amplifiés du fond liquide. */
     val bloom: StateFlow<Boolean> = _bloom
 
     /** Multiplicateur de halo lumineux des éléments (0..5). */
@@ -112,7 +112,7 @@ object UiTuning {
         _liquid.value = liquid.coerceIn(0, 100)
     }
 
-    /** §anymex-ui : pousse les réglages « Interface » (multiplicateurs + styles). */
+    /** §interface : pousse les réglages « Interface » (multiplicateurs + styles). */
     fun updateStyles(
         glow: Float,
         radius: Float,

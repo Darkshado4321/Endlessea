@@ -18,7 +18,7 @@ Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3
 
 ### Qu'est-ce qu'Endless Sea ?
 
-Endless Sea est une application Android moderne et légère inspirée des meilleures idées de **Kotatsu, Mihon/Aniyomi, Cloudstream, Nuvio, Stremio et AB Download Manager/IDM**, conçue comme une **plateforme extensible** :
+Endless Sea est une application Android moderne et légère, conçue comme une **plateforme extensible** :
 
 > **L'application ne contient aucune source en dur.** L'utilisateur installe les extensions/providers qu'il souhaite depuis des dépôts. Le dépôt principal ne dépend d'aucune liste fixe de sites.
 
@@ -28,7 +28,7 @@ Endless Sea est une application Android moderne et légère inspirée des meille
 - ▶️ **Lecteur moderne** (Media3/ExoPlayer) : **7 thèmes** (Défaut, Zen, Orbit, Compact Bar, Neon Frame, Split Controls, Floating Cards), placement indépendant des outils et de la progression en haut/bas, vitesse 0,25×–4× (pitch corrigé), pistes audio, **sous-titres affichés et décalables ±0,5 s**, **boost audio jusqu'à 200 %**, upscaling par niveaux (OFF/AUTO/PERFORMANCE/QUALITY) avec garde thermique, gestes complets (double appui, glisser luminosité/volume — inversable), zoom au pincement 1×–3×, verrouillage, reprise de position, surimpression de statistiques
 - ⏭️ **Megaskip** : saut d'intro/récap/générique/aperçu alimenté par **TheIntroDB**, **IntroDB** et **AniSkip** (identifiants résolus automatiquement via AniZip/Jikan), **cache hors-ligne** en base, boutons de saut personnalisés (« +85 s », « Opening », « Filler ») et réglages fins par type de segment
 - 📚 **Bibliothèque locale hors-ligne** : anime, films, séries, OVA, ONA, catégories et genres personnalisables, filtres par emplacement (interne / carte SD) et onglets « En cours / Terminés »
-- 📂 **Dossiers vidéo façon Aniyomi** : `Série/cover.jpg` + `details.json` (éditable depuis l'app, écrit dans le dossier) + `episodes.json` (titres d'épisodes), tri par numéro d'épisode
+- 📂 **Dossiers vidéo par série** : `Série/cover.jpg` + `details.json` (éditable depuis l'app, écrit dans le dossier) + `episodes.json` (titres d'épisodes), tri par numéro d'épisode
 - 🔎 **Entretien des téléchargements** : vérification d'intégrité SHA-256, limite de bande passante, purge automatique des fichiers anciens et des temporaires orphelins
 - 📥 **Téléchargements dans la bibliothèque** : un épisode téléchargé — même isolé — forme sa propre « série » (badge, nombre d'épisodes, emplacement) et se lit hors-ligne
 - 💾 **Sauvegarde JSON versionnée** : bibliothèque, historique complet, fiches en cache, genres, catégories personnelles, annotations locales et une sélection de réglages ; validation et aperçu avant fusion. Sans vidéos, fichiers image ni jetons de connexion. [Périmètre et limites](docs/maintenance/reliability-and-backups.md).
@@ -68,7 +68,6 @@ endless-sea/
 │
 ├── docs/                            ← documentation complète (EN, résumés FR)
 │   ├── en/
-│   │   ├── 01-reference-projects-analysis.md   ← analyse des projets de référence
 │   │   ├── 02-architecture.md                  ← architecture générale
 │   │   ├── 03-technology-choices.md            ← technologies + justification
 │   │   ├── 04-extension-model.md               ← modèle des extensions
@@ -154,7 +153,7 @@ Ouvrez ensuite le projet dans **Android Studio** (Hedgehog+) pour le développem
 
 ### What is Endless Sea?
 
-Endless Sea is a modern, lightweight Android app inspired by the best ideas of **Kotatsu, Mihon/Aniyomi, Cloudstream, Nuvio, Stremio and AB Download Manager/IDM**, designed as an **extensible platform**:
+Endless Sea is a modern, lightweight Android app designed as an **extensible platform**:
 
 > **No hardcoded sources.** Users install the extensions/providers they want from pluggable repositories. The main repo has zero mandatory streaming sources.
 
@@ -164,7 +163,7 @@ Endless Sea is a modern, lightweight Android app inspired by the best ideas of *
 - ▶️ **Modern player** (Media3/ExoPlayer): **7 themes** (Default, Zen, Orbit, Compact Bar, Neon Frame, Split Controls, Floating Cards), independent top/bottom placement for tools and progress, 0.25×–4× speed with pitch correction, audio tracks, **subtitles displayed and delayable ±0.5 s**, **audio boost up to 200 %**, tiered upscaling (OFF/AUTO/PERFORMANCE/QUALITY) with thermal guard, gestures (double-tap, brightness/volume drag — swappable), 1×–3× pinch zoom, lock, position resume, stats overlay
 - ⏭️ **Megaskip**: intro/recap/credits/preview skipping powered by **TheIntroDB**, **IntroDB** and **AniSkip** (IDs resolved automatically through AniZip/Jikan), **offline cache** in the local database, custom skip buttons (“+85 s”, “Opening”, “Filler”) and per-type settings
 - 📚 **Offline local library**: anime, movies, series, OVA, ONA, customizable categories & genres, storage filters (internal / SD card) and “Watching / Completed” tabs
-- 📂 **Aniyomi-style video folders**: `Series/cover.jpg` + `details.json` (editable in-app, written into the folder) + `episodes.json` (episode titles), sorted by episode number
+- 📂 **Per-series video folders**: `Series/cover.jpg` + `details.json` (editable in-app, written into the folder) + `episodes.json` (episode titles), sorted by episode number
 - 📥 **Downloads inside the library**: any downloaded episode — even a single one — becomes its own “series” (badge, episode count, storage) and plays offline
 - 🔎 **Download hygiene**: SHA-256 integrity check, bandwidth limit, automatic cleanup of old files and orphan parts, “Clean now” action, foreground service with wake-lock
 - 💾 **Versioned JSON backups**: library, complete history, cached media details, genres, custom categories, local annotations and selected preferences; validation and preview before merging. No video/image files or authentication tokens. [Scope and limitations](docs/maintenance/reliability-and-backups.md).
@@ -185,7 +184,6 @@ Endless Sea is **neutral software**, shipped without any pirated content source.
 
 Full design docs live in [`docs/en`](docs/en) (a French summary is in [`docs/fr/00-resume.md`](docs/fr/00-resume.md)):
 
-1. [Reference projects analysis](docs/en/01-reference-projects-analysis.md)
 2. [Architecture](docs/en/02-architecture.md) · 3. [Technology choices](docs/en/03-technology-choices.md)
 4. [Extension model](docs/en/04-extension-model.md) · 5. [Extension API](docs/en/05-extension-api.md)
 6. [Download system](docs/en/06-download-system.md) · 7. [Player](docs/en/07-player.md)

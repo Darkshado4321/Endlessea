@@ -40,9 +40,9 @@ import dev.endlesssea.app.EsImages
 import dev.endlesssea.app.ui.search.SearchItemUi
 
 /**
- * Carte média — quatre styles réglables (page Interface, capture AnyMEX) :
+ * Carte média — quatre styles réglables depuis la page Interface :
  *
- *  * `saikou`         : affiche verticale nette, note en pastille en bas à droite, titre dessous ;
+ *  * `portrait`       : affiche verticale nette, note en pastille en bas à droite, titre dessous ;
  *  * `exotic`         : carte bordée, ombre colorée (halo) et bandeau d'action vif ;
  *  * `minimal_exotic` : carte bordée, titre sur dégradé bas, sans bandeau coloré ;
  *  * `modern`         : affiche pleine, titre en surimpression sur un dégradé sombre.
@@ -168,13 +168,13 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                 }
             }
 
-            // ---- Note : pastille bas-droite (Saikou) ou haut-droite (autres styles)
+            // ---- Note : pastille en bas à droite pour le style portrait, en haut à droite sinon
             item.rating?.let { note ->
                 Pill("%.1f".format(note), Modifier.align(Alignment.TopEnd).padding(6.dp), accent)
             }
 
             // ---- Titre en surimpression (Modern / Minimal Exotic) + bandeau vif (Exotic)
-            if (style != "saikou") {
+            if (style != "portrait") {
                 val exoticFg = dev.endlesssea.app.ui.theme.contrastForeground(accent)
                 Box(
                     Modifier
@@ -215,8 +215,8 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
             }
         }
 
-        // ---- Saikou : titre sobre sous l'affiche
-        if (style == "saikou") {
+        // ---- Style portrait : titre sobre sous l'affiche
+        if (style == "portrait") {
             Text(
                 dev.endlesssea.app.i18n.t(item.title),
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp),

@@ -48,7 +48,7 @@ fun seriesMarkerValue(saved: Int?, fromDetailsFile: Int?): Int? = when {
     else -> saved
 }
 
-/** §structure-aniyomi : métadonnées lues dans un dossier de série. */
+/** §structure-dossiers : métadonnées lues dans un dossier de série. */
 data class SeriesMeta(
     val title: String? = null,
     val description: String? = null,
@@ -61,7 +61,7 @@ data class SeriesMeta(
     val outroStartSec: Int? = null,
     /**
      * §episodes-json : titres d'épisodes publiés dans `episodes.json`
-     * (format Aniyomi : `{"episode_number": 1, "name": "…"}`) —
+     * (format `{"episode_number": 1, "name": "…"}`) —
      * clé = numéro d'épisode, valeur = titre lisible.
      */
     val episodeTitles: Map<Int, String> = emptyMap(),
@@ -76,7 +76,7 @@ object LocalVideos {
         "mp4", "mkv", "ts", "avi", "webm", "mov", "m4v", "mpg", "mpeg", "3gp",
     )
     /**
-     * §scan-aniyomi : Aniyomi ne parcourt que `racine/<Série>/<fichiers>` —
+     * §scan-dossiers : on ne parcourt que `racine/<Série>/<fichiers>` —
      * deux niveaux. Un balayage récursif profond sur une carte SD prend des
      * minutes pour rien. On garde une marge (3) pour `downloads/<Source>/<Série>/`.
      */
@@ -207,7 +207,7 @@ object LocalVideos {
                         if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
                             subDirs += id
                         } else if (name.equals("cover.jpg", true) || name.equals("cover.png", true)) {
-                            // §structure-aniyomi : affiche de la série
+                            // §structure-dossiers : affiche de la série
                             seriesMeta.compute(dirUri) { _, old ->
                                 (old ?: SeriesMeta()).copy(
                                     coverUri = android.provider.DocumentsContract
@@ -215,7 +215,7 @@ object LocalVideos {
                                 )
                             }
                         } else if (name.equals("details.json", true)) {
-                            // §structure-aniyomi : métadonnées de la série
+                            // §structure-dossiers : métadonnées de la série
                             val docUri = android.provider.DocumentsContract
                                 .buildDocumentUriUsingTree(tree, id).toString()
                             val text = metadataText(docUri)
@@ -240,7 +240,7 @@ object LocalVideos {
                             }
                         } else {
                             val ext = name.substringAfterLast('.', "").lowercase()
-                            // §episodes-json : titres d'épisodes du dossier (Aniyomi)
+                            // §episodes-json : titres d'épisodes du dossier
                             if (name.equals("episodes.json", true)) {
                                 val docUri = android.provider.DocumentsContract
                                     .buildDocumentUriUsingTree(tree, id).toString()
@@ -302,7 +302,7 @@ object LocalVideos {
         return if (h > 0) "${h}h${"%02d".format(m)}" else "${m} min"
     }
 
-    // ------------------------------------------------ §episodes-json (Aniyomi)
+    // ------------------------------------------------ §episodes-json
 
     /**
      * §episodes-json : lit `episodes.json` d'un dossier de série.

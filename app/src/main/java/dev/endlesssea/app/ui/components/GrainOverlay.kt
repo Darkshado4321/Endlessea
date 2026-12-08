@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PointMode
 
 /**
- * §anymex-theme : « Grain Texture » — très légère texture de film posée sur
- * toute l'interface (comme AnyMEX). Statique, déterministe (graine fixe),
+ * §theme : « Grain Texture » — très légère texture de film posée sur
+ * toute l'interface (comme la page Interface). Statique, déterministe (graine fixe),
  * petits points blancs/noirs quasi transparents — aucun coût GPU visible.
  */
 @Composable

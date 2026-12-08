@@ -6,14 +6,13 @@ Ce document résume en français les décisions détaillées dans `docs/en/01…
 
 ## 1. Analyse des projets de référence (doc 01)
 
-- **Kotatsu** (GPL-3.0+) → contrat de parseurs propre + modèle hors-ligne Room.
-- **Mihon/Tachiyomi** (Apache-2.0) → extensions en APK séparés + dépôts avec mises à jour ; leçon : ne jamais embarquer de sources dans le dépôt principal.
-- **Aniyomi** → mpv-android, suivi par épisode, trackers (AniList/MAL).
-- **Cloudstream** (GPL-3.0) → plugins Kotlin compilés chargés à l'exécution, `MainAPI` (search → load → loadLinks), extracteurs d'hébergeurs, WebView anti-bot.
-- **Nuvio** (GPL-3.0) → providers JavaScript installés par URL, libass pour les sous-titres.
+- **une bibliothèque locale** (GPL-3.0+) → contrat de parseurs propre + modèle hors-ligne Room.
+- **une bibliothèque locale/une bibliothèque locale** (Apache-2.0) → extensions en APK séparés + dépôts avec mises à jour ; leçon : ne jamais embarquer de sources dans le dépôt principal.
+- **l'arborescence par série** → mpv-android, suivi par épisode, trackers (AniList/MAL).
+- **un catalogue d'extensions** (GPL-3.0) → plugins Kotlin compilés chargés à l'exécution, `MainAPI` (search → load → loadLinks), extracteurs d'hébergeurs, WebView anti-bot.
+- **un lecteur de flux** (GPL-3.0) → providers JavaScript installés par URL, libass pour les sous-titres.
 - **Stremio** → addons = services HTTP déclaratifs (aucun code exécuté) : modèle le plus sûr.
-- **AB Download Manager** (Apache-2.0) → le plan directeur de notre moteur : segments multi-connexions, écritures positionnées, persistance, files.
-- **AnymeX / AniZen** → preuve de portabilité du contrat provider, UX « anime-first ».
+- **un gestionnaire de téléchargement segmenté** (Apache-2.0) → le plan directeur de notre moteur : segments multi-connexions, écritures positionnées, persistance, files.
 
 Aucun code n'est copié : nous réutilisons les **concepts** (compatibles licences) et ré-implémentons.
 
@@ -60,7 +59,7 @@ Room `endless-sea.db` : `media`, `episodes`, `library`, `watch_history`, `downlo
 
 ## 11. Permissions Android (doc 10)
 
-`INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE(_DATA_SYNC)`, `POST_NOTIFICATIONS` (demandée au 1er téléchargement), `WRITE_EXTERNAL_STORAGE` **plafonnée API 28**, `WAKE_LOCK`. **Pas de** `REQUEST_INSTALL_PACKAGES` (les `.esx` ne passent pas par l'installeur — leçon Mihon). Secrets d'authentification → EncryptedSharedPreferences. Permissions **des extensions** affichées et révocables.
+`INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE(_DATA_SYNC)`, `POST_NOTIFICATIONS` (demandée au 1er téléchargement), `WRITE_EXTERNAL_STORAGE` **plafonnée API 28**, `WAKE_LOCK`. **Pas de** `REQUEST_INSTALL_PACKAGES` (les `.esx` ne passent pas par l'installeur — leçon une bibliothèque locale). Secrets d'authentification → EncryptedSharedPreferences. Permissions **des extensions** affichées et révocables.
 
 ## 12. Compatibilité Android 8→15 (doc 11)
 

@@ -143,7 +143,7 @@ data class DownloadedEpisodeUi(
 data class LocalVideoUi(
     val uri: String,
     val name: String,
-    /** §scan-par-dossier : dossier SAF contenant le fichier (regroupement Kotatsu/Aniyomi). */
+    /** §scan-par-dossier : dossier SAF contenant le fichier (regroupement par dossier). */
     val parentUri: String = "",
     val sizeBytes: Long,
     val durationMs: Long? = null,
@@ -630,7 +630,7 @@ class LibraryViewModel @Inject constructor(
         scanJob?.cancel()
         return viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         // §stockage-public : le dossier de stockage (téléchargements + localanime,
-        // arborescence Aniyomi) est TOUJOURS scanné, en plus des dossiers ajoutés.
+        // arborescence par série) est TOUJOURS scanné, en plus des dossiers ajoutés.
         val dirs = (
             prefs.localVideoDirs.value +
                 listOfNotNull(prefs.storageRoot.value) +
@@ -904,7 +904,7 @@ class LibraryViewModel @Inject constructor(
 
     /**
      * §metadonnees-fichier (conversation 5) : écrit `details.json` DANS le dossier
-     * de la série (titre, synopsis, auteur, genres), comme le fait Aniyomi. Le
+     * de la série (titre, synopsis, auteur, genres). Le
      * scanner relit ce fichier à chaque scan — les métadonnées survivent donc à
      * une réinstallation et restent lisibles par d'autres applications.
      */
@@ -1040,7 +1040,7 @@ class LibraryViewModel @Inject constructor(
     fun removeCategory(name: String) = prefs.removeCustomCategory(name)
     fun categoryItems(name: String): List<String> = prefs.categoryItems(name)
 
-    /** §stockage : dossier racine (style Aniyomi) choisi par l'utilisateur. */
+    /** §stockage : dossier racine  choisi par l'utilisateur. */
     val storageRoot: StateFlow<String?> = prefs.storageRoot
     fun setStorageRoot(uri: String?) { prefs.setStorageRoot(uri); scanLocal() }
 
