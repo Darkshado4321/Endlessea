@@ -115,6 +115,13 @@ class DownloadManager(
     private val jobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
     private val slotLock = Any()
     private var activeSlots = 0
+
+    /**
+     * Nombre de tâches en cours par hôte. Au-delà de [MAX_TASKS_PER_HOST] connexions
+     * simultanées, la plupart des CDN répondent 403/429 ou coupent le flux en cours
+     * de route : on fait patienter la tâche plutôt que de la faire échouer.
+     */
+    private val hostSlots = HashMap<String, Int>()
     private val _runningCount = MutableStateFlow(0)
     override val runningCount: Flow<Int> = _runningCount
     private val progressFlow = MutableStateFlow(DownloadProgress("", DownloadStatus.QUEUED, 0, 0, 0, 0))
@@ -399,8 +406,9 @@ class DownloadManager(
     private fun kick(taskId: String) {
         if (jobs.containsKey(taskId)) return
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val host = hostOf(dao.byId(taskId)?.url)
             try {
-                acquireSlot()
+                acquireSlot(host)
                 try {
                     var attempt = 0
                     while (true) {
@@ -422,7 +430,7 @@ class DownloadManager(
                         }
                     }
                 } finally {
-                    releaseSlot()
+                    releaseSlot(host)
                 }
             } finally {
                 // §service : la tâche quitte la file — le service au premier plan
@@ -920,13 +928,16 @@ class DownloadManager(
      * sans ça, la vidéo restait dans le dossier privé de l'app et ne se lisait
      * pas (bug « les vidéos téléchargées ne marchent pas »).
      */
-    private suspend fun acquireSlot() {
+    private suspend fun acquireSlot(host: String) {
         while (true) {
             val saver = isBatterySaverActive()
             val max = if (saver) 1 else parallelism().tasks.coerceIn(1, 10)
+            val perHost = if (saver) 1 else MAX_TASKS_PER_HOST
             val acquired = synchronized(slotLock) {
-                if (activeSlots < max) {
+                val used = hostSlots[host] ?: 0
+                if (activeSlots < max && (host.isEmpty() || used < perHost)) {
                     activeSlots++
+                    if (host.isNotEmpty()) hostSlots[host] = used + 1
                     true
                 } else false
             }
@@ -936,8 +947,14 @@ class DownloadManager(
         }
     }
 
-    private fun releaseSlot() {
-        synchronized(slotLock) { if (activeSlots > 0) activeSlots-- }
+    private fun releaseSlot(host: String) {
+        synchronized(slotLock) {
+            if (activeSlots > 0) activeSlots--
+            if (host.isNotEmpty()) {
+                val used = (hostSlots[host] ?: 0) - 1
+                if (used <= 0) hostSlots.remove(host) else hostSlots[host] = used
+            }
+        }
     }
 
     private suspend fun publishExtra(task: DownloadTaskEntity, file: File, fileName: String): String? {
@@ -1121,6 +1138,21 @@ class DownloadManager(
     companion object {
         /** §espace-disque : marge gardée libre en plus de la taille du fichier. */
         private const val DISK_MARGIN_BYTES = 64L * 1024 * 1024
+
+        /**
+         * Tâches simultanées autorisées sur un même hôte. Les CDN de streaming
+         * coupent au-delà de 2–3 connexions par IP ; la limite globale ne suffit
+         * pas, car 5 épisodes d'une même série viennent tous du même serveur.
+         */
+        const val MAX_TASKS_PER_HOST = 3
+
+        /** Hôte d'une URL, en minuscules et sans « www. », ou chaîne vide si illisible. */
+        fun hostOf(url: String?): String {
+            if (url.isNullOrBlank()) return ""
+            return runCatching {
+                java.net.URI(url).host.orEmpty().lowercase().removePrefix("www.")
+            }.getOrDefault("")
+        }
         private const val BROWSER_FALLBACK_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
