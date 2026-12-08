@@ -1,6 +1,5 @@
 package dev.endlesssea.app.ui.theme
 
-import dev.endlesssea.app.di.PlayerControlTheme
 import dev.endlesssea.app.ui.components.UiTuning
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,13 +22,5 @@ class ThemePresetTest {
 
         UiTuning.updateInterfaceStyle("unknown_theme")
         assertEquals("endless_sea", UiTuning.interfaceStyle.value)
-    }
-
-    @Test
-    fun `playerControlTheme includes pure unobstructed preset and falls back to glass`() {
-        assertEquals(PlayerControlTheme.PURE, PlayerControlTheme.of("pure"))
-        assertEquals(PlayerControlTheme.CLASSIC, PlayerControlTheme.of("classic"))
-        assertEquals(PlayerControlTheme.GLOSSY, PlayerControlTheme.of("glossy"))
-        assertEquals(PlayerControlTheme.GLASS, PlayerControlTheme.of("invalid"))
     }
 }

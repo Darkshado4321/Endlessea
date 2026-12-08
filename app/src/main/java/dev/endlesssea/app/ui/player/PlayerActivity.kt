@@ -71,7 +71,6 @@ import androidx.media3.ui.SubtitleView
 import dagger.hilt.android.AndroidEntryPoint
 import dev.endlesssea.app.R
 import dev.endlesssea.app.di.AppPrefs
-import dev.endlesssea.app.di.PlayerControlTheme
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.scene.SceneAnchor
 import dev.endlesssea.app.skip.communitySkipVisible
@@ -228,11 +227,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val selectedLyrics by viewModel.selectedLyrics.collectAsState()
     val secondarySubText by viewModel.secondarySubtitleText.collectAsState()
 
-    val hudThemeId by extra.playerControlTheme.collectAsState()
     val hudOpacity by extra.hudOpacity.collectAsState()
     val hudAutoHideSec by extra.hudAutoHideSec.collectAsState()
     val hudCompactMode by extra.hudCompactMode.collectAsState()
-    val seekbarStyle by extra.seekbarStyle.collectAsState()
     val persistentHud by extra.persistentHud.collectAsState()
     val hiddenButtons by extra.hiddenPlayerButtons.collectAsState()
     val danmakuOn by extra.danmakuEnabled.collectAsState()
@@ -655,10 +652,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 chapters = chapters,
                 activeEngineLabel = if (resolvedBackend.activeEngine == PlaybackEngineChoice.NATIVE) "Media3 natif" else "Lecteur avancé",
                 effectiveDecoderLabel = resolvedBackend.effectiveDecoder.confValue.ifBlank { "Auto" },
-                hudTheme = PlayerControlTheme.of(hudThemeId),
                 hudOpacity = hudOpacity,
                 hudCompactMode = hudCompactMode,
-                seekbarStyle = seekbarStyle, persistentHud = persistentHud, hiddenButtons = hiddenButtons,
+                persistentHud = persistentHud, hiddenButtons = hiddenButtons,
                 abLoop = abLoop, bookmarks = bookmarks, mirrorH = mirrorH, flipV = flipV,
                 danmakuEnabled = danmakuOn, ambientEnabled = ambientOn, flowActiveFps = flowActiveFps,
                 thermalLabel = viewModel.thermalLabel,

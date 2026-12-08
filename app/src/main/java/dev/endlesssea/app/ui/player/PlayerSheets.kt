@@ -35,13 +35,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.endlesssea.app.di.PlayerControlTheme
 import dev.endlesssea.app.ui.details.OpenKind
 import dev.endlesssea.app.ui.details.openKind
 import dev.endlesssea.app.ui.details.viewExternal
 import dev.endlesssea.app.ui.player.themes.ALL_PLAYER_BUTTONS
 import dev.endlesssea.app.ui.player.themes.PlayerButtonPresets
-import dev.endlesssea.app.ui.player.themes.SEEKBAR_STYLE_LABELS
 import dev.endlesssea.app.ui.player.themes.fmtTime
 import dev.endlesssea.player.*
 import kotlinx.coroutines.launch
@@ -602,11 +600,9 @@ private fun HudToolsAndSleepTab(
 ) {
     val extra = viewModel.extra
     val state by viewModel.uiState.collectAsState()
-    val hudTheme by extra.playerControlTheme.collectAsState()
     val hudOpacity by extra.hudOpacity.collectAsState()
     val hudAutoHideSec by extra.hudAutoHideSec.collectAsState()
     val hudCompactMode by extra.hudCompactMode.collectAsState()
-    val seekStyle by extra.seekbarStyle.collectAsState()
     val persistentHud by extra.persistentHud.collectAsState()
     val progressThick by viewModel.progressThickness.collectAsState()
     val danmakuOn by extra.danmakuEnabled.collectAsState()
@@ -645,11 +641,7 @@ private fun HudToolsAndSleepTab(
         }
 
         HorizontalDivider()
-        SectionLabel("Interface HUD & Barre de lecture")
-        ChipStrip(PlayerControlTheme.entries.map { it.id to it.label }, hudTheme, extra::setPlayerControlTheme)
-        ChipStrip(SEEKBAR_STYLE_LABELS.mapIndexed { idx, lbl -> idx.toString() to lbl }, seekStyle.toString(), {
-            extra.setSeekbarStyle(it.toIntOrNull() ?: 0)
-        })
+        SectionLabel("Contrôles à l'écran")
         SliderRow("Épaisseur barre", progressThick.toFloat(), 2f..14f, "${progressThick} dp") { viewModel.setProgressThickness(it.toInt()) }
         SliderRow("Opacité du HUD", hudOpacity, 0.25f..1.0f, "${(hudOpacity * 100).toInt()} %") { extra.setHudOpacity(it) }
         SliderRow("Masquage auto HUD", hudAutoHideSec.toFloat(), 1f..15f, "${hudAutoHideSec} s", enabled = !persistentHud) { extra.setHudAutoHideSec(it.toInt()) }

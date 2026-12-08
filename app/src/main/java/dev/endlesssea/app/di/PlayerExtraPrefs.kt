@@ -21,17 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class PlayerControlTheme(val id: String, val label: String) {
-    CLASSIC("classic", "Classique"),
-    GLASS("glass", "Verre (Glass)"),
-    GLOSSY("glossy", "Brillant (Glossy)"),
-    PURE("pure", "Vue pure");
-
-    companion object {
-        fun of(id: String?): PlayerControlTheme = entries.firstOrNull { it.id == id } ?: GLASS
-    }
-}
-
 enum class AssOverrideMode(val id: String, val label: String) {
     NO("no", "Non (styles ASS d'origine)"),
     YES("yes", "Oui (police + couleur personnalisées)"),
@@ -317,17 +306,6 @@ class PlayerExtraPrefs(private val p: SharedPreferences) {
     }
 
     // ------------------------------------------------------------ Controls, HUD, Danmaku, Config Scripts, Online Sub Keys
-    private val _playerControlTheme = MutableStateFlow(PlayerControlTheme.of(p.getString("player_control_theme", "glass")).id)
-    val playerControlTheme: StateFlow<String> = _playerControlTheme
-    fun setPlayerControlTheme(v: String) {
-        val safe = PlayerControlTheme.of(v).id
-        p.edit().putString("player_control_theme", safe).apply(); _playerControlTheme.value = safe
-    }
-
-    private val _seekbarStyle = MutableStateFlow(p.getInt("player_seekbar_style", 0).coerceIn(0, 7))
-    val seekbarStyle: StateFlow<Int> = _seekbarStyle
-    fun setSeekbarStyle(v: Int) { val c = v.coerceIn(0, 7); p.edit().putInt("player_seekbar_style", c).apply(); _seekbarStyle.value = c }
-
     private val _persistentHud = MutableStateFlow(p.getBoolean("player_persistent_hud", false))
     val persistentHud: StateFlow<Boolean> = _persistentHud
     fun setPersistentHud(v: Boolean) { p.edit().putBoolean("player_persistent_hud", v).apply(); _persistentHud.value = v }

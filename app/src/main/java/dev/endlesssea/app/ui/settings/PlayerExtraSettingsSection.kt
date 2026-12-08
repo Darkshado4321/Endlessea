@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.di.AssOverrideMode
-import dev.endlesssea.app.di.PlayerControlTheme
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.player.AmbientProfile
 import dev.endlesssea.player.AmbientStyle
@@ -62,8 +61,6 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
     val pitch by extra.audioPitchCorrection.collectAsState()
     val visStyle by extra.audioVisualizerStyle.collectAsState()
 
-    val hudTheme by extra.playerControlTheme.collectAsState()
-    val seekStyle by extra.seekbarStyle.collectAsState()
     val persistentHud by extra.persistentHud.collectAsState()
     val hudOpacity by extra.hudOpacity.collectAsState()
     val hudAutoHideSec by extra.hudAutoHideSec.collectAsState()
@@ -192,21 +189,9 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         SettingsSwitchRow(title = "Correction de hauteur (Pitch)", subtitle = "Préserve la tonalité naturelle lors du changement de vitesse", checked = pitch, onCheckedChange = extra::setAudioPitchCorrection)
     }
 
-    SettingsSectionTitle("HUD lecteur, ASS & Fournisseurs sous-titres")
+    SettingsSectionTitle("Sous-titres : ASS & fournisseurs")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Apparence du lecteur (HUD)"), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerControlTheme.entries.forEach { theme ->
-                    FilterChip(selected = hudTheme == theme.id, onClick = { extra.setPlayerControlTheme(theme.id) }, label = { Text(t(theme.label), maxLines = 1, softWrap = false) })
-                }
-            }
-            Text("Style de barre de progression : #${seekStyle + 1} (8 styles)", style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (0..7).forEach { s ->
-                    FilterChip(selected = seekStyle == s, onClick = { extra.setSeekbarStyle(s) }, label = { Text("#${s + 1}", maxLines = 1, softWrap = false) })
-                }
-            }
             Text(t("Surcharge des sous-titres ASS"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssOverrideMode.entries.forEach { mode ->

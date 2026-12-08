@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Reference Essentiel layout adapting smoothly across Classic, Glass, and Glossy HUD styles. */
+/** Unique disposition du lecteur : il n'y a plus de skins interchangeables. */
 object CinemaTheme : PlayerTheme {
     override val id = "cinema"
     override val label = "Essentiel"
@@ -39,7 +39,6 @@ object CinemaTheme : PlayerTheme {
         val padH = if (state.hudCompactMode) 6.dp else 10.dp
         val padV = if (state.hudCompactMode) 2.dp else 6.dp
         HudSurfaceContainer(
-            theme = state.hudTheme,
             top = true,
             opacity = state.hudOpacity,
             modifier = modifier
@@ -149,20 +148,18 @@ object CinemaTheme : PlayerTheme {
                 Control(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 48)
             }
             if ("play_pause" !in hidden) {
-                val isPure = state.hudTheme == dev.endlesssea.app.di.PlayerControlTheme.PURE
                 val centerSize = if (state.hudCompactMode) 60.dp else 72.dp
                 Surface(
                     onClick = actions.onTogglePlay,
-                    color = if (isPure) Color.Black.copy(alpha = 0.48f) else Color.White.copy(alpha = state.hudOpacity.coerceIn(0.55f, 1f)),
+                    color = Color.White.copy(alpha = state.hudOpacity.coerceIn(0.55f, 1f)),
                     shape = CircleShape,
-                    border = if (isPure) BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)) else null,
                     modifier = Modifier.size(centerSize),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             if (state.playing) "Mettre en pause" else "Lire",
-                            tint = if (isPure) Color.White else Color(0xFF101722),
+                            tint = Color(0xFF101722),
                             modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
                         )
                     }
@@ -182,7 +179,6 @@ object CinemaTheme : PlayerTheme {
         val padH = if (state.hudCompactMode) 8.dp else 12.dp
         val padV = if (state.hudCompactMode) 4.dp else 8.dp
         HudSurfaceContainer(
-            theme = state.hudTheme,
             top = false,
             opacity = state.hudOpacity,
             modifier = modifier
@@ -217,7 +213,7 @@ object CinemaTheme : PlayerTheme {
         if ("megaskip" !in hidden) {
             MegaSkip(state, actions)
         }
-        MultiStyleSeekBar(state, actions, liveAccent())
+        PlayerSeekBar(state, actions, liveAccent())
         val orderedTools = buildList {
             addAll(LocalPlayerToolOrder.current)
             listOf(
