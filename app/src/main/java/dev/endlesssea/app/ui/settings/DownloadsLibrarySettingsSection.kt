@@ -49,6 +49,23 @@ internal fun DownloadsSettingsContent(
                 tag = "downloads_storage_folder_row",
                 onClick = onPickStorage,
             )
+            if (state.storageUri != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onPickStorage,
+                        modifier = Modifier.testTag("downloads_storage_change_button"),
+                    ) { Text(t("Changer de dossier")) }
+                    androidx.compose.material3.TextButton(
+                        onClick = { viewModel.onStorageChosen(null) },
+                        modifier = Modifier.testTag("downloads_storage_reset_button"),
+                    ) { Text(t("Réinitialiser")) }
+                }
+            }
             SettingsDivider()
             SettingsActionRow(
                 title = "Connexions",

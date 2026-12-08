@@ -120,6 +120,7 @@ fun SettingsScreen(
         "playback" -> "Lecteur, HDR & Image"
         "downloads" -> "Téléchargements & Réseau"
         "library" -> "Bibliothèque & Historique"
+        "sources" -> "Extensions & Dépôts"
         "data" -> "Confidentialité & Maintenance"
         "about" -> "À propos & Diagnostic"
         else -> "Paramètres"
@@ -130,7 +131,6 @@ fun SettingsScreen(
     fun navigateToTarget(doorId: String, subPart: String) {
         when (doorId) {
             "trackers" -> onOpenTrackers()
-            "sources" -> onOpenExtensions()
             else -> {
                 if (doorId == "look") lookPart = subPart
                 if (doorId == "playback") playPart = subPart
@@ -283,7 +283,10 @@ fun SettingsScreen(
                         }
                         shown.forEach { door ->
                             val badge = when (door.id) {
-                                "sources" -> state.extWithSettings.size.takeIf { it > 0 }?.let { "$it actives" }
+                                "sources" -> buildList {
+                                    if (state.repos.isNotEmpty()) add("${state.repos.size} dépôts")
+                                    if (state.extWithSettings.isNotEmpty()) add("${state.extWithSettings.size} actives")
+                                }.joinToString(" · ").ifEmpty { null }
                                 "library" -> "${state.genres.size} genres"
                                 "trackers" -> "11 services"
                                 else -> null
@@ -319,6 +322,9 @@ fun SettingsScreen(
                 }
                 "library" -> item {
                     LibrarySettingsContent(viewModel, state, onOpenHistory, onOpenStatistics) { showGenreManager = true }
+                }
+                "sources" -> item {
+                    RepositoriesSettingsContent(viewModel, state, onOpenExtensions)
                 }
                 "data" -> item {
                     DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })

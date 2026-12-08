@@ -33,6 +33,15 @@ data class ExtSettingsUi(
     val entries: List<ExtSettingEntryUi>,
 )
 
+data class SettingsRepoUi(
+    val url: String,
+    val name: String,
+    val enabled: Boolean,
+    val lastSyncAt: Long = 0L,
+    val extensionCount: Int = 0,
+    val error: String? = null,
+)
+
 data class SettingsUiState(
     val storageUri: String? = null,
     val wifiOnly: Boolean = true,
@@ -67,6 +76,9 @@ data class SettingsUiState(
     val updateChecking: Boolean = false,
     /** Extensions activées (pkg → nom) proposées pour les réglages par extension. */
     val extWithSettings: List<Pair<String, String>> = emptyList(),
+    /** Dépôts configurés pour les modules d'extension (.esx / .json). */
+    val repos: List<SettingsRepoUi> = emptyList(),
+    val reposSyncing: Boolean = false,
     /** Boîte de dialogue de réglages d'extension actuellement ouverte. */
     val editingExt: ExtSettingsUi? = null,
     val extSettingsLoading: Boolean = false,
@@ -87,6 +99,8 @@ class SettingsViewModel @Inject constructor(
     private val extSettingsStore: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
     private val skipRepository: dev.endlesssea.app.skip.SkipRepository,
+    private val repoDao: dev.endlesssea.data.db.RepoDao,
+    private val repoManager: dev.endlesssea.extensions.loader.RepoManager,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -199,7 +213,28 @@ class SettingsViewModel @Inject constructor(
                 .catch { /* la table est créée par seed — jamais vide de fait */ }
                 .collect { g -> set { copy(genres = g.map { GenreUi(it.id, it.name, it.visible, it.position) }) } }
         }
+        viewModelScope.launch {
+            runCatching { dev.endlesssea.app.extensions.RepoBootstrap.ensure(repoDao, prefs) }
+            repoDao.observeAll().collect { repoList ->
+                set {
+                    copy(
+                        repos = repoList.map { r ->
+                            SettingsRepoUi(
+                                url = r.url,
+                                name = r.name,
+                                enabled = r.enabled,
+                                lastSyncAt = r.lastSyncAt,
+                                extensionCount = repoManager.cachedIndex(r.url)?.extensions?.size ?: 0,
+                                error = repoErrors[r.url],
+                            )
+                        },
+                    )
+                }
+            }
+        }
     }
+
+    private val repoErrors = linkedMapOf<String, String>()
 
     private inline fun set(block: SettingsUiState.() -> SettingsUiState) {
         _uiState.value = _uiState.value.block()
@@ -793,5 +828,120 @@ class SettingsViewModel @Inject constructor(
     val uiLanguage = prefs.uiLanguage
     fun setUiLanguage(code: String) = prefs.setUiLanguage(code)
 
+    // --------------------------------------------------------- dépôts d'extensions
 
+    fun addRepo(url: String) = viewModelScope.launch {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) {
+            toastState("Collez une adresse HTTPS de dépôt (index.json ou dépôt GitHub)")
+            return@launch
+        }
+        if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
+            toastState("Adresse invalide : elle doit commencer par http:// ou https://")
+            return@launch
+        }
+        val candidates = dev.endlesssea.app.extensions.ExtensionAddress.indexCandidates(trimmed)
+        set { copy(reposSyncing = true) }
+        var lastError = "index introuvable"
+        for (candidate in candidates) {
+            val res = repoManager.addRepository(candidate)
+            if (res.isSuccess) {
+                val index = res.getOrThrow()
+                repoErrors.remove(candidate)
+                prefs.rememberExtensionRepo(candidate)
+                set { copy(reposSyncing = false) }
+                refreshRepoSnapshots()
+                toastState("Dépôt ajouté : ${index.name} (${index.extensions.size} module(s))")
+                return@launch
+            }
+            lastError = res.exceptionOrNull()?.message ?: lastError
+        }
+        set { copy(reposSyncing = false) }
+        toastState("Impossible d'ajouter ce dépôt ($lastError)")
+    }
+
+    fun addDemoRepo() {
+        addRepo(dev.endlesssea.app.ui.extensions.ExtensionsViewModel.DEMO_REPO_URL)
+    }
+
+    fun setRepoEnabled(url: String, enabled: Boolean) = viewModelScope.launch {
+        repoDao.setEnabled(url, enabled)
+        toastState(if (enabled) "Dépôt activé" else "Dépôt désactivé")
+    }
+
+    fun syncRepo(url: String) = viewModelScope.launch {
+        set { copy(reposSyncing = true) }
+        when (val result = repoManager.sync(url)) {
+            is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Fresh -> {
+                repoErrors.remove(url)
+                toastState("Dépôt « ${result.index.name} » synchronisé (${result.index.extensions.size})")
+            }
+            is dev.endlesssea.extensions.loader.RepoManager.SyncResult.NotModified -> {
+                repoErrors.remove(url)
+                toastState("Dépôt déjà à jour")
+            }
+            is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Failed -> {
+                repoErrors[url] = result.reason
+                toastState("Échec synchronisation : ${result.reason}")
+            }
+        }
+        set { copy(reposSyncing = false) }
+        refreshRepoSnapshots()
+    }
+
+    fun syncAllRepos() = viewModelScope.launch {
+        val enabled = repoDao.enabled()
+        if (enabled.isEmpty()) {
+            toastState("Aucun dépôt activé à synchroniser")
+            return@launch
+        }
+        set { copy(reposSyncing = true) }
+        val results = repoManager.syncAll(enabled.map { it.url })
+        var ok = 0
+        var failed = 0
+        results.forEach { (url, res) ->
+            when (res) {
+                is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Fresh,
+                is dev.endlesssea.extensions.loader.RepoManager.SyncResult.NotModified -> {
+                    repoErrors.remove(url)
+                    ok++
+                }
+                is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Failed -> {
+                    repoErrors[url] = res.reason
+                    failed++
+                }
+            }
+        }
+        set { copy(reposSyncing = false) }
+        refreshRepoSnapshots()
+        toastState(
+            if (failed == 0) "Synchronisation terminée ($ok dépôt(s))"
+            else "$ok synchronisé(s), $failed en échec",
+        )
+    }
+
+    fun removeRepo(url: String) = viewModelScope.launch {
+        repoManager.removeRepository(url)
+        prefs.forgetExtensionRepo(url)
+        repoErrors.remove(url)
+        toastState("Dépôt supprimé")
+    }
+
+    private suspend fun refreshRepoSnapshots() {
+        val current = repoDao.all()
+        set {
+            copy(
+                repos = current.map { r ->
+                    SettingsRepoUi(
+                        url = r.url,
+                        name = r.name,
+                        enabled = r.enabled,
+                        lastSyncAt = r.lastSyncAt,
+                        extensionCount = repoManager.cachedIndex(r.url)?.extensions?.size ?: 0,
+                        error = repoErrors[r.url],
+                    )
+                },
+            )
+        }
+    }
 }

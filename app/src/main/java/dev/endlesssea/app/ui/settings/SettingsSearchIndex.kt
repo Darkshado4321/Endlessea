@@ -75,7 +75,9 @@ object SettingsSearchIndex {
         SettingSearchEntry("lib_genres_tmdb", "Genres, alertes de diffusion, suivi auto & TMDB", "Bibliothèque & Historique", "library", "library", "genre alerte airing tmdb statistique"),
 
         // External / Other doors
-        SettingSearchEntry("ext_catalog", "Catalogue d'extensions & dépôts", "Extensions & Sources", "sources", "sources", "extension depot repo mise a jour source"),
+        SettingSearchEntry("ext_catalog", "Dépôts d'extensions, modules .esx & catalogue", "Extensions & Dépôts", "sources", "sources", "extension depot repo repository .esx mise a jour source"),
+        SettingSearchEntry("ext_repo_add", "Ajouter ou synchroniser un dépôt d'extensions", "Extensions & Dépôts", "sources", "sources", "ajouter depot synchroniser url index json github .esx"),
+        SettingSearchEntry("dl_storage_reset", "Réinitialiser le dossier de stockage par défaut", "Téléchargements & Réseau", "downloads", "downloads", "reinitialiser dossier stockage defaut movies endlesssea"),
         SettingSearchEntry("trackers_11", "Trackers : LocalList, AniList, MAL, Kitsu, Trakt, TMDB…", "Comptes & suivi", "trackers", "trackers", "locallist anilist mal myanimelist kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb"),
         SettingSearchEntry("security_privacy", "Code PIN, blocage captures, contenu 18+, analytique Opt-In & reset", "Confidentialité & Maintenance", "data", "data", "pin verrouillage capture nsfw 18+ analytique opt-in diagnostics stats extension vider cache reset"),
         SettingSearchEntry("about_diag", "Mises à jour GitHub & journal technique", "À propos & Diagnostic", "about", "about", "mise a jour github journal log erreur diagnostic version"),

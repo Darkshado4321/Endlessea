@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,11 +71,17 @@ internal fun ShelfCard(
     badge: Int = 0,
     dimmed: Boolean = false,
     hasError: Boolean = false,
+    tag: String? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     GlassCard(
         modifier = Modifier
             .width(142.dp)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .then(
+                if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), shape)
+                else Modifier,
+            )
             .clickable(onClick = onClick),
         cornerRadius = 18.dp,
         contentPadding = PaddingValues(12.dp),
@@ -209,10 +216,13 @@ internal fun StoreRow(
     trailing: @Composable () -> Unit,
     error: String? = null,
     badge: String? = null,
+    formatTag: String? = null,
+    tag: String? = null,
 ) {
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clickable(onClick = onClick),
         cornerRadius = 16.dp,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -234,6 +244,19 @@ internal fun StoreRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (!formatTag.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(
+                                formatTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     if (!badge.isNullOrBlank()) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
@@ -449,6 +472,12 @@ internal fun ExtensionDetailDialog(
     description: String,
     permissions: List<String>,
     sourceUrl: String?,
+    formatTag: String? = null,
+    sizeLabel: String? = null,
+    primaryActionLabel: String? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -456,26 +485,59 @@ internal fun ExtensionDetailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            if (github != null) {
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(github))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (secondaryActionLabel != null && onSecondaryAction != null) {
+                    TextButton(onClick = { onSecondaryAction(); onDismiss() }) {
+                        Text(t(secondaryActionLabel), color = MaterialTheme.colorScheme.error)
                     }
-                }) { Text(t("Voir la source")) }
-            } else {
-                TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+                }
+                if (primaryActionLabel != null && onPrimaryAction != null) {
+                    Button(
+                        onClick = { onPrimaryAction(); onDismiss() },
+                        modifier = Modifier.testTag("ext_detail_primary_action"),
+                    ) {
+                        Text(t(primaryActionLabel))
+                    }
+                } else if (github != null) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(github))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) { Text(t("Voir la source")) }
+                } else {
+                    TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+                }
             }
         },
         dismissButton = {
-            if (github != null) TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (primaryActionLabel != null && onPrimaryAction != null && github != null) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(github))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) { Text(t("Source")) }
+                }
+                if ((primaryActionLabel != null && onPrimaryAction != null) || github != null) {
+                    TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+                }
+            }
         },
         title = { Text(t(title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("v$version", style = MaterialTheme.typography.bodyMedium)
+                val versionLine = listOfNotNull(
+                    "v$version",
+                    formatTag,
+                    sizeLabel,
+                ).joinToString(" · ")
+                Text(versionLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 if (origin.isNotBlank()) Text(origin, style = MaterialTheme.typography.bodyMedium)
                 if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
                 Text(

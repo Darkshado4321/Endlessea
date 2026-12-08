@@ -41,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,12 +75,20 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val SHELF_INSTALLED = "installed"
+private const val SHELF_ALL_REPOS = "__all_repos__"
 
 private enum class InstalledFilter(val label: String) {
     ALL("Toutes"),
     ACTIVE("Actives"),
     UPDATES("Mises à jour"),
     ERRORS("En erreur"),
+}
+
+private enum class RepoCatalogFilter(val label: String) {
+    ALL("Toutes"),
+    AVAILABLE("Disponibles"),
+    UPDATES("Mises à jour"),
+    INSTALLED("Installées"),
 }
 
 private enum class ExtensionSort(val label: String) {
@@ -125,6 +134,7 @@ fun ExtensionsScreen(
     var shelf by remember { mutableStateOf<String?>(null) }
     var lang by remember { mutableStateOf<String?>(null) }
     var installedFilter by remember { mutableStateOf(InstalledFilter.ALL) }
+    var repoCatalogFilter by remember { mutableStateOf(RepoCatalogFilter.ALL) }
     var sortMode by remember { mutableStateOf(ExtensionSort.NAME) }
     var visibleLimit by remember { mutableStateOf(EXTENSION_PAGE_STEP) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -141,16 +151,15 @@ fun ExtensionsScreen(
         }
     }
 
-    LaunchedEffect(shelf, debouncedQuery, installedFilter, lang, sortMode) {
+    LaunchedEffect(shelf, debouncedQuery, installedFilter, repoCatalogFilter, lang, sortMode) {
         visibleLimit = EXTENSION_PAGE_STEP
     }
 
     LaunchedEffect(state.repos) {
         val current = shelf
-        if (current == null || (current != SHELF_INSTALLED && state.repos.none { it.url == current })) {
-            shelf = state.repos.firstOrNull { it.enabled }?.url
-                ?: state.repos.firstOrNull()?.url
-                ?: SHELF_INSTALLED
+        val validSpecial = current == SHELF_INSTALLED || current == SHELF_ALL_REPOS
+        if (current == null || (!validSpecial && state.repos.none { it.url == current })) {
+            shelf = if (state.repos.isNotEmpty()) SHELF_ALL_REPOS else SHELF_INSTALLED
             lang = null
         }
     }
@@ -198,12 +207,35 @@ fun ExtensionsScreen(
     val activeCount = remember(installedList) { installedList.count { it.enabled } }
     val openRepo = remember(state.repos, shelf) { state.repos.firstOrNull { it.url == shelf } }
 
-    val catalog = remember(entriesByRepo, shelf, showNsfw, selectedLangs, lang, debouncedQuery, sortMode, installedByPkg) {
-        val base = if (shelf != null && shelf != SHELF_INSTALLED) entriesByRepo[shelf].orEmpty() else emptyList()
-        val filtered = base
-            .filter { showNsfw || !it.entry.nsfw }
+    val allRepoCatalog = remember(state.repoEntries, shelf, showNsfw, entriesByRepo) {
+        val enabledUrls = state.repos.filter { it.enabled }.mapTo(hashSetOf()) { it.url }
+        when (shelf) {
+            null, SHELF_INSTALLED -> emptyList()
+            SHELF_ALL_REPOS -> state.repoEntries
+                .filter { it.repoUrl in enabledUrls || enabledUrls.isEmpty() }
+                .distinctBy { it.entry.id }
+            else -> entriesByRepo[shelf].orEmpty()
+        }.filter { showNsfw || !it.entry.nsfw }
+    }
+
+    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, sortMode, installedByPkg) {
+        val filtered = allRepoCatalog
             .filter { entryLangs(it.entry, selectedLangs, lang) }
-            .filter { matches(it.entry.name, descriptionOf(it.entry), debouncedQuery) }
+            .filter { matches(it.entry.name, descriptionOf(it.entry), debouncedQuery) || it.entry.id.contains(debouncedQuery, true) }
+            .filter { row ->
+                val isInstalled = installedByPkg.containsKey(row.entry.id)
+                val hasUpdate = row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+                    row.installedVersion, row.installedVersionName,
+                    row.entry.version, row.entry.versionName,
+                    row.installedSha, row.entry.sha256,
+                )
+                when (repoCatalogFilter) {
+                    RepoCatalogFilter.ALL -> true
+                    RepoCatalogFilter.AVAILABLE -> !isInstalled
+                    RepoCatalogFilter.UPDATES -> hasUpdate
+                    RepoCatalogFilter.INSTALLED -> isInstalled
+                }
+            }
         when (sortMode) {
             ExtensionSort.NAME -> filtered.sortedBy { it.entry.name.lowercase() }
             ExtensionSort.ACTIVE_FIRST -> filtered.sortedWith(
@@ -375,9 +407,25 @@ fun ExtensionsScreen(
                     selected = shelf == SHELF_INSTALLED,
                     badge = updatesCount,
                     hasError = errorCount > 0,
+                    tag = "ext_shelf_installed",
                     onClick = { shelf = SHELF_INSTALLED; lang = null },
                 )
-                state.repos.forEach { repo ->
+                if (state.repos.isNotEmpty()) {
+                    val uniqueAllCount = state.repoEntries
+                        .filter { showNsfw || !it.entry.nsfw }
+                        .distinctBy { it.entry.id }
+                        .size
+                    ShelfCard(
+                        title = t("Tous les dépôts"),
+                        count = uniqueAllCount,
+                        selected = shelf == SHELF_ALL_REPOS,
+                        badge = updatesCount,
+                        hasError = state.repos.any { !it.error.isNullOrBlank() },
+                        tag = "ext_shelf_all_repos",
+                        onClick = { shelf = SHELF_ALL_REPOS; lang = null },
+                    )
+                }
+                state.repos.forEachIndexed { idx, repo ->
                     val repoEntries = entriesByRepo[repo.url].orEmpty()
                     val repoUpdates = repoEntries.count { row ->
                         row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
@@ -394,6 +442,7 @@ fun ExtensionsScreen(
                         badge = repoUpdates,
                         dimmed = !repo.enabled,
                         hasError = !repo.error.isNullOrBlank(),
+                        tag = "ext_shelf_repo_$idx",
                         onClick = { shelf = repo.url; lang = null },
                     )
                 }
@@ -425,40 +474,83 @@ fun ExtensionsScreen(
                         StoreChip(t(f.label) + countSuffix, installedFilter == f) { installedFilter = f }
                     }
                 }
-            } else if (openRepo != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                        Text(openRepo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val syncText = when {
-                            !openRepo.error.isNullOrBlank() -> openRepo.error
-                            openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
-                            else -> openRepo.url
+            } else {
+                if (shelf == SHELF_ALL_REPOS) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(t("Catalogue des dépôts (.esx)"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
-                        Text(
-                            syncText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        IconButton(onClick = { viewModel.syncAll() }, modifier = Modifier.testTag("ext_header_sync_all_btn")) {
+                            Icon(Icons.Filled.Refresh, t("Tout synchroniser"))
+                        }
+                    }
+                } else if (openRepo != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(openRepo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val syncText = when {
+                                !openRepo.error.isNullOrBlank() -> openRepo.error
+                                openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
+                                else -> openRepo.url
+                            }
+                            Text(
+                                syncText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { viewModel.syncRepo(openRepo.url) }) {
+                            Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
+                        }
+                        val repoCopiedMsg = t("Adresse du dépôt copiée")
+                        IconButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
+                            scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
+                        }) {
+                            Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
+                        }
+                        Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
+                        IconButton(onClick = { confirmRemove = openRepo }) {
+                            Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                if (allRepoCatalog.isNotEmpty()) {
+                    val availCount = allRepoCatalog.count { !installedByPkg.containsKey(it.entry.id) }
+                    val upCount = allRepoCatalog.count { row ->
+                        row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+                            row.installedVersion, row.installedVersionName,
+                            row.entry.version, row.entry.versionName,
+                            row.installedSha, row.entry.sha256,
                         )
                     }
-                    IconButton(onClick = { viewModel.syncRepo(openRepo.url) }) {
-                        Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
-                    }
-                    val repoCopiedMsg = t("Adresse du dépôt copiée")
-                    IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
-                        scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
-                    }) {
-                        Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
-                    }
-                    Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
-                    IconButton(onClick = { confirmRemove = openRepo }) {
-                        Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RepoCatalogFilter.entries.forEach { f ->
+                            val suffix = when (f) {
+                                RepoCatalogFilter.AVAILABLE -> if (availCount > 0) " ($availCount)" else ""
+                                RepoCatalogFilter.UPDATES -> if (upCount > 0) " ($upCount)" else ""
+                                else -> ""
+                            }
+                            StoreChip(t(f.label) + suffix, repoCatalogFilter == f) { repoCatalogFilter = f }
+                        }
                     }
                 }
             }
@@ -562,13 +654,14 @@ fun ExtensionsScreen(
                             }
                         }
                     }
-                } else if (openRepo == null) {
+                } else if (shelf != SHELF_ALL_REPOS && openRepo == null) {
                     item { EmptyStore(onAdd = { addDialog = true }) }
                 } else if (catalog.isEmpty()) {
                     item {
+                        val isEmptySource = if (shelf == SHELF_ALL_REPOS) state.repoEntries.isEmpty() else openRepo != null && entriesByRepo[openRepo.url].isNullOrEmpty()
                         Text(
-                            if (entriesByRepo[openRepo.url].isNullOrEmpty()) t("Ce dépôt n'a encore aucune extension. Synchronisez-le.")
-                            else t("Aucune extension ne correspond."),
+                            if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
+                            else t("Aucune extension ne correspond aux filtres."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -579,21 +672,42 @@ fun ExtensionsScreen(
                         val update = row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
                             row.installedVersion, row.installedVersionName, row.entry.version, row.entry.versionName, row.installedSha, row.entry.sha256,
                         )
+                        val formatBadge = packageFormatLabel(row.entry)
+                        val versionDisplay = if (update && row.installedVersionName.isNotBlank()) {
+                            "v${row.installedVersionName} → v${row.entry.versionName}"
+                        } else {
+                            "v${row.entry.versionName}"
+                        }
                         StoreRow(
                             name = row.entry.name,
                             line = descriptionOf(row.entry),
                             meta = listOfNotNull(
+                                if (shelf == SHELF_ALL_REPOS) row.repoName.takeIf { it.isNotBlank() } else null,
                                 row.entry.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
-                                "v${row.entry.versionName}",
+                                versionDisplay,
+                                formatByteSize(row.entry.size),
                             ).joinToString(" · "),
                             badge = if (update) t("Mise à jour") else null,
+                            formatTag = formatBadge,
+                            tag = "ext_row_${row.entry.id}",
                             iconUrl = row.entry.iconUrl,
                             onClick = { repoDetail = row },
                             trailing = {
                                 when {
                                     isInstalling -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                    update || !installed -> IconButton(onClick = { viewModel.installEntry(row.entry) }) {
-                                        Icon(Icons.Filled.Download, if (update) t("Mettre à jour") else t("Installer"), tint = MaterialTheme.colorScheme.primary)
+                                    update -> FilledTonalButton(
+                                        onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("ext_install_${row.entry.id}"),
+                                    ) {
+                                        Text(t("MàJ"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                    }
+                                    !installed -> FilledTonalButton(
+                                        onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("ext_install_${row.entry.id}"),
+                                    ) {
+                                        Text(t("Installer"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                                     }
                                     else -> Icon(Icons.Filled.Check, t("Installée"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
                                 }
@@ -622,16 +736,46 @@ fun ExtensionsScreen(
     }
 
     detail?.let { ext ->
-        ExtensionDetailDialog(ext.name, ext.versionName, ext.origin, ext.description, ext.permissions, ext.sourceUrl) { detail = null }
+        val updateRow = entryByPkg[ext.pkg]?.takeIf { ext.pkg in updatePkgs }
+        ExtensionDetailDialog(
+            title = ext.name,
+            version = ext.versionName,
+            origin = ext.origin,
+            description = ext.description,
+            permissions = ext.permissions,
+            sourceUrl = ext.sourceUrl,
+            formatTag = updateRow?.let { packageFormatLabel(it.entry) },
+            primaryActionLabel = if (updateRow != null) "Mettre à jour" else null,
+            onPrimaryAction = updateRow?.let { r -> { viewModel.installEntry(r.entry, r.repoUrl) } },
+            secondaryActionLabel = "Désinstaller",
+            onSecondaryAction = { viewModel.uninstall(ext.pkg) },
+        ) { detail = null }
     }
     repoDetail?.let { e ->
+        val installed = installedByPkg.containsKey(e.entry.id)
+        val hasUpdate = e.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+            e.installedVersion, e.installedVersionName, e.entry.version, e.entry.versionName, e.installedSha, e.entry.sha256,
+        )
         ExtensionDetailDialog(
-            e.entry.name,
-            e.entry.versionName,
-            dev.endlesssea.app.extensions.ExtensionOrigin.label(e.repoUrl, e.entry.author.name),
-            descriptionOf(e.entry),
-            e.entry.permissions,
-            e.repoUrl,
+            title = e.entry.name,
+            version = e.entry.versionName,
+            origin = dev.endlesssea.app.extensions.ExtensionOrigin.label(e.repoUrl, e.entry.author.name),
+            description = descriptionOf(e.entry),
+            permissions = e.entry.permissions,
+            sourceUrl = e.repoUrl,
+            formatTag = packageFormatLabel(e.entry),
+            sizeLabel = formatByteSize(e.entry.size),
+            primaryActionLabel = when {
+                hasUpdate -> "Mettre à jour"
+                !installed -> "Installer"
+                else -> null
+            },
+            onPrimaryAction = when {
+                hasUpdate || !installed -> { { viewModel.installEntry(e.entry, e.repoUrl) } }
+                else -> null
+            },
+            secondaryActionLabel = if (installed) "Désinstaller" else null,
+            onSecondaryAction = if (installed) { { viewModel.uninstall(e.entry.id) } } else null,
         ) { repoDetail = null }
     }
     state.editingExt?.let { editing -> ExtensionSettingsDialog(editing, viewModel) }
@@ -717,4 +861,18 @@ private fun newerThanInstalled(entries: List<RepoEntryUi>, ext: ExtensionUi): Bo
     return dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
         ext.version, ext.versionName, entry.version, entry.versionName, ext.packageSha256, entry.sha256,
     )
+}
+
+internal fun packageFormatLabel(entry: RepoExtensionEntry): String = when {
+    entry.apkUrl.substringBefore('?').endsWith(".esx", ignoreCase = true) -> ".esx"
+    entry.apkUrl.substringBefore('?').endsWith(".json", ignoreCase = true) -> ".json"
+    entry.kind.equals("DECLARATIVE", ignoreCase = true) -> ".json"
+    else -> ".esx"
+}
+
+internal fun formatByteSize(bytes: Long): String? {
+    if (bytes <= 0L) return null
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return "${kb.toInt().coerceAtLeast(1)} Ko"
+    return String.format(java.util.Locale.US, "%.1f Mo", kb / 1024.0)
 }

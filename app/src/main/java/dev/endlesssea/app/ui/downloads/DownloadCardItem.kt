@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -87,6 +91,9 @@ data class DownloadRowUi(
     val scheduledAtEpochMs: Long? = null,
     val mediaId: String? = null,
     val episodeId: String? = null,
+    val segments: List<DownloadSegmentUi> = emptyList(),
+    val completedSegments: Int = 0,
+    val totalSegments: Int = 0,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -245,9 +252,15 @@ internal fun DownloadCard(
                 }
                 when (row.status) {
                     DownloadStatus.DOWNLOADING.name, DownloadStatus.QUEUED.name ->
-                        IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Pause, t("Pause")) }
+                        IconButton(
+                            onClick = onPause,
+                            modifier = Modifier.size(48.dp).testTag("download_pause_${row.id}"),
+                        ) { Icon(Icons.Filled.Pause, t("Pause")) }
                     DownloadStatus.PAUSED.name ->
-                        IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) {
+                        IconButton(
+                            onClick = onResume,
+                            modifier = Modifier.size(48.dp).testTag("download_resume_${row.id}"),
+                        ) {
                             Icon(
                                 if (isScheduled) Icons.Filled.Schedule else Icons.Filled.PlayArrow,
                                 t("Reprendre"),
@@ -255,20 +268,32 @@ internal fun DownloadCard(
                             )
                         }
                     DownloadStatus.FAILED.name ->
-                        IconButton(onClick = onResume, modifier = Modifier.size(48.dp)) {
+                        IconButton(
+                            onClick = onResume,
+                            modifier = Modifier.size(48.dp).testTag("download_resume_${row.id}"),
+                        ) {
                             Icon(Icons.Filled.Refresh, t("Réessayer"), tint = MaterialTheme.colorScheme.error)
                         }
                     DownloadStatus.COMPLETED.name -> {
                         if (isArchive) {
-                            IconButton(onClick = onExtractArchive, modifier = Modifier.size(48.dp)) {
+                            IconButton(
+                                onClick = onExtractArchive,
+                                modifier = Modifier.size(48.dp).testTag("download_extract_${row.id}"),
+                            ) {
                                 Icon(Icons.Filled.FolderZip, t("Extraire l'archive"), tint = MaterialTheme.colorScheme.primary)
                             }
                         } else {
-                            IconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) {
+                            IconButton(
+                                onClick = onPlay,
+                                modifier = Modifier.size(48.dp).testTag("download_play_${row.id}"),
+                            ) {
                                 Icon(Icons.Filled.PlayArrow, t("Lire le fichier"), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        IconButton(onClick = onMove, modifier = Modifier.size(48.dp)) {
+                        IconButton(
+                            onClick = onMove,
+                            modifier = Modifier.size(48.dp).testTag("download_move_${row.id}"),
+                        ) {
                             Icon(Icons.Filled.Folder, t("Déplacer dans un dossier"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -287,13 +312,16 @@ internal fun DownloadCard(
                         modifier = Modifier.size(48.dp),
                     ) { Icon(Icons.Filled.Download, t("Télécharger hors de l'application")) }
                 }
-                IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, t("Annuler")) }
+                IconButton(
+                    onClick = onCancel,
+                    modifier = Modifier.size(48.dp).testTag("download_cancel_${row.id}"),
+                ) { Icon(Icons.Filled.Close, t("Annuler")) }
             }
 
             if (row.status == DownloadStatus.DOWNLOADING.name ||
                 row.status == DownloadStatus.QUEUED.name ||
                 row.status == DownloadStatus.PAUSED.name ||
-                (row.status == DownloadStatus.FAILED.name && row.fraction > 0f)
+                (row.status == DownloadStatus.FAILED.name && (row.fraction > 0f || row.segments.isNotEmpty()))
             ) {
                 LinearProgressIndicator(
                     progress = { visualProgress.value },
@@ -304,11 +332,35 @@ internal fun DownloadCard(
                     color = if (row.status == DownloadStatus.FAILED.name) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
-                Text(
-                    row.progressLabel.ifBlank { statusLabel(row.status) },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (row.segments.size > 1) {
+                    SegmentedProgressStrip(
+                        segments = row.segments,
+                        isFailed = row.status == DownloadStatus.FAILED.name,
+                        modifier = Modifier.testTag("download_segments_${row.id}"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        row.progressLabel.ifBlank { t(statusLabel(row.status)) },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (row.fraction.isFinite() && row.fraction > 0f) {
+                        Text(
+                            "${(row.fraction.coerceIn(0f, 1f) * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
 
             if (row.error != null && row.error != "off_peak_wait") {
@@ -348,6 +400,50 @@ internal fun DownloadCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SegmentedProgressStrip(
+    segments: List<DownloadSegmentUi>,
+    isFailed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val bucketed = remember(segments) { downsampleSegments(segments, maxBars = 16) }
+    val fillColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+    val doneColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Row(
+        modifier = modifier.fillMaxWidth().height(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        bucketed.forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(trackColor),
+            ) {
+                if (frac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(frac.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(if (frac >= 0.99f) doneColor else fillColor),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun downsampleSegments(segments: List<DownloadSegmentUi>, maxBars: Int = 16): List<Float> {
+    if (segments.size <= maxBars) return segments.map { it.fraction.coerceIn(0f, 1f) }
+    val bucketSize = (segments.size + maxBars - 1) / maxBars
+    return segments.chunked(bucketSize).map { chunk ->
+        chunk.map { it.fraction.coerceIn(0f, 1f) }.average().toFloat()
     }
 }
 

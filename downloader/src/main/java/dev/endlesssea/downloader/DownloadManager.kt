@@ -559,6 +559,7 @@ class DownloadManager(
                 }
                 val progressLock = Any()
                 val liveSegmentBytes = LongArray(table.size) { idx -> table[idx].downloadedBytes }
+                val liveSegmentDone = BooleanArray(table.size) { idx -> table[idx].done }
                 var totalDownloaded = liveSegmentBytes.sum()
                 var speedWindowBytes = 0L
                 var speedWindowStart = System.currentTimeMillis()
@@ -583,6 +584,7 @@ class DownloadManager(
                             val delta = (seg.downloaded - prev).coerceAtLeast(0L)
                             if (seg.idx in liveSegmentBytes.indices) {
                                 liveSegmentBytes[seg.idx] = seg.downloaded
+                                liveSegmentDone[seg.idx] = seg.done
                             }
                             totalDownloaded += delta
                             speedWindowBytes += delta
@@ -603,6 +605,8 @@ class DownloadManager(
                                     totalDownloaded.coerceAtMost(expected),
                                     speed,
                                     etaSeconds = if (speed > 0 && remaining > 0) remaining / speed else -1,
+                                    completedSegments = liveSegmentDone.count { it },
+                                    totalSegments = table.size,
                                 )
                             } else null
                         }

@@ -161,6 +161,8 @@ interface DownloadsDao {
     @Upsert suspend fun upsertSegments(segments: List<DownloadSegmentEntity>)
     @Query("SELECT * FROM download_segments WHERE taskId = :taskId ORDER BY idx")
     suspend fun segments(taskId: String): List<DownloadSegmentEntity>
+    @Query("SELECT * FROM download_segments ORDER BY taskId, idx")
+    fun observeAllSegments(): Flow<List<DownloadSegmentEntity>>
     @Query(
         "SELECT taskId, SUM(downloadedBytes) AS bytes, " +
             "SUM(CASE WHEN done = 1 THEN 1 ELSE 0 END) AS doneCount, COUNT(*) AS totalCount " +

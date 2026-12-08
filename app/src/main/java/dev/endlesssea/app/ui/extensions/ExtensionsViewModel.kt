@@ -52,6 +52,7 @@ data class RepoEntryUi(
     val installedVersion: Int,
     val installedVersionName: String = "",
     val installedSha: String = "",
+    val repoName: String = "",
 )
 
 data class ExtensionsUiState(
@@ -214,9 +215,17 @@ class ExtensionsViewModel @Inject constructor(
     private fun buildEntries(installed: List<ExtensionEntity>): List<RepoEntryUi> {
         val byPkg = installed.associateBy { it.pkg }
         return cachedIndexes.entries.flatMap { (repoUrl, index) ->
+            val label = index.name.ifBlank { repoUrl.substringAfterLast('/') }
             index.extensions.map { entry ->
                 val current = byPkg[entry.id]
-                RepoEntryUi(entry, repoUrl, current?.version ?: 0, current?.versionName.orEmpty(), current?.packageSha256.orEmpty())
+                RepoEntryUi(
+                    entry = entry,
+                    repoUrl = repoUrl,
+                    installedVersion = current?.version ?: 0,
+                    installedVersionName = current?.versionName.orEmpty(),
+                    installedSha = current?.packageSha256.orEmpty(),
+                    repoName = label,
+                )
             }
         }.sortedBy { it.entry.name }
     }
@@ -512,11 +521,11 @@ class ExtensionsViewModel @Inject constructor(
     private var pendingSha: String = ""
     private var pendingNsfw: Boolean = false
 
-    fun installEntry(entry: RepoExtensionEntry) = viewModelScope.launch {
+    fun installEntry(entry: RepoExtensionEntry, repoUrlHint: String? = null) = viewModelScope.launch {
         _uiState.value = _uiState.value.copy(
             installingIds = _uiState.value.installingIds + entry.id,
         )
-        pendingRepoUrl = _uiState.value.repoEntries.firstOrNull { it.entry.id == entry.id }?.repoUrl
+        pendingRepoUrl = repoUrlHint ?: _uiState.value.repoEntries.firstOrNull { it.entry.id == entry.id }?.repoUrl
         pendingSha = entry.sha256
         pendingNsfw = entry.nsfw
         val pinned = extensionDao.byId(entry.id)?.certSha256

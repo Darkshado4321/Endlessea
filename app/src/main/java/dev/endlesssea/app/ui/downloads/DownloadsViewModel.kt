@@ -35,6 +35,12 @@ enum class DownloadSort(val label: String) {
     SERVEUR("Serveur"),
 }
 
+data class DownloadSegmentUi(
+    val idx: Int,
+    val fraction: Float,
+    val done: Boolean,
+)
+
 data class DownloadsUiState(
     /** Rangées déjà filtrées + triées pour l'affichage. */
     val rows: List<DownloadRowUi> = emptyList(),
@@ -45,6 +51,7 @@ data class DownloadsUiState(
     val ascending: Boolean = false,
     val totalCount: Int = 0,
     val failedCount: Int = 0,
+    val filterCounts: Map<DownloadFilter, Int> = emptyMap(),
 )
 
 /**
@@ -85,91 +92,92 @@ class DownloadsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Room fournit la file ordonnée ; le moteur pousse la progression live
-            combine(dao.observeAllOrdered(), engine.progressByTask, dao.observeSegmentSnapshots()) { tasks, live, saved ->
-                Triple(tasks, live, saved.associateBy { it.taskId })
-            }.collect { (tasks, liveMap, savedMap) ->
-                    rawRows = tasks.map { t ->
-                        val live = liveMap[t.id]
-                        val isLive = live != null && t.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name)
-                        val saved = savedMap[t.id]
-                        val media = t.mediaId?.let { runCatching { mediaDao.byId(it) }.getOrNull() }
-                        val episode = t.episodeId?.let { runCatching { episodeDao.byId(it) }.getOrNull() }
-                        val kind = downloadSourceKind(t.streamType, t.url)
-                        DownloadRowUi(
-                            id = t.id,
-                            title = t.fileName.removeSuffix(".part"),
-                            thumbUrl = episode?.thumbnailUrl ?: media?.customCoverUri ?: media?.posterUrl ?: media?.bannerUrl,
-                            sourceUrl = t.url,
-                            server = t.server.ifBlank { "Source" },
-                            quality = t.quality.ifBlank { "?" },
-                            detail = "${t.server} · ${t.quality}" +
-                                (if (t.totalBytes > 0) " · ${formatBytes(t.totalBytes)}" else "") +
-                                    (t.displayPath.substringBeforeLast('/')
-                                        .takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+            // Room fournit la file ordonnée et l'état des segments ; le moteur pousse la progression live
+            combine(
+                dao.observeAllOrdered(),
+                engine.progressByTask,
+                dao.observeSegmentSnapshots(),
+                dao.observeAllSegments(),
+            ) { tasks, live, saved, allSegments ->
+                val segsByTask = allSegments.groupBy { it.taskId }
+                Pair(tasks, Triple(live, saved.associateBy { it.taskId }, segsByTask))
+            }.collect { (tasks, bundle) ->
+                val (liveMap, savedMap, segsByTask) = bundle
+                rawRows = tasks.map { t ->
+                    val live = liveMap[t.id]
+                    val isLive = live != null && t.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name)
+                    val saved = savedMap[t.id]
+                    val rawSegs = segsByTask[t.id].orEmpty()
+                    val segmentUis = toSegmentUiList(rawSegs)
+                    val completedSegs = when {
+                        isLive && live!!.totalSegments > 0 -> live.completedSegments
+                        segmentUis.isNotEmpty() -> segmentUis.count { it.done }
+                        else -> saved?.doneCount?.toInt() ?: 0
+                    }
+                    val totalSegs = when {
+                        isLive && live!!.totalSegments > 0 -> live.totalSegments
+                        segmentUis.isNotEmpty() -> segmentUis.size
+                        else -> saved?.totalCount?.toInt() ?: 0
+                    }
+                    val media = t.mediaId?.let { runCatching { mediaDao.byId(it) }.getOrNull() }
+                    val episode = t.episodeId?.let { runCatching { episodeDao.byId(it) }.getOrNull() }
+                    val kind = downloadSourceKind(t.streamType, t.url)
+                    DownloadRowUi(
+                        id = t.id,
+                        title = t.fileName.removeSuffix(".part"),
+                        thumbUrl = episode?.thumbnailUrl ?: media?.customCoverUri ?: media?.posterUrl ?: media?.bannerUrl,
+                        sourceUrl = t.url,
+                        server = t.server.ifBlank { "Source" },
+                        quality = t.quality.ifBlank { "?" },
+                        detail = "${t.server} · ${t.quality}" +
+                            (if (t.totalBytes > 0) " · ${formatBytes(t.totalBytes)}" else "") +
+                            (t.displayPath.substringBeforeLast('/')
+                                .takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                        status = t.status,
+                        fraction = when {
+                            t.status == DownloadStatus.COMPLETED.name -> 1f
+                            isLive -> live!!.fraction
+                            else -> savedFraction(t.streamType, t.url, t.totalBytes, saved)
+                        },
+                        progressLabel = buildProgressLabel(
                             status = t.status,
-                            fraction = when {
-                                t.status == DownloadStatus.COMPLETED.name -> 1f
-                                isLive -> live!!.fraction
-                                else -> savedFraction(t.streamType, t.url, t.totalBytes, saved)
-                            },
-                            progressLabel = when {
-                                isLive && live!!.totalSegments > 0 ->
-                                    "${formatBytes(live.downloadedBytes)} téléchargés · ${live.completedSegments}/${live.totalSegments} segments · taille finale inconnue" +
-                                        remainingSuffix(live.etaSeconds)
-                                isLive && live!!.totalBytes > 0 ->
-                                    "${formatBytes(live.downloadedBytes)} / ${formatBytes(live.totalBytes)}" +
-                                        (if (live.speedBytesPerSec > 0) " · ${formatBytes(live.speedBytesPerSec)}/s" else "") +
-                                        remainingSuffix(live.etaSeconds)
-                                isLive && live!!.downloadedBytes > 0 ->
-                                    "${formatBytes(live.downloadedBytes)} téléchargés" + remainingSuffix(live.etaSeconds)
-                                t.status == DownloadStatus.COMPLETED.name && t.totalBytes > 0 ->
-                                    formatBytes(t.totalBytes)
-                                kind == DownloadSourceKind.HLS || kind == DownloadSourceKind.DASH ->
-                                    saved?.takeIf { it.totalCount > 0 }?.let { "${it.doneCount}/${it.totalCount} segments" }.orEmpty()
-                                saved != null && saved.bytes > 0 && t.totalBytes > 0 ->
-                                    "${formatBytes(saved.bytes)} / ${formatBytes(t.totalBytes)}"
-                                saved != null && saved.bytes > 0 ->
-                                    "${formatBytes(saved.bytes)} téléchargés"
-                                else -> ""
-                            },
-                            error = t.error,
-                            createdAt = t.createdAt,
+                            kind = kind,
                             totalBytes = t.totalBytes,
-                            targetUri = t.targetUri,
-                            seriesKey = t.mediaId ?: t.displayPath.substringBeforeLast('/').ifBlank { t.id },
-                            seriesTitle = t.displayPath.substringBeforeLast('/').substringAfterLast('/').ifBlank { "Téléchargements" },
-                            scheduledAtEpochMs = t.scheduledAtEpochMs,
-                            mediaId = t.mediaId,
-                            episodeId = t.episodeId,
-                        )
-                    }
-                    applyView(rawRows)
-                    if (tasks.any { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.PROBING.name }) {
-                        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
-                            context,
-                            policy = currentConstraintPolicy(),
-                        )
-                    }
+                            live = live.takeIf { isLive },
+                            saved = saved,
+                            completedSegments = completedSegs,
+                            totalSegments = totalSegs,
+                        ),
+                        error = t.error,
+                        createdAt = t.createdAt,
+                        totalBytes = t.totalBytes,
+                        targetUri = t.targetUri,
+                        seriesKey = t.mediaId ?: t.displayPath.substringBeforeLast('/').ifBlank { t.id },
+                        seriesTitle = t.displayPath.substringBeforeLast('/').substringAfterLast('/').ifBlank { "Téléchargements" },
+                        scheduledAtEpochMs = t.scheduledAtEpochMs,
+                        mediaId = t.mediaId,
+                        episodeId = t.episodeId,
+                        segments = segmentUis,
+                        completedSegments = completedSegs,
+                        totalSegments = totalSegs,
+                    )
                 }
+                applyView(rawRows)
+                if (tasks.any { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.PROBING.name }) {
+                    dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                        context,
+                        policy = currentConstraintPolicy(),
+                    )
+                }
+            }
         }
     }
 
     /** Re-applique filtre + tri sur la liste brute fournie. */
     private fun applyView(rows: List<DownloadRowUi>) {
         val st = _uiState.value
-        val filtered = rows.filter { row ->
-            when (st.filter) {
-                DownloadFilter.TOUS -> true
-                DownloadFilter.EN_COURS -> row.status in setOf(
-                    DownloadStatus.QUEUED.name, DownloadStatus.PROBING.name, DownloadStatus.DOWNLOADING.name,
-                )
-                DownloadFilter.PAUSE -> row.status == DownloadStatus.PAUSED.name && row.scheduledAtEpochMs == null && row.error != "off_peak_wait"
-                DownloadFilter.PLANIFIE -> row.scheduledAtEpochMs != null || row.error == "off_peak_wait"
-                DownloadFilter.ECHEC -> row.status == DownloadStatus.FAILED.name
-                DownloadFilter.TERMINE -> row.status == DownloadStatus.COMPLETED.name
-            }
-        }
+        val counts = computeFilterCounts(rows)
+        val filtered = rows.filter { row -> matchesFilter(row, st.filter) }
         val sorted = when (st.sort) {
             DownloadSort.DATE -> filtered.sortedBy { it.createdAt }
             DownloadSort.TAILLE -> filtered.sortedBy { it.totalBytes }
@@ -179,7 +187,8 @@ class DownloadsViewModel @Inject constructor(
         _uiState.value = st.copy(
             rows = sorted,
             totalCount = rows.size,
-            failedCount = rows.count { it.status == DownloadStatus.FAILED.name },
+            failedCount = counts[DownloadFilter.ECHEC] ?: 0,
+            filterCounts = counts,
         )
     }
 
@@ -556,6 +565,72 @@ class DownloadsViewModel @Inject constructor(
     }
 
     companion object {
+        fun matchesFilter(row: DownloadRowUi, filter: DownloadFilter): Boolean = when (filter) {
+            DownloadFilter.TOUS -> true
+            DownloadFilter.EN_COURS -> row.status in setOf(
+                DownloadStatus.QUEUED.name, DownloadStatus.PROBING.name, DownloadStatus.DOWNLOADING.name,
+            )
+            DownloadFilter.PAUSE -> row.status == DownloadStatus.PAUSED.name && row.scheduledAtEpochMs == null && row.error != "off_peak_wait"
+            DownloadFilter.PLANIFIE -> row.scheduledAtEpochMs != null || row.error == "off_peak_wait"
+            DownloadFilter.ECHEC -> row.status == DownloadStatus.FAILED.name
+            DownloadFilter.TERMINE -> row.status == DownloadStatus.COMPLETED.name
+        }
+
+        fun computeFilterCounts(rows: List<DownloadRowUi>): Map<DownloadFilter, Int> =
+            DownloadFilter.entries.associateWith { filter -> rows.count { matchesFilter(it, filter) } }
+
+        fun toSegmentUiList(segments: List<dev.endlesssea.data.db.DownloadSegmentEntity>): List<DownloadSegmentUi> =
+            segments.sortedBy { it.idx }.map { seg ->
+                val span = (seg.endByte - seg.startByte + 1L)
+                val frac = when {
+                    seg.done -> 1f
+                    seg.endByte >= seg.startByte && span > 0L -> (seg.downloadedBytes.toFloat() / span).coerceIn(0f, 1f)
+                    seg.downloadedBytes > 0L -> 0.5f
+                    else -> 0f
+                }
+                DownloadSegmentUi(idx = seg.idx, fraction = frac, done = seg.done)
+            }
+
+        fun buildProgressLabel(
+            status: String,
+            kind: DownloadSourceKind,
+            totalBytes: Long,
+            live: dev.endlesssea.core.model.DownloadProgress?,
+            saved: DownloadSegmentSnapshot?,
+            completedSegments: Int,
+            totalSegments: Int,
+        ): String {
+            if (live != null) {
+                val segSuffix = if (totalSegments > 1) " · $completedSegments/$totalSegments seg." else ""
+                val speedSuffix = if (live.speedBytesPerSec > 0) " · ${formatBytes(live.speedBytesPerSec)}/s" else ""
+                val eta = remainingSuffix(live.etaSeconds)
+                return when {
+                    live.totalBytes > 0 ->
+                        "${formatBytes(live.downloadedBytes)} / ${formatBytes(live.totalBytes)}$segSuffix$speedSuffix$eta"
+                    live.totalSegments > 0 ->
+                        "${formatBytes(live.downloadedBytes)} téléchargés · ${live.completedSegments}/${live.totalSegments} segments$speedSuffix$eta"
+                    live.downloadedBytes > 0 ->
+                        "${formatBytes(live.downloadedBytes)} téléchargés$speedSuffix$eta"
+                    else -> ""
+                }
+            }
+            if (status == DownloadStatus.COMPLETED.name && totalBytes > 0) {
+                return formatBytes(totalBytes)
+            }
+            if (kind == DownloadSourceKind.HLS || kind == DownloadSourceKind.DASH) {
+                val countLabel = saved?.takeIf { it.totalCount > 0 }?.let { "${it.doneCount}/${it.totalCount} segments" }
+                return countLabel.orEmpty()
+            }
+            if (saved != null && saved.bytes > 0 && totalBytes > 0) {
+                val segSuffix = if (totalSegments > 1) " · $completedSegments/$totalSegments seg." else ""
+                return "${formatBytes(saved.bytes)} / ${formatBytes(totalBytes)}$segSuffix"
+            }
+            if (saved != null && saved.bytes > 0) {
+                return "${formatBytes(saved.bytes)} téléchargés"
+            }
+            return ""
+        }
+
         fun remainingSuffix(etaSeconds: Long): String =
             formatRemaining(etaSeconds)?.let { " · $it" }.orEmpty()
 

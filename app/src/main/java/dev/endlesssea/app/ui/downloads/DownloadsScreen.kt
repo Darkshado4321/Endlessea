@@ -230,34 +230,54 @@ fun DownloadsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DownloadFilter.entries.forEach { f ->
-                        IconButton(
+                        val count = state.filterCounts[f] ?: if (f == DownloadFilter.TOUS) state.totalCount else 0
+                        val selected = state.filter == f
+                        FilterChip(
+                            selected = selected,
                             onClick = { viewModel.setFilter(f) },
-                            modifier = Modifier.size(48.dp).testTag("downloads_filter_${f.name}"),
-                        ) {
-                            Icon(
-                                when (f) {
-                                    DownloadFilter.TOUS -> Icons.Filled.Apps
-                                    DownloadFilter.EN_COURS -> Icons.Filled.Download
-                                    DownloadFilter.PAUSE -> Icons.Filled.Pause
-                                    DownloadFilter.PLANIFIE -> Icons.Filled.Schedule
-                                    DownloadFilter.ECHEC -> Icons.Filled.Error
-                                    DownloadFilter.TERMINE -> Icons.Filled.Check
-                                },
-                                contentDescription = t(f.label),
-                                tint = if (state.filter == f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                            modifier = Modifier.testTag("downloads_filter_${f.name}"),
+                            leadingIcon = {
+                                Icon(
+                                    when (f) {
+                                        DownloadFilter.TOUS -> Icons.Filled.Apps
+                                        DownloadFilter.EN_COURS -> Icons.Filled.Download
+                                        DownloadFilter.PAUSE -> Icons.Filled.Pause
+                                        DownloadFilter.PLANIFIE -> Icons.Filled.Schedule
+                                        DownloadFilter.ECHEC -> Icons.Filled.Error
+                                        DownloadFilter.TERMINE -> Icons.Filled.Check
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    if (count > 0 || f == DownloadFilter.TOUS) "${t(f.label)} ($count)" else t(f.label),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (state.failedCount > 0) {
-                        IconButton(
+                        OutlinedButton(
                             onClick = viewModel::retryFailed,
-                            modifier = Modifier.size(48.dp).testTag("downloads_retry_button"),
+                            modifier = Modifier.testTag("downloads_retry_button"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = t("Réessayer les échecs"), tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(t("Réessayer (${state.failedCount})"), maxLines = 1, softWrap = false)
                         }
                     }
                     Spacer(Modifier.weight(1f))
