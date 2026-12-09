@@ -22,7 +22,10 @@ internal fun extensionForStream(link: VideoLink): String = when (link.streamType
 }
 
 internal fun MediaDetails.toEntity(mediaId: String, extensionId: String) = MediaEntity(
-    id = id,
+    // Clef primaire = "<identifiant de source>:<clef du media>", calculee par
+    // l'appelant. L'identifiant porte par la fiche vient de la source et ne
+    // sert pas d'index local.
+    id = mediaId,
     extensionId = extensionId,
     type = type.name,
     title = title,
@@ -66,7 +69,8 @@ internal fun EpisodeEntity.toEpisode() = Episode(
 )
 
 internal fun MediaEntity.toDetails(mediaKey: String) = MediaDetails(
-    id = id,
+    id = id,  // deja la clef locale complete
+
     url = mediaKey,
     title = customTitle ?: title,
     altTitles = runCatching {
