@@ -85,8 +85,10 @@ internal fun MediaEntity.toDetails(mediaKey: String) = MediaDetails(
         val a = JSONArray(studiosJson)
         (0 until a.length()).map { a.getString(it) }
     }.getOrDefault(emptyList()),
-    genres = genresJson.removeSurrounding("[", "]").split(",")
-        .map { it.trim().removeSurrounding(""") }.filter { it.isNotBlank() },
+    genres = runCatching {
+        val a = JSONArray(genresJson)
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList()),
     languages = runCatching {
         val a = JSONArray(languagesJson)
         (0 until a.length()).mapNotNull { index ->
