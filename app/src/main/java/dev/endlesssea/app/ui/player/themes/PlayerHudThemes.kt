@@ -135,9 +135,9 @@ fun HudSurfaceContainer(
         }
         PlayerControlTheme.CLASSIC -> {
             val brush = if (top) {
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.88f * alphaFactor), Color.Transparent))
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.56f * alphaFactor), Color.Transparent))
             } else {
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f * alphaFactor)))
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.64f * alphaFactor)))
             }
             Box(modifier.background(brush), content = content)
         }

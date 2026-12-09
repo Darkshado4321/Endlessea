@@ -80,7 +80,7 @@ internal fun ExploreHubContent(
     onOpenDiscoveryCatalogs: () -> Unit,
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
-    var gridView by rememberSaveable { mutableStateOf(false) }
+    var gridView by rememberSaveable { mutableStateOf(true) }
     var menuOpen by remember { mutableStateOf(false) }
 
     val filteredSources = remember(state.extensionMetas, selectedFilter) {

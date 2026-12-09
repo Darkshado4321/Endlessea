@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -170,173 +171,6 @@ fun DownloadsScreen(
     val strictWifiActive = wifiOnly && !allowMobileData
 
     Column(Modifier.fillMaxSize()) {
-        EndlessSeaTopBar(
-            title = t("Téléchargements"),
-            subtitle = "${state.totalCount} tâche(s) · ${state.rows.count { it.status == "DOWNLOADING" }} active(s)",
-            icon = Icons.Filled.Download,
-        )
-
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .testTag("downloads_wifi_banner"),
-            cornerRadius = 18.dp,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = if (strictWifiActive) Icons.Filled.Wifi else Icons.Filled.WifiOff,
-                    contentDescription = null,
-                    tint = if (strictWifiActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = buildString {
-                        append(if (strictWifiActive) t("Wi-Fi strict actif") else t("Données mobiles autorisées"))
-                        if (requireCharging) append(" · " + t("En charge"))
-                        if (requireBatteryNotLow) append(" · " + t("Batterie OK"))
-                        if (requireStorageNotLow) append(" · " + t("Stockage OK"))
-                        append(" · ")
-                        append(if (torrentMobileData) t("Torrents 4G/5G ON") else t("Torrents Wi-Fi seul"))
-                        if (scheduleEnabled) append(" · ${scheduleStart}h–${scheduleEnd}h")
-                        when (batteryStatus.pauseReason) {
-                            dev.endlesssea.downloader.BatteryPauseReason.POWER_SAVE_MODE ->
-                                append(" · " + t("Économiseur d'énergie (pause)"))
-                            dev.endlesssea.downloader.BatteryPauseReason.LOW_BATTERY ->
-                                append(" · " + t("Batterie faible (${batteryStatus.snapshot.levelPct}%)"))
-                            dev.endlesssea.downloader.BatteryPauseReason.CHARGING_REQUIRED ->
-                                append(" · " + t("En attente secteur"))
-                            dev.endlesssea.downloader.BatteryPauseReason.NONE -> {}
-                        }
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        GlassCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            cornerRadius = 22.dp,
-            contentPadding = PaddingValues(10.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DownloadFilter.entries.forEach { f ->
-                        val count = state.filterCounts[f] ?: if (f == DownloadFilter.TOUS) state.totalCount else 0
-                        val selected = state.filter == f
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.setFilter(f) },
-                            modifier = Modifier.testTag("downloads_filter_${f.name}"),
-                            leadingIcon = {
-                                Icon(
-                                    when (f) {
-                                        DownloadFilter.TOUS -> Icons.Filled.Apps
-                                        DownloadFilter.EN_COURS -> Icons.Filled.Download
-                                        DownloadFilter.PAUSE -> Icons.Filled.Pause
-                                        DownloadFilter.PLANIFIE -> Icons.Filled.Schedule
-                                        DownloadFilter.ECHEC -> Icons.Filled.Error
-                                        DownloadFilter.TERMINE -> Icons.Filled.Check
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    if (count > 0 || f == DownloadFilter.TOUS) "${t(f.label)} ($count)" else t(f.label),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.failedCount > 0) {
-                        OutlinedButton(
-                            onClick = viewModel::retryFailed,
-                            modifier = Modifier.testTag("downloads_retry_button"),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text(t("Réessayer (${state.failedCount})"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = { schedulerOpen = true },
-                        modifier = Modifier.size(48.dp).testTag("downloads_scheduler_button"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Schedule,
-                            t("Planificateur WorkManager"),
-                            tint = if (scheduleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenLocalAnalytics,
-                        modifier = Modifier.size(48.dp).testTag("downloads_analytics_button"),
-                    ) { Icon(Icons.Filled.PieChart, t("Analytics locales")) }
-                    IconButton(
-                        onClick = { zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                        modifier = Modifier.size(48.dp).testTag("downloads_extract_zip_button"),
-                    ) { Icon(Icons.Filled.FolderZip, t("Extraire une archive ZIP")) }
-                    IconButton(
-                        onClick = { moreOpen = true },
-                        modifier = Modifier.size(48.dp).testTag("downloads_more_button"),
-                    ) { Icon(Icons.Filled.Tune, t("Tri et filtres")) }
-                    IconButton(
-                        onClick = onOpenTorrents,
-                        modifier = Modifier.size(48.dp).testTag("downloads_torrents_button"),
-                    ) { Icon(Icons.Filled.CloudDownload, t("Torrents")) }
-                }
-                if (state.filter == DownloadFilter.TOUS && qualities.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(selected = qualityFilter == null, onClick = { qualityFilter = null }, label = { Text(t("Toutes"), maxLines = 1, softWrap = false) })
-                        qualities.forEach { quality ->
-                            FilterChip(selected = qualityFilter == quality, onClick = { qualityFilter = quality }, modifier = Modifier.widthIn(max = 72.dp), label = { Text(quality, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
-                        }
-                    }
-                }
-                if (state.filter == DownloadFilter.TOUS && servers.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(selected = serverFilter == null, onClick = { serverFilter = null }, label = { Text(t("Tous"), maxLines = 1, softWrap = false) })
-                        servers.forEach { server ->
-                            FilterChip(selected = serverFilter == server, onClick = { serverFilter = server }, modifier = Modifier.widthIn(max = 88.dp), label = { Text(server, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
-                        }
-                        FilterChip(
-                            selected = state.sort == DownloadSort.SERVEUR,
-                            onClick = { viewModel.setSort(if (state.sort == DownloadSort.SERVEUR) DownloadSort.DATE else DownloadSort.SERVEUR) },
-                            label = { Text(t("Classer"), maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            }
-        }
 
         if (moreOpen) {
             AlertDialog(
@@ -359,17 +193,19 @@ fun DownloadsScreen(
                                 zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }) { Text(t("Extraire .zip")) }
                             TextButton(onClick = { moreOpen = false; onOpenIptv() }) { Text(t("IPTV")) }
+                            TextButton(onClick = { moreOpen = false; onOpenTorrents() }) { Text(t("Torrents")) }
+                            TextButton(onClick = { moreOpen = false; onOpenLocalAnalytics() }) { Text(t("Stats")) }
                         }
                         if (languages.isNotEmpty()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                FilterChip(selected = languageFilter == null, onClick = { languageFilter = null }, label = { Text(t("Toutes")) })
-                                languages.forEach { lang -> FilterChip(selected = languageFilter == lang, onClick = { languageFilter = lang }, label = { Text(lang) }) }
+                                FilterChip(selected = languageFilter == null, onClick = { languageFilter = null }, label = { Text(t("Toutes"), maxLines = 1, softWrap = false) })
+                                languages.forEach { lang -> FilterChip(selected = languageFilter == lang, onClick = { languageFilter = lang }, label = { Text(lang, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
                             }
                         }
                         if (servers.isNotEmpty()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                FilterChip(selected = serverFilter == null, onClick = { serverFilter = null }, label = { Text(t("Tous")) })
-                                servers.forEach { server -> FilterChip(selected = serverFilter == server, onClick = { serverFilter = server }, modifier = Modifier.widthIn(max = 88.dp), label = { Text(server, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
+                                FilterChip(selected = serverFilter == null, onClick = { serverFilter = null }, label = { Text(t("Tous"), maxLines = 1, softWrap = false) })
+                                servers.forEach { server -> FilterChip(selected = serverFilter == server, onClick = { serverFilter = server }, modifier = Modifier.widthIn(max = 148.dp), label = { Text(server, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
                             }
                         }
                     }
@@ -379,9 +215,101 @@ fun DownloadsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(key = "downloads_streaming_header") {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            Spacer(Modifier.size(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    t("Téléchargements"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    buildString {
+                                        append("${state.totalCount} ${t("épisode(s)")}")
+                                        val active = state.rows.count { it.status == "DOWNLOADING" }
+                                        if (active > 0) append(" · $active ${t("en cours")}")
+                                        append(" · ")
+                                        append(if (strictWifiActive) t("Wi-Fi seul") else t("Wi-Fi + mobile"))
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { schedulerOpen = true },
+                                modifier = Modifier.size(40.dp).testTag("downloads_scheduler_button"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Schedule,
+                                    contentDescription = t("Planification"),
+                                    tint = if (scheduleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = { moreOpen = true },
+                                modifier = Modifier.size(40.dp).testTag("downloads_more_button"),
+                            ) {
+                                Icon(Icons.Filled.Tune, contentDescription = t("Options et filtres"))
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DownloadFilter.entries.forEach { f ->
+                                val count = state.filterCounts[f] ?: if (f == DownloadFilter.TOUS) state.totalCount else 0
+                                val selected = state.filter == f
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.setFilter(f) },
+                                    modifier = Modifier.testTag("downloads_filter_${f.name}"),
+                                    label = {
+                                        Text(
+                                            if (count > 0 || f == DownloadFilter.TOUS) "${t(f.label)} ($count)" else t(f.label),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                )
+                            }
+                            if (state.failedCount > 0) {
+                                OutlinedButton(
+                                    onClick = viewModel::retryFailed,
+                                    modifier = Modifier.testTag("downloads_retry_button"),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(t("Réessayer (${state.failedCount})"), maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "workmanager_active_tracker") {
                 WorkManagerActiveDownloadsSection(
                     rows = state.rows,
@@ -391,33 +319,15 @@ fun DownloadsScreen(
             }
             if (visibleRows.isEmpty()) {
                 item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 22.dp,
-                        contentPadding = PaddingValues(24.dp),
-                    ) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Filled.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                t(if (state.totalCount == 0) "Aucun téléchargement" else "Aucun élément dans ce filtre"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                t(
-                                    if (state.totalCount == 0)
-                                        "Aucun téléchargement. Depuis une fiche : « Télécharger » serveur + qualité."
-                                    else "Aucun élément dans ce filtre.",
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                    }
+                    dev.endlesssea.app.ui.components.EsEmptyState(
+                        title = t(if (state.totalCount == 0) "Aucun téléchargement" else "Aucun élément dans ce filtre"),
+                        message = t(
+                            if (state.totalCount == 0)
+                                "Depuis une fiche : « Télécharger » puis choisis le serveur et la qualité."
+                            else "Aucun élément ne correspond à ce filtre.",
+                        ),
+                        icon = Icons.Filled.Download,
+                    )
                 }
             }
             val byServer = state.sort == DownloadSort.SERVEUR

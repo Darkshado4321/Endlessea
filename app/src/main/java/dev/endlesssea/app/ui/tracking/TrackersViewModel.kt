@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.tracking
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,24 +47,24 @@ class TrackersViewModel @Inject constructor(
     val uiState: StateFlow<TrackersUiState> = _uiState
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             repo.accounts.collect { list ->
                 _uiState.value = _uiState.value.copy(accounts = list)
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             repo.links.collect { list -> _uiState.value = _uiState.value.copy(links = list) }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.autoMarkWatched.collect { v -> _uiState.value = _uiState.value.copy(autoMark = v) }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.enrichWithTmdb.collect { v -> _uiState.value = _uiState.value.copy(enrichTmdb = v) }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.metadataLanguage.collect { v -> _uiState.value = _uiState.value.copy(metadataLanguage = v) }
         }
-        viewModelScope.launch {
+        safeLaunch {
             TrackerOAuthCoordinator.results.collect { ev ->
                 _uiState.value = _uiState.value.copy(
                     busy = false,
@@ -72,7 +74,7 @@ class TrackersViewModel @Inject constructor(
                 )
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             val count = runCatching { repo.syncPending() }.getOrDefault(0)
             if (count > 0) {
                 _uiState.value = _uiState.value.copy(
@@ -84,7 +86,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     val defaultService get() = repo.defaultService
-    fun setDefaultService(service: String) = viewModelScope.launch { repo.setDefaultService(service) }
+    fun setDefaultService(service: String) = safeLaunch { repo.setDefaultService(service) }
 
     val services: List<String> = TrackerRegistry.LABELS.keys.toList()
 
@@ -118,11 +120,11 @@ class TrackersViewModel @Inject constructor(
         }
         prefs.setTrackerClientId("SIMKL", id)
         simklJob?.cancel()
-        simklJob = viewModelScope.launch {
+        simklJob = safeLaunch {
             _uiState.value = _uiState.value.copy(busy = true, notice = "Demande du code Simkl…", isErrorNotice = false)
             val pin = runCatching { repo.beginSimklPin(id) }.getOrElse {
                 _uiState.value = _uiState.value.copy(busy = false, notice = it.message ?: "Simkl injoignable", isErrorNotice = true)
-                return@launch
+                return@safeLaunch
             }
             _uiState.value = _uiState.value.copy(
                 busy = true,
@@ -146,7 +148,7 @@ class TrackersViewModel @Inject constructor(
                         notice = error.message ?: "Connexion Simkl interrompue",
                         isErrorNotice = true,
                     )
-                    return@launch
+                    return@safeLaunch
                 } ?: continue
                 val res = repo.connectDetailed(
                     id = "SIMKL",
@@ -165,7 +167,7 @@ class TrackersViewModel @Inject constructor(
                     isErrorNotice = name == null,
                 )
                 if (name != null) repo.syncPending()
-                return@launch
+                return@safeLaunch
             }
             _uiState.value = _uiState.value.copy(
                 busy = false,
@@ -198,7 +200,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun connectMalPkce(clientId: String, code: String, codeVerifier: String, redirectUri: String?) {
-        viewModelScope.launch {
+        safeLaunch {
             prefs.setTrackerClientId("MAL", clientId.trim())
             _uiState.value = _uiState.value.copy(busy = true, notice = "Échange du code MyAnimeList…", isErrorNotice = false)
             val res = repo.exchangeMalCode(clientId, code, codeVerifier, redirectUri)
@@ -218,7 +220,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun loginKitsu(username: String, password: String) {
-        viewModelScope.launch {
+        safeLaunch {
             _uiState.value = _uiState.value.copy(busy = true, notice = "Connexion à Kitsu…", isErrorNotice = false)
             val res = repo.loginKitsuPassword(username, password)
             val name = res.getOrNull()
@@ -237,7 +239,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun connectShikimoriOAuth(clientId: String, clientSecret: String, code: String, redirectUri: String) {
-        viewModelScope.launch {
+        safeLaunch {
             if (clientId.isNotBlank()) prefs.setTrackerClientId("SHIKIMORI", clientId.trim())
             _uiState.value = _uiState.value.copy(busy = true, notice = "Échange du code Shikimori…", isErrorNotice = false)
             val res = repo.exchangeShikimoriCode(clientId, clientSecret, code, redirectUri)
@@ -254,7 +256,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun connectTraktOAuth(clientId: String, clientSecret: String, code: String, redirectUri: String) {
-        viewModelScope.launch {
+        safeLaunch {
             if (clientId.isNotBlank()) prefs.setTrackerClientId("TRAKT", clientId.trim())
             _uiState.value = _uiState.value.copy(busy = true, notice = "Échange du code Trakt…", isErrorNotice = false)
             val res = repo.exchangeTraktCode(clientId, clientSecret, code, redirectUri)
@@ -272,7 +274,7 @@ class TrackersViewModel @Inject constructor(
 
     /** Connexion : le jeton (ou la clé TMDB) est vérifié avant d'être conservé. */
     fun connect(id: String, token: String, apiKey: String, clientId: String, refreshToken: String) {
-        viewModelScope.launch {
+        safeLaunch {
             if (clientId.isNotBlank()) prefs.setTrackerClientId(id, clientId.trim())
             _uiState.value = _uiState.value.copy(busy = true, notice = "Vérification de ${label(id)}…", isErrorNotice = false)
             val res = repo.connectDetailed(
@@ -298,7 +300,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun connectLocal() {
-        viewModelScope.launch {
+        safeLaunch {
             _uiState.value = _uiState.value.copy(busy = true, notice = null, isErrorNotice = false)
             val res = repo.connectDetailed(id = "LOCAL")
             val name = res.getOrNull()
@@ -316,7 +318,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun verifyAccount(id: String) {
-        viewModelScope.launch {
+        safeLaunch {
             _uiState.value = _uiState.value.copy(verifyingService = id, notice = null)
             val res = repo.verifyAccount(id)
             _uiState.value = _uiState.value.copy(
@@ -331,25 +333,25 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun disconnect(id: String) {
-        viewModelScope.launch {
+        safeLaunch {
             repo.disconnect(id)
             _uiState.value = _uiState.value.copy(notice = "${label(id)} déconnecté.", isErrorNotice = false)
         }
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
-        viewModelScope.launch { repo.setEnabled(id, enabled) }
+        safeLaunch { repo.setEnabled(id, enabled) }
     }
 
     fun unlink(mediaId: String) {
-        viewModelScope.launch {
+        safeLaunch {
             repo.unlink(mediaId)
             _uiState.value = _uiState.value.copy(notice = "Rattachement supprimé.", isErrorNotice = false)
         }
     }
 
     fun syncNow() {
-        viewModelScope.launch {
+        safeLaunch {
             _uiState.value = _uiState.value.copy(busy = true, notice = "Synchronisation…", isErrorNotice = false)
             val count = runCatching { repo.syncPending() }.getOrDefault(0)
             _uiState.value = _uiState.value.copy(

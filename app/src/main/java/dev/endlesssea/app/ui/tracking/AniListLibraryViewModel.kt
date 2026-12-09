@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.tracking
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -54,7 +56,7 @@ internal class AniListLibraryViewModel @Inject constructor(
     private var refreshJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             repository.accounts
                 .map { list ->
                     list.filter { it.enabled && it.service in listServices && it.userName.isNotBlank() }
@@ -81,7 +83,7 @@ internal class AniListLibraryViewModel @Inject constructor(
                     }
                 }
         }
-        viewModelScope.launch {
+        safeLaunch {
             repository.links.collect { links ->
                 val svc = _state.value.service
                 _state.value = _state.value.copy(
@@ -89,7 +91,7 @@ internal class AniListLibraryViewModel @Inject constructor(
                 )
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             mediaDao.observeLibraryMedia().collect { list ->
                 _state.value = _state.value.copy(
                     targets = list.map { SearchItemUi(it.id, it.customTitle ?: it.title, it.customCoverUri ?: it.posterUrl) },
@@ -102,7 +104,7 @@ internal class AniListLibraryViewModel @Inject constructor(
         val active = _state.value.availableServices.firstOrNull { it.service == service } ?: return
         if (service == _state.value.service && active.userName == _state.value.account) return
         refreshJob?.cancel()
-        viewModelScope.launch {
+        safeLaunch {
             val cached = withContext(Dispatchers.IO) { readCache(active.service, active.userName) }
             _state.value = _state.value.copy(
                 service = active.service,
@@ -119,7 +121,7 @@ internal class AniListLibraryViewModel @Inject constructor(
         val service = _state.value.service
         val name = _state.value.account ?: return
         refreshJob?.cancel()
-        refreshJob = viewModelScope.launch {
+        refreshJob = safeLaunch {
             _state.value = _state.value.copy(busy = true, error = null)
             try {
                 val entries = repository.pullLibrary(service)
@@ -148,7 +150,7 @@ internal class AniListLibraryViewModel @Inject constructor(
         }
     }
 
-    fun match(mediaId: String, entry: RemoteLibraryEntry, done: () -> Unit) = viewModelScope.launch {
+    fun match(mediaId: String, entry: RemoteLibraryEntry, done: () -> Unit) = safeLaunch {
         val svc = _state.value.service
         try {
             if (repository.link(mediaId, svc, entry.hit())) done()

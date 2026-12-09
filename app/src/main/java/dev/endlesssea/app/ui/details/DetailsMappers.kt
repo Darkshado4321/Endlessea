@@ -1,0 +1,100 @@
+package dev.endlesssea.app.ui.details
+
+import dev.endlesssea.core.util.FileNames
+import dev.endlesssea.data.db.EpisodeEntity
+import dev.endlesssea.data.db.MediaEntity
+import dev.endlesssea.extensions.api.model.AudioLang
+import dev.endlesssea.extensions.api.model.Episode
+import dev.endlesssea.extensions.api.model.MediaDetails
+import dev.endlesssea.extensions.api.model.MediaStatus
+import dev.endlesssea.extensions.api.model.MediaType
+import dev.endlesssea.extensions.api.model.StreamType
+import dev.endlesssea.extensions.api.model.VideoLink
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun extensionForStream(link: VideoLink): String = when (link.streamType) {
+    StreamType.HLS -> ".ts"
+    StreamType.DIRECT_FILE ->
+        runCatching { java.net.URI(link.url).path.substringAfterLast('.', "").lowercase() }.getOrDefault("")
+            .let { if (it in setOf("mp4", "mkv", "webm", "ts", "m4v", "avi", "mov")) ".$it" else ".mp4" }
+    else -> ".mp4"
+}
+
+internal fun MediaDetails.toEntity(mediaId: String, extensionId: String) = MediaEntity(
+    id = id,
+    extensionId = extensionId,
+    type = type.name,
+    title = title,
+    titleKey = FileNames.normalizedKey(title),
+    synopsis = synopsis,
+    posterUrl = posterUrl,
+    bannerUrl = bannerUrl,
+    year = year,
+    status = status.name,
+    rating = rating,
+    episodeCount = episodeCount,
+    durationMin = durationMin,
+    genresJson = genres.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
+    altTitlesJson = altTitles.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
+    studiosJson = studios.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
+    languagesJson = languages.joinToString(",", "[", "]") { ""${it.name}"" },
+    externalIdsJson = JSONObject(externalIds).toString(),
+)
+
+internal fun Episode.toEntity(parentMediaId: String) = EpisodeEntity(
+    id = id,
+    mediaId = parentMediaId,
+    season = season,
+    number = number,
+    title = title,
+    thumbnailUrl = thumbnailUrl,
+    durationMs = durationMs,
+    data = data,
+)
+
+internal fun EpisodeEntity.toEpisode() = Episode(
+    id = id,
+    number = number,
+    season = season,
+    title = title,
+    thumbnailUrl = thumbnailUrl,
+    durationMs = durationMs,
+    data = data,
+)
+
+internal fun MediaEntity.toDetails(mediaKey: String) = MediaDetails(
+    id = mediaId,
+    url = mediaKey,
+    title = customTitle ?: title,
+    altTitles = runCatching {
+        val a = JSONArray(altTitlesJson)
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList()),
+    synopsis = synopsis,
+    posterUrl = customCoverUri ?: posterUrl,
+    bannerUrl = bannerUrl,
+    type = runCatching { MediaType.valueOf(type) }.getOrDefault(MediaType.ANIME),
+    year = year,
+    status = runCatching { MediaStatus.valueOf(status ?: "UNKNOWN") }.getOrDefault(MediaStatus.UNKNOWN),
+    episodeCount = episodeCount,
+    durationMin = durationMin,
+    studios = runCatching {
+        val a = JSONArray(studiosJson)
+        (0 until a.length()).map { a.getString(it) }
+    }.getOrDefault(emptyList()),
+    genres = genresJson.removeSurrounding("[", "]").split(",")
+        .map { it.trim().removeSurrounding(""") }.filter { it.isNotBlank() },
+    languages = runCatching {
+        val a = JSONArray(languagesJson)
+        (0 until a.length()).mapNotNull { index ->
+            runCatching { AudioLang.valueOf(a.getString(index)) }.getOrNull()
+        }
+    }.getOrDefault(emptyList()),
+    externalIds = runCatching {
+        val obj = JSONObject(externalIdsJson)
+        obj.keys().asSequence().associateWith { key -> obj.optString(key) }
+    }.getOrDefault(emptyMap()),
+).apply {
+    this.rating = this@toDetails.rating
+}

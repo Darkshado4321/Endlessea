@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.details
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -171,12 +173,12 @@ class DetailsViewModel @Inject constructor(
     private val _trackerLink = MutableStateFlow<dev.endlesssea.data.db.TrackerLinkEntity?>(null)
     init {
         load()
-        viewModelScope.launch {
+        safeLaunch {
             val name = runCatching { registry.instance(extensionId).info.name }.getOrNull()
             if (!name.isNullOrBlank()) sourceNameState.value = name
         }
-        viewModelScope.launch { trackers.links.collect { list -> _trackerLink.value = list.firstOrNull { it.mediaId == mediaId } } }
-        viewModelScope.launch {
+        safeLaunch { trackers.links.collect { list -> _trackerLink.value = list.firstOrNull { it.mediaId == mediaId } } }
+        safeLaunch {
             historyDao.observeForMedia(mediaId).collect { rows ->
                 watchedEpisodeIds.value = rows.filter { it.watched }.map { it.episodeId }.toSet()
                 watchedCount.value = watchedEpisodeIds.value.size
@@ -186,7 +188,7 @@ class DetailsViewModel @Inject constructor(
 
     fun load(keepVisible: Boolean = false): kotlinx.coroutines.Job {
         loadJob?.cancel()
-        return viewModelScope.launch {
+        return safeLaunch {
         _uiState.value = _uiState.value.copy(
             loading = !keepVisible,
             error = null,
@@ -197,7 +199,7 @@ class DetailsViewModel @Inject constructor(
                 val catalog = localDetails.load(checkNotNull(localFolder))
                 localFiles = catalog.files
                 val episodes = catalog.files.map { dev.endlesssea.app.local.localEpisode(it) }
-                val localDetailsModel = catalog.media.toDetails()
+                val localDetailsModel = catalog.media.toDetails(mediaKey)
                 localDetailsModel.trailerUrl = localDetailsModel.externalIds["trailer"]?.takeIf { it.startsWith("https://") }
                 applyStoredExtras(localDetailsModel)
                 _uiState.value = _uiState.value.copy(
@@ -227,13 +229,13 @@ class DetailsViewModel @Inject constructor(
                 resumeEpisodeId.value = historyDao.resumeForMedia(mediaId)?.episodeId
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _uiState.value = _uiState.value.copy(loading = false, error = "Dossier inaccessible : ${e.message}") }
-            return@launch
+            return@safeLaunch
         }
         // §transition-fiche : contenu local AFFICHÉ TOUT DE SUITE (titre, affiche, épisodes
         // déjà vus, fichiers sur l'appareil) puis la source rafraîchit par-dessus.
         mediaDao.byId(mediaId)?.let { cached ->
             if (_uiState.value.details == null) {
-                val shown = cached.toDetails()
+                val shown = cached.toDetails(mediaKey)
                 applyStoredExtras(shown)
                 _uiState.value = _uiState.value.copy(details = shown)
                 refreshLibraryFlags()
@@ -252,7 +254,7 @@ class DetailsViewModel @Inject constructor(
         // §suivi : rattachement + services connectés (bloc « Suivi » de la fiche)
         refreshTracker()
         // §progression-immersive : compteur d'épisodes terminés (carte « Watching progress »)
-        viewModelScope.launch {
+        safeLaunch {
             watchedCount.value = runCatching { historyDao.watchedCount(mediaId) }.getOrDefault(0)
             resumeEpisodeId.value = runCatching { historyDao.resumeForMedia(mediaId)?.episodeId }.getOrNull()
         }
@@ -277,7 +279,7 @@ class DetailsViewModel @Inject constructor(
                 posterUrl = stored?.customCoverUri ?: details.posterUrl,
                 bannerUrl = if (metadataPinned) stored?.bannerUrl else details.bannerUrl,
                 synopsis = if (metadataPinned) stored?.synopsis else details.synopsis,
-                genres = if (metadataPinned) stored?.toDetails()?.genres.orEmpty() else details.genres,
+                genres = if (metadataPinned) stored?.toDetails(mediaKey)?.genres.orEmpty() else details.genres,
                 year = if (metadataPinned) stored?.year else details.year,
             ).also { copy ->
                 copy.rating = details.rating
@@ -308,7 +310,7 @@ class DetailsViewModel @Inject constructor(
             if (cached != null) {
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    details = cached.toDetails(),
+                    details = cached.toDetails(mediaKey),
                     error = "Hors-ligne : cache local affiché (${e.message ?: ""})".trim(),
                 )
             } else {
@@ -326,7 +328,7 @@ class DetailsViewModel @Inject constructor(
     private suspend fun cacheLocally(details: MediaDetails) = withContext(Dispatchers.IO) {
         val previous = mediaDao.byId(mediaId)
         val pinned = previous?.externalIdsJson?.let { org.json.JSONObject(it).has("metadata_provider") } == true
-        val incoming = details.toEntity()
+        val incoming = details.toEntity(mediaId, extensionId)
         val mergedExternalIds = org.json.JSONObject(incoming.externalIdsJson).apply {
             previous?.externalIdsJson?.let { oldJson ->
                 runCatching {
@@ -355,8 +357,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** §hors-ligne : fichiers téléchargés + vidéos locales SAF unifiés sur la fiche. */
-    fun refreshDeviceFiles() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        if (isLocal) return@launch
+    fun refreshDeviceFiles() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        if (isLocal) return@safeLaunch
         val managed = downloadsDao.completedForMedia(mediaId).mapNotNull { t ->
             if (!dev.endlesssea.app.local.DownloadLocator.exists(context, t.targetUri)) return@mapNotNull null
             DeviceFileUi(
@@ -501,7 +503,7 @@ class DetailsViewModel @Inject constructor(
         seriesDirs: List<String>,
         sourceName: String,
         seriesName: String,
-    ) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    ) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
         val d = _uiState.value.details
         val json = buildString {
             append("{\n")
@@ -534,7 +536,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Met à jour l'épisode à lancer : reprise en cours, sinon le suivant non vu. */
-    private fun refreshResume() = viewModelScope.launch {
+    private fun refreshResume() = safeLaunch {
         val history = runCatching { historyDao.observeForMedia(mediaId).first() }.getOrDefault(emptyList())
         val episodes = _uiState.value.episodes
         val fromCatalog = episodes.map {
@@ -584,7 +586,7 @@ class DetailsViewModel @Inject constructor(
         if (file != null) playDeviceFile(file, onReady)
     }
 
-    private fun refreshLibraryFlags() = viewModelScope.launch {
+    private fun refreshLibraryFlags() = safeLaunch {
         val inLib = libraryDao.contains(mediaId)
         val fav = libraryDao.observeFavorites().first().any { it.mediaId == mediaId }
         val status = if (inLib) libraryDao.byMediaId(mediaId)?.status ?: "NONE" else "NONE"
@@ -592,8 +594,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** §29 : change le statut watchlist de la fiche (impose l'appartenance bibliothèque). */
-    fun setLibraryStatus(status: String) = viewModelScope.launch {
-        if (status !in WATCH_STATUSES) return@launch
+    fun setLibraryStatus(status: String) = safeLaunch {
+        if (status !in WATCH_STATUSES) return@safeLaunch
         if (!_uiState.value.inLibrary) {
             libraryDao.upsert(
                 LibraryEntity(mediaId = mediaId, category = _uiState.value.details?.type?.name ?: "ANIME"),
@@ -604,7 +606,7 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(libraryStatus = status)
     }
 
-    fun toggleLibrary(category: String) = viewModelScope.launch {
+    fun toggleLibrary(category: String) = safeLaunch {
         if (_uiState.value.inLibrary) {
             libraryDao.remove(mediaId)
         } else {
@@ -624,9 +626,9 @@ class DetailsViewModel @Inject constructor(
      * enregistrée, et rien de ce que fournit l'extension n'est écrasé.
      */
     private fun refreshTitleExtras(anilistOverride: Int? = null, malOverride: Int? = null) {
-        viewModelScope.launch {
+        safeLaunch {
             val active = trackers.accounts.first().filter { it.enabled && it.userName.isNotBlank() }
-            val title = _uiState.value.details?.title?.takeIf { it.isNotBlank() } ?: return@launch
+            val title = _uiState.value.details?.title?.takeIf { it.isNotBlank() } ?: return@safeLaunch
             val storedIds = mediaDao.byId(mediaId)?.externalIdsJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
             val storedProvider = storedIds?.optString("metadata_provider")
             val storedRemote = storedIds?.optString("metadata_remote_id")?.toIntOrNull()
@@ -675,14 +677,8 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun persistTitleMedia(trailer: String?, themes: List<dev.endlesssea.app.tracking.ThemeSong>) {
-        if (trailer.isNullOrBlank() && themes.isEmpty()) return
-        val entity = mediaDao.byId(mediaId) ?: return
-        val json = runCatching { org.json.JSONObject(entity.externalIdsJson) }.getOrDefault(org.json.JSONObject())
-        if (!trailer.isNullOrBlank()) json.put("trailer", trailer)
-        if (themes.isNotEmpty()) json.put("themes", dev.endlesssea.app.tracking.StoredTitleExtras.encode(themes))
-        mediaDao.upsertAll(listOf(entity.copy(externalIdsJson = json.toString())))
-    }
+    private suspend fun persistTitleMedia(trailer: String?, themes: List<dev.endlesssea.app.tracking.ThemeSong>) =
+        DetailsEnrichmentHelper.persistTitleMedia(mediaDao, mediaId, trailer, themes)
 
     private fun enrichFromPublicSources(details: MediaDetails) {
         if (details.title.isBlank()) return
@@ -692,41 +688,18 @@ class DetailsViewModel @Inject constructor(
             details.externalIds["mal"].isNullOrBlank() ||
             details.externalIds["imdb"].isNullOrBlank()
         if (!needsMeta && !needsIds) return
-        viewModelScope.launch(Dispatchers.IO) {
+        safeLaunch(Dispatchers.IO) {
             val publicMeta = dev.endlesssea.app.tracking.MetadataEnricher.resolve(
                 http = http,
                 title = details.title,
                 existingIds = details.externalIds,
                 needMediaMeta = needsMeta,
                 needEpisodes = false,
-            ) ?: return@launch
-            val current = _uiState.value.details ?: return@launch
+            ) ?: return@safeLaunch
+            val current = _uiState.value.details ?: return@safeLaunch
             val merged = dev.endlesssea.app.tracking.MetadataEnricher.applyMissingToDetails(current, publicMeta)
             _uiState.update { it.copy(details = merged, trailerLoading = false) }
-            val entity = mediaDao.byId(mediaId) ?: return@launch
-            val idsJson = runCatching { org.json.JSONObject(entity.externalIdsJson) }.getOrDefault(org.json.JSONObject())
-            val manual = idsJson.optBoolean("local_manual_meta", false)
-            publicMeta.anilistId?.let { if (!idsJson.has("anilist")) idsJson.put("anilist", it.toString()) }
-            publicMeta.malId?.let { if (!idsJson.has("mal")) idsJson.put("mal", it.toString()) }
-            publicMeta.imdbId?.let { if (!idsJson.has("imdb")) idsJson.put("imdb", it) }
-            publicMeta.tmdbId?.let { if (!idsJson.has("tmdb")) idsJson.put("tmdb", it) }
-            publicMeta.tvdbId?.let { if (!idsJson.has("tvdb")) idsJson.put("tvdb", it) }
-            publicMeta.trailerUrl?.let { if (!idsJson.has("trailer")) idsJson.put("trailer", it) }
-            mediaDao.upsertAll(
-                listOf(
-                    entity.copy(
-                        posterUrl = entity.posterUrl ?: merged.posterUrl,
-                        bannerUrl = entity.bannerUrl ?: merged.bannerUrl,
-                        synopsis = if (manual) entity.synopsis ?: merged.synopsis else entity.synopsis ?: merged.synopsis,
-                        year = entity.year ?: merged.year,
-                        rating = entity.rating ?: merged.rating,
-                        genresJson = if (entity.genresJson == "[]" && merged.genres.isNotEmpty()) {
-                            org.json.JSONArray(merged.genres).toString()
-                        } else entity.genresJson,
-                        externalIdsJson = idsJson.toString(),
-                    ),
-                ),
-            )
+            DetailsEnrichmentHelper.persistPublicMetadata(mediaDao, mediaId, merged, publicMeta)
         }
     }
 
@@ -741,7 +714,7 @@ class DetailsViewModel @Inject constructor(
             }
         }
         if (needed.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
+        safeLaunch(Dispatchers.IO) {
             val sourceNsfw = isSourceNsfw()
             val extra = runCatching {
                 sharedExtractors.resolveMissingResources(
@@ -754,8 +727,8 @@ class DetailsViewModel @Inject constructor(
                     ),
                     allowNsfw = sourceNsfw,
                 )
-            }.getOrNull() ?: return@launch
-            val current = _uiState.value.details ?: return@launch
+            }.getOrNull() ?: return@safeLaunch
+            val current = _uiState.value.details ?: return@safeLaunch
             val merged = current.copy(
                 posterUrl = current.posterUrl?.takeIf { it.isNotBlank() } ?: extra.posterUrl,
                 bannerUrl = current.bannerUrl?.takeIf { it.isNotBlank() } ?: extra.bannerUrl,
@@ -781,7 +754,7 @@ class DetailsViewModel @Inject constructor(
             (details.posterUrl == null || details.bannerUrl == null || details.trailerUrl == null)
         val needsTrailer = details.trailerUrl.isNullOrBlank()
         if (!needsArt && !needsTrailer) return
-        viewModelScope.launch {
+        safeLaunch {
             if (needsTrailer) _uiState.update { it.copy(trailerLoading = true) }
             if (needsArt) {
                 runCatching {
@@ -807,7 +780,7 @@ class DetailsViewModel @Inject constructor(
                 if (!url.isNullOrBlank() && latest != null && latest.trailerUrl.isNullOrBlank()) {
                     latest.trailerUrl = url
                     _uiState.update { it.copy(details = latest, trailerLoading = false) }
-                    return@launch
+                    return@safeLaunch
                 }
             }
             _uiState.update { it.copy(trailerLoading = false) }
@@ -819,9 +792,9 @@ class DetailsViewModel @Inject constructor(
         val details = _uiState.value.details ?: return
         details.trailerUrl = null
         _uiState.update { it.copy(details = details, trailerLoading = true) }
-        viewModelScope.launch {
+        safeLaunch {
             val url = runCatching { TrailerLookup.find(http, details.title) }.getOrNull()
-            val latest = _uiState.value.details ?: return@launch
+            val latest = _uiState.value.details ?: return@safeLaunch
             if (!url.isNullOrBlank() && latest.trailerUrl.isNullOrBlank()) latest.trailerUrl = url
             _uiState.update {
                 it.copy(
@@ -856,7 +829,7 @@ class DetailsViewModel @Inject constructor(
     private var metadataSearchJob: kotlinx.coroutines.Job? = null
     fun searchMetadata(service: String, query: String) {
         metadataSearchJob?.cancel()
-        metadataSearchJob = viewModelScope.launch {
+        metadataSearchJob = safeLaunch {
             _metadataSearch.value = TrackerSearchState(service = service, loading = true)
             val title = query.trim().ifBlank { _uiState.value.details?.title.orEmpty() }
             try {
@@ -890,7 +863,7 @@ class DetailsViewModel @Inject constructor(
     val trackerTick = MutableStateFlow(0)
     val defaultTrackerService get() = trackers.defaultService
 
-    private fun refreshTracker() = viewModelScope.launch {
+    private fun refreshTracker() = safeLaunch {
         _trackerLink.value = trackers.linkOf(mediaId)
         _connectedServices.value = trackers.accounts.first().filter { it.enabled && it.userName.isNotBlank() && it.service != "TMDB" }
             .map { it.service }
@@ -899,16 +872,16 @@ class DetailsViewModel @Inject constructor(
     fun dismissTrackerSearch() { _trackerSearch.value = TrackerSearchState() }
 
     /** Rattachement manuel : recherche le titre de la fiche sur le service choisi. */
-    private fun restartAutoTrackerSearch(title: String) = viewModelScope.launch {
+    private fun restartAutoTrackerSearch(title: String) = safeLaunch {
         val accounts = trackers.accounts.first().filter { it.enabled && it.userName.isNotBlank() }
         val service = trackers.getDefaultService()?.takeIf { chosen -> accounts.any { it.service == chosen } }
             ?: _trackerLink.value?.service
             ?: accounts.firstOrNull()?.service
-            ?: return@launch
+            ?: return@safeLaunch
         searchTracker(service, title)
     }
 
-    fun searchTracker(service: String, query: String? = null) = viewModelScope.launch {
+    fun searchTracker(service: String, query: String? = null) = safeLaunch {
         _trackerSearch.value = TrackerSearchState(service = service, loading = true)
         val title = query?.takeIf { it.isNotBlank() } ?: _uiState.value.details?.title
             ?: dev.endlesssea.app.local.LocalNames.pretty(mediaId)
@@ -925,11 +898,11 @@ class DetailsViewModel @Inject constructor(
         service: String, hit: dev.endlesssea.app.tracking.TrackerSearchHit,
         autoMatch: Boolean = false, season: Int? = null,
     ) {
-        viewModelScope.launch {
+        safeLaunch {
             val linked = trackers.link(mediaId, service, hit, status = "WATCHING", autoMatchEpisodes = autoMatch, autoMatchSeason = season)
             if (!linked) {
                 _uiState.value = _uiState.value.copy(message = "Rattachement annulé : impossible de vérifier la progression distante. Réessayez.")
-                return@launch
+                return@safeLaunch
             }
             _trackerSearch.value = TrackerSearchState()
             val local = localTrackerCount(season)
@@ -947,7 +920,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Explicit metadata import is independent from choosing a progress tracker. */
-    fun importTrackerMetadata(service: String, remoteId: String) = viewModelScope.launch {
+    fun importTrackerMetadata(service: String, remoteId: String) = safeLaunch {
         try {
             val hasAccount = trackers.accounts.first().any {
                 it.service == service && it.enabled && it.userName.isNotBlank()
@@ -994,7 +967,7 @@ class DetailsViewModel @Inject constructor(
             }
             // No source reload: importing metadata must not wait on the video extension,
             // and must preserve its existing episodes and playback identifiers.
-            val display = imported.toDetails()
+            val display = imported.toDetails(mediaKey)
             if (!trailer.isNullOrBlank()) display.trailerUrl = trailer
             _uiState.value = _uiState.value.copy(details = (_uiState.value.details ?: display).copy(
                 title = display.title, posterUrl = display.posterUrl, bannerUrl = display.bannerUrl,
@@ -1013,7 +986,7 @@ class DetailsViewModel @Inject constructor(
         catch (e: Exception) { _uiState.value = _uiState.value.copy(message = "Import impossible : ${e.message}") }
     }
 
-    fun setEpisodeMatching(enabled: Boolean, season: Int?) = viewModelScope.launch {
+    fun setEpisodeMatching(enabled: Boolean, season: Int?) = safeLaunch {
         trackers.setEpisodeMatching(mediaId, enabled, season)
         refreshTracker()
     }
@@ -1022,9 +995,9 @@ class DetailsViewModel @Inject constructor(
     fun markAllWatched() = markEpisodesWatched(_uiState.value.episodes.map { it.id }.toSet())
 
     /** Marque une sélection d'épisodes comme vue, sans modifier le tracker distant. */
-    fun markEpisodesWatched(episodeIds: Set<String>) = viewModelScope.launch {
+    fun markEpisodesWatched(episodeIds: Set<String>) = safeLaunch {
         val episodes = _uiState.value.episodes.filter { it.id in episodeIds }
-        if (episodes.isEmpty()) return@launch
+        if (episodes.isEmpty()) return@safeLaunch
         historyDao.upsertAll(episodes.map { ep ->
             val old = historyDao.byEpisode(ep.id)
             dev.endlesssea.data.db.WatchHistoryEntity(
@@ -1038,9 +1011,9 @@ class DetailsViewModel @Inject constructor(
         refreshResume()
     }
 
-    fun unmarkEpisodesWatched(episodeIds: Set<String>) = viewModelScope.launch {
+    fun unmarkEpisodesWatched(episodeIds: Set<String>) = safeLaunch {
         val episodes = _uiState.value.episodes.filter { it.id in episodeIds }
-        if (episodes.isEmpty()) return@launch
+        if (episodes.isEmpty()) return@safeLaunch
         historyDao.upsertAll(episodes.map { ep ->
             val old = historyDao.byEpisode(ep.id)
             dev.endlesssea.data.db.WatchHistoryEntity(
@@ -1053,14 +1026,14 @@ class DetailsViewModel @Inject constructor(
         refreshResume()
     }
 
-    fun unlinkTracker() = viewModelScope.launch {
+    fun unlinkTracker() = safeLaunch {
         trackers.unlink(mediaId)
         refreshTracker()
         trackerTick.value += 1
         _uiState.value = _uiState.value.copy(message = "Rattachement supprimé")
     }
 
-    fun trackLocally() = viewModelScope.launch {
+    fun trackLocally() = safeLaunch {
         val d = _uiState.value.details
         val title = d?.title?.takeIf { it.isNotBlank() } ?: dev.endlesssea.app.local.LocalNames.pretty(mediaId)
         val total = d?.episodeCount ?: _uiState.value.episodes.size.takeIf { it > 0 }
@@ -1084,8 +1057,8 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = viewModelScope.launch {
-        val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity() ?: return@launch
+    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = safeLaunch {
+        val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
         val nextTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
         val nextCover = customCoverUri?.trim()?.takeIf { it.isNotBlank() }
         val updated = old.copy(customTitle = nextTitle, customCoverUri = nextCover)
@@ -1107,7 +1080,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun setTrackerProgress(progress: Int) = viewModelScope.launch {
+    fun setTrackerProgress(progress: Int) = safeLaunch {
         val sent = trackers.setProgress(mediaId, progress)
         refreshTracker()
         trackerTick.value += 1
@@ -1121,8 +1094,8 @@ class DetailsViewModel @Inject constructor(
         service: String,
         hit: dev.endlesssea.app.tracking.TrackerSearchHit,
         lang: String = "",
-    ) = viewModelScope.launch {
-        if (season <= 0 || service.isBlank() || hit.remoteId.isBlank()) return@launch
+    ) = safeLaunch {
+        if (season <= 0 || service.isBlank() || hit.remoteId.isBlank()) return@safeLaunch
         val local = localTrackerCount(season, lang)
         val total = hit.totalEpisodes ?: 0
         trackers.saveSeasonTrack(
@@ -1146,7 +1119,7 @@ class DetailsViewModel @Inject constructor(
         )
     }
 
-    fun unfollowSeason(season: Int, lang: String = "") = viewModelScope.launch {
+    fun unfollowSeason(season: Int, lang: String = "") = safeLaunch {
         trackers.removeSeasonTrack(mediaId, season, lang)
         trackerTick.value += 1
     }
@@ -1186,13 +1159,13 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Bouton « +1 » : marque l'épisode suivant comme vu (envoi immédiat si possible). */
-    fun markNextWatched() = viewModelScope.launch {
+    fun markNextWatched() = safeLaunch {
         val link = _trackerLink.value
         if (link == null) {
             _uiState.value = _uiState.value.copy(
                 message = "Rattache d'abord cette fiche à un service (bloc Suivi).",
             )
-            return@launch
+            return@safeLaunch
         }
         trackers.setProgress(mediaId, link.progress + 1)
         refreshTracker()
@@ -1201,11 +1174,11 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Changement de statut : En cours / Terminé / À voir / Abandonné. */
-    fun setTrackerStatus(status: String) = viewModelScope.launch {
+    fun setTrackerStatus(status: String) = safeLaunch {
         val link = _trackerLink.value
         if (link == null) {
             _uiState.value = _uiState.value.copy(message = "Rattache d'abord cette fiche à un service.")
-            return@launch
+            return@safeLaunch
         }
         val progress = if (status == "COMPLETED") {
             link.totalEpisodes.takeIf { it > 0 } ?: link.progress
@@ -1216,7 +1189,7 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(message = "Statut mis à jour")
     }
 
-    fun toggleFavorite() = viewModelScope.launch {
+    fun toggleFavorite() = safeLaunch {
         val fav = !_uiState.value.favorite
         libraryDao.upsert(
             LibraryEntity(
@@ -1257,7 +1230,7 @@ class DetailsViewModel @Inject constructor(
                 linksByEpisode = if (force) it.linksByEpisode - episode.id else it.linksByEpisode,
             )
         }
-        linkJobs[episode.id] = viewModelScope.launch {
+        linkJobs[episode.id] = safeLaunch {
             val startedAt = System.currentTimeMillis()
             val sourceNsfw = isSourceNsfw()
             val collected = mutableListOf<VideoLink>()
@@ -1285,7 +1258,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }.exceptionOrNull()
             if (failure is CancellationException) throw failure
-            if (linkGeneration[episode.id] != generation) return@launch
+            if (linkGeneration[episode.id] != generation) return@safeLaunch
             val currentDetails = _uiState.value.details
             val needStream = collected.isEmpty()
             val needSub = collected.isNotEmpty() && collected.all { it.subtitles.isEmpty() }
@@ -1381,19 +1354,19 @@ class DetailsViewModel @Inject constructor(
         _uiState.value.deviceFiles.firstOrNull { it.episodeId == episodeId }
 
     /** Supprime un téléchargement (appui long). */
-    fun deleteDeviceFile(f: DeviceFileUi) = viewModelScope.launch {
+    fun deleteDeviceFile(f: DeviceFileUi) = safeLaunch {
         if (!deleteDeviceFileNow(f)) {
             _uiState.value = _uiState.value.copy(message = "Suppression impossible : le fichier hors ligne est conservé.")
-            return@launch
+            return@safeLaunch
         }
         if (isLocal) load() else refreshDeviceFiles()
         _uiState.value = _uiState.value.copy(message = if (isLocal) "Fichier local supprimé." else "Fichier hors ligne supprimé ; l'épisode reste disponible depuis sa source.")
     }
 
     /** Supprime plusieurs téléchargements terminés après une confirmation explicite. */
-    fun deleteDeviceFiles(files: List<DeviceFileUi>) = viewModelScope.launch {
+    fun deleteDeviceFiles(files: List<DeviceFileUi>) = safeLaunch {
         val uniqueFiles = files.filter { it.managedDownload }.distinctBy { it.targetUri }
-        if (uniqueFiles.isEmpty()) return@launch
+        if (uniqueFiles.isEmpty()) return@safeLaunch
         var removed = 0
         uniqueFiles.forEach { file -> if (deleteDeviceFileNow(file)) removed++ }
         refreshDeviceFiles()
@@ -1426,20 +1399,20 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Select offline/online at the moment of the tap, not from a stale badge. */
-    fun openEpisode(episode: Episode, onReady: () -> Unit, onChooseServer: () -> Unit) = viewModelScope.launch {
+    fun openEpisode(episode: Episode, onReady: () -> Unit, onChooseServer: () -> Unit) = safeLaunch {
         refreshEpisodeAvailability(episode.id)
         if (downloadedFor(episode.id) != null) {
             playEpisode(episode, onReady = onReady)
-            return@launch
+            return@safeLaunch
         }
         if (isLocal) {
             _uiState.value = _uiState.value.copy(message = "Fichier local inaccessible. Vérifiez le stockage et ses autorisations.")
-            return@launch
+            return@safeLaunch
         }
         val cached = _uiState.value.linksByEpisode[episode.id]
         if (!cached.isNullOrEmpty()) {
             playEpisode(episode, onReady = onReady)
-            return@launch
+            return@safeLaunch
         }
         loadLinks(episode) { links ->
             if (links.isEmpty()) {
@@ -1496,10 +1469,10 @@ class DetailsViewModel @Inject constructor(
 
     fun currentScore(): Int = insights.score(mediaId)
 
-    fun setLocalScore(score: Int) = viewModelScope.launch {
+    fun setLocalScore(score: Int) = safeLaunch {
         val saved = insights.setScore(mediaId, score) ?: run {
             _uiState.update { it.copy(message = "La note est gardée dès qu'un titre public est reconnu.") }
-            return@launch
+            return@safeLaunch
         }
         val link = trackers.linkOf(mediaId)
         val account = link?.let { row -> trackers.accounts.first().firstOrNull { it.service == row.service && it.enabled && !it.accessToken.isNullOrBlank() } }
@@ -1510,7 +1483,7 @@ class DetailsViewModel @Inject constructor(
         _uiState.update { it.copy(message = if (pushed) "Note $score/10 envoyée à ${account?.service}" else "Note ${saved.score}/10 gardée sur l'appareil") }
     }
 
-    fun enqueueAllAudio(episode: Episode, scheduleOffPeak: Boolean = false) = viewModelScope.launch {
+    fun enqueueAllAudio(episode: Episode, scheduleOffPeak: Boolean = false) = safeLaunch {
         val links = _uiState.value.linksByEpisode[episode.id].orEmpty().ifEmpty { resolveBatchLinks(episode) }
         val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
             prefs.downloadPriorityOrder.value,
@@ -1532,7 +1505,7 @@ class DetailsViewModel @Inject constructor(
         }
         if (chosen.isEmpty()) {
             _uiState.update { it.copy(message = "Aucune langue téléchargeable") }
-            return@launch
+            return@safeLaunch
         }
         chosen.forEach { enqueueAndWait(episode, it, scheduleOffPeak = scheduleOffPeak) }
         val verb = if (scheduleOffPeak) "programmée(s) en heures creuses" else "ajoutée(s)"
@@ -1545,7 +1518,7 @@ class DetailsViewModel @Inject constructor(
         val episodes = _uiState.value.episodes
         val next = episodes.getOrNull(episodes.indexOfFirst { it.id == current.id } + 1) ?: return
         if (downloadedFor(next.id) != null) return
-        viewModelScope.launch {
+        safeLaunch {
             val criteria = dev.endlesssea.app.downloads.PriorityCriterion.decode(
                 prefs.downloadPriorityOrder.value,
                 dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
@@ -1559,7 +1532,7 @@ class DetailsViewModel @Inject constructor(
                 languageOrder = prefs.languagePriority.value,
                 downloadCriteria = criteria,
                 preferDirectDownloads = prefs.preferDirectDownload.value,
-            ) ?: return@launch
+            ) ?: return@safeLaunch
             enqueueAndWait(next, best)
             _uiState.update { it.copy(message = "Prochain épisode préchargé en Wi-Fi") }
         }
@@ -1568,8 +1541,8 @@ class DetailsViewModel @Inject constructor(
     val privatePlayback = prefs.privatePlayback
     fun setPrivatePlayback(enabled: Boolean) = prefs.setPrivatePlayback(enabled)
 
-    fun toggleEpisodeWatched(episodeId: String) = viewModelScope.launch {
-        val episode = _uiState.value.episodes.firstOrNull { it.id == episodeId } ?: return@launch
+    fun toggleEpisodeWatched(episodeId: String) = safeLaunch {
+        val episode = _uiState.value.episodes.firstOrNull { it.id == episodeId } ?: return@safeLaunch
         val old = historyDao.byEpisode(episodeId)
         val next = old?.watched != true
         historyDao.upsert(
@@ -1585,7 +1558,7 @@ class DetailsViewModel @Inject constructor(
         refreshResume()
     }
 
-    fun playEpisode(episode: Episode, startIndex: Int = 0, pickBest: Boolean = true, onReady: () -> Unit = {}) = viewModelScope.launch {
+    fun playEpisode(episode: Episode, startIndex: Int = 0, pickBest: Boolean = true, onReady: () -> Unit = {}) = safeLaunch {
         dev.endlesssea.app.ui.player.PlayerLaunchStore.privateWatch = prefs.privatePlayback.value
         prefetchNext(episode)
         refreshEpisodeAvailability(episode.id)
@@ -1639,17 +1612,17 @@ class DetailsViewModel @Inject constructor(
         val local = downloadedFor(episode.id)
         if (local != null) {
             playDeviceFile(local, onReady)
-            return@launch
+            return@safeLaunch
         }
 
         if (isLocal) {
             _uiState.value = _uiState.value.copy(message = "Fichier local inaccessible. Vérifiez le stockage.")
-            return@launch
+            return@safeLaunch
         }
         val existing = _uiState.value.linksByEpisode[episode.id]
         if (existing != null) {
             routeOpen(episode, existing, startIndex, pickBest, onReady)
-            return@launch
+            return@safeLaunch
         }
         loadLinks(episode) { links -> routeOpen(episode, links, startIndex, pickBest, onReady) }
     }
@@ -1695,7 +1668,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Téléchargement en un clic : met en file le lien choisi (spec §14). */
-    fun enqueue(episode: Episode, link: VideoLink, scheduleOffPeak: Boolean = false) = viewModelScope.launch {
+    fun enqueue(episode: Episode, link: VideoLink, scheduleOffPeak: Boolean = false) = safeLaunch {
         runCatching { enqueueAndWait(episode, link, scheduleOffPeak = scheduleOffPeak) }
             .onSuccess { fileName ->
                 val label = if (scheduleOffPeak) "Programmé en heures creuses : $fileName" else "Téléchargement ajouté : $fileName"
@@ -1762,51 +1735,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Tente d'extraire des flux directs (.m3u8/.mp4/.mpd) à partir d'embeds ou pages quand aucun lien direct n'existe. */
-    private suspend fun upgradeEmbedsForDownload(raw: List<VideoLink>, sourceNsfw: Boolean): List<VideoLink> {
-        if (raw.isEmpty() || raw.any { dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it) }) {
-            return raw
-        }
-        val out = raw.toMutableList()
-        val embeds = raw.filter {
-            it.streamType == dev.endlesssea.extensions.api.model.StreamType.EMBED &&
-                (it.url.startsWith("http://", true) || it.url.startsWith("https://", true))
-        }.take(3)
-        for (embed in embeds) {
-            val referer = embed.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
-            val fromExtractors = runCatching {
-                sharedExtractors.resolveEmbed(embed.url, referer, allowNsfw = sourceNsfw)
-            }.getOrDefault(emptyList())
-            val directFromExt = fromExtractors.filter {
-                dev.endlesssea.app.downloads.SourcePriorityEngine.isDirectlyDownloadable(it)
-            }.map { extracted ->
-                extracted.copy(
-                    server = extracted.server.ifBlank { embed.server },
-                    audioLang = if (extracted.audioLang == dev.endlesssea.extensions.api.model.AudioLang.OTHER) embed.audioLang else extracted.audioLang,
-                    subtitles = (extracted.subtitles + embed.subtitles).distinctBy { it.url },
-                )
-            }
-            if (directFromExt.isNotEmpty()) {
-                directFromExt.forEach { d -> if (out.none { it.url == d.url }) out += d }
-                break
-            }
-            val sniffed = dev.endlesssea.app.downloads.HeadlessStreamSniffer.sniff(
-                context = context,
-                pageUrl = embed.url,
-                initialHeaders = embed.headers,
-            )
-            if (sniffed != null) {
-                val streamType = when (sniffed.streamKind) {
-                    "HLS" -> dev.endlesssea.extensions.api.model.StreamType.HLS
-                    "DASH" -> dev.endlesssea.extensions.api.model.StreamType.DASH
-                    else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
-                }
-                val upgraded = embed.copy(url = sniffed.url, streamType = streamType, headers = embed.headers + sniffed.headers)
-                if (out.none { it.url == upgraded.url }) out += upgraded
-                break
-            }
-        }
-        return out
-    }
+    private suspend fun upgradeEmbedsForDownload(raw: List<VideoLink>, sourceNsfw: Boolean): List<VideoLink> =
+        DetailsDownloadHelper.upgradeEmbedsForDownload(context, sharedExtractors, raw, sourceNsfw)
 
     /**
      * Résolution en streaming : dès qu'un lien directement téléchargeable arrive, on le renvoie ;
@@ -1900,7 +1830,7 @@ class DetailsViewModel @Inject constructor(
     private fun startServerScan(ignoreCache: Boolean) {
         batchScanJob?.cancel()
         if (ignoreCache) _uiState.update { it.copy(linksByEpisode = emptyMap(), linksLoadingEpisode = null) }
-        batchScanJob = viewModelScope.launch {
+        batchScanJob = safeLaunch {
             val failed = AtomicInteger()
             try {
                 val episodes = _uiState.value.episodes
@@ -1939,8 +1869,8 @@ class DetailsViewModel @Inject constructor(
         redownloadExisting: Boolean = false,
         allAudio: Boolean = false,
         scheduleOffPeak: Boolean = false,
-    ) = viewModelScope.launch {
-        if (_uiState.value.batchRunning || episodes.isEmpty()) return@launch
+    ) = safeLaunch {
+        if (_uiState.value.batchRunning || episodes.isEmpty()) return@safeLaunch
         batchScanJob?.cancel()
         _uiState.update { it.copy(batchRunning = true, message = "Démarrage immédiat des épisodes prêts…") }
         val added = AtomicInteger()
@@ -2116,7 +2046,7 @@ class DetailsViewModel @Inject constructor(
         } finally { _uiState.update { it.copy(batchRunning = false) } }
     }
 
-    fun enqueueExtra(label: String, url: String) = viewModelScope.launch {
+    fun enqueueExtra(label: String, url: String) = safeLaunch {
         val trimmed = url.trim()
         val direct = dev.endlesssea.app.downloads.ExtraFiles.mediaUrl(trimmed)
         val resolvedLink = if (direct != null) {
@@ -2153,7 +2083,7 @@ class DetailsViewModel @Inject constructor(
         }
         if (resolvedLink == null) {
             _uiState.value = _uiState.value.copy(message = "Lien invalide pour « $label ».")
-            return@launch
+            return@safeLaunch
         }
         val episode = dev.endlesssea.extensions.api.model.Episode(
             id = "extra:${resolvedLink.url.hashCode()}",
@@ -2163,7 +2093,7 @@ class DetailsViewModel @Inject constructor(
         )
         val fileName = runCatching { enqueueAndWait(episode, resolvedLink) }.getOrElse { error ->
             _uiState.value = _uiState.value.copy(message = error.message ?: "Téléchargement impossible")
-            return@launch
+            return@safeLaunch
         }
         _uiState.value = _uiState.value.copy(message = "Téléchargement ajouté : $fileName")
     }
@@ -2172,7 +2102,7 @@ class DetailsViewModel @Inject constructor(
         episodeTitle: String,
         track: dev.endlesssea.extensions.api.model.SubtitleTrack,
         headers: Map<String, String> = emptyMap(),
-    ) = viewModelScope.launch {
+    ) = safeLaunch {
         val seriesTitle = _uiState.value.details?.title ?: mediaKey
         _uiState.update { it.copy(message = "Téléchargement du sous-titre…") }
         val result = dev.endlesssea.app.downloads.SubtitleDownloader.downloadSubtitleTrack(
@@ -2194,11 +2124,11 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun enqueueThemeSongs() = viewModelScope.launch {
+    fun enqueueThemeSongs() = safeLaunch {
         val songs = titleExtras.value.themes.filter { it.videoUrl != null || it.qualities.isNotEmpty() }
         if (songs.isEmpty()) {
             _uiState.value = _uiState.value.copy(message = "Aucun opening ou ending avec un fichier direct.")
-            return@launch
+            return@safeLaunch
         }
         songs.forEach { song ->
             val url = song.qualities.firstOrNull()?.url ?: song.videoUrl ?: return@forEach
@@ -2206,88 +2136,23 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun enqueueAndWait(episode: Episode, link: VideoLink, scheduleOffPeak: Boolean = false): String {
-        if (dev.endlesssea.app.torrent.ExtensionTorrent.isTorrent(link)) {
-            val title = episode.title.orEmpty()
-            val ok = dev.endlesssea.app.torrent.ExtensionTorrent.start(context, link.url, title)
-            if (!ok) error("Données mobiles désactivées dans Statistiques")
-            return "torrent ${title.ifBlank { link.server }}"
-        }
-        if (!dev.endlesssea.app.net.MobileData.allowed(context)) {
-            error("Données mobiles désactivées dans Statistiques")
-        }
-        val quality = link.quality.name
-        val details = _uiState.value.details
-        val fileName = FileNames.videoName(details?.title ?: mediaKey,
-            movie = details?.type == dev.endlesssea.extensions.api.model.MediaType.MOVIE,
-            year = details?.year, season = episode.season, episode = episode.number,
-            episodeTitle = episode.title, quality = link.quality.takeUnless { it == dev.endlesssea.extensions.api.model.Quality.UNKNOWN }?.label.orEmpty(), language = link.audioLang.name,
-            extension = extensionFor(link))
-        val sourceName = runCatching { registry.instance(extensionId).info.name }
-            .getOrDefault(extensionId)
-        val seriesName = _uiState.value.details?.title ?: mediaId
-        val relDirs = listOf(
-            dev.endlesssea.app.local.DownloadStorage.DOWNLOADS_DIR,
-            sourceName, seriesName,
+    private suspend fun enqueueAndWait(episode: Episode, link: VideoLink, scheduleOffPeak: Boolean = false): String =
+        DetailsDownloadHelper.enqueueEpisodeDownload(
+            context = context,
+            downloads = downloads,
+            registry = registry,
+            prefs = prefs,
+            extensionId = extensionId,
+            mediaId = mediaId,
+            mediaKey = mediaKey,
+            details = _uiState.value.details,
+            episode = episode,
+            link = link,
+            scheduleOffPeak = scheduleOffPeak,
+            writeOfflineMetadata = ::writeOfflineMetadata,
         )
-        writeOfflineMetadata(relDirs, sourceName, seriesName)
-        val dir = File(context.getExternalFilesDir(null), "EndlessSea").apply { mkdirs() }
-        val task = DownloadTaskEntity(
-            id = "dl-${System.currentTimeMillis()}-${episode.id.hashCode()}-${(0..9999).random()}",
-            mediaId = mediaId, episodeId = episode.id,
-            url = link.url,
-            headersJson = if (link.headers.isEmpty()) "{}" else org.json.JSONObject(link.headers).toString(),
-            server = link.server, quality = quality,
-            streamType = link.streamType.name,
-            targetUri = File(dir, fileName).toURI().toString(),
-            fileName = fileName,
-            displayPath = (relDirs + fileName).joinToString("/"),
-            subtitlesJson = dev.endlesssea.core.subtitle.encodeSidecars(
-                link.subtitles.map {
-                    dev.endlesssea.core.subtitle.SidecarTrack(it.url, it.lang, it.label, it.format.name)
-                },
-            ),
-            status = "QUEUED",
-        )
-        if (scheduleOffPeak) {
-            val triggerAt = dev.endlesssea.downloader.OffPeakDownloadWorker.nextTriggerEpochMs(
-                startHour = prefs.net.downloadScheduleStartHour.value,
-                endHour = prefs.net.downloadScheduleEndHour.value,
-            )
-            downloads.schedule(task, triggerAt)
-            val policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
-                .copy(offPeakOnly = true)
-            dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleOffPeak(
-                context = context,
-                policy = policy,
-            )
-        } else {
-            downloads.enqueue(task)
-            startDownloadService()
-        }
-        return fileName
-    }
 
-    /**
-     * §service-telechargement (conversation 10) : la file était purement
-     * en mémoire — écran éteint, Android pouvait la geler. On remonte le moteur
-     * en service au premier plan (wake-lock + notifications) dès le premier
-     * épisode mis en file.
-     */
-    private fun startDownloadService() {
-        runCatching {
-            dev.endlesssea.downloader.DownloadService.start(context, downloads)
-            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
-                context,
-                policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value),
-            )
-        }.onFailure { e ->
-            dev.endlesssea.core.diag.EsLog.e(
-                "Download", "service", "Impossible de démarrer le service",
-                e.message ?: e.javaClass.simpleName,
-            )
-        }
-    }
+    private fun startDownloadService() = DetailsDownloadHelper.startDownloadService(context, downloads, prefs)
 
     fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }
 
@@ -2308,7 +2173,7 @@ class DetailsViewModel @Inject constructor(
             isLocal || episodes.any { it.title.isNullOrBlank() || it.thumbnailUrl.isNullOrBlank() }
         )
         if (!needsLookup) return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             val ids = details.externalIds
             fun safeId(raw: String?) = raw?.trim()?.takeIf { it.matches(Regex("[A-Za-z0-9:_-]{1,40}")) }
             val link = runCatching { trackers.linkOf(mediaId) }.getOrNull()
@@ -2393,64 +2258,4 @@ class DetailsViewModel @Inject constructor(
         dev.endlesssea.core.diag.EsLog.e("Metadata", "EpisodeCatalog", "Catalogue indisponible", it.javaClass.simpleName)
     }.getOrNull()
 
-    private fun extensionFor(link: VideoLink): String = when (link.streamType) {
-        dev.endlesssea.extensions.api.model.StreamType.HLS -> ".ts"   // segments MPEG-TS assemblés
-        dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE ->
-            runCatching { java.net.URI(link.url).path.substringAfterLast('.', "").lowercase() }.getOrDefault("")
-                .let { if (it in setOf("mp4","mkv","webm","ts","m4v","avi","mov")) ".$it" else ".mp4" }
-        else -> ".mp4"
-    }
-
-    private fun MediaDetails.toEntity() = MediaEntity(
-        id = mediaId, extensionId = extensionId, type = type.name,
-        title = title, titleKey = FileNames.normalizedKey(title),
-        synopsis = synopsis, posterUrl = posterUrl, bannerUrl = bannerUrl,
-        year = year, status = status.name, rating = rating,
-        episodeCount = episodeCount, durationMin = durationMin,
-        genresJson = genres.joinToString(",", "[", "]") { "\"${it.replace("\"", "'")}\"" },
-        altTitlesJson = altTitles.joinToString(",", "[", "]") { "\"${it.replace("\"", "'")}\"" },
-        studiosJson = studios.joinToString(",", "[", "]") { "\"${it.replace("\"", "'")}\"" },
-        languagesJson = languages.joinToString(",", "[", "]") { "\"${it.name}\"" },
-        externalIdsJson = org.json.JSONObject(externalIds).toString(),
-    )
-
-    private fun Episode.toEntity(parentMediaId: String) = EpisodeEntity(
-        id = id, mediaId = parentMediaId, season = season, number = number,
-        title = title, thumbnailUrl = thumbnailUrl, durationMs = durationMs, data = data,
-    )
-
-    /** §hors-ligne : re-hydrate un épisode de la base (affichage sans la source). */
-    private fun EpisodeEntity.toEpisode() = Episode(
-        id = id, number = number, season = season, title = title,
-        thumbnailUrl = thumbnailUrl, durationMs = durationMs, data = data,
-    )
-
-    private fun MediaEntity.toDetails() = MediaDetails(
-        id = mediaId, url = mediaKey, title = customTitle ?: title,
-        altTitles = runCatching { val a = org.json.JSONArray(altTitlesJson); (0 until a.length()).map { a.getString(it) } }
-            .getOrDefault(emptyList()),
-        synopsis = synopsis,
-        posterUrl = customCoverUri ?: posterUrl, bannerUrl = bannerUrl,
-        type = runCatching { dev.endlesssea.extensions.api.model.MediaType.valueOf(type) }
-            .getOrDefault(dev.endlesssea.extensions.api.model.MediaType.ANIME),
-        year = year,
-        status = runCatching { dev.endlesssea.extensions.api.model.MediaStatus.valueOf(status ?: "UNKNOWN") }
-            .getOrDefault(dev.endlesssea.extensions.api.model.MediaStatus.UNKNOWN),
-        episodeCount = episodeCount, durationMin = durationMin,
-        studios = runCatching { val a = org.json.JSONArray(studiosJson); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList()),
-        genres = genresJson.removeSurrounding("[", "]").split(",")
-            .map { it.trim().removeSurrounding("\"") }.filter { it.isNotBlank() },
-        languages = runCatching {
-            val a = org.json.JSONArray(languagesJson)
-            (0 until a.length()).mapNotNull { index ->
-                runCatching { dev.endlesssea.extensions.api.model.AudioLang.valueOf(a.getString(index)) }.getOrNull()
-            }
-        }.getOrDefault(emptyList()),
-        externalIds = runCatching {
-            val obj = org.json.JSONObject(externalIdsJson)
-            obj.keys().asSequence().associateWith { key -> obj.optString(key) }
-        }.getOrDefault(emptyMap()),
-    ).apply {
-        this.rating = this@toDetails.rating
-    }
 }

@@ -529,6 +529,13 @@ fun ExtensionsScreen(
                             Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
                         }
                     }
+                    openRepo.error?.takeIf { it.isNotBlank() }?.let { repoErr ->
+                        dev.endlesssea.app.ui.components.EsErrorCard(
+                            message = repoErr,
+                            onRetry = { viewModel.syncRepo(openRepo.url) },
+                            retryLabel = t("Réessayer"),
+                        )
+                    }
                 }
                 if (allRepoCatalog.isNotEmpty()) {
                     val availCount = allRepoCatalog.count { !installedByPkg.containsKey(it.entry.id) }
@@ -585,10 +592,11 @@ fun ExtensionsScreen(
                 } else if (shelf == SHELF_INSTALLED) {
                     if (shownInstalled.isEmpty()) {
                         item {
-                            Text(
-                                if (installedList.isEmpty()) t("Aucune extension installée. Ouvrez un dépôt ou importez un fichier.")
-                                else t("Aucune extension ne correspond aux filtres."),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            dev.endlesssea.app.ui.components.EsEmptyState(
+                                title = t("Aucune extension"),
+                                message = if (installedList.isEmpty()) t("Ouvrez un dépôt ou importez un fichier (.esx / .json).")
+                                    else t("Aucune extension ne correspond aux filtres."),
+                                icon = Icons.Default.Extension,
                             )
                         }
                     }
@@ -659,10 +667,11 @@ fun ExtensionsScreen(
                 } else if (catalog.isEmpty()) {
                     item {
                         val isEmptySource = if (shelf == SHELF_ALL_REPOS) state.repoEntries.isEmpty() else openRepo != null && entriesByRepo[openRepo.url].isNullOrEmpty()
-                        Text(
-                            if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
-                            else t("Aucune extension ne correspond aux filtres."),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        dev.endlesssea.app.ui.components.EsEmptyState(
+                            title = t("Catalogue vide"),
+                            message = if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
+                                else t("Aucune extension ne correspond aux filtres."),
+                            icon = Icons.Default.Extension,
                         )
                     }
                 } else {

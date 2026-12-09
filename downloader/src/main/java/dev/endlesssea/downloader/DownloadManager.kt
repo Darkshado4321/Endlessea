@@ -770,7 +770,7 @@ class DownloadManager(
             dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
             var doneCount = done.size
             val totalCount = plan.segments.size
-            val pace = SegmentPace(doneCount)
+            val pace = SegmentPace(doneCount, part.length())
             publishProgress(
                 DownloadProgress(
                     taskId, DownloadStatus.DOWNLOADING,
@@ -780,12 +780,14 @@ class DownloadManager(
             )
             val bytes = hlsEngine.download(plan, task.headersMap(), part, fromIdx) { idx ->
                 if (!networkAllowed()) throw java.io.IOException("wifi_wait")
-                dao.checkpoint(taskId, idx, part.length(), true)
+                val curBytes = part.length()
+                dao.checkpoint(taskId, idx, curBytes, true)
                 doneCount++
                 publishProgress(
                     DownloadProgress(
                         taskId, DownloadStatus.DOWNLOADING,
-                        0, part.length(), 0, etaSeconds = pace.eta(doneCount, totalCount),
+                        0, curBytes, pace.speedBytesPerSec(curBytes),
+                        etaSeconds = pace.eta(doneCount, totalCount),
                         completedSegments = doneCount, totalSegments = totalCount,
                     ),
                 )
@@ -859,14 +861,16 @@ class DownloadManager(
             dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
             var doneCount = fromIdx
             val totalCount = plan.video.segments.size
-            val pace = SegmentPace(doneCount)
+            val pace = SegmentPace(doneCount, part.length())
             dashEngine.download(plan.video, task.headersMap(), part, fromIdx) { idx ->
                 if (!networkAllowed()) throw java.io.IOException("wifi_wait")
-                dao.checkpoint(taskId, idx, part.length(), true)
+                val curBytes = part.length()
+                dao.checkpoint(taskId, idx, curBytes, true)
                 doneCount++
                 publishProgress(
                     DownloadProgress(
-                        taskId, DownloadStatus.DOWNLOADING, 0, part.length(), 0,
+                        taskId, DownloadStatus.DOWNLOADING, 0, curBytes,
+                        pace.speedBytesPerSec(curBytes),
                         etaSeconds = pace.eta(doneCount, totalCount),
                         completedSegments = doneCount, totalSegments = totalCount,
                     ),
@@ -1261,9 +1265,25 @@ class DownloadManager(
 }
 
 /** Segment rate over a short window. Resets after 8 s so a stall does not freeze the estimate. */
-private class SegmentPace(startDone: Int) {
+private class SegmentPace(startDone: Int, startBytes: Long = 0L) {
     private var startMs = System.currentTimeMillis()
     private var doneAtStart = startDone
+    private var speedWindowMs = System.currentTimeMillis()
+    private var bytesAtStart = startBytes
+    private var lastSpeed = 0L
+
+    fun speedBytesPerSec(bytesNow: Long): Long {
+        val now = System.currentTimeMillis()
+        val elapsedMs = now - speedWindowMs
+        if (elapsedMs >= 1_000L && bytesNow >= bytesAtStart) {
+            lastSpeed = ((bytesNow - bytesAtStart) * 1_000L) / elapsedMs
+            if (elapsedMs >= 8_000L) {
+                speedWindowMs = now
+                bytesAtStart = bytesNow
+            }
+        }
+        return lastSpeed
+    }
 
     fun eta(doneNow: Int, total: Int): Long {
         val now = System.currentTimeMillis()

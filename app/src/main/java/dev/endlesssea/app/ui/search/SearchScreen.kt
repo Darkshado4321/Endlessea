@@ -437,13 +437,12 @@ fun SearchScreen(
         }
 
         if (state.results.isEmpty() && state.query.isNotBlank() && !state.loading) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                cornerRadius = 20.dp,
-                contentPadding = PaddingValues(20.dp),
-            ) {
-                Text(t("Aucun résultat"), style = MaterialTheme.typography.titleMedium)
-            }
+            dev.endlesssea.app.ui.components.EsEmptyState(
+                title = t("Aucun résultat"),
+                message = t("Essayez un autre titre ou vérifiez vos filtres."),
+                icon = Icons.Filled.Search,
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+            )
         }
 
         LazyVerticalGrid(

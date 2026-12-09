@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.extensions
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,7 +43,7 @@ class ExtensionTestViewModel @Inject constructor(
     val ui: StateFlow<ExtensionTestUi> = _ui
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             val stored = runCatching { extensionDao.byId(pkg)?.name }.getOrNull().orEmpty()
             _ui.value = _ui.value.copy(name = stored.ifBlank { pkg }, busy = true, status = "Chargement…")
             val started = System.currentTimeMillis()
@@ -66,7 +68,7 @@ class ExtensionTestViewModel @Inject constructor(
     fun search(query: String) {
         val text = query.trim()
         if (text.isEmpty() || pkg.isBlank()) return
-        viewModelScope.launch {
+        safeLaunch {
             _ui.value = _ui.value.copy(busy = true, status = "Recherche…", results = emptyList())
             val started = System.currentTimeMillis()
             val outcome = runCatching {
@@ -98,7 +100,7 @@ class ExtensionTestViewModel @Inject constructor(
     }
 
     fun load(hit: ExtensionTestHit) {
-        viewModelScope.launch {
+        safeLaunch {
             _ui.value = _ui.value.copy(busy = true, status = "Fiche…")
             val started = System.currentTimeMillis()
             val message = runCatching {
@@ -114,7 +116,7 @@ class ExtensionTestViewModel @Inject constructor(
     }
 
     fun links(hit: ExtensionTestHit) {
-        viewModelScope.launch {
+        safeLaunch {
             _ui.value = _ui.value.copy(busy = true, status = "Liens…")
             val started = System.currentTimeMillis()
             val message = runCatching {

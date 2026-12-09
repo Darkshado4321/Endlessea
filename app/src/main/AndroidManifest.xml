@@ -51,7 +51,7 @@
 
     <application
         android:name=".EndlessSeaApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Endless Sea"
         android:theme="@style/Theme.EndlessSea"

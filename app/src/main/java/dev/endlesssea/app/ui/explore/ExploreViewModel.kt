@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.explore
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -59,7 +61,7 @@ class ExploreViewModel @Inject constructor(
     val suggestions: StateFlow<List<SearchItemUi>> = _suggestions
     init {
         refresh()
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(historyDao.observeAll(), uiState) { history, state ->
                 history to state
             }.collect { (history, state) ->
@@ -82,7 +84,7 @@ class ExploreViewModel @Inject constructor(
         const val MAX_CATEGORIES_PER_EXT = 6
     }
 
-    fun refresh() = viewModelScope.launch {
+    fun refresh() = safeLaunch {
         val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
         val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
         val extMetas = extensions.map { (_, ext) ->
@@ -101,7 +103,7 @@ class ExploreViewModel @Inject constructor(
             extensionMetas = extMetas,
         )
         if (extensions.isEmpty()) {
-            return@launch
+            return@safeLaunch
         }
         val rows = mutableListOf<ExploreRowUi>()
         val errors = mutableMapOf<String, String>()

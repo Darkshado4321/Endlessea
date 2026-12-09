@@ -1,6 +1,7 @@
 # Endless Sea — Version catalog (single source of truth for every dependency)
 
 [versions]
+quickjsKt = "1.0.15"
 documentfile = "1.0.1"
 # --- Toolchain ---
 agp = "8.7.3"
@@ -42,6 +43,7 @@ androidx-test-runner = "1.6.2"
 espresso = "3.6.1"
 
 [libraries]
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 # AndroidX core
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }

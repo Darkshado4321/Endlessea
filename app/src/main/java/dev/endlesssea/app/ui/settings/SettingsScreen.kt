@@ -205,6 +205,30 @@ fun SettingsScreen(
                             .testTag("settings_search_input"),
                     )
                 }
+                if (settingsQuery.isBlank()) {
+                    item {
+                        SettingsSectionTitle(t("Préréglages rapides"))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { viewModel.applyQuickPreset("balanced") },
+                                label = { Text(t("Équilibré")) },
+                            )
+                            androidx.compose.material3.AssistChip(
+                                onClick = { viewModel.applyQuickPreset("eco") },
+                                label = { Text(t("Économie")) },
+                            )
+                            androidx.compose.material3.AssistChip(
+                                onClick = { viewModel.applyQuickPreset("cinema") },
+                                label = { Text(t("Qualité max")) },
+                            )
+                        }
+                    }
+                }
                 val directHits = SettingsSearchIndex.search(settingsQuery)
                 if (settingsQuery.isNotBlank() && directHits.isNotEmpty()) {
                     item {
@@ -225,22 +249,22 @@ fun SettingsScreen(
                 item {
                     val doors = listOf(
                         SettingsDoorMeta(
-                            "look", "Interface & Thème",
-                            "Palettes, couleurs, verre liquide, cartes, barre flottante, logo et langue",
-                            "theme palette accent couleur oled amoled verre liquide police logo langue barre",
-                            Icons.Filled.Dashboard,
-                        ),
-                        SettingsDoorMeta(
-                            "playback", "Lecteur, HDR & Image",
-                            "Décodeurs Vulkan/DV, HDR/ASTRA, Anime4K, PlayerFlow, Ambient, Audio EQ et HUD",
+                            "playback", "Lecteur & Image",
+                            "Qualité, sous-titres, audio, saut d'intro, gestes et options HDR/upscaling",
                             "hdr fps hz upscale cas megaskip aniskip vulkan astra anime4k playerflow ambient eq autoeq hud danmaku ass",
                             Icons.Filled.PlayCircle,
                         ),
                         SettingsDoorMeta(
                             "downloads", "Téléchargements & Réseau",
-                            "Wi-Fi strict, batterie/horaires, SMB/WebDAV, Proxy/User-Agent, TorrServer & DoH",
+                            "Dossier de stockage, Wi-Fi uniquement, vitesse, batterie et réseau (Proxy/DNS)",
                             "dossier stockage wifi donnees batterie segments debit dns doh proxy smb webdav jellyfin torrserver",
                             Icons.Filled.Download,
+                        ),
+                        SettingsDoorMeta(
+                            "look", "Apparence & Thème",
+                            "Palettes de couleurs, mode AMOLED, style des cartes, onglets et langue",
+                            "theme palette accent couleur oled amoled verre liquide police logo langue barre",
+                            Icons.Filled.Dashboard,
                         ),
                         SettingsDoorMeta(
                             "library", "Bibliothèque & Historique",

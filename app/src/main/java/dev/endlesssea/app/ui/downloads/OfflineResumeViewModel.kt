@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.downloads
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,7 +28,7 @@ class OfflineResumeViewModel @Inject constructor(
             onMissing()
             return
         }
-        viewModelScope.launch {
+        safeLaunch {
             val episodes = downloadsDao.completedForMedia(mediaId).mapNotNull { task ->
                 val uri = task.targetUri.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 if (!dev.endlesssea.app.local.DownloadLocator.exists(context, uri)) return@mapNotNull null
@@ -52,11 +54,11 @@ class OfflineResumeViewModel @Inject constructor(
             }
             if (episodes.isEmpty()) {
                 onMissing()
-                return@launch
+                return@safeLaunch
             }
             if (preferredEpisodeId != null && episodes.none { it.episodeId == preferredEpisodeId || it.uri == preferredEpisodeId }) {
                 onMissing()
-                return@launch
+                return@safeLaunch
             }
             val history = runCatching { historyDao.observeForMedia(mediaId).first() }.getOrDefault(emptyList())
             val next = nextDownloadedEpisode(episodes, history) ?: episodes.first()

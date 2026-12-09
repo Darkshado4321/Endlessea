@@ -39,7 +39,7 @@ import okhttp3.OkHttpClient
 @UnstableApi
 class EsPlayer(
     context: Context,
-    httpClient: OkHttpClient,
+    private val httpClient: OkHttpClient,
     private val scope: CoroutineScope,
 ) : PlayerEngine {
 
@@ -91,11 +91,20 @@ class EsPlayer(
     )
         .setBandwidthMeter(bandwidthMeter)
         .setMediaSourceFactory(DefaultMediaSourceFactory(appContext).setDataSourceFactory(dataSourceFactory))
-        // Mobile-tuned buffers for ≤ 2 GB RAM devices (doc 07 §5)
+        // Adaptive buffers: conservative on ≤ 2 GB RAM devices, deeper on modern phones for 4K/HLS.
         .setLoadControl(
-            androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 30_000, 1_500, 3_000)
-                .build()
+            run {
+                val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val isLowRam = am?.isLowRamDevice == true
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        if (isLowRam) 15_000 else 30_000,
+                        if (isLowRam) 30_000 else 60_000,
+                        1_500,
+                        if (isLowRam) 3_000 else 2_500,
+                    )
+                    .build()
+            }
         )
         .setSeekForwardIncrementMs(10_000)
         .setSeekBackIncrementMs(10_000)
@@ -395,11 +404,22 @@ class EsPlayer(
         val isDv = link.url.contains("dv", ignoreCase = true) ||
             link.quality.label.contains("dolby", ignoreCase = true)
         refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
-        player.setMediaItem(playable, positionMs.coerceAtLeast(0L))
+        // Isolate stream headers per MediaSource so Referer/Cookie headers don't leak across streams.
+        val linkHttpFactory = OkHttpDataSource.Factory(httpClient).apply {
+            if (link.headers.isNotEmpty()) setDefaultRequestProperties(link.headers)
+        }
+        val isRemoteHttp = link.url.startsWith("http://", ignoreCase = true) ||
+            link.url.startsWith("https://", ignoreCase = true)
+        val linkDataSourceFactory = EsMediaCache.wrap(
+            context = appContext,
+            upstream = androidx.media3.datasource.DefaultDataSource.Factory(appContext, linkHttpFactory),
+            isRemoteHttp = isRemoteHttp,
+        )
+        val linkMediaSourceFactory = DefaultMediaSourceFactory(appContext).setDataSourceFactory(linkDataSourceFactory)
         val audioChoices = sidecars.filter { it.role == "audio" }
         val audioUri = externalAudioUri?.takeIf { chosen -> audioChoices.any { it.uri == chosen } } ?: audioChoices.firstOrNull()?.uri
         if (audioUri != null && link.streamType != StreamType.HLS && link.streamType != StreamType.DASH) {
-            val factory = DefaultMediaSourceFactory(appContext).setDataSourceFactory(dataSourceFactory)
+            val factory = linkMediaSourceFactory
             val audioMime = when (audioUri.substringAfterLast('.').substringBefore('?').lowercase()) {
                 "ts" -> MimeTypes.VIDEO_MP2T
                 "webm" -> MimeTypes.VIDEO_WEBM
@@ -414,8 +434,14 @@ class EsPlayer(
                 ),
                 positionMs.coerceAtLeast(0L),
             )
+        } else {
+            player.setMediaSource(
+                linkMediaSourceFactory.createMediaSource(playable),
+                positionMs.coerceAtLeast(0L),
+            )
         }
         player.prepare()
+        convertRemoteAssSubtitlesAsync(playbackGeneration, subtitleTracks, link.headers)
     }
 
     /** ASS effects are dropped; the dialogue becomes SRT so playback stays light. */
@@ -423,17 +449,70 @@ class EsPlayer(
         if (track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.ASS &&
             track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
         ) return track
+        val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
+            .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
+        if (out.isFile && out.length() > 0L) {
+            return track.copy(url = android.net.Uri.fromFile(out).toString(), format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT)
+        }
         val bytes = runCatching {
             appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))?.use { it.readBytes() }
         }.getOrNull() ?: return track
         val text = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
         val srt = dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return track
-        val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
-            .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
         return runCatching {
             out.writeText(srt, Charsets.UTF_8)
             track.copy(url = android.net.Uri.fromFile(out).toString(), format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT)
         }.getOrDefault(track)
+    }
+
+    /** Downloads and converts remote HTTP(S) ASS/SSA subtitles off the main thread, then re-attaches them. */
+    private fun convertRemoteAssSubtitlesAsync(
+        generation: Long,
+        tracks: List<SubtitleTrack>,
+        headers: Map<String, String>,
+    ) {
+        val remoteAss = tracks.filter {
+            (it.format == dev.endlesssea.extensions.api.model.SubtitleFormat.ASS ||
+                it.format == dev.endlesssea.extensions.api.model.SubtitleFormat.SSA) &&
+                (it.url.startsWith("http://") || it.url.startsWith("https://"))
+        }
+        if (remoteAss.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val converted = mutableMapOf<String, SubtitleTrack>()
+            for (track in remoteAss) {
+                runCatching {
+                    val reqBuilder = okhttp3.Request.Builder().url(track.url)
+                    headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+                    val bytes = httpClient.newCall(reqBuilder.build()).execute().use { res ->
+                        if (res.isSuccessful) res.body?.bytes() else null
+                    } ?: return@runCatching
+                    val text = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
+                    val srt = dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return@runCatching
+                    val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
+                        .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
+                    out.writeText(srt, Charsets.UTF_8)
+                    converted[track.url] = track.copy(
+                        url = android.net.Uri.fromFile(out).toString(),
+                        format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT,
+                    )
+                }
+            }
+            if (converted.isEmpty()) return@launch
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                if (playbackGeneration != generation) return@withContext
+                val updated = _availableSubtitles.value.map { converted[it.url] ?: it }
+                _availableSubtitles.value = updated
+                val current = player.currentMediaItem ?: return@withContext
+                val pos = player.currentPosition
+                val wasPlaying = player.playWhenReady
+                player.setMediaItem(
+                    current.buildUpon().setSubtitleConfigurations(updated.map { it.toConfiguration() }).build(),
+                    pos,
+                )
+                player.prepare()
+                player.playWhenReady = wasPlaying
+            }
+        }
     }
 
     private fun subtitleFormat(name: String) = when (name.substringAfterLast('.').lowercase()) {

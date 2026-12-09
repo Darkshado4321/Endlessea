@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.extensions
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -138,7 +140,7 @@ class ExtensionsViewModel @Inject constructor(
 
     init {
         refreshContributedExtractors()
-        viewModelScope.launch {
+        safeLaunch {
             runCatching { dev.endlesssea.app.extensions.RepoBootstrap.ensure(repoDao, prefs) }
             repoDao.all().forEach { repo ->
                 repoManager.cachedIndex(repo.url)?.let { cachedIndexes[repo.url] = it }
@@ -148,7 +150,7 @@ class ExtensionsViewModel @Inject constructor(
             }
             syncAllNow()
         }
-        viewModelScope.launch {
+        safeLaunch {
             repoDao.observeAll().collect { repos ->
                 _uiState.value = _uiState.value.copy(
                     repos = repos.map {
@@ -164,7 +166,7 @@ class ExtensionsViewModel @Inject constructor(
                 )
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             extensionDao.observeInstalled().collect { exts ->
                 val icons = cachedIndexes.values.flatMap { it.extensions }.associate { it.id to it.iconUrl }
                 _uiState.value = _uiState.value.copy(
@@ -232,19 +234,19 @@ class ExtensionsViewModel @Inject constructor(
 
     // ------------------------------------------------------------------ dépôts
 
-    fun addRepo(url: String) = viewModelScope.launch {
+    fun addRepo(url: String) = safeLaunch {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
             _uiState.value = _uiState.value.copy(message = "Collez une adresse HTTPS : index.json, dépôt GitHub ou fichier .esx")
-            return@launch
+            return@safeLaunch
         }
         if (!trimmed.startsWith("http")) {
             _uiState.value = _uiState.value.copy(message = "Adresse invalide : elle doit commencer par http:// ou https://")
-            return@launch
+            return@safeLaunch
         }
         if (dev.endlesssea.app.extensions.ExtensionAddress.isDirectPackage(trimmed)) {
             installPackageUrl(trimmed)
-            return@launch
+            return@safeLaunch
         }
         val candidates = dev.endlesssea.app.extensions.ExtensionAddress.indexCandidates(trimmed)
         _uiState.value = _uiState.value.copy(busy = true, message = "Recherche du dépôt…")
@@ -261,7 +263,7 @@ class ExtensionsViewModel @Inject constructor(
                     message = "Dépôt ajouté : ${index.name} (${index.extensions.size} extension(s))",
                     repoEntries = buildEntries(_uiState.value.extensions.toEntities()),
                 )
-                return@launch
+                return@safeLaunch
             }
             last = result.exceptionOrNull()?.message ?: last
         }
@@ -322,9 +324,9 @@ class ExtensionsViewModel @Inject constructor(
         )
     }
 
-    fun syncAll() = viewModelScope.launch { syncAllNow() }
+    fun syncAll() = safeLaunch { syncAllNow() }
 
-    fun syncRepo(url: String) = viewModelScope.launch {
+    fun syncRepo(url: String) = safeLaunch {
         _uiState.value = _uiState.value.copy(busy = true)
         when (val result = repoManager.sync(url)) {
             is RepoManager.SyncResult.Fresh -> {
@@ -443,12 +445,12 @@ class ExtensionsViewModel @Inject constructor(
         return null
     }
 
-    fun setRepoEnabled(url: String, enabled: Boolean) = viewModelScope.launch {
+    fun setRepoEnabled(url: String, enabled: Boolean) = safeLaunch {
         repoDao.setEnabled(url, enabled)
         _uiState.value = _uiState.value.copy(message = if (enabled) "Dépôt activé" else "Dépôt désactivé")
     }
 
-    fun removeRepo(url: String) = viewModelScope.launch {
+    fun removeRepo(url: String) = safeLaunch {
         repoManager.removeRepository(url)
         prefs.forgetExtensionRepo(url)
         cachedIndexes.remove(url)
@@ -461,7 +463,7 @@ class ExtensionsViewModel @Inject constructor(
 
     // ------------------------------------------------------------------ install & updates
 
-    fun updateAllInstalled() = viewModelScope.launch {
+    fun updateAllInstalled() = safeLaunch {
         _uiState.value = _uiState.value.copy(busy = true, message = "Vérification des mises à jour…")
         syncAllNow()
         val installed = _uiState.value.extensions
@@ -477,7 +479,7 @@ class ExtensionsViewModel @Inject constructor(
             .distinctBy { it.entry.id }
         if (pending.isEmpty()) {
             _uiState.value = _uiState.value.copy(busy = false, batchProgress = null, message = "Toutes les extensions sont à jour")
-            return@launch
+            return@safeLaunch
         }
         var updated = 0
         pending.forEachIndexed { idx, row ->
@@ -521,7 +523,7 @@ class ExtensionsViewModel @Inject constructor(
     private var pendingSha: String = ""
     private var pendingNsfw: Boolean = false
 
-    fun installEntry(entry: RepoExtensionEntry, repoUrlHint: String? = null) = viewModelScope.launch {
+    fun installEntry(entry: RepoExtensionEntry, repoUrlHint: String? = null) = safeLaunch {
         _uiState.value = _uiState.value.copy(
             installingIds = _uiState.value.installingIds + entry.id,
         )
@@ -541,7 +543,7 @@ class ExtensionsViewModel @Inject constructor(
         handleInstallResult(result)
     }
 
-    fun installFromFile(src: File) = viewModelScope.launch {
+    fun installFromFile(src: File) = safeLaunch {
         pendingSha = ""
         pendingNsfw = false
         _uiState.value = _uiState.value.copy(busy = true)
@@ -597,12 +599,12 @@ class ExtensionsViewModel @Inject constructor(
         )
     }
 
-    fun setExtensionEnabled(pkg: String, enabled: Boolean) = viewModelScope.launch {
+    fun setExtensionEnabled(pkg: String, enabled: Boolean) = safeLaunch {
         extensionDao.setStatus(pkg, if (enabled) "ENABLED" else "DISABLED")
         registry.invalidate(pkg)
     }
 
-    fun setAllExtensionsEnabled(enabled: Boolean) = viewModelScope.launch {
+    fun setAllExtensionsEnabled(enabled: Boolean) = safeLaunch {
         val status = if (enabled) "ENABLED" else "DISABLED"
         _uiState.value.extensions.forEach { ext ->
             if (ext.enabled != enabled) {
@@ -615,13 +617,13 @@ class ExtensionsViewModel @Inject constructor(
         )
     }
 
-    fun clearExtensionError(pkg: String) = viewModelScope.launch {
+    fun clearExtensionError(pkg: String) = safeLaunch {
         extensionDao.logError(pkg, null)
         registry.invalidate(pkg)
         _uiState.value = _uiState.value.copy(message = "Erreur effacée, source prête")
     }
 
-    fun uninstall(pkg: String) = viewModelScope.launch {
+    fun uninstall(pkg: String) = safeLaunch {
         extensionDao.delete(pkg)
         registry.invalidate(pkg)
         _uiState.value = _uiState.value.copy(message = "Extension désinstallée")
@@ -629,8 +631,8 @@ class ExtensionsViewModel @Inject constructor(
 
     // ------------------------------------------------- réglages par extension
 
-    fun openExtSettings(pkg: String, name: String) = viewModelScope.launch {
-        if (extSettingsLoading.value) return@launch
+    fun openExtSettings(pkg: String, name: String) = safeLaunch {
+        if (extSettingsLoading.value) return@safeLaunch
         extSettingsLoading.value = true
         runCatching { registry.instance(pkg).settings() }
             .onSuccess { decl ->
@@ -662,7 +664,7 @@ class ExtensionsViewModel @Inject constructor(
 
     fun saveExtSetting(pkg: String, key: String, value: String) {
         extSettingsStore.set(pkg, key, value)
-        viewModelScope.launch { registry.invalidate(pkg) }
+        safeLaunch { registry.invalidate(pkg) }
         _uiState.value = _uiState.value.copy(
             editingExt = _uiState.value.editingExt?.let { cur ->
                 cur.copy(entries = cur.entries.map { if (it.key == key) it.copy(value = value) else it })
@@ -673,17 +675,17 @@ class ExtensionsViewModel @Inject constructor(
 
     fun closeExtSettings() { _uiState.value = _uiState.value.copy(editingExt = null) }
 
-    fun refreshContributedExtractors() = viewModelScope.launch {
+    fun refreshContributedExtractors() = safeLaunch {
         _contributedExtractors.value = runCatching {
             sharedExtractors.listContributedExtractors()
         }.getOrDefault(emptyList())
     }
 
-    fun testSharedExtractor(rawUrl: String) = viewModelScope.launch {
+    fun testSharedExtractor(rawUrl: String) = safeLaunch {
         val url = rawUrl.trim()
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
             _extractorTestResult.value = "Collez une URL HTTP/HTTPS valide à résoudre."
-            return@launch
+            return@safeLaunch
         }
         _extractorTestResult.value = "Résolution en cours via les extracteurs d'extensions…"
         val matches = runCatching { sharedExtractors.canResolve(url) }.getOrDefault(false)

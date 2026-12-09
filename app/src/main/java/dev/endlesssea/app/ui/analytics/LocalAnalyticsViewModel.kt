@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.analytics
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
@@ -106,7 +108,7 @@ class LocalAnalyticsViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        safeLaunch {
             _uiState.update { it.copy(loading = true) }
             val tasks = withContext(Dispatchers.IO) {
                 runCatching { downloadsDao.observeAllOrdered().first() }.getOrDefault(emptyList())

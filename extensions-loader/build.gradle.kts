@@ -37,7 +37,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.squareup.okhttp)
-    implementation(libs.org.jsoup)          // declarative JSON providers use jsoup selectors
+    implementation(libs.org.jsoup)
+    implementation(libs.quickjs.kt)          // declarative JSON providers use jsoup selectors
     implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.test.junit)

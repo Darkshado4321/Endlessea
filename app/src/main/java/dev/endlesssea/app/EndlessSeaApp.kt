@@ -22,19 +22,19 @@ class EndlessSeaApp : Application() {
 
     @Inject lateinit var prefs: dev.endlesssea.app.di.AppPrefs
 
-    @Inject lateinit var repoDao: dev.endlesssea.data.db.RepoDao
+    @Inject lateinit var repoDao: dagger.Lazy<dev.endlesssea.data.db.RepoDao>
 
-    @Inject lateinit var repoManager: dev.endlesssea.extensions.loader.RepoManager
+    @Inject lateinit var repoManager: dagger.Lazy<dev.endlesssea.extensions.loader.RepoManager>
 
     @Inject lateinit var appLogoManager: dev.endlesssea.app.branding.AppLogoManager
 
-    @Inject lateinit var trackers: dev.endlesssea.app.tracking.TrackerRepository
+    @Inject lateinit var trackers: dagger.Lazy<dev.endlesssea.app.tracking.TrackerRepository>
 
-    @Inject lateinit var okHttp: okhttp3.OkHttpClient
+    @Inject lateinit var okHttp: dagger.Lazy<okhttp3.OkHttpClient>
 
-    @Inject lateinit var extensionDao: dev.endlesssea.data.db.ExtensionDao
+    @Inject lateinit var extensionDao: dagger.Lazy<dev.endlesssea.data.db.ExtensionDao>
 
-    @Inject lateinit var extensionLoader: dev.endlesssea.extensions.loader.ExtensionLoader
+    @Inject lateinit var extensionLoader: dagger.Lazy<dev.endlesssea.extensions.loader.ExtensionLoader>
 
     @Inject lateinit var batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler
 
@@ -81,16 +81,18 @@ class EndlessSeaApp : Application() {
         }
         appScope.launch {
             runCatching {
-                dev.endlesssea.app.extensions.RepoBootstrap.ensure(repoDao, prefs)
+                val rDao = repoDao.get()
+                val rMgr = repoManager.get()
+                dev.endlesssea.app.extensions.RepoBootstrap.ensure(rDao, prefs)
                 val now = System.currentTimeMillis()
                 val quiet = prefs.batteryOptimization.value
                 if (!quiet && dev.endlesssea.app.net.MobileData.allowed(this@EndlessSeaApp)) {
-                    repoDao.enabled().filter { now - it.lastSyncAt > 6 * 60 * 60 * 1000L }.forEach { repo ->
-                        repoManager.sync(repo.url)
+                    rDao.enabled().filter { now - it.lastSyncAt > 6 * 60 * 60 * 1000L }.forEach { repo ->
+                        rMgr.sync(repo.url)
                     }
                     if (prefs.autoUpdateExtensions.value) {
                         dev.endlesssea.app.extensions.ExtensionAutoUpdate.apply(
-                            extensionDao, repoDao, repoManager, extensionLoader,
+                            extensionDao.get(), rDao, rMgr, extensionLoader.get(),
                         )
                     }
                 }
@@ -104,9 +106,9 @@ class EndlessSeaApp : Application() {
         appScope.launch {
             if (!prefs.airingNotifications.value || prefs.batteryOptimization.value) return@launch
             runCatching {
-                val accounts = trackers.accounts.first()
+                val accounts = trackers.get().accounts.first()
                 val active = accounts.filter { it.enabled && it.userName.isNotBlank() }
-                val (library, week) = dev.endlesssea.app.tracking.TrackerHubClient(okHttp).weekAndLibrary(
+                val (library, week) = dev.endlesssea.app.tracking.TrackerHubClient(okHttp.get()).weekAndLibrary(
                     active.firstOrNull { it.service == "ANILIST" }?.accessToken,
                     active.firstOrNull { it.service == "MAL" }?.accessToken,
                     tmdbKey = active.firstOrNull { it.service == "TMDB" }?.accessToken,

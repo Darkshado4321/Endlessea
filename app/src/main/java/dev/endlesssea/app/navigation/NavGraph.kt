@@ -166,10 +166,10 @@ fun EsBottomBar(
                 if (floating) {
                     Modifier
                         .padding(
-                            horizontal = if (barWide) 8.dp else marginDp.coerceAtLeast(14).dp,
-                            vertical = 8.dp,
+                            horizontal = if (barWide) 8.dp else marginDp.coerceAtLeast(12).dp,
+                            vertical = 4.dp,
                         )
-                        .padding(bottom = (barLift + 6).dp)
+                        .padding(bottom = barLift.coerceAtLeast(0).dp)
                 } else {
                     val dockedBg = if (plate != Color.Transparent) plate else MaterialTheme.colorScheme.surfaceContainer
                     Modifier
@@ -218,7 +218,7 @@ fun EsBottomBar(
                             .minimumInteractiveComponentSize()
                             .testTag("nav_tab_${screen.route}")
                             .clickable { navigateTo(screen.route) }
-                            .padding(horizontal = if (selected) 13.dp else 11.dp, vertical = 12.dp)
+                            .padding(horizontal = if (selected) 12.dp else 10.dp, vertical = 8.dp)
                             .animateContentSize(animationSpec = tween(motion.duration(220))),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
