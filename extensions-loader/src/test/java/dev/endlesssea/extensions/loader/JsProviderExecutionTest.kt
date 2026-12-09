@@ -45,11 +45,15 @@ class JsProviderExecutionTest {
                     return EsResponse(
                         code = res.code,
                         body = res.body?.string().orEmpty(),
-                        headers = res.headers.toMultimap(),
+                        headers = res.headers.toMultimap().mapValues { it.value.joinToString(", ") },
                         finalUrl = res.request.url.toString(),
                     )
                 }
             }
+
+            override fun dumpCookies(host: String): Map<String, String> = emptyMap()
+
+            override val userAgent: String = "test-agent"
         }
         val script = """
             // @manifest {"id":"test.js","name":"Test JS","version":1,"versionName":"1.0.0","apiVersion":1,"languages":["fr"],"types":["ANIME"]}
