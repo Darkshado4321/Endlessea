@@ -231,11 +231,11 @@ class JsProviderEngine(
         quickJs?.let { return it }
         val qjs = QuickJs.create(Dispatchers.IO)
         qjs.define("console") {
-            function("log") { args ->
-                EsLog.i("JsExt", manifest.id, args.joinToString(" "))
-            }
-            function("error") { args ->
-                EsLog.e("JsExt", manifest.id, "JS error", args.joinToString(" "))
+            // Le journal de diagnostic ne conserve que les anomalies : `log` est
+            // accepte cote script mais volontairement sans effet.
+            function<Unit>("log") { }
+            function<Unit>("error") { args ->
+                EsLog.e("JsExt", manifest.id, "erreur de script", args.joinToString(" "))
             }
         }
         qjs.define("http") {
