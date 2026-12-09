@@ -1,16 +1,16 @@
 # Endless Sea — Version catalog (single source of truth for every dependency)
 
 [versions]
-quickjsKt = "1.0.15"
+quickjsKt = "1.0.0-alpha13"
 documentfile = "1.0.1"
 # --- Toolchain ---
-agp = "8.11.2"
+agp = "8.7.3"
 kotlin = "2.1.0"
 ksp = "2.1.0-1.0.29"
 hilt = "2.53.1"
 
 # --- Android SDK targets ---
-compileSdk = "36"
+compileSdk = "35"
 minSdk = "26"        # Android 8.0 baseline (spec §15)
 targetSdk = "35"
 
