@@ -66,7 +66,7 @@ internal fun EpisodeEntity.toEpisode() = Episode(
 )
 
 internal fun MediaEntity.toDetails(mediaKey: String) = MediaDetails(
-    id = mediaId,
+    id = id,
     url = mediaKey,
     title = customTitle ?: title,
     altTitles = runCatching {

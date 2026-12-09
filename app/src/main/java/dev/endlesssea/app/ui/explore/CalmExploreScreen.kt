@@ -205,7 +205,7 @@ fun ExploreScreen(
                         }
                     }
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                    val relevantErrors = if (singleExtensionMode) state.errors.filter { it.pkg == source } else state.errors
+                    val relevantErrors = if (singleExtensionMode) state.errors.filterKeys { it == source } else state.errors
                     if (relevantErrors.isNotEmpty()) {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

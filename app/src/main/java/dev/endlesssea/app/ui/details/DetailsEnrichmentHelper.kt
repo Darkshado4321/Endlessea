@@ -1,6 +1,6 @@
 package dev.endlesssea.app.ui.details
 
-import dev.endlesssea.app.tracking.MetadataEnricher
+import dev.endlesssea.app.tracking.PublicMediaMetadata
 import dev.endlesssea.app.tracking.StoredTitleExtras
 import dev.endlesssea.app.tracking.ThemeSong
 import dev.endlesssea.data.db.MediaDao
@@ -32,7 +32,7 @@ internal object DetailsEnrichmentHelper {
         mediaDao: MediaDao,
         mediaId: String,
         merged: MediaDetails,
-        publicMeta: MetadataEnricher.PublicMeta,
+        publicMeta: PublicMediaMetadata,
     ) {
         val entity = mediaDao.byId(mediaId) ?: return
         val idsJson = runCatching { JSONObject(entity.externalIdsJson) }.getOrDefault(JSONObject())

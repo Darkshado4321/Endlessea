@@ -4,7 +4,6 @@ import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.player.Anime4KTier
 import dev.endlesssea.player.DebandMode
 import dev.endlesssea.player.LiveVideoSettings
-import dev.endlesssea.player.ThermalStatus
 import dev.endlesssea.player.UpscalingLevel
 
 /**
@@ -17,7 +16,7 @@ internal object PlayerVideoSettingsHelper {
         state: PlayerUiState,
         prefs: AppPrefs,
         suppressGpuShaders: Boolean,
-        thermalStatus: ThermalStatus,
+        thermalStatus: Int,
     ): LiveVideoSettings {
         if (suppressGpuShaders) return LiveVideoSettings()
         val cfg = prefs.buildPlayerRenderConfig()

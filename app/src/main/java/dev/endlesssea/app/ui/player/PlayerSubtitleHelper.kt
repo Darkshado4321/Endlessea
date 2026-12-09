@@ -4,7 +4,7 @@ import android.content.Context
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.downloads.SubtitleDownloader
 import dev.endlesssea.extensions.api.model.SubtitleTrack
-import dev.endlesssea.player.PlayerEngine
+import dev.endlesssea.player.EsPlayer
 import okhttp3.OkHttpClient
 
 /**
@@ -42,7 +42,7 @@ internal object PlayerSubtitleHelper {
         context: Context,
         http: OkHttpClient,
         prefs: AppPrefs,
-        engine: PlayerEngine,
+        engine: EsPlayer,
         seriesTitle: String,
         sub: OnlineSubtitle,
         attachAfter: Boolean,
@@ -91,7 +91,7 @@ internal object PlayerSubtitleHelper {
     suspend fun translateAndAttachSubtitle(
         context: Context,
         prefs: AppPrefs,
-        engine: PlayerEngine,
+        engine: EsPlayer,
         sourceUri: String,
         label: String,
         targetLangIso2: String,
