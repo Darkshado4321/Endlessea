@@ -35,10 +35,12 @@ internal fun MediaDetails.toEntity(mediaId: String, extensionId: String) = Media
     rating = rating,
     episodeCount = episodeCount,
     durationMin = durationMin,
-    genresJson = genres.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
-    altTitlesJson = altTitles.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
-    studiosJson = studios.joinToString(",", "[", "]") { ""${it.replace(""", "'")}"" },
-    languagesJson = languages.joinToString(",", "[", "]") { ""${it.name}"" },
+    // Sérialisation confiée au constructeur JSON : les titres contiennent des
+    // guillemets et des barres obliques qu'une concaténation manuelle casse.
+    genresJson = JSONArray(genres).toString(),
+    altTitlesJson = JSONArray(altTitles).toString(),
+    studiosJson = JSONArray(studios).toString(),
+    languagesJson = JSONArray(languages.map { it.name }).toString(),
     externalIdsJson = JSONObject(externalIds).toString(),
 )
 
