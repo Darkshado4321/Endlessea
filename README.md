@@ -204,7 +204,7 @@ cd endlesssea
 ./gradlew :app:assembleDebug
 ```
 
-Version du code : **0.31.0** (versionCode 31) — APK de débogage :
+Version du code : **2.0.1** (versionCode 101) — APK de débogage :
 `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### License

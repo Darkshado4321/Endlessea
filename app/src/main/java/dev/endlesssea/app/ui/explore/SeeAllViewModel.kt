@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.explore
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,9 +44,9 @@ class SeeAllViewModel @Inject constructor(
 
     init { loadNext() }
 
-    fun loadNext() = viewModelScope.launch {
+    fun loadNext() = safeLaunch {
         val st = _uiState.value
-        if (st.loadingMore || (!st.loading && !st.hasNextPage)) return@launch
+        if (st.loadingMore || (!st.loading && !st.hasNextPage)) return@safeLaunch
         _uiState.value = st.copy(loading = st.items.isEmpty(), loadingMore = true, error = null)
         runCatching {
             val ext = registry.instance(pkg)

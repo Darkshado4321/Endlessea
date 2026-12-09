@@ -46,8 +46,9 @@ fun ExploreScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
+    val singleExtensionMode = initialSource.isNotBlank() && initialSource != "ALL"
     var source by rememberSaveable { mutableStateOf(initialSource.ifBlank { "ALL" }) }
-    var discoveryCatalogMode by rememberSaveable { mutableStateOf(initialSource.isNotBlank() && initialSource != "ALL") }
+    var discoveryCatalogMode by rememberSaveable { mutableStateOf(singleExtensionMode) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var suggested by rememberSaveable { mutableStateOf(false) }
@@ -143,16 +144,27 @@ fun ExploreScreen(
                                 keyboardActions = KeyboardActions(onSearch = { onSearch(query, source) }),
                             )
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                FilledTonalButton(
-                                    onClick = { sources = true },
-                                    modifier = Modifier.weight(1f).testTag("explore_sources_button"),
-                                ) {
+                                if (!singleExtensionMode) {
+                                    FilledTonalButton(
+                                        onClick = { sources = true },
+                                        modifier = Modifier.weight(1f).testTag("explore_sources_button"),
+                                    ) {
+                                        Text(
+                                            state.extensions.firstOrNull { it.first == source }?.second ?: t("Toutes les extensions"),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(Icons.Default.ExpandMore, contentDescription = null)
+                                    }
+                                } else {
                                     Text(
-                                        state.extensions.firstOrNull { it.first == source }?.second ?: t("Toutes les extensions"),
+                                        state.extensions.firstOrNull { it.first == source }?.second ?: source,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.Default.ExpandMore, contentDescription = null)
                                 }
                                 IconButton(
                                     onClick = { filters = true },
@@ -174,20 +186,27 @@ fun ExploreScreen(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(!suggested && category == null, { suggested = false; category = null }, label = { Text(t("À découvrir")) })
-                        FilterChip(suggested, { suggested = true; category = null }, label = { Text(t("Pour vous")) })
-                        FilterChip(false, { onOpenAgenda("programme") }, label = { Text(t("Programme")) })
-                        FilterChip(false, { onOpenAgenda("news") }, label = { Text(t("Actualités")) })
+                        FilterChip(
+                            !suggested && category == null,
+                            { suggested = false; category = null },
+                            label = { Text(t(if (singleExtensionMode) "Tout" else "À découvrir"), maxLines = 1, softWrap = false) },
+                        )
+                        if (!singleExtensionMode) {
+                            FilterChip(suggested, { suggested = true; category = null }, label = { Text(t("Pour vous"), maxLines = 1, softWrap = false) })
+                            FilterChip(false, { onOpenAgenda("programme") }, label = { Text(t("Programme"), maxLines = 1, softWrap = false) })
+                            FilterChip(false, { onOpenAgenda("news") }, label = { Text(t("Actualités"), maxLines = 1, softWrap = false) })
+                        }
                         visible.forEach { row ->
                             FilterChip(
                                 !suggested && category == "${row.pkg}:${row.category}",
                                 { suggested = false; category = "${row.pkg}:${row.category}" },
-                                label = { Text(row.title.substringAfter(" — "), maxLines = 1) },
+                                label = { Text(row.title.substringAfter(" — "), maxLines = 1, softWrap = false) },
                             )
                         }
                     }
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                    if (state.errors.isNotEmpty()) {
+                    val relevantErrors = if (singleExtensionMode) state.errors.filter { it.pkg == source } else state.errors
+                    if (relevantErrors.isNotEmpty()) {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             cornerRadius = 16.dp,
@@ -197,7 +216,7 @@ fun ExploreScreen(
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "${state.errors.size} source(s) indisponible(s)",
+                                    "${relevantErrors.size} source(s) indisponible(s)",
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.weight(1f),
                                 )

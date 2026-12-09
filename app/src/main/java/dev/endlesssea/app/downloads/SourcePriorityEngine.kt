@@ -170,14 +170,14 @@ object SourcePriorityEngine {
     }
 
     private fun reliabilityScore(link: VideoLink, isDownload: Boolean, config: PriorityConfig): Int {
-        val health = if (config.includeHealthPenalty) healthPenalty(link.server) * 10 else 0
+        val health = if (config.includeHealthPenalty) healthPenalty(link.server) * 25 else 0
         val typeScore = if (isDownload) {
             when (link.streamType) {
                 StreamType.DIRECT_FILE -> 0
-                StreamType.HLS -> if (config.preferDirectDownloads) 1 else 0
-                StreamType.DASH -> if (config.preferDirectDownloads) 2 else 0
-                StreamType.TORRENT -> 4
-                StreamType.EMBED -> 5
+                StreamType.HLS -> if (config.preferDirectDownloads) 2 else 1
+                StreamType.DASH -> if (config.preferDirectDownloads) 4 else 2
+                StreamType.TORRENT -> 8
+                StreamType.EMBED -> 12
             }
         } else {
             when (openKind(link.url, link.streamType)) {

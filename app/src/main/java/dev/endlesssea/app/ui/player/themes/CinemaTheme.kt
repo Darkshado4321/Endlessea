@@ -85,41 +85,8 @@ object CinemaTheme : PlayerTheme {
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if ("decoder_pill" !in hidden) {
-                    Surface(
-                        onClick = actions.onOpenDecoder,
-                        color = Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
-                    ) {
-                        Text(
-                            "${state.activeEngineLabel} · ${state.effectiveDecoderLabel}",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        )
-                    }
-                }
                 if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
                     Control(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
-                }
-                if ("stats" !in hidden) {
-                    Control(
-                        Icons.Default.Info,
-                        "Statistiques vidéo",
-                        actions.onToggleStats,
-                        tint = if (state.statsVisible) liveAccent() else Color.White,
-                    )
-                }
-                if ("battery_saver" !in hidden) {
-                    Control(
-                        Icons.Default.BatterySaver,
-                        if (state.batterySaverActive) "Économie d'énergie active (appuyer pour couper)" else "Mode économie d'énergie",
-                        actions.onToggleBatterySaver,
-                        tint = if (state.batterySaverActive) Color(0xFF4ADE80) else Color.White,
-                    )
                 }
                 if ("framing" !in hidden) {
                     Control(Icons.Default.AspectRatio, "Cadrage vidéo", actions.onCycleZoom)
@@ -140,36 +107,37 @@ object CinemaTheme : PlayerTheme {
     @Composable
     override fun CenterControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            if ("prev_ep" !in hidden) {
-                Control(Icons.Default.SkipPrevious, "Épisode précédent", actions.onPrev, enabled = state.hasPrev, size = 52)
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            if ("prev_ep" !in hidden && state.hasPrev) {
+                Control(Icons.Default.SkipPrevious, "Épisode précédent", actions.onPrev, enabled = true, size = 50)
             }
-            if ("step_back" !in hidden) {
-                Control(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 48)
+            if ("step_back" !in hidden && !state.playing) {
+                Control(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 44)
             }
             if ("play_pause" !in hidden) {
-                val centerSize = if (state.hudCompactMode) 60.dp else 72.dp
+                val centerSize = if (state.hudCompactMode) 58.dp else 68.dp
                 Surface(
                     onClick = actions.onTogglePlay,
-                    color = Color.White.copy(alpha = state.hudOpacity.coerceIn(0.55f, 1f)),
+                    color = Color.Black.copy(alpha = 0.34f),
                     shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                     modifier = Modifier.size(centerSize),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             if (state.playing) "Mettre en pause" else "Lire",
-                            tint = Color(0xFF101722),
+                            tint = Color.White,
                             modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
                         )
                     }
                 }
             }
-            if ("step_fwd" !in hidden) {
-                Control(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 48)
+            if ("step_fwd" !in hidden && !state.playing) {
+                Control(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 44)
             }
-            if ("next_ep" !in hidden) {
-                Control(Icons.Default.SkipNext, "Épisode suivant", actions.onNext, enabled = state.hasNext, size = 52)
+            if ("next_ep" !in hidden && state.hasNext) {
+                Control(Icons.Default.SkipNext, "Épisode suivant", actions.onNext, enabled = true, size = 50)
             }
         }
     }

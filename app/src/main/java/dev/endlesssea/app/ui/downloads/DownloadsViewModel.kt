@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.downloads
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -91,7 +93,7 @@ class DownloadsViewModel @Inject constructor(
         prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             // Room fournit la file ordonnée et l'état des segments ; le moteur pousse la progression live
             combine(
                 dao.observeAllOrdered(),
@@ -192,9 +194,9 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
-    fun retryFailed() = viewModelScope.launch {
+    fun retryFailed() = safeLaunch {
         val failed = rawRows.filter { it.status == DownloadStatus.FAILED.name }
-        if (failed.isEmpty()) return@launch
+        if (failed.isEmpty()) return@safeLaunch
         failed.forEach { engine.resume(it.id) }
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
@@ -202,7 +204,7 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
-    fun pauseAll() = viewModelScope.launch {
+    fun pauseAll() = safeLaunch {
         rawRows.filter {
             it.status == DownloadStatus.DOWNLOADING.name ||
                 it.status == DownloadStatus.PROBING.name ||
@@ -210,9 +212,9 @@ class DownloadsViewModel @Inject constructor(
         }.forEach { engine.pause(it.id) }
     }
 
-    fun resumeAll() = viewModelScope.launch {
+    fun resumeAll() = safeLaunch {
         val paused = rawRows.filter { it.status == DownloadStatus.PAUSED.name }
-        if (paused.isEmpty()) return@launch
+        if (paused.isEmpty()) return@safeLaunch
         paused.forEach { engine.resume(it.id) }
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
@@ -243,11 +245,11 @@ class DownloadsViewModel @Inject constructor(
      * tronqué ou remplacé est signalé clairement ; une empreinte absente (tâche
      * terminée avant la mise à jour) est simplement enregistrée.
      */
-    fun verifyIntegrity() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    fun verifyIntegrity() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
         val completed = rawRows.filter { it.status == DownloadStatus.COMPLETED.name }
         if (completed.isEmpty()) {
             _uiState.value = _uiState.value.copy(notice = "Aucun fichier terminé à vérifier.")
-            return@launch
+            return@safeLaunch
         }
         var ok = 0
         var missing = 0
@@ -290,7 +292,7 @@ class DownloadsViewModel @Inject constructor(
      * §nettoyage (conversation 10) : purge les fichiers temporaires orphelins
      * et les téléchargements terminés au-delà du délai configuré.
      */
-    fun tidy() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    fun tidy() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
         val days = prefs.downloadAutoCleanDays.value
         var freed = 0L
         var removed = 0
@@ -322,9 +324,9 @@ class DownloadsViewModel @Inject constructor(
     }
 
     /** §retrouver-téléchargements : lecture directe d'un fichier terminé (file:// ou SAF). */
-    fun play(id: String, onReady: () -> Unit) = viewModelScope.launch {
-        val task = dao.byId(id) ?: return@launch
-        if (task.status != DownloadStatus.COMPLETED.name) return@launch
+    fun play(id: String, onReady: () -> Unit) = safeLaunch {
+        val task = dao.byId(id) ?: return@safeLaunch
+        if (task.status != DownloadStatus.COMPLETED.name) return@safeLaunch
         val related = dao.observeAllOrdered().first().filter {
             it.status == DownloadStatus.COMPLETED.name &&
                 (if (task.mediaId != null) it.mediaId == task.mediaId
@@ -378,9 +380,9 @@ class DownloadsViewModel @Inject constructor(
 
     /** §deplacer-téléchargement : copie vers un répertoire SAF (carte SD incluse) puis
      * réoriente la tâche vers la nouvelle URI et supprime l'original local. */
-    fun exportToTree(id: String, treeUri: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val task = dao.byId(id) ?: return@launch
-        if (task.status != DownloadStatus.COMPLETED.name) return@launch
+    fun exportToTree(id: String, treeUri: String) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val task = dao.byId(id) ?: return@safeLaunch
+        if (task.status != DownloadStatus.COMPLETED.name) return@safeLaunch
         val resolver = context.contentResolver
         val u = android.net.Uri.parse(task.targetUri)
         val srcFile = if (u.scheme == null || u.scheme == "file") {
@@ -414,8 +416,8 @@ class DownloadsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(notice = result.getOrElse { "Déplacement impossible : ${it.message}" })
     }
 
-    fun extractArchive(id: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val task = dao.byId(id) ?: return@launch
+    fun extractArchive(id: String) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val task = dao.byId(id) ?: return@safeLaunch
         val baseName = task.fileName.removeSuffix(".part").substringBeforeLast('.').ifBlank { "archive" }
         val resolved = dev.endlesssea.app.local.DownloadLocator.resolve(
             context,
@@ -426,7 +428,7 @@ class DownloadsViewModel @Inject constructor(
         extractZipInternal(resolved, baseName)
     }
 
-    fun extractZipUri(uriString: String) = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    fun extractZipUri(uriString: String) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
         val u = android.net.Uri.parse(uriString)
         val display = runCatching {
             androidx.documentfile.provider.DocumentFile.fromSingleUri(context, u)?.name
@@ -475,22 +477,22 @@ class DownloadsViewModel @Inject constructor(
                 )
             }
 
-    fun pause(id: String) = viewModelScope.launch { engine.pause(id) }
-    fun resume(id: String) = viewModelScope.launch {
+    fun pause(id: String) = safeLaunch { engine.pause(id) }
+    fun resume(id: String) = safeLaunch {
         engine.resume(id)
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
             policy = currentConstraintPolicy(),
         )
     }
-    fun cancel(id: String) = viewModelScope.launch { engine.cancel(id) }
-    fun reorder(id: String, up: Boolean) = viewModelScope.launch { engine.reorder(id, up) }
+    fun cancel(id: String) = safeLaunch { engine.cancel(id) }
+    fun reorder(id: String, up: Boolean) = safeLaunch { engine.reorder(id, up) }
 
-    fun updateTaskLink(id: String, newUrl: String) = viewModelScope.launch {
+    fun updateTaskLink(id: String, newUrl: String) = safeLaunch {
         val clean = newUrl.trim()
         if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) {
             _uiState.value = _uiState.value.copy(notice = "Lien invalide : HTTP ou HTTPS requis.")
-            return@launch
+            return@safeLaunch
         }
         val ok = engine.updateTaskLink(id, clean, emptyMap(), resumeImmediately = true)
         if (ok) {
@@ -504,7 +506,7 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
-    fun refreshTaskLink(id: String) = viewModelScope.launch {
+    fun refreshTaskLink(id: String) = safeLaunch {
         _uiState.value = _uiState.value.copy(notice = "Régénération du lien en cours…")
         val ok = engine.refreshTaskLink(id)
         if (ok) {
@@ -518,7 +520,7 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
-    fun scheduleTaskWindow(id: String, triggerAtEpochMs: Long) = viewModelScope.launch {
+    fun scheduleTaskWindow(id: String, triggerAtEpochMs: Long) = safeLaunch {
         dao.markScheduled(id, triggerAtEpochMs)
         val policy = currentConstraintPolicy().copy(offPeakOnly = true)
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.scheduleOffPeak(context, policy)
@@ -532,7 +534,7 @@ class DownloadsViewModel @Inject constructor(
         wifiOnly: Boolean,
         requireCharging: Boolean,
         requireBatteryNotLow: Boolean,
-    ) = viewModelScope.launch {
+    ) = safeLaunch {
         prefs.setWifiOnly(wifiOnly)
         prefs.net.setDownloadScheduleEnabled(enabled)
         prefs.net.setDownloadScheduleStartHour(startHour)

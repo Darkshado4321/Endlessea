@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.player
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -245,7 +247,7 @@ class PlayerViewModel @Inject constructor(
 
     private fun restorePlayback(state: PlaybackRecoveryState) {
         _uiState.value = _uiState.value.copy(loading = true, error = null, title = state.title)
-        viewModelScope.launch {
+        safeLaunch {
             try {
                 val restored = recoveryResolver.restore(state)
                 PlayerLaunchStore.setQueue(restored.queue, restored.queueIndex)
@@ -302,14 +304,14 @@ class PlayerViewModel @Inject constructor(
         // Smart GL chain: only attach VideoEffects when rendering on texture AND filters/upscale are active.
         runCatching { engine.setVideoEffectsEnabled(false) }
         runCatching { engine.applyRenderConfig(prefs.buildPlayerRenderConfig()) }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.videoRender.collect { mode ->
                 val identity = buildEffectiveVideoSettings().isIdentity()
                 val embed = prefs.mediacodecEmbed.value
                 runCatching { engine.setVideoEffectsEnabled(!embed && mode != "surface" && !identity) }
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.debanding, prefs.debandThreshold, prefs.debandGrain,
                 prefs.enableHdrToys, prefs.hdrToysToneMapping,
@@ -317,7 +319,7 @@ class PlayerViewModel @Inject constructor(
                 syncRenderAndEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.hdrToysGamutMapping, prefs.boostSdrToHdr, prefs.hdrScreenOutput,
                 prefs.astraShadowWeight, prefs.astraExposureValue,
@@ -325,7 +327,7 @@ class PlayerViewModel @Inject constructor(
                 syncRenderAndEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.requestedDecoder, prefs.mediacodecEmbed, prefs.gpuNext,
                 prefs.useVulkan, prefs.playbackEngine,
@@ -333,14 +335,14 @@ class PlayerViewModel @Inject constructor(
                 syncRenderAndEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.tryHwDec, prefs.doviProfile7, prefs.mpvSharpen, prefs.inverseToneMapping,
             ) { a, b, c, d -> listOf<Any>(a, b, c, d) }.collect {
                 syncRenderAndEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.extra.anime4kMode, prefs.extra.anime4kTier, prefs.extra.anime4k4k,
                 prefs.extra.postProcessingFx, prefs.extra.shaderPreset,
@@ -348,7 +350,7 @@ class PlayerViewModel @Inject constructor(
                 rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.extra.colorBrightness, prefs.extra.colorContrast, prefs.extra.colorSaturation,
                 prefs.extra.colorGamma, prefs.extra.colorTemperature,
@@ -356,7 +358,7 @@ class PlayerViewModel @Inject constructor(
                 rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.extra.colorHue, prefs.extra.colorSharpness, prefs.extra.fxBloom,
                 prefs.extra.fxScanlines, prefs.extra.fxVignette,
@@ -371,19 +373,19 @@ class PlayerViewModel @Inject constructor(
             }
         }
         pushAudioConfig()
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.audioBoostPercent, prefs.extra.eqEnabled, prefs.extra.eqPreset,
                 prefs.extra.eqCustomBands, prefs.extra.audioPitchCorrection,
             ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect { pushAudioConfig() }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.extra.tonePadEnabled, prefs.extra.tonePadX, prefs.extra.tonePadY,
                 prefs.extra.tonePadFocused, prefs.extra.autoEqId,
             ) { a, b, c, d, e -> listOf<Any>(a, b, c, d, e) }.collect { pushAudioConfig() }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.extra.autoEqCustomRaw, prefs.extra.audioDrcEnabled, prefs.extra.audioSpatialEnabled,
             ) { a, b, c -> listOf<Any>(a, b, c) }.collect { pushAudioConfig() }
@@ -394,13 +396,13 @@ class PlayerViewModel @Inject constructor(
         thermal.start()
         batteryMonitor.start()
         batterySaverController.start()
-        viewModelScope.launch {
+        safeLaunch {
             batterySaverController.state.collect { st ->
                 engine.setBatterySaverActive(st.active, st.capVideoHeightPx ?: 720)
                 rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             engine.playbackEnded.collect { generation ->
                 if (generation != engine.currentPlaybackGeneration) return@collect
                 val queue = PlayerLaunchStore.queue
@@ -414,7 +416,7 @@ class PlayerViewModel @Inject constructor(
                 playQueueOffset(nextIndex - index)
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             thermal.status.collect { status ->
                 if (!prefs.thermalGuard.value) return@collect
                 val hotTarget = prefs.upscaleTarget.value
@@ -458,14 +460,14 @@ class PlayerViewModel @Inject constructor(
             }
         }
         // Persistance de la position toutes les 5 s (spec §7 « mémorisation de la position »)
-        viewModelScope.launch {
+        safeLaunch {
             while (isActive) {
                 delay(5_000)
                 persistPosition()
             }
         }
         // Progression live (barre de lecture)
-        viewModelScope.launch {
+        safeLaunch {
             while (isActive) {
                 _uiState.value = _uiState.value.copy(
                     positionMs = engine.player.currentPosition.coerceAtLeast(0),
@@ -486,46 +488,46 @@ class PlayerViewModel @Inject constructor(
             }
         }
         // Préférences lecteur : saut double appui + dernier filtre utilisé
-        viewModelScope.launch {
+        safeLaunch {
             prefs.skipSeconds.collect { v ->
                 val title = mediaId?.let { prefs.titleSkipSeconds(it) }
                 _uiState.value = _uiState.value.copy(skipSeconds = title ?: v)
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.megaSkipSeconds.collect { v ->
                 val title = mediaId?.let { prefs.titleMegaSkipSeconds(it) }
                 _uiState.value = _uiState.value.copy(megaSkipSeconds = title ?: v)
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.autoSkipMarkers.collect { v -> _uiState.value = _uiState.value.copy(autoSkipMarkers = v) }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.videoPresetsJson.collect { _uiState.value = _uiState.value.copy(savedPresets = parsePresets(it)) }
         }
         // §application-immediate : TOUT réglage d'image (y compris changé depuis
         // la page Réglages pendant la lecture) reconstruit la chaîne d'effets
         // sur-le-champ — plus besoin de quitter puis rouvrir la vidéo.
-        viewModelScope.launch {
+        safeLaunch {
             prefs.upscaleTarget.collect { rebuildEffects() }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.videoScale.collect { v ->
                 _uiState.value = _uiState.value.copy(videoScale = v); rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.videoSharpen.collect { v ->
                 _uiState.value = _uiState.value.copy(videoSharpen = v); rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.videoEnhance.collect { v ->
                 _uiState.value = _uiState.value.copy(enhance = v); rebuildEffects()
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.videoContrast, prefs.videoGamma, prefs.videoSharp, prefs.videoTemp,
             ) { c, g, sh, t -> listOf(c, g, sh, t) }.collect { v ->
@@ -550,7 +552,7 @@ class PlayerViewModel @Inject constructor(
             prefs.videoPreset.value, persist = false,
         )
         // §megaskip : réglages (auto-saut par type, fournisseurs, délai) en direct
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.skipAutoIntro, prefs.skipAutoRecap, prefs.skipAutoCredits,
                 prefs.skipAutoPreview, prefs.skipCountdown,
@@ -564,7 +566,7 @@ class PlayerViewModel @Inject constructor(
                 )
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.skipProviderTheIntroDb, prefs.skipProviderIntroDb, prefs.skipProviderAniSkip,
                 prefs.skipShowButton,
@@ -579,11 +581,11 @@ class PlayerViewModel @Inject constructor(
             }
         }
         skipSettingsSnapshot = _uiState.value.skipSettings
-        viewModelScope.launch {
+        safeLaunch {
             prefs.playerStats.collect { v -> _uiState.value = _uiState.value.copy(statsVisible = v) }
         }
         // §megaskip : boutons personnalisés (base locale → dispo hors-ligne)
-        viewModelScope.launch {
+        safeLaunch {
             skipRepository.observeButtons().collect { buttons ->
                 _uiState.value = _uiState.value.copy(skipButtons = buttons)
             }
@@ -684,7 +686,7 @@ class PlayerViewModel @Inject constructor(
         effectsJob?.cancel()
         val settings = effectSettings()
         if (settings == appliedEffectSettings) return
-        effectsJob = viewModelScope.launch {
+        effectsJob = safeLaunch {
             // Slider and preference emissions are one edit, not many graph rebuilds/seeks.
             delay(120)
             runCatching { applyCurrentEffects(settings) }.onFailure {
@@ -693,84 +695,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private fun buildEffectiveVideoSettings(): dev.endlesssea.player.LiveVideoSettings {
-        if (batterySaverController.state.value.suppressGpuShaders) {
-            return dev.endlesssea.player.LiveVideoSettings()
-        }
-        val st = _uiState.value
-        val cfg = prefs.buildPlayerRenderConfig()
-        val style = when (st.enhance) {
-            "anime" -> dev.endlesssea.player.LiveVideoSettings(saturation = .08f, sharpness = .55f)
-            "anime_fort" -> dev.endlesssea.player.LiveVideoSettings(saturation = .12f, contrast = 1.08f, sharpness = .95f)
-            "net" -> dev.endlesssea.player.LiveVideoSettings(saturation = .04f, sharpness = .35f)
-            "propre" -> dev.endlesssea.player.LiveVideoSettings(contrast = 1.06f, sharpness = .72f, saturation = .03f)
-            "eclat" -> dev.endlesssea.player.LiveVideoSettings(saturation = .18f, contrast = 1.22f)
-            "doux" -> dev.endlesssea.player.LiveVideoSettings(brightness = .02f, saturation = -.06f, contrast = .92f)
-            "cinema" -> dev.endlesssea.player.LiveVideoSettings(contrast = 1.1f, temperature = .4f)
-            "nuit" -> dev.endlesssea.player.LiveVideoSettings(brightness = .14f, contrast = .95f)
-            else -> dev.endlesssea.player.LiveVideoSettings()
-        }
-        val extraTarget = if (prefs.extra.anime4k4k.value && prefs.upscaleTarget.value == 0) 2160 else prefs.upscaleTarget.value
-        val target = if (cfg.mediacodecEmbed) 0 else extraTarget.let { if (it in setOf(720, 1080, 1440, 2160)) it else 0 }
-        val effectiveSharp = maxOf(
-            style.sharpness,
-            st.filterSharp * .85f,
-            cfg.mpvSharpen,
-            prefs.extra.colorSharpness.value,
-            if (target > 0) maxOf(st.videoSharpen, 0.45f) else 0f,
+    private fun buildEffectiveVideoSettings(): dev.endlesssea.player.LiveVideoSettings =
+        PlayerVideoSettingsHelper.buildEffectiveVideoSettings(
+            state = _uiState.value,
+            prefs = prefs,
+            suppressGpuShaders = batterySaverController.state.value.suppressGpuShaders,
+            thermalStatus = thermal.status.value,
         )
-        val debandInt = when (cfg.debandMode) {
-            dev.endlesssea.player.DebandMode.CPU -> 1
-            dev.endlesssea.player.DebandMode.GPU -> 2
-            dev.endlesssea.player.DebandMode.NONE -> 0
-        }
-        val hdrTone = if (cfg.enableHdrToys) cfg.hdrToysToneMapping.shaderMode else 0
-        val hdrGamut = if (cfg.enableHdrToys) cfg.hdrToysGamutMapping.shaderMode else 0
-        val hdrBoost = when {
-            cfg.hdrScreenOutput && cfg.boostSdrToHdr -> 0.55f
-            cfg.inverseToneMapping -> 0.45f
-            else -> 0f
-        }
-        val baseCombined = style.copy(
-            brightness = style.brightness + st.filterBrightness / 100f,
-            saturation = style.saturation + st.filterSaturation / 100f,
-            hue = st.filterHue,
-            contrast = style.contrast * st.filterContrast,
-            gamma = st.filterGamma,
-            temperature = style.temperature + st.filterTemp,
-            sharpness = effectiveSharp,
-            targetHeight = target,
-            debandMode = if (cfg.mediacodecEmbed) 0 else debandInt,
-            debandThreshold = cfg.debandThreshold.toFloat(),
-            debandGrain = cfg.debandGrain.toFloat(),
-            hdrToneMapMode = if (cfg.mediacodecEmbed) 0 else hdrTone,
-            hdrBoost = if (cfg.mediacodecEmbed) 0f else hdrBoost,
-            astraShadowWeight = cfg.astra.shadowWeight,
-            astraExposure = cfg.astra.exposureValue,
-            gamutMode = if (cfg.mediacodecEmbed) 0 else hdrGamut,
-        )
-        val mergedExtra = prefs.extra.buildLiveVideoSettings(baseCombined)
-        val guardedTier = if (prefs.thermalGuard.value) {
-            dev.endlesssea.player.UpscalingLevel.recommendUpscaleTier(
-                dev.endlesssea.player.Anime4KTier.of(prefs.extra.anime4kTier.value),
-                thermal.status.value,
-            )
-        } else {
-            dev.endlesssea.player.Anime4KTier.of(prefs.extra.anime4kTier.value)
-        }
-        val allowA4k = !cfg.mediacodecEmbed && !(cfg.gpuNext && !prefs.isVulkanSupported)
-        return mergedExtra.copy(
-            brightness = baseCombined.brightness + prefs.extra.colorBrightness.value,
-            contrast = baseCombined.contrast * prefs.extra.colorContrast.value,
-            saturation = baseCombined.saturation + prefs.extra.colorSaturation.value,
-            gamma = baseCombined.gamma * prefs.extra.colorGamma.value,
-            temperature = baseCombined.temperature + prefs.extra.colorTemperature.value,
-            hue = baseCombined.hue + prefs.extra.colorHue.value,
-            anime4kMode = if (allowA4k) mergedExtra.anime4kMode else 0,
-            anime4kStrength = if (allowA4k) guardedTier.sharpenGain else 0f,
-            fxMode = if (cfg.mediacodecEmbed) 0 else mergedExtra.fxMode,
-        ).bounded()
-    }
 
     private fun applyCurrentEffects(settings: List<Any>) {
         val effective = buildEffectiveVideoSettings()
@@ -796,7 +727,7 @@ class PlayerViewModel @Inject constructor(
         }
         val endAt = System.currentTimeMillis() + minutes * 60_000L
         _uiState.value = _uiState.value.copy(sleepEndAt = endAt, toast = "Pause dans $minutes min")
-        sleepJob = viewModelScope.launch {
+        sleepJob = safeLaunch {
             kotlinx.coroutines.delay(minutes * 60_000L)
             engine.pause()
             _uiState.value = _uiState.value.copy(sleepEndAt = null, toast = "Minuterie — lecture mise en pause")
@@ -846,7 +777,7 @@ class PlayerViewModel @Inject constructor(
             positionMs = engine.positionMs.value,
         )
         skipFlashJob?.cancel()
-        skipFlashJob = viewModelScope.launch {
+        skipFlashJob = safeLaunch {
             delay(700)
             skipFlashSeconds = 0L
             _uiState.value = _uiState.value.copy(skipFlash = null)
@@ -861,10 +792,10 @@ class PlayerViewModel @Inject constructor(
         links: List<VideoLink>,
         startIndex: Int = 0,
         recoveryPositionMs: Long? = null,
-    ) = viewModelScope.launch {
+    ) = safeLaunch {
         if (links.isEmpty()) {
             _uiState.value = _uiState.value.copy(title = title, loading = false, error = "Aucun lien vidéo exploitable.")
-            return@launch
+            return@safeLaunch
         }
         _uiState.value = _uiState.value.copy(title = title, loading = true, error = null)
         this@PlayerViewModel.mediaId = mediaId
@@ -909,7 +840,7 @@ class PlayerViewModel @Inject constructor(
         // §megaskip : segments du nouvel épisode (cache d'abord, réseau ensuite)
         _uiState.value = _uiState.value.copy(skipSegments = emptyList(), activeSkip = null)
         skipDurationRetried = false
-        viewModelScope.launch {
+        safeLaunch {
             // On attend une durée exploitable (AniSkip l'exige) — au plus 6 s.
             var waited = 0
             while (engine.durationMs.value <= 0 && waited < 12) { delay(500); waited++ }
@@ -922,11 +853,11 @@ class PlayerViewModel @Inject constructor(
      * Fonctionne pour les épisodes d'extension (liens résolus à la demande) comme
      * pour les vidéos locales (liens déjà connus).
      */
-    fun playQueueOffset(offset: Int) = viewModelScope.launch {
-        if (_uiState.value.loading) return@launch
+    fun playQueueOffset(offset: Int) = safeLaunch {
+        if (_uiState.value.loading) return@safeLaunch
         val queue = PlayerLaunchStore.queue
         val target = PlayerLaunchStore.queueIndex + offset
-        if (target !in queue.indices) return@launch
+        if (target !in queue.indices) return@safeLaunch
         _uiState.value = _uiState.value.copy(loading = true, error = null)
         val item = queue[target]
         try {
@@ -1029,7 +960,7 @@ class PlayerViewModel @Inject constructor(
      * §megaskip : charge les segments du média courant. Hors-ligne d'abord (cache
      * Room), puis TheIntroDB → IntroDB → AniSkip. [force] pour forcer le réseau.
      */
-    fun loadSkipSegments(force: Boolean = false) = viewModelScope.launch {
+    fun loadSkipSegments(force: Boolean = false) = safeLaunch {
         val state = _uiState.value
         // Un fichier téléchargé a souvent une durée connue du lecteur avant que
         // l'état d'écran ne l'ait copiée. AniSkip refuse une durée nulle.
@@ -1043,7 +974,7 @@ class PlayerViewModel @Inject constructor(
         val target = buildSkipTarget(state.title, duration)
         if (target.isAnonymous) {
             _uiState.value = _uiState.value.copy(skipSegments = emptyList(), skipLoading = false)
-            return@launch
+            return@safeLaunch
         }
         _uiState.value = _uiState.value.copy(skipLoading = true)
         val cacheOnly = !force && batterySaverController.state.value.suppressBackgroundNetworkLookups
@@ -1146,7 +1077,7 @@ class PlayerViewModel @Inject constructor(
                     activeSkip = null, skipCountdown = null,
                     toast = "${segment.type.label} passée",
                 )
-                viewModelScope.launch {
+                safeLaunch {
                     delay(1_600)
                     _uiState.value = _uiState.value.copy(toast = null)
                 }
@@ -1177,18 +1108,18 @@ class PlayerViewModel @Inject constructor(
     fun customSkip(button: dev.endlesssea.app.skip.CustomSkipButton) {
         engine.seekBy(button.seconds * 1000L)
         _uiState.value = _uiState.value.copy(toast = "${button.label} · ${button.human}")
-        viewModelScope.launch { delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
+        safeLaunch { delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
     }
 
-    fun addSkipButton(label: String, seconds: Int) = viewModelScope.launch {
+    fun addSkipButton(label: String, seconds: Int) = safeLaunch {
         skipRepository.addButton(label, seconds)
     }
 
-    fun updateSkipButton(button: dev.endlesssea.app.skip.CustomSkipButton) = viewModelScope.launch {
+    fun updateSkipButton(button: dev.endlesssea.app.skip.CustomSkipButton) = safeLaunch {
         skipRepository.updateButton(button)
     }
 
-    fun deleteSkipButton(id: Long) = viewModelScope.launch { skipRepository.deleteButton(id) }
+    fun deleteSkipButton(id: Long) = safeLaunch { skipRepository.deleteButton(id) }
 
     /** §stats : bascule la surimpression technique (résolution/débit/codec). */
     fun toggleStats() = prefs.setPlayerStats(!_uiState.value.statsVisible)
@@ -1209,7 +1140,7 @@ class PlayerViewModel @Inject constructor(
     /** Un changement de surface ne doit pas renvoyer la lecture au début. */
     fun restoreIfRestarted(anchorMs: Long) {
         if (anchorMs < 3_000) return
-        viewModelScope.launch {
+        safeLaunch {
             delay(120)
             val now = engine.player.currentPosition
             if (now + 1_500 < anchorMs) engine.seekTo(anchorMs)
@@ -1294,7 +1225,7 @@ class PlayerViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             toast = "Sous-titres " + (if (value >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(value) / 1000.0),
         )
-        viewModelScope.launch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
+        safeLaunch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
     }
 
     /** §sous-titres : remet le décalage à zéro pour cette fiche. */
@@ -1302,7 +1233,7 @@ class PlayerViewModel @Inject constructor(
         engine.setSubtitleDelay(0L)
         rememberSubtitleDelay(0)
         _uiState.value = _uiState.value.copy(toast = "Sous-titres recalés")
-        viewModelScope.launch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
+        safeLaunch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
     }
 
     /** §sous-titres : synchro manuelle directe dans la plage ±5 s. */
@@ -1395,7 +1326,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun loadDanmakuFromUri(uri: android.net.Uri) {
-        viewModelScope.launch {
+        safeLaunch {
             val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             }.orEmpty()
@@ -1412,7 +1343,7 @@ class PlayerViewModel @Inject constructor(
 
     fun searchLyrics(query: String, artist: String = "", force: Boolean = true) {
         if (!force && batterySaverController.state.value.suppressBackgroundNetworkLookups) return
-        viewModelScope.launch {
+        safeLaunch {
             _lyricsLoading.value = true
             val found = runCatching { LrclibClient.search(query, artist) }.getOrDefault(emptyList())
             _lyricsResults.value = found
@@ -1434,41 +1365,27 @@ class PlayerViewModel @Inject constructor(
         langs: String,
         season: Int?,
         episode: Int?,
-    ): SubtitleSearchOutcome {
-        val keys = OnlineSubtitleKeys(
-            wyzieKey = prefs.extra.wyzieApiKey.value,
-            includeAiSubtitles = prefs.extra.includeAiSubtitles.value,
-            openSubtitlesApiKey = prefs.extra.openSubtitlesApiKey.value,
-            subdlApiKey = prefs.extra.subdlApiKey.value,
-            subsourceApiKey = prefs.extra.subsourceApiKey.value,
-            betaSeriesApiKey = prefs.extra.betaSeriesApiKey.value,
-            jimakuKey = prefs.jimakuKey.value,
-        )
-        return OnlineSubtitles.searchDetailed(
-            query = query,
-            langs = langs,
-            keys = keys,
-            season = season,
-            episode = episode,
-        )
-    }
+    ): SubtitleSearchOutcome = PlayerSubtitleHelper.searchOnlineSubtitlesDetailed(
+        prefs = prefs,
+        query = query,
+        langs = langs,
+        season = season,
+        episode = episode,
+    )
 
     fun downloadOnlineSubtitleToStorage(sub: OnlineSubtitle, attachAfter: Boolean = false) {
-        viewModelScope.launch {
+        safeLaunch {
             val title = _uiState.value.title.ifBlank { "Sous-titre" }
-            val res = dev.endlesssea.app.downloads.SubtitleDownloader.downloadOnlineSubtitle(
+            val msg = PlayerSubtitleHelper.downloadOnlineSubtitle(
                 context = appContext,
                 http = okHttpClient,
-                storageRoot = prefs.storageRoot.value,
+                prefs = prefs,
+                engine = engine,
                 seriesTitle = title,
                 sub = sub,
+                attachAfter = attachAfter,
             )
-            res.onSuccess { saved ->
-                if (attachAfter) engine.addExternalSubtitle(saved.cacheUri, "${sub.lang} · ${sub.source}")
-                showBriefToast("Sous-titre enregistré : ${saved.fileName}")
-            }.onFailure { err ->
-                showBriefToast("Téléchargement impossible : ${err.message ?: "erreur réseau"}")
-            }
+            showBriefToast(msg)
         }
     }
 
@@ -1476,48 +1393,37 @@ class PlayerViewModel @Inject constructor(
         track: dev.endlesssea.extensions.api.model.SubtitleTrack,
         headers: Map<String, String> = emptyMap(),
     ) {
-        viewModelScope.launch {
+        safeLaunch {
             val title = _uiState.value.title.ifBlank { "Sous-titre" }
-            val res = dev.endlesssea.app.downloads.SubtitleDownloader.downloadSubtitleTrack(
+            val msg = PlayerSubtitleHelper.downloadSubtitleTrack(
                 context = appContext,
                 http = okHttpClient,
-                storageRoot = prefs.storageRoot.value,
+                prefs = prefs,
                 seriesTitle = title,
-                episodeTitle = title,
                 track = track,
                 headers = headers,
             )
-            res.onSuccess { saved ->
-                showBriefToast("Sous-titre enregistré : ${saved.fileName}")
-            }.onFailure { err ->
-                showBriefToast("Téléchargement impossible : ${err.message ?: "erreur réseau"}")
-            }
+            showBriefToast(msg)
         }
     }
 
     fun translateAndAttachSubtitle(sourceUri: String, label: String, targetLangIso2: String) {
-        viewModelScope.launch {
+        safeLaunch {
             showBriefToast("Traduction des sous-titres vers $targetLangIso2…")
-            val provider = SubtitleTranslationProvider.of(prefs.extra.subTranslateProvider.value)
-            val key = prefs.extra.subTranslateApiKey.value
-            val result = SubtitleTranslator.translateToCache(
+            val msg = PlayerSubtitleHelper.translateAndAttachSubtitle(
                 context = appContext,
+                prefs = prefs,
+                engine = engine,
                 sourceUri = sourceUri,
+                label = label,
                 targetLangIso2 = targetLangIso2,
-                provider = provider,
-                apiKey = key,
             )
-            result.onSuccess { translatedUri ->
-                engine.addExternalSubtitle(translatedUri, "$label ($targetLangIso2)")
-                showBriefToast("Sous-titre traduit chargé ($targetLangIso2)")
-            }.onFailure { err ->
-                showBriefToast("Traduction impossible : ${err.message ?: "erreur réseau"}")
-            }
+            showBriefToast(msg)
         }
     }
 
     fun captureScreenshot(videoSurface: android.view.View?) {
-        viewModelScope.launch {
+        safeLaunch {
             val res = PlayerMediaHelpers.captureVideoScreenshot(
                 context = appContext,
                 videoSurface = videoSurface,
@@ -1529,17 +1435,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun executeScriptCommand(cmd: String) {
-        val normalized = cmd.trim().lowercase()
-        when {
-            normalized.startsWith("seek ") -> {
-                val sec = normalized.removePrefix("seek ").trim().toIntOrNull() ?: return
-                jumpBy(sec)
-            }
-            normalized.startsWith("speed ") -> {
-                val spd = normalized.removePrefix("speed ").trim().toFloatOrNull() ?: return
-                setSpeed(spd)
-            }
-            normalized == "ab-loop" -> {
+        when (val action = parsePlayerScriptCommand(cmd)) {
+            is PlayerScriptAction.Seek -> jumpBy(action.deltaSeconds)
+            is PlayerScriptAction.Speed -> setSpeed(action.factor)
+            PlayerScriptAction.ToggleAbLoop -> {
                 val (a, b) = abLoop.value
                 when {
                     a == null -> engine.setLoopA()
@@ -1547,17 +1446,17 @@ class PlayerViewModel @Inject constructor(
                     else -> engine.clearAbLoop()
                 }
             }
-            normalized == "frame-step" -> engine.stepFrame(true)
-            normalized == "frame-back-step" -> engine.stepFrame(false)
-            normalized == "cycle-pause" -> togglePlayback()
-            normalized == "stats" -> toggleStats()
-            else -> showBriefToast("Commande exécutée : $cmd")
+            PlayerScriptAction.StepForward -> engine.stepFrame(true)
+            PlayerScriptAction.StepBackward -> engine.stepFrame(false)
+            PlayerScriptAction.TogglePause -> togglePlayback()
+            PlayerScriptAction.ToggleStats -> toggleStats()
+            is PlayerScriptAction.Unknown -> showBriefToast("Commande exécutée : ${action.raw}")
         }
     }
 
     fun showBriefToast(message: String) {
         _uiState.value = _uiState.value.copy(toast = message)
-        viewModelScope.launch {
+        safeLaunch {
             delay(2_200)
             if (_uiState.value.toast == message) clearToast()
         }
@@ -1570,7 +1469,7 @@ class PlayerViewModel @Inject constructor(
     ) {
         val handoff = engine.exportHandoffState(rotationDegrees)
         engine.switchEnginePerVideo(choice)
-        viewModelScope.launch {
+        safeLaunch {
             delay(250)
             engine.applyHandoffState(handoff)
             onRotationRestored(handoff.rotationDegrees)
@@ -1579,30 +1478,18 @@ class PlayerViewModel @Inject constructor(
             "Media3 natif"
         } else "Lecteur avancé"
         _uiState.value = _uiState.value.copy(toast = "Moteur : $nextLabel (position, pistes & rotation conservées)")
-        viewModelScope.launch { delay(2_000); clearToast() }
+        safeLaunch { delay(2_000); clearToast() }
     }
 
     fun media3Chapters(): List<dev.endlesssea.player.Media3ChapterSegment> {
-        val out = mutableListOf<dev.endlesssea.player.Media3ChapterSegment>()
-        _uiState.value.skipSegments.forEach { seg ->
-            out += dev.endlesssea.player.Media3ChapterSegment(
-                title = seg.type.label,
-                startMs = seg.startMs,
-                endMs = seg.endMs,
-                categoryLabel = seg.type.name,
-            )
-        }
         val markers = PlayerLaunchStore.lastMarkers
-        val iS = markers.introStartSec; val iE = markers.introEndSec
-        if (iS != null && iE != null && out.none { it.categoryLabel == "INTRO" }) {
-            out += dev.endlesssea.player.Media3ChapterSegment("Intro", iS * 1000L, iE * 1000L, "INTRO")
-        }
-        val oS = markers.outroStartSec
-        if (oS != null && out.none { it.categoryLabel == "CREDITS" || it.categoryLabel == "OUTRO" }) {
-            val dur = _uiState.value.durationMs.coerceAtLeast(oS * 1000L + 90_000L)
-            out += dev.endlesssea.player.Media3ChapterSegment("Outro / Crédits", oS * 1000L, dur, "OUTRO")
-        }
-        return out.sortedBy { it.startMs }
+        return buildMedia3Chapters(
+            skipSegments = _uiState.value.skipSegments,
+            introStartSec = markers.introStartSec,
+            introEndSec = markers.introEndSec,
+            outroStartSec = markers.outroStartSec,
+            durationMs = _uiState.value.durationMs,
+        )
     }
 
     fun toggleLock() = _uiState.value.let { _uiState.value = it.copy(locked = !it.locked) }
@@ -1657,7 +1544,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        viewModelScope.launch { persistPosition() }
+        safeLaunch { persistPosition() }
         batteryMonitor.stop()
         batterySaverController.stop()
         castController.release()

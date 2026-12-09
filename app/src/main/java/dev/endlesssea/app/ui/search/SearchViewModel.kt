@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.search
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -85,7 +87,7 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> = _uiState
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             val loaded = runCatching {
                 val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
                 prefs.rememberSources(extensions.map { (_, ext) -> ext.info.id } + extensions.map { (_, ext) -> ext.info.name })
@@ -94,7 +96,7 @@ class SearchViewModel @Inject constructor(
             _sourceItems.value = loaded
             _availableSources.value = loaded.map { it.id to it.name }
         }
-        viewModelScope.launch {
+        safeLaunch {
             kotlinx.coroutines.flow.combine(queryFlow, filtersFlow) { q, f -> q to f }
                 .debounce(350)
                 .distinctUntilChanged()
@@ -133,7 +135,7 @@ class SearchViewModel @Inject constructor(
     fun submitQuery(query: String = _uiState.value.query) {
         val clean = query.trim()
         if (clean.length < 2) return
-        viewModelScope.launch {
+        safeLaunch {
             searchHistoryDao.upsert(SearchHistoryEntity(query = clean, timestamp = System.currentTimeMillis()))
         }
         if (query != _uiState.value.query) {
@@ -142,11 +144,11 @@ class SearchViewModel @Inject constructor(
     }
 
     fun removeHistoryQuery(query: String) {
-        viewModelScope.launch { searchHistoryDao.deleteQuery(query) }
+        safeLaunch { searchHistoryDao.deleteQuery(query) }
     }
 
     fun clearSearchHistory() {
-        viewModelScope.launch { searchHistoryDao.clearAll() }
+        safeLaunch { searchHistoryDao.clearAll() }
     }
 
     /** Active/désactive un type de média (ANIME/MOVIE/SERIES) et relance la recherche. */
@@ -191,7 +193,7 @@ class SearchViewModel @Inject constructor(
             filter
         }
         _uiState.value = _uiState.value.copy(discoveryFilter = effective, discoveryLoading = true)
-        viewModelScope.launch {
+        safeLaunch {
             val hits = runCatching {
                 dev.endlesssea.app.search.AdvancedSearchHelper.discoverAniList(http, effective)
             }.getOrDefault(emptyList())

@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.explore
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -109,7 +111,7 @@ class AgendaViewModel @Inject constructor(
 
     fun load() {
         if (_state.value.loading) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.value = _state.value.copy(loading = true, error = null)
             val accounts = trackers.accounts.first()
             val active = accounts.filter { it.enabled && it.userName.isNotBlank() }

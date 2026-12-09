@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.local
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +29,7 @@ class LocalTrackerViewModel @Inject constructor(private val trackers: TrackerRep
 
     fun search(service: String, query: String) {
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
+        searchJob = safeLaunch {
             busy.value = true
             _hits.value = trackers.search(service, query.trim())
             notice.value = if (_hits.value.isEmpty()) "Aucun résultat. Vérifie le titre, la connexion et le compte." else null
@@ -35,18 +37,18 @@ class LocalTrackerViewModel @Inject constructor(private val trackers: TrackerRep
         }
     }
 
-    fun link(folderUri: String, service: String, hit: TrackerSearchHit, autoMatch: Boolean, season: Int?) = viewModelScope.launch {
+    fun link(folderUri: String, service: String, hit: TrackerSearchHit, autoMatch: Boolean, season: Int?) = safeLaunch {
         val linked = trackers.link(LocalMediaIds.series(folderUri), service, hit, "WATCHING", autoMatch, season)
-        if (!linked) { notice.value = "Rattachement annulé : progression distante non vérifiée. Réessayez."; return@launch }
+        if (!linked) { notice.value = "Rattachement annulé : progression distante non vérifiée. Réessayez."; return@safeLaunch }
         clearSearch()
         notice.value = "Rattaché : ${hit.title}"
     }
 
-    fun unlink(folderUri: String) = viewModelScope.launch { trackers.unlink(LocalMediaIds.series(folderUri)) }
-    fun setMatching(folderUri: String, enabled: Boolean, season: Int?) = viewModelScope.launch {
+    fun unlink(folderUri: String) = safeLaunch { trackers.unlink(LocalMediaIds.series(folderUri)) }
+    fun setMatching(folderUri: String, enabled: Boolean, season: Int?) = safeLaunch {
         trackers.setEpisodeMatching(LocalMediaIds.series(folderUri), enabled, season)
     }
-    fun setProgress(link: TrackerLinkEntity, progress: Int) = viewModelScope.launch {
+    fun setProgress(link: TrackerLinkEntity, progress: Int) = safeLaunch {
         val sent = trackers.setProgress(link.mediaId, progress)
         notice.value = if (sent) "Progression synchronisée" else "Progression conservée, synchronisation en attente"
     }

@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.statistics
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,7 +37,7 @@ class StatisticsViewModel @Inject constructor(
 
     fun refresh() {
         statisticsJob?.cancel()
-        statisticsJob = viewModelScope.launch {
+        statisticsJob = safeLaunch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 // Both Room flows are long-lived: sequential collect calls never reach the UI update.

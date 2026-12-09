@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.StateFlow
  * IMPORTANT : l'application pousse ici les valeurs persistées au démarrage
  * (voir MainActivity), donc aucun accès disque au composable.
  */
+data class GlassSnapshot(
+    val glassOverlay: Int = 12,
+    val glassScrim: Int = 25,
+    val glassTint: Long? = null,
+    val liquid: Int = 40,
+    val radius: Float = 1f,
+    val borders: Int = 18,
+    val glassEnabled: Boolean = true,
+    val interfaceStyle: String = "endless_sea",
+)
+
 object UiTuning {
     private val _glassOverlay = MutableStateFlow(12)
     private val _glassScrim = MutableStateFlow(25)
@@ -36,6 +47,21 @@ object UiTuning {
     private val _seasonPosterShape = MutableStateFlow("portrait")
     private val _localPosterShape = MutableStateFlow("portrait")
     private val _interfaceStyle = MutableStateFlow("endless_sea")
+    private val _glassSnapshot = MutableStateFlow(GlassSnapshot())
+    val glassSnapshot: StateFlow<GlassSnapshot> = _glassSnapshot
+
+    private fun syncGlassSnapshot() {
+        _glassSnapshot.value = GlassSnapshot(
+            glassOverlay = _glassOverlay.value,
+            glassScrim = _glassScrim.value,
+            glassTint = _glassTint.value,
+            liquid = _liquid.value,
+            radius = _radius.value,
+            borders = _borders.value,
+            glassEnabled = _glassEnabled.value,
+            interfaceStyle = _interfaceStyle.value,
+        )
+    }
 
     /** Opacité de la couche « verre » (%) — 0 (invisible) .. 30 (laiteux). Défaut 12. */
     val glassOverlay: StateFlow<Int> = _glassOverlay
@@ -96,9 +122,10 @@ object UiTuning {
 
     fun updateInterfaceStyle(v: String) {
         _interfaceStyle.value = if (v in setOf("endless_sea", "epure_m3", "minimal")) v else "endless_sea"
+        syncGlassSnapshot()
     }
 
-    fun updateBorders(v: Int) { _borders.value = v.coerceIn(0, 100) }
+    fun updateBorders(v: Int) { _borders.value = v.coerceIn(0, 100); syncGlassSnapshot() }
 
     fun updateBloom(v: Boolean) { _bloom.value = v }
 
@@ -110,6 +137,7 @@ object UiTuning {
         _cardStyle.value = style
         _glassTint.value = tintArgb
         _liquid.value = liquid.coerceIn(0, 100)
+        syncGlassSnapshot()
     }
 
     /** §interface : pousse les réglages « Interface » (multiplicateurs + styles). */
@@ -129,6 +157,7 @@ object UiTuning {
         _cardAnimation.value = cardAnimation
         _carouselStyle.value = carouselStyle
         _historyCardStyle.value = historyCardStyle
+        syncGlassSnapshot()
     }
 
     fun updateLayout(glassEnabled: Boolean, cardScale: Float, cardGap: Int, logoScale: Float) {
@@ -136,6 +165,7 @@ object UiTuning {
         _cardScale.value = cardScale.coerceIn(0.75f, 1.6f)
         _cardGap.value = cardGap.coerceIn(4, 28)
         _logoScale.value = logoScale.coerceIn(1.2f, 2.4f)
+        syncGlassSnapshot()
     }
 
     fun updatePosterShape(shape: String, season: String = shape, local: String = shape) {

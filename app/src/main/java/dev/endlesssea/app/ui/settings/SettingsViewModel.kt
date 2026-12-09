@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.settings
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -167,14 +169,14 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = _uiState
 
     init {
-        viewModelScope.launch { prefs.storageUri.collect { v -> set { copy(storageUri = v) } } }
-        viewModelScope.launch { prefs.wifiOnly.collect { v -> set { copy(wifiOnly = v) } } }
-        viewModelScope.launch { prefs.partsPerTask.collect { v -> set { copy(partsPerTask = v) } } }
-        viewModelScope.launch { prefs.dataSaver.collect { v -> set { copy(dataSaver = v) } } }
-        viewModelScope.launch { prefs.parallelTasks.collect { v -> set { copy(parallelTasks = v) } } }
-        viewModelScope.launch { prefs.defaultSpeed.collect { v -> set { copy(defaultSpeed = v) } } }
-        viewModelScope.launch { prefs.autoResume.collect { v -> set { copy(autoResume = v) } } }
-        viewModelScope.launch {
+        safeLaunch { prefs.storageUri.collect { v -> set { copy(storageUri = v) } } }
+        safeLaunch { prefs.wifiOnly.collect { v -> set { copy(wifiOnly = v) } } }
+        safeLaunch { prefs.partsPerTask.collect { v -> set { copy(partsPerTask = v) } } }
+        safeLaunch { prefs.dataSaver.collect { v -> set { copy(dataSaver = v) } } }
+        safeLaunch { prefs.parallelTasks.collect { v -> set { copy(parallelTasks = v) } } }
+        safeLaunch { prefs.defaultSpeed.collect { v -> set { copy(defaultSpeed = v) } } }
+        safeLaunch { prefs.autoResume.collect { v -> set { copy(autoResume = v) } } }
+        safeLaunch {
             themeDataStore.themeConfig.collect { tc ->
                 set {
                     copy(
@@ -186,34 +188,34 @@ class SettingsViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch { prefs.glassOverlay.collect { v -> set { copy(glassOverlay = v) } } }
-        viewModelScope.launch { prefs.glassScrim.collect { v -> set { copy(glassScrim = v) } } }
-        viewModelScope.launch { prefs.glassVariant.collect { v -> set { copy(glassVariant = v) } } }
-        viewModelScope.launch { prefs.logoTint.collect { v -> set { copy(logoTint = v) } } }
-        viewModelScope.launch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
-        viewModelScope.launch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
-        viewModelScope.launch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
-        viewModelScope.launch { prefs.tabOrder.collect { v -> set { copy(tabOrder = v) } } }
-        viewModelScope.launch { prefs.skipSeconds.collect { v -> set { copy(skipSeconds = v) } } }
-        viewModelScope.launch { prefs.bgImageUri.collect { v -> set { copy(bgImageUri = v) } } }
-        viewModelScope.launch { prefs.bgDim.collect { v -> set { copy(bgDim = v) } } }
-        viewModelScope.launch { prefs.preferredAudioLang.collect { v -> set { copy(preferredAudioLang = v) } } }
-        viewModelScope.launch { prefs.preferredPlaybackQuality.collect { v -> set { copy(preferredPlaybackQuality = v) } } }
-        viewModelScope.launch { prefs.barMargin.collect { v -> set { copy(barMargin = v) } } }
-        viewModelScope.launch { prefs.updateAutoCheck.collect { v -> set { copy(updateAutoCheck = v) } } }
-        viewModelScope.launch {
+        safeLaunch { prefs.glassOverlay.collect { v -> set { copy(glassOverlay = v) } } }
+        safeLaunch { prefs.glassScrim.collect { v -> set { copy(glassScrim = v) } } }
+        safeLaunch { prefs.glassVariant.collect { v -> set { copy(glassVariant = v) } } }
+        safeLaunch { prefs.logoTint.collect { v -> set { copy(logoTint = v) } } }
+        safeLaunch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
+        safeLaunch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
+        safeLaunch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
+        safeLaunch { prefs.tabOrder.collect { v -> set { copy(tabOrder = v) } } }
+        safeLaunch { prefs.skipSeconds.collect { v -> set { copy(skipSeconds = v) } } }
+        safeLaunch { prefs.bgImageUri.collect { v -> set { copy(bgImageUri = v) } } }
+        safeLaunch { prefs.bgDim.collect { v -> set { copy(bgDim = v) } } }
+        safeLaunch { prefs.preferredAudioLang.collect { v -> set { copy(preferredAudioLang = v) } } }
+        safeLaunch { prefs.preferredPlaybackQuality.collect { v -> set { copy(preferredPlaybackQuality = v) } } }
+        safeLaunch { prefs.barMargin.collect { v -> set { copy(barMargin = v) } } }
+        safeLaunch { prefs.updateAutoCheck.collect { v -> set { copy(updateAutoCheck = v) } } }
+        safeLaunch {
             extensionDao.observeInstalled().collect { list ->
                 set {
                     copy(extWithSettings = list.filter { it.status == "ENABLED" }.map { it.pkg to it.name })
                 }
             }
         }
-        viewModelScope.launch {
+        safeLaunch {
             genreDao.observeAll()
                 .catch { /* la table est créée par seed — jamais vide de fait */ }
                 .collect { g -> set { copy(genres = g.map { GenreUi(it.id, it.name, it.visible, it.position) }) } }
         }
-        viewModelScope.launch {
+        safeLaunch {
             runCatching { dev.endlesssea.app.extensions.RepoBootstrap.ensure(repoDao, prefs) }
             repoDao.observeAll().collect { repoList ->
                 set {
@@ -404,21 +406,21 @@ class SettingsViewModel @Inject constructor(
     /** Boutons de saut personnalisés (table locale — disponibles hors-ligne). */
     val skipButtons: kotlinx.coroutines.flow.Flow<List<dev.endlesssea.app.skip.CustomSkipButton>> =
         skipRepository.observeButtons()
-    fun addSkipButton(label: String, seconds: Int) = viewModelScope.launch {
+    fun addSkipButton(label: String, seconds: Int) = safeLaunch {
         skipRepository.addButton(label, seconds)
     }
-    fun updateSkipButton(button: dev.endlesssea.app.skip.CustomSkipButton) = viewModelScope.launch {
+    fun updateSkipButton(button: dev.endlesssea.app.skip.CustomSkipButton) = safeLaunch {
         skipRepository.updateButton(button)
     }
-    fun deleteSkipButton(id: Long) = viewModelScope.launch { skipRepository.deleteButton(id) }
-    fun clearSkipCache() = viewModelScope.launch {
+    fun deleteSkipButton(id: Long) = safeLaunch { skipRepository.deleteButton(id) }
+    fun clearSkipCache() = safeLaunch {
         skipRepository.clearCache()
         _uiState.value = _uiState.value.copy(message = "Cache Megaskip vidé")
     }
 
     fun clearAllCaches() {
         val message = dev.endlesssea.app.downloads.CacheMaintenance.clearCaches(context)
-        viewModelScope.launch { skipRepository.clearCache() }
+        safeLaunch { skipRepository.clearCache() }
         _uiState.value = _uiState.value.copy(message = message)
     }
 
@@ -713,7 +715,7 @@ class SettingsViewModel @Inject constructor(
     // ------------------------------------------------- réglages par extension
 
     /** Ouvre la boîte des réglages de l'extension [pkg] (déclaration chargée à la demande). */
-    fun openExtSettings(pkg: String, name: String) = viewModelScope.launch {
+    fun openExtSettings(pkg: String, name: String) = safeLaunch {
         set { copy(extSettingsLoading = true, editingExt = null) }
         val decl = runCatching { registry.instance(pkg).settings() }
             .onFailure { toastState("Impossible de lire les réglages de « $name » : ${it.message}") }
@@ -743,7 +745,7 @@ class SettingsViewModel @Inject constructor(
     /** Écrit une valeur, invalide l'instance (l'extension la relira au prochain appel). */
     fun saveExtSetting(pkg: String, key: String, value: String) {
         extSettingsStore.set(pkg, key, value)
-        viewModelScope.launch { registry.invalidate(pkg) }
+        safeLaunch { registry.invalidate(pkg) }
         set {
             copy(
                 editingExt = editingExt?.let { cur ->
@@ -758,35 +760,35 @@ class SettingsViewModel @Inject constructor(
 
     // ---------------------------------------------------------------- genres
 
-    fun addGenre(name: String) = viewModelScope.launch {
+    fun addGenre(name: String) = safeLaunch {
         val trimmed = name.trim()
-        if (trimmed.isBlank()) { toastState("Nom de genre vide"); return@launch }
+        if (trimmed.isBlank()) { toastState("Nom de genre vide"); return@safeLaunch }
         val nextPosition = (genreDao.observeAll().first().maxOfOrNull { it.position } ?: -1) + 1
         genreDao.upsert(GenreEntity(name = trimmed, position = nextPosition, visible = true))
         toastState("Genre « $trimmed » ajouté")
     }
 
-    fun renameGenre(id: Long, newName: String) = viewModelScope.launch {
+    fun renameGenre(id: Long, newName: String) = safeLaunch {
         val trimmed = newName.trim()
-        if (trimmed.isBlank()) { toastState("Nom vide — rien renommé"); return@launch }
+        if (trimmed.isBlank()) { toastState("Nom vide — rien renommé"); return@safeLaunch }
         genreDao.rename(id, trimmed)
         toastState("Genre renommé en « $trimmed »")
     }
 
-    fun deleteGenre(id: Long) = viewModelScope.launch {
+    fun deleteGenre(id: Long) = safeLaunch {
         genreDao.delete(id)
         toastState("Genre supprimé")
     }
 
-    fun toggleGenre(id: Long, visible: Boolean) = viewModelScope.launch {
+    fun toggleGenre(id: Long, visible: Boolean) = safeLaunch {
         genreDao.setVisible(id, visible)
     }
 
-    fun moveGenre(id: Long, delta: Int) = viewModelScope.launch {
+    fun moveGenre(id: Long, delta: Int) = safeLaunch {
         val all = genreDao.observeAll().first()
         val idx = all.indexOfFirst { it.id == id }
         val target = idx + delta
-        if (idx < 0 || target !in all.indices) return@launch
+        if (idx < 0 || target !in all.indices) return@safeLaunch
         genreDao.reorder(all[idx].id, all[target].position)
         genreDao.reorder(all[target].id, all[idx].position)
     }
@@ -799,7 +801,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Vérification manuelle (« Vérifier les mises à jour »). */
-    fun checkForUpdate() = viewModelScope.launch {
+    fun checkForUpdate() = safeLaunch {
         set { copy(updateChecking = true, availableUpdate = null) }
         val latest = updateChecker.latest()
         when {
@@ -816,11 +818,11 @@ class SettingsViewModel @Inject constructor(
     fun startUpdate(context: android.content.Context) {
         val info = _uiState.value.availableUpdate ?: return
         set { copy(availableUpdate = null, lastFailedUpdate = info) }
-        viewModelScope.launch { updateChecker.downloadUpdate(context, info) }
+        safeLaunch { updateChecker.downloadUpdate(context, info) }
     }
 
     fun retryUpdateDownload(context: android.content.Context, update: dev.endlesssea.app.update.AppUpdateInfo) {
-        viewModelScope.launch { updateChecker.downloadUpdate(context, update) }
+        safeLaunch { updateChecker.downloadUpdate(context, update) }
     }
 
     fun setAppLockCode(code: String) {
@@ -829,21 +831,50 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun toastState(message: String) { set { copy(message = message) } }
+    fun applyQuickPreset(preset: String) {
+        when (preset) {
+            "balanced" -> {
+                setPreferredPlaybackQuality("auto")
+                setWifiOnly(false)
+                setWifiPrefetch(true)
+                setEnableAnimation(true)
+                setCardAnimation(true)
+                toastState("Préréglage appliqué : Équilibré")
+            }
+            "eco" -> {
+                setPreferredPlaybackQuality("720")
+                setWifiOnly(true)
+                setWifiPrefetch(false)
+                setEnableAnimation(false)
+                setCardAnimation(false)
+                toastState("Préréglage appliqué : Économie batterie & data")
+            }
+            "cinema" -> {
+                setPreferredPlaybackQuality("1080")
+                setWifiOnly(false)
+                setWifiPrefetch(true)
+                setEnableAnimation(true)
+                setCardAnimation(true)
+                toastState("Préréglage appliqué : Qualité max")
+            }
+        }
+    }
+
     fun clearMessage() { set { copy(message = null) } }
     val uiLanguage = prefs.uiLanguage
     fun setUiLanguage(code: String) = prefs.setUiLanguage(code)
 
     // --------------------------------------------------------- dépôts d'extensions
 
-    fun addRepo(url: String) = viewModelScope.launch {
+    fun addRepo(url: String) = safeLaunch {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
             toastState("Collez une adresse HTTPS de dépôt (index.json ou dépôt GitHub)")
-            return@launch
+            return@safeLaunch
         }
         if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
             toastState("Adresse invalide : elle doit commencer par http:// ou https://")
-            return@launch
+            return@safeLaunch
         }
         val candidates = dev.endlesssea.app.extensions.ExtensionAddress.indexCandidates(trimmed)
         set { copy(reposSyncing = true) }
@@ -857,7 +888,7 @@ class SettingsViewModel @Inject constructor(
                 set { copy(reposSyncing = false) }
                 refreshRepoSnapshots()
                 toastState("Dépôt ajouté : ${index.name} (${index.extensions.size} module(s))")
-                return@launch
+                return@safeLaunch
             }
             lastError = res.exceptionOrNull()?.message ?: lastError
         }
@@ -869,12 +900,12 @@ class SettingsViewModel @Inject constructor(
         addRepo(dev.endlesssea.app.ui.extensions.ExtensionsViewModel.DEMO_REPO_URL)
     }
 
-    fun setRepoEnabled(url: String, enabled: Boolean) = viewModelScope.launch {
+    fun setRepoEnabled(url: String, enabled: Boolean) = safeLaunch {
         repoDao.setEnabled(url, enabled)
         toastState(if (enabled) "Dépôt activé" else "Dépôt désactivé")
     }
 
-    fun syncRepo(url: String) = viewModelScope.launch {
+    fun syncRepo(url: String) = safeLaunch {
         set { copy(reposSyncing = true) }
         when (val result = repoManager.sync(url)) {
             is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Fresh -> {
@@ -894,11 +925,11 @@ class SettingsViewModel @Inject constructor(
         refreshRepoSnapshots()
     }
 
-    fun syncAllRepos() = viewModelScope.launch {
+    fun syncAllRepos() = safeLaunch {
         val enabled = repoDao.enabled()
         if (enabled.isEmpty()) {
             toastState("Aucun dépôt activé à synchroniser")
-            return@launch
+            return@safeLaunch
         }
         set { copy(reposSyncing = true) }
         val results = repoManager.syncAll(enabled.map { it.url })
@@ -925,7 +956,7 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    fun removeRepo(url: String) = viewModelScope.launch {
+    fun removeRepo(url: String) = safeLaunch {
         repoManager.removeRepository(url)
         prefs.forgetExtensionRepo(url)
         repoErrors.remove(url)

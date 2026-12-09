@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.library
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -202,7 +204,7 @@ class LibraryViewModel @Inject constructor(
     val localHistory = historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val forYouPlace = prefs.forYouPlace
 
-    fun markLocalFolderWatched(folderUri: String, files: List<LocalVideoUi>) = viewModelScope.launch {
+    fun markLocalFolderWatched(folderUri: String, files: List<LocalVideoUi>) = safeLaunch {
         historyDao.upsertAll(files.map { file ->
             val old = historyDao.byEpisode(file.uri)
             dev.endlesssea.data.db.WatchHistoryEntity(
@@ -213,7 +215,7 @@ class LibraryViewModel @Inject constructor(
         })
     }
 
-    fun markDownloadedWatched(files: List<DownloadedEpisodeUi>) = viewModelScope.launch {
+    fun markDownloadedWatched(files: List<DownloadedEpisodeUi>) = safeLaunch {
         historyDao.upsertAll(files.map { file ->
             val id = file.episodeId ?: file.uri
             val old = historyDao.byEpisode(id)
@@ -244,7 +246,7 @@ class LibraryViewModel @Inject constructor(
     private var sharedMediaByKey: Map<String, dev.endlesssea.data.db.MediaEntity> = emptyMap()
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             category.flatMapLatest { cat ->
                 when (cat) { "ALL" -> libraryDao.observeAll(); "FAV" -> libraryDao.observeFavorites(); else -> libraryDao.observeByCategory(cat) }
             }.combine(mediaDao.observeLibraryMedia()) { entries, media -> entries to media.associateBy { it.id } }
@@ -285,11 +287,11 @@ class LibraryViewModel @Inject constructor(
         }
         // §telecharges-bibliotheque : chaque fichier terminé rejoint la
         // bibliothèque — seul (« série » d'un épisode) ou rattaché à sa fiche.
-        viewModelScope.launch {
+        safeLaunch {
             downloadsDao.observeCompleted().collect { tasks -> buildDownloads(tasks) }
         }
         // §multi-sources : statistiques de visionnage (une requête groupée)
-        viewModelScope.launch {
+        safeLaunch {
             historyDao.observeAll().collect { rows ->
                 historyRows = rows
                 rawStats = runCatching { historyDao.statsAll() }.getOrDefault(emptyList()).associateBy { it.mediaId }
@@ -298,7 +300,7 @@ class LibraryViewModel @Inject constructor(
         }
         // §bibliotheque-sections : « Reprendre la lecture » (progression réelle,
         // < 95 % — un épisode presque fini n'encombre pas la rangée).
-        viewModelScope.launch {
+        safeLaunch {
             historyDao.observeContinueWatching(12).collect { entries -> buildContinue(entries) }
         }
     }
@@ -431,7 +433,7 @@ class LibraryViewModel @Inject constructor(
         savedStateHandle["library.deviceOnly"] = next.deviceOnly
         _uiState.value = _uiState.value.copy(navigation = next)
         category.value = next.collection
-        viewModelScope.launch { applyFilter() }
+        safeLaunch { applyFilter() }
         if (next.area == LibraryArea.FOLDERS && previous.destination != next.destination) scanLocal()
     }
 
@@ -487,7 +489,7 @@ class LibraryViewModel @Inject constructor(
      * récupéré et que la fiche/la bibliothèque se mettent à jour d'elles-mêmes.
      */
     fun deleteDownloadedEpisode(taskId: String, uri: String) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 if (uri.startsWith("content://")) {
                     context.contentResolver.delete(android.net.Uri.parse(uri), null, null)
@@ -520,7 +522,7 @@ class LibraryViewModel @Inject constructor(
                 if (group.key == key) group.copy(mediaType = normalized) else group
             },
         )
-        if (mediaId != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        if (mediaId != null) safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             mediaDao.byId(mediaId)?.let { saved ->
                 val ids = runCatching { org.json.JSONObject(saved.externalIdsJson) }
                     .getOrDefault(org.json.JSONObject())
@@ -557,7 +559,7 @@ class LibraryViewModel @Inject constructor(
 
     fun setFilterStatus(status: String) {
         _uiState.value = _uiState.value.copy(filterStatus = status)
-        viewModelScope.launch { applyFilter() }
+        safeLaunch { applyFilter() }
     }
 
     /** §multi-sources : Toutes / Mémoire interne / Carte SD / Téléchargements. */
@@ -566,7 +568,7 @@ class LibraryViewModel @Inject constructor(
     /** §multi-sources : Tout / En cours / Terminé (état réel de visionnage). */
     fun setWatchFilter(id: String) {
         _uiState.value = _uiState.value.copy(watchFilter = id)
-        viewModelScope.launch { applyFilter() }
+        safeLaunch { applyFilter() }
     }
 
     /** Sources réellement présentes (pour n'afficher que les puces utiles). */
@@ -585,10 +587,10 @@ class LibraryViewModel @Inject constructor(
     // ------------------------------------------------- vidéos locales §bibliothèque-locale
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             prefs.localVideoDirs.collect { if (_uiState.value.localMode) scanLocal() }
         }
-        viewModelScope.launch {
+        safeLaunch {
             prefs.localMetaTick.collect { tic ->
                 _uiState.value = _uiState.value.copy(localMetaTick = tic)
             }
@@ -628,7 +630,7 @@ class LibraryViewModel @Inject constructor(
 
     fun scanLocal(): kotlinx.coroutines.Job {
         scanJob?.cancel()
-        return viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        return safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
         // §stockage-public : le dossier de stockage (téléchargements + localanime,
         // arborescence par série) est TOUJOURS scanné, en plus des dossiers ajoutés.
         val dirs = (
@@ -751,16 +753,16 @@ class LibraryViewModel @Inject constructor(
     }
 
     /** Decode durations only for visible episode rows, never for every file in a 1,000-episode folder. */
-    fun loadLocalDuration(uri: String) = viewModelScope.launch {
+    fun loadLocalDuration(uri: String) = safeLaunch {
         val file = (_uiState.value.localFiles + dev.endlesssea.app.local.LocalLibraryCache.files.value)
-            .firstOrNull { it.uri == uri } ?: return@launch
-        if (file.durationMs != null || !durationPending.add(uri)) return@launch
+            .firstOrNull { it.uri == uri } ?: return@safeLaunch
+        if (file.durationMs != null || !durationPending.add(uri)) return@safeLaunch
         try {
             val duration = durationGate.withPermit {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     dev.endlesssea.app.local.LocalVideos.durationMs(context, uri)
                 }
-            } ?: return@launch
+            } ?: return@safeLaunch
             _uiState.value = _uiState.value.copy(localFiles = _uiState.value.localFiles.map {
                 if (it.uri == uri) it.copy(durationMs = duration) else it
             })
@@ -809,7 +811,7 @@ class LibraryViewModel @Inject constructor(
 
     fun folderCover(folderUri: String): String? = prefs.localFileMeta("folder:$folderUri").coverUri
 
-    fun importFolderCover(folderUri: String, imageUri: String) = viewModelScope.launch {
+    fun importFolderCover(folderUri: String, imageUri: String) = safeLaunch {
         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val directory = java.io.File(context.filesDir, "local-covers").apply { mkdirs() }
             val target = java.io.File(directory, java.util.UUID.randomUUID().toString() + ".img")
@@ -890,7 +892,7 @@ class LibraryViewModel @Inject constructor(
         dev.endlesssea.app.local.LocalLibraryCache.publish(
             dev.endlesssea.app.local.LocalLibraryCache.files.value.map { if (it.parentUri == parentUri) inherit(it) else it },
         )
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             val exported = dev.endlesssea.app.local.LocalVideos.writeSeriesMeta(
                 context, parentUri, next.title, next.description, next.author, next.genres,
                 next.introStartSec, next.introEndSec, next.outroStartSec, next.mediaType,
@@ -950,7 +952,7 @@ class LibraryViewModel @Inject constructor(
         author: String? = null, genres: List<String> = emptyList(),
         markerDefaults: dev.endlesssea.app.local.SeriesSkipMarkers? = null,
         mediaType: String? = null,
-    ) = viewModelScope.launch {
+    ) = safeLaunch {
         val old = folderMetadata(folderUri)
         val metadata = old.copy(title = title?.trim()?.takeIf { it.isNotBlank() },
             description = description?.trim()?.takeIf { it.isNotBlank() },
@@ -1070,7 +1072,7 @@ class LibraryViewModel @Inject constructor(
 
     /** §métadonnées-éditées : titre/affiche perso sur une source (téléchargée ou non). */
     fun saveCustomMediaMeta(mediaId: String, title: String?, coverUri: String?) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             dev.endlesssea.app.ui.details.forgetLocalFollow(context, mediaId)
             mediaDao.setCustomMeta(
                 mediaId,

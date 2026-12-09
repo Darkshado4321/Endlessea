@@ -23,18 +23,18 @@ data class AppPalette(
 
 object AppPalettes {
     val all = listOf(
-        AppPalette("mer", "Mer", "bleu", 0xFF4FC3F7, 0xFF141B2D, 0xFF1A233A, 0xFF253252, 0xFFF4F9FC, 0xFFFBFDFF, 0xFFDCE6EE),
-        AppPalette("abysse", "Abysse", "nuit_bleue", 0xFF5B9EFF, 0xFF111D2E, 0xFF17263D, 0xFF213858, 0xFFF1F6FC, 0xFFF8FBFF, 0xFFD6E4F3),
-        AppPalette("sakura", "Sakura", "sakura", 0xFFFF8FB8, 0xFF22141E, 0xFF2D1B28, 0xFF3E2636, 0xFFFFF5F8, 0xFFFFFBFC, 0xFFF5D8E3),
-        AppPalette("foret", "Forêt", "emeraude", 0xFF74DFA0, 0xFF112019, 0xFF182C22, 0xFF223E30, 0xFFF3FBF6, 0xFFF9FDFB, 0xFFD5EBDD),
-        AppPalette("brasier", "Brasier", "corail_vif", 0xFFFF8A62, 0xFF241713, 0xFF301F1A, 0xFF442B24, 0xFFFFF6F2, 0xFFFFFBF8, 0xFFF5DDD2),
-        AppPalette("aurore", "Aurore", "amethyste", 0xFFC49BFF, 0xFF1B1329, 0xFF251A38, 0xFF352650, 0xFFF7F4FC, 0xFFFCFBFE, 0xFFE3D8F3),
-        AppPalette("encre", "Encre", "ardoise", 0xFF9BB0C9, 0xFF1A1E24, 0xFF232830, 0xFF303742, 0xFFF5F6F8, 0xFFFBFCFD, 0xFFE0E4E8),
-        AppPalette("lagon", "Lagon", "lagune", 0xFF3EE0C5, 0xFF102221, 0xFF172F2E, 0xFF214240, 0xFFF2FBFA, 0xFFF8FDFC, 0xFFD2EEEA),
-        AppPalette("crepuscule", "Crépuscule", "orchidee", 0xFFE2A5FF, 0xFF201326, 0xFF2B1A34, 0xFF3E264B, 0xFFFBF5FC, 0xFFFEFBFE, 0xFFEFD8F4),
-        AppPalette("sable", "Sable", "miel", 0xFFE6C98A, 0xFF211C15, 0xFF2C251C, 0xFF3E3427, 0xFFFBF8F2, 0xFFFFFCF7, 0xFFEDE2CC),
-        AppPalette("neon", "Néon", "neon", 0xFF7CFF6B, 0xFF112114, 0xFF192D1D, 0xFF234029, 0xFFF4FBF4, 0xFFFAFEF9, 0xFFD7F0D4),
-        AppPalette("vin", "Vin", "vin", 0xFFE07A9A, 0xFF241319, 0xFF311A22, 0xFF452430, 0xFFFFF5F7, 0xFFFFFBFC, 0xFFF5D5DE),
+        AppPalette("mer", "Mer", "bleu", 0xFF4FC3F7, 0xFF0C1018, 0xFF131924, 0xFF1D2636, 0xFFF6FAFD, 0xFFFFFFFF, 0xFFE2ECF4),
+        AppPalette("abysse", "Abysse", "nuit_bleue", 0xFF5B9EFF, 0xFF0B0F17, 0xFF111824, 0xFF1B2538, 0xFFF4F8FD, 0xFFFFFFFF, 0xFFDCE7F5),
+        AppPalette("sakura", "Sakura", "sakura", 0xFFFF8FB8, 0xFF110D12, 0xFF19131B, 0xFF261D29, 0xFFFFF7FA, 0xFFFFFFFF, 0xFFF5E1E9),
+        AppPalette("foret", "Forêt", "emeraude", 0xFF6EE7B7, 0xFF0B110E, 0xFF111A16, 0xFF1A2721, 0xFFF4FBF7, 0xFFFFFFFF, 0xFFDCEEE4),
+        AppPalette("brasier", "Brasier", "corail_vif", 0xFFFF8A62, 0xFF120E0D, 0xFF1B1412, 0xFF291E1B, 0xFFFFF8F5, 0xFFFFFFFF, 0xFFF5E3DC),
+        AppPalette("aurore", "Aurore", "amethyste", 0xFFC49BFF, 0xFF0E0C14, 0xFF161320, 0xFF221D31, 0xFFF8F6FD, 0xFFFFFFFF, 0xFFE7DFF5),
+        AppPalette("encre", "Encre", "ardoise", 0xFF9BB0C9, 0xFF0D0F12, 0xFF14171C, 0xFF1F242B, 0xFFF7F8FA, 0xFFFFFFFF, 0xFFE4E8EE),
+        AppPalette("lagon", "Lagon", "lagune", 0xFF3EE0C5, 0xFF0A1111, 0xFF101A1A, 0xFF182727, 0xFFF3FCFB, 0xFFFFFFFF, 0xFFD8F0EC),
+        AppPalette("crepuscule", "Crépuscule", "orchidee", 0xFFE2A5FF, 0xFF100C14, 0xFF18131E, 0xFF251D2E, 0xFFFCF7FD, 0xFFFFFFFF, 0xFFF0DFF5),
+        AppPalette("sable", "Sable", "miel", 0xFFE6C98A, 0xFF11100C, 0xFF191712, 0xFF26231B, 0xFFFCF9F4, 0xFFFFFFFF, 0xFFEEE6D6),
+        AppPalette("neon", "Néon", "neon", 0xFF7CFF6B, 0xFF0B100C, 0xFF111913, 0xFF19261C, 0xFFF5FCF5, 0xFFFFFFFF, 0xFFDCEFD9),
+        AppPalette("vin", "Vin", "vin", 0xFFE07A9A, 0xFF120C0F, 0xFF1B1216, 0xFF281B21, 0xFFFFF6F8, 0xFFFFFFFF, 0xFFF5DCE3),
     )
 
     fun byId(id: String): AppPalette = all.firstOrNull { it.id == id } ?: all.first()

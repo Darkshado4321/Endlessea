@@ -23,6 +23,32 @@ class ExtensionRegistry(
     private val cache = mutableMapOf<String, EsExtension>()
     private val mutex = Mutex()
     private val onChangeListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val failureCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val openUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun recordOutcome(pkg: String, success: Boolean) {
+        if (success) {
+            failureCounts.remove(pkg)
+            openUntilMs.remove(pkg)
+        } else {
+            val count = (failureCounts[pkg] ?: 0) + 1
+            failureCounts[pkg] = count
+            if (count >= 3) {
+                // 2-minute cooldown after 3 consecutive failures
+                openUntilMs[pkg] = System.currentTimeMillis() + 120_000L
+            }
+        }
+    }
+
+    fun isCircuitOpen(pkg: String): Boolean {
+        val until = openUntilMs[pkg] ?: return false
+        if (System.currentTimeMillis() >= until) {
+            openUntilMs.remove(pkg)
+            failureCounts.remove(pkg)
+            return false
+        }
+        return true
+    }
 
     fun addOnChangeListener(listener: () -> Unit) {
         onChangeListeners += listener
@@ -30,9 +56,13 @@ class ExtensionRegistry(
 
     /** (displayName → extension) for every ENABLED installed extension. */
     suspend fun enabledExtensions(): List<Pair<String, EsExtension>> = withContext(Dispatchers.IO) {
-        extensionDao.enabled().mapNotNull { row ->
+        extensionDao.enabled().filterNot { isCircuitOpen(it.pkg) }.mapNotNull { row ->
             runCatching { row.name to instance(row.pkg) }
-                .onFailure { extensionDao.logError(row.pkg, it.message) }
+                .onSuccess { recordOutcome(row.pkg, true) }
+                .onFailure {
+                    recordOutcome(row.pkg, false)
+                    extensionDao.logError(row.pkg, it.message)
+                }
                 .getOrNull()
         }
     }
@@ -75,11 +105,15 @@ class ExtensionRegistry(
     }
 
     suspend fun invalidate(pkg: String) {
+        failureCounts.remove(pkg)
+        openUntilMs.remove(pkg)
         mutex.withLock { cache.remove(pkg) }
         onChangeListeners.forEach { it() }
     }
 
     suspend fun clear() {
+        failureCounts.clear()
+        openUntilMs.clear()
         mutex.withLock { cache.clear() }
         onChangeListeners.forEach { it() }
     }

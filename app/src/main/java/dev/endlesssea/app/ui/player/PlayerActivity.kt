@@ -101,11 +101,15 @@ class PlayerActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
     @Inject lateinit var prefs: AppPrefs
     @Inject lateinit var themeManager: dev.endlesssea.app.ui.theme.ThemeManager
+    private var mediaSession: androidx.media3.session.MediaSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hideSystemBars()
+        mediaSession = runCatching {
+            androidx.media3.session.MediaSession.Builder(this, viewModel.engine.player).build()
+        }.getOrNull()
         requestedOrientation = orientationToActivityInfo(
             resolvePlayerOrientationMode(
                 preference = prefs.playerOrientation.value,
@@ -152,6 +156,13 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= 26 && prefs.pipEnabled.value && viewModel.engine.player.isPlaying) {
+            enterPip()
+        }
+    }
+
     fun enterPip() {
         if (Build.VERSION.SDK_INT < 26 || !prefs.pipEnabled.value) return
         val size = viewModel.engine.player.videoSize
@@ -159,7 +170,11 @@ class PlayerActivity : ComponentActivity() {
         val height = size.height.takeIf { it > 0 } ?: 9
         val ratio = Rational(width, height)
         val safe = if (ratio.toFloat() in 0.42f..2.4f) ratio else Rational(16, 9)
-        enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(safe).build())
+        val builder = PictureInPictureParams.Builder().setAspectRatio(safe)
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setAutoEnterEnabled(true)
+        }
+        enterPictureInPictureMode(builder.build())
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -176,6 +191,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        mediaSession?.release()
+        mediaSession = null
         if (isFinishing) viewModel.clearRecoverySession()
         super.onDestroy()
     }

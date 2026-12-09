@@ -24,7 +24,11 @@ val LocalAppMotion = staticCompositionLocalOf { MotionPolicy(true, true) }
 
 @Composable
 fun AppMotionProvider(enabled: Boolean, content: @Composable () -> Unit) {
-    val resolver = LocalContext.current.contentResolver
+    val ctx = LocalContext.current
+    val resolver = ctx.contentResolver
+    val powerSave = remember(ctx) {
+        (ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    }
     val owner = LocalLifecycleOwner.current
     fun systemScale() = runCatching { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
     var scale by remember(resolver) { mutableFloatStateOf(systemScale()) }
@@ -46,7 +50,7 @@ fun AppMotionProvider(enabled: Boolean, content: @Composable () -> Unit) {
             owner.lifecycle.removeObserver(lifecycle)
         }
     }
-    CompositionLocalProvider(LocalAppMotion provides MotionPolicy.resolve(enabled, scale, active), content = content)
+    CompositionLocalProvider(LocalAppMotion provides MotionPolicy.resolve(enabled && !powerSave, scale, active), content = content)
 }
 
 /** Read the returned state in drawing/layer code, not at the screen root. */

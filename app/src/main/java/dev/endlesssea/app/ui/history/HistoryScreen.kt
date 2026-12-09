@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.history
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,7 +59,7 @@ class HistoryViewModel @Inject constructor(
     init {
         // One Room observer feeds both the list and labels. Previously the screen opened
         // two full-table flows and issued one media query per distinct title on every update.
-        viewModelScope.launch {
+        safeLaunch {
             dao.observeAll()
                 .map { rows -> resolveSnapshot(rows) }
                 .catch { error ->
@@ -112,9 +114,9 @@ class HistoryViewModel @Inject constructor(
     fun setRecord(v: Boolean) = prefs.setRecordHistory(v)
     fun setCardStyle(v: String) = prefs.setHistoryCardStyle(v)
     val cardStyle = prefs.historyCardStyle
-    fun deleteEpisode(id: String) = viewModelScope.launch { dao.deleteEpisode(id) }
-    fun deleteMedia(id: String) = viewModelScope.launch { dao.deleteMedia(id) }
-    fun clear(action: String) = viewModelScope.launch {
+    fun deleteEpisode(id: String) = safeLaunch { dao.deleteEpisode(id) }
+    fun deleteMedia(id: String) = safeLaunch { dao.deleteMedia(id) }
+    fun clear(action: String) = safeLaunch {
         when (action) {
             "all" -> dao.deleteAll()
             "completed" -> dao.deleteCompleted()
@@ -429,7 +431,7 @@ fun HistoryScreen(
 
             loadError?.let { errorText ->
                 item(key = "history_error") {
-                    Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    dev.endlesssea.app.ui.components.EsErrorCard(message = errorText)
                 }
             }
 

@@ -37,14 +37,15 @@ fun Modifier.glass(
     dark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.45f,
     scaleRadiusWithTuning: Boolean = true,
 ): Modifier {
-    val radiusMult = UiTuning.radius.collectAsState().value
+    val snap = UiTuning.glassSnapshot.collectAsState().value
+    val radiusMult = snap.radius
     val effectiveRadius = if (scaleRadiusWithTuning) {
         cornerRadius * radiusMult.coerceIn(0.2f, 3f)
     } else {
         cornerRadius
     }
     val shape: Shape = RoundedCornerShape(effectiveRadius)
-    val style = UiTuning.interfaceStyle.collectAsState().value
+    val style = snap.interfaceStyle
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
 
     if (style == "epure_m3") {
@@ -54,13 +55,13 @@ fun Modifier.glass(
         val tintAlpha = if (dark) 0.72f else 0.84f
         return this.clip(shape).background(surfaceColor.copy(alpha = tintAlpha))
     }
-    if (!UiTuning.glassEnabled.collectAsState().value) {
+    if (!snap.glassEnabled) {
         return this.clip(shape).background(surfaceColor)
     }
-    val overlay = UiTuning.glassOverlay.collectAsState().value / 100f
-    val scrim = UiTuning.glassScrim.collectAsState().value / 100f
-    val tintArgb = UiTuning.glassTint.collectAsState().value
-    val liquid = (UiTuning.liquid.collectAsState().value / 100f).coerceIn(0f, 1f)
+    val overlay = snap.glassOverlay / 100f
+    val scrim = snap.glassScrim / 100f
+    val tintArgb = snap.glassTint
+    val liquid = (snap.liquid / 100f).coerceIn(0f, 1f)
 
     return if (tintArgb != null) {
         val tint = Color(tintArgb)
@@ -134,12 +135,13 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val style = UiTuning.interfaceStyle.collectAsState().value
-    val radiusMult = UiTuning.radius.collectAsState().value
+    val snap = UiTuning.glassSnapshot.collectAsState().value
+    val style = snap.interfaceStyle
+    val radiusMult = snap.radius
     val resolvedRadius = cornerRadius * radiusMult.coerceIn(0.2f, 3f)
     val shape = RoundedCornerShape(resolvedRadius)
-    val tintArgb = UiTuning.glassTint.collectAsState().value
-    val strength = UiTuning.borders.collectAsState().value / 100f
+    val tintArgb = snap.glassTint
+    val strength = snap.borders / 100f
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
 
     val borderStroke = when (style) {

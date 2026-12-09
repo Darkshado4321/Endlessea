@@ -77,7 +77,8 @@ class ExtensionLoader(
         }
 
         val isJsonBundle = looksLikeJson(bytes)
-        val ext = if (isJsonBundle) "json" else "esx"
+        val isJsBundle = !isJsonBundle && looksLikeJs(bytes)
+        val ext = when { isJsonBundle -> "json"; isJsBundle -> "js"; else -> "esx" }
         val tmp = File(storeDir, "download-${digest.take(12)}.$ext").apply {
             parentFile?.mkdirs()
             writeBytes(bytes)
@@ -100,10 +101,12 @@ class ExtensionLoader(
 
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
         val dest = File(destDir, "${manifest.id}.$ext")
+        if (dest.exists()) dest.delete()
         if (!tmp.renameTo(dest)) {
             tmp.copyTo(dest, overwrite = true)
             tmp.delete()
         }
+        if (ext == "esx") dest.setReadOnly()
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
             onSuccess = {
@@ -147,12 +150,17 @@ class ExtensionLoader(
             return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
         }
 
-        val isJson = runCatching { looksLikeJson(src.readBytes()) }.getOrDefault(false)
-        val ext = if (isJson) "json" else "esx"
+        val rawBytes = runCatching { src.readBytes() }.getOrDefault(ByteArray(0))
+        val isJson = looksLikeJson(rawBytes)
+        val isJs = !isJson && (src.extension.equals("js", true) || looksLikeJs(rawBytes))
+        val ext = when { isJson -> "json"; isJs -> "js"; else -> "esx" }
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
         val dest = File(destDir, "${manifest.id}.$ext")
-        runCatching { src.copyTo(dest, overwrite = true) }
-            .getOrElse { return@withContext recordFail(manifest.id, "copie impossible : ${it.javaClass.simpleName}", it) }
+        runCatching {
+            if (dest.exists()) dest.delete()
+            src.copyTo(dest, overwrite = true)
+            if (ext == "esx") dest.setReadOnly()
+        }.getOrElse { return@withContext recordFail(manifest.id, "copie impossible : ${it.javaClass.simpleName}", it) }
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
             onSuccess = {
@@ -200,12 +208,17 @@ class ExtensionLoader(
     /** Re-instantiates a previously installed extension (fast path, no network). */
     fun instantiate(pkgFile: File, manifest: ExtensionManifest, locale: String): EsExtension {
         val httpFacade = HttpFacade(context)
+        if (pkgFile.extension.equals("js", ignoreCase = true)) {
+            return JsProviderEngine(pkgFile.readText(), manifest, httpFacade, settingsProvider(manifest.id))
+        }
         val entry = manifest.entryClass
         if (entry.isNullOrBlank()) {
             val rawRules = readDeclarativeRules(pkgFile)
                 ?: error("declarative provider missing rules JSON for ${manifest.id}")
             return JsonProviderEngine(httpFacade).fromJson(rawRules)
         }
+        // Android 14+ (API 34+) rejects writable dex/apk files in PathClassLoader (Safer DCL).
+        if (pkgFile.canWrite()) pkgFile.setReadOnly()
         val loader = PathClassLoader(pkgFile.absolutePath, EsExtension::class.java.classLoader)
         val clazz = loader.loadClass(entry)
         val ctx = ExtensionContext(httpFacade, File(storeDir, "${manifest.id}/files").apply { mkdirs() }, locale)
@@ -224,6 +237,9 @@ class ExtensionLoader(
     /** Reads `assets/extension.json` (from `.esx`) or declarative JSON manifest (from `.json`). */
     fun inspectPackage(pkg: File): Pair<ExtensionManifest, String?>? {
         if (!pkg.exists()) return null
+        if (pkg.extension.equals("js", true) || runCatching { looksLikeJs(pkg.readBytes()) }.getOrDefault(false)) {
+            return JsProviderEngine.parseManifest(pkg.readText())?.let { it to null }
+        }
         if (pkg.extension.equals("json", true) || runCatching { looksLikeJsonPrefix(pkg) }.getOrDefault(false)) {
             return runCatching {
                 val raw = pkg.readText()

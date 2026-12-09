@@ -69,6 +69,7 @@ fun LibraryScreen(
     }
     var listOrigin by rememberSaveable { mutableStateOf("ALL") }
     var folderCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     var newCategory by remember { mutableStateOf("") }
@@ -177,192 +178,196 @@ fun LibraryScreen(
     }
     val cards = candidates.distinctBy { it.id }.filter { it.title.contains(query, true) }.sortedBy { it.title.lowercase() }
     Column(Modifier.fillMaxSize()) {
-        EndlessSeaTopBar(
-            t(if (tab == 1) "Favoris" else "Bibliothèque"),
-            icon = if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
-            onMenu = { manage = true },
-            menuDescription = t("Gérer mes dossiers et catégories"),
-        )
         GlassCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            cornerRadius = 22.dp,
-            contentPadding = PaddingValues(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            cornerRadius = 24.dp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf("Ma liste", "Favoris", "Hors ligne", "AniList").forEachIndexed { i, label ->
+                    Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            t(if (tab == 1) "Favoris" else "Bibliothèque"),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            t(
+                                when (tab) {
+                                    1 -> "${cards.size} favoris"
+                                    2 -> "Fichiers & téléchargements"
+                                    3 -> "Synchronisation AniList"
+                                    else -> "Votre collection locale et suivie"
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            showSearch = !showSearch
+                            if (!showSearch) query = ""
+                        },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(40.dp).testTag("library_search_toggle"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (showSearch) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = t("Rechercher"),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = { showFilters = true },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(40.dp).testTag("library_filter_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Tune,
+                                contentDescription = t("Filtrer"),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        onClick = { manage = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(34.dp).testTag("library_manage_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = t("Gérer mes dossiers et catégories"),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    listOf(
+                        "Par défaut (${cards.size})",
+                        "Favoris",
+                        "Hors ligne",
+                        "AniList",
+                    ).forEachIndexed { i, label ->
                         val selected = tab == i
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent,
-                                )
-                                .testTag("library_tab_$i")
-                                .clickable { tab = i }
-                                .padding(horizontal = 4.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            onClick = { tab = i },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("library_tab_$i"),
                         ) {
                             Text(
                                 t(label),
                                 maxLines = 1,
                                 softWrap = false,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             )
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
-                    singleLine = true,
-                    placeholder = { Text(t("Rechercher un titre")) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(
-                                onClick = { query = "" },
-                                modifier = Modifier.testTag("library_search_clear"),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = t("Effacer"))
+                if (showSearch) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().testTag("library_search_input"),
+                        singleLine = true,
+                        placeholder = { Text(t("Rechercher un titre")) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { query = "" },
+                                    modifier = Modifier.testTag("library_search_clear"),
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = t("Effacer"))
+                                }
                             }
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                )
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AssistChip(
-                onClick = onOpenDownloads,
-                modifier = Modifier.testTag("library_quick_downloads"),
-                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Téléchargements"), maxLines = 1, softWrap = false) },
-            )
-            AssistChip(
-                onClick = onOpenCalendar,
-                modifier = Modifier.testTag("library_quick_calendar"),
-                leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Calendrier"), maxLines = 1, softWrap = false) },
-            )
-            AssistChip(
-                onClick = onOpenStatistics,
-                modifier = Modifier.testTag("library_quick_stats"),
-                leadingIcon = { Icon(Icons.Default.QueryStats, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Statistiques"), maxLines = 1, softWrap = false) },
-            )
-            AssistChip(
-                onClick = onOpenForYou,
-                modifier = Modifier.testTag("library_quick_foryou"),
-                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Suggestions"), maxLines = 1, softWrap = false) },
-            )
-            AssistChip(
-                onClick = onOpenHistory,
-                modifier = Modifier.testTag("library_quick_history"),
-                leadingIcon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Historique"), maxLines = 1, softWrap = false) },
-            )
-            AssistChip(
-                onClick = { tab = 2; origin = "LOCAL"; viewModel.scanLocal() },
-                modifier = Modifier.testTag("library_quick_local"),
-                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                label = { Text(t("Stockage local"), maxLines = 1, softWrap = false) },
-            )
         }
         if (tab == 3) {
             dev.endlesssea.app.ui.tracking.AniListLibraryPanel(query, onMediaClick, onFindSource)
         } else {
-            if (tab == 0) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("ALL" to "Tout", "ONLINE" to "En ligne", "OFFLINE" to "Hors ligne", "LOCAL" to "Locaux").forEach { (id, label) ->
-                        FilterChip(
-                            selected = listOrigin == id,
-                            onClick = { listOrigin = id; if (id == "LOCAL" || id == "OFFLINE") viewModel.scanLocal() },
-                            modifier = Modifier.testTag("library_origin_$id"),
-                            label = { Text(t(label), maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${cards.size} ${t("titres")}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                if (tab == 0 || tab == 2) {
-                    IconButton(onClick = { showFilters = true }, modifier = Modifier.testTag("library_filter_button")) {
-                        Icon(Icons.Default.Tune, contentDescription = t("Filtrer"))
-                    }
-                }
-                if (tab == 2 || listOrigin == "LOCAL") {
-                    IconButton(
-                        onClick = { viewModel.scanLocal() },
-                        enabled = !state.localScanning,
-                        modifier = Modifier.testTag("library_refresh_button"),
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = t("Actualiser les fichiers"))
-                    }
-                }
-            }
             if ((tab == 2 || (tab == 0 && state.localScanning)) && state.localScanning) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             }
             if (cards.isEmpty()) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(24.dp),
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        Text(
+                            "(─‿─)",
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(Modifier.height(10.dp))
                         Text(
                             t(
                                 when {
                                     query.isNotBlank() -> "Aucun résultat"
                                     tab == 1 -> "Aucun favori pour le moment"
-                                    tab == 2 -> "Vos vidéos, réunies par titre"
-                                    else -> "Votre liste commence ici"
+                                    tab == 2 -> "Aucun fichier hors-ligne"
+                                    else -> "Votre bibliothèque est vide"
                                 },
                             ),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            t(
-                                when (tab) {
-                                    1 -> "Appuyez sur le cœur depuis une fiche pour retrouver vos titres favoris ici."
-                                    2 -> "Ajoutez un dossier ou téléchargez des épisodes depuis une fiche."
-                                    else -> "Ajoutez des titres à votre liste depuis leur fiche ou fusionnez vos dossiers locaux."
-                                },
-                            ),
-                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                         if (tab == 2 || listOrigin == "LOCAL") {
-                            Button(
+                            OutlinedButton(
                                 onClick = { picker.launch(null) },
-                                modifier = Modifier.padding(top = 16.dp).testTag("library_add_folder_button"),
+                                modifier = Modifier.padding(top = 4.dp).testTag("library_add_folder_button"),
                             ) {
                                 Text(t("Ajouter un dossier"))
                             }

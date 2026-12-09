@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.local
 
+import dev.endlesssea.app.ui.common.safeLaunch
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
@@ -40,7 +42,7 @@ internal class LocalSourceMatchViewModel @Inject constructor(
     fun search(query: String) {
         if (query.isBlank()) return
         request?.cancel()
-        request = viewModelScope.launch {
+        request = safeLaunch {
             _state.value = LocalSourceMatchState(busy = true)
             try {
                 val hits = withTimeout(45_000) { withContext(Dispatchers.IO) {
@@ -70,7 +72,7 @@ internal class LocalSourceMatchViewModel @Inject constructor(
 
     fun preview(hit: LocalSourceHit) {
         request?.cancel()
-        request = viewModelScope.launch {
+        request = safeLaunch {
             _state.value = _state.value.copy(busy = true, preview = null, message = null)
             try {
                 val details = withTimeout(30_000) { withContext(Dispatchers.IO) { registry.instance(hit.source).load(hit.item.url) } }
@@ -94,7 +96,7 @@ internal class LocalSourceMatchViewModel @Inject constructor(
         if (_state.value.busy) return
         val preview = _state.value.preview ?: return
         val pairs = if (importEpisodes) pairs(preview, files, fallbackSeason) else emptyList()
-        request = viewModelScope.launch {
+        request = safeLaunch {
             _state.value = _state.value.copy(busy = true, message = null)
             try {
                 val details = preview.details
