@@ -285,6 +285,21 @@ class ExtensionLoader(
         }.getOrNull()
     }
 
+    /**
+     * Reconnaît un script de provider : le fichier commence par du texte et porte
+     * la ligne de manifeste `// @manifest { ... }` attendue par le moteur JavaScript.
+     * On se limite au début du fichier pour ne pas lire un paquet entier.
+     */
+    private fun looksLikeJs(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        val head = bytes.take(8 * 1024).toByteArray()
+        if (head.any { it == 0.toByte() }) return false            // binaire (.esx = zip)
+        val text = runCatching { String(head, Charsets.UTF_8) }.getOrNull() ?: return false
+        val trimmed = text.trimStart()
+        if (trimmed.startsWith("{") || trimmed.startsWith("PK")) return false
+        return JS_MANIFEST_MARKER.containsMatchIn(text)
+    }
+
     private fun looksLikeJson(bytes: ByteArray): Boolean {
         for (b in bytes) {
             val ch = b.toInt().toChar()
@@ -384,6 +399,9 @@ class ExtensionLoader(
     }
 
     companion object {
+        /** Ligne de manifeste obligatoire en tête d'un script de provider. */
+        private val JS_MANIFEST_MARKER = Regex("""^\s*//\s*@manifest\s+\{""", RegexOption.MULTILINE)
+
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 

@@ -19,11 +19,13 @@ import dev.endlesssea.extensions.api.model.MediaStatus
 import dev.endlesssea.extensions.api.model.MediaType
 import dev.endlesssea.extensions.api.model.PagedResult
 import dev.endlesssea.extensions.api.model.Quality
+import dev.endlesssea.extensions.api.model.Season
 import dev.endlesssea.extensions.api.model.SearchItem
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.SubtitleFormat
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
+import dev.endlesssea.extensions.api.permission.ExtensionPermission
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,13 +67,16 @@ class JsProviderEngine(
         id = manifest.id,
         name = manifest.name,
         version = manifest.version,
-        versionName = manifest.versionName,
+        apiVersion = manifest.apiVersion,
         languages = manifest.languages,
         types = manifest.types.mapNotNull { raw ->
             runCatching { MediaType.valueOf(raw.uppercase()) }.getOrNull()
-        }.ifEmpty { listOf(MediaType.ANIME) },
-        iconUrl = manifest.iconUrl,
+        }.toSet().ifEmpty { setOf(MediaType.ANIME) },
+        permissions = manifest.permissions.mapNotNull { raw ->
+            runCatching { ExtensionPermission.valueOf(raw.uppercase()) }.getOrNull()
+        }.toSet(),
         nsfw = manifest.nsfw,
+        iconUrl = manifest.iconUrl,
     )
 
     override suspend fun categories(): List<HomeCategory> {
@@ -79,14 +84,18 @@ class JsProviderEngine(
         val arr = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
         return arr.mapNotNull { el ->
             val obj = el.jsonObject
-            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: id
-            HomeCategory(id = id, name = name)
+            val key = obj["key"]?.jsonPrimitive?.contentOrNull
+                ?: obj["id"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapNotNull null
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull
+                ?: obj["name"]?.jsonPrimitive?.contentOrNull
+                ?: key
+            HomeCategory(key = key, title = title)
         }
     }
 
     override suspend fun getMainPage(request: MainPageRequest): PagedResult<SearchItem> {
-        val cat = jsonQuote(request.categoryId)
+        val cat = jsonQuote(request.category)
         val raw = evalAsyncJson("typeof getMainPage === 'function' ? await getMainPage(${request.page}, $cat) : {}", "{}")
         return parsePagedSearch(raw, request.page)
     }
@@ -102,19 +111,29 @@ class JsProviderEngine(
         val raw = evalAsyncJson("typeof load === 'function' ? await load($u) : {}", "{}")
         val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
         val episodes = obj["episodes"]?.jsonArray?.mapIndexedNotNull { idx, epEl ->
-            val e = epEl.jsonObject
-            val epId = e["id"]?.jsonPrimitive?.contentOrNull ?: e["url"]?.jsonPrimitive?.contentOrNull ?: "ep-$idx"
+            val e = runCatching { epEl.jsonObject }.getOrNull() ?: return@mapIndexedNotNull null
+            val payload = e["data"]?.jsonPrimitive?.contentOrNull
+                ?: e["url"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapIndexedNotNull null
             Episode(
-                id = epId,
+                id = e["id"]?.jsonPrimitive?.contentOrNull ?: payload,
                 number = e["number"]?.jsonPrimitive?.floatOrNull ?: (idx + 1).toFloat(),
                 season = e["season"]?.jsonPrimitive?.intOrNull,
                 title = e["title"]?.jsonPrimitive?.contentOrNull,
                 thumbnailUrl = e["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
-                data = e["data"]?.jsonPrimitive?.contentOrNull ?: e["url"]?.jsonPrimitive?.contentOrNull,
+                data = payload,
             )
         }.orEmpty()
+        // L'API expose les épisodes par saison : on regroupe sur le champ `season`
+        // (absent = saison 1) pour que la fiche affiche un sélecteur cohérent.
+        val seasons = episodes
+            .groupBy { it.season ?: 1 }
+            .toSortedMap()
+            .map { (number, eps) -> Season(number = number, episodes = eps.sortedBy { it.number }) }
+        val detailsUrl = obj["url"]?.jsonPrimitive?.contentOrNull ?: url
         return MediaDetails(
-            url = obj["url"]?.jsonPrimitive?.contentOrNull ?: url,
+            id = obj["id"]?.jsonPrimitive?.contentOrNull ?: detailsUrl,
+            url = detailsUrl,
             title = obj["title"]?.jsonPrimitive?.contentOrNull ?: manifest.name,
             posterUrl = obj["posterUrl"]?.jsonPrimitive?.contentOrNull,
             bannerUrl = obj["bannerUrl"]?.jsonPrimitive?.contentOrNull,
@@ -127,7 +146,8 @@ class JsProviderEngine(
                 runCatching { MediaType.valueOf(t.uppercase()) }.getOrNull()
             } ?: info.types.firstOrNull() ?: MediaType.ANIME,
             year = obj["year"]?.jsonPrimitive?.intOrNull,
-            episodes = episodes,
+            episodeCount = episodes.size.takeIf { it > 0 },
+            seasons = seasons,
         )
     }
 
@@ -135,7 +155,7 @@ class JsProviderEngine(
         val payload = JsonObject(
             mapOf(
                 "episodeId" to JsonPrimitive(data.episode.id),
-                "data" to JsonPrimitive(data.episode.data ?: data.episode.id),
+                "data" to JsonPrimitive(data.episode.data),
                 "number" to JsonPrimitive(data.episode.number),
                 "season" to JsonPrimitive(data.episode.season ?: 1),
                 "mediaId" to JsonPrimitive(data.mediaId),
@@ -193,8 +213,10 @@ class JsProviderEngine(
             val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val title = o["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             SearchItem(
+                id = o["id"]?.jsonPrimitive?.contentOrNull ?: url,
                 url = url,
                 title = title,
+                year = o["year"]?.jsonPrimitive?.intOrNull,
                 posterUrl = o["posterUrl"]?.jsonPrimitive?.contentOrNull,
                 type = o["type"]?.jsonPrimitive?.contentOrNull?.let { t ->
                     runCatching { MediaType.valueOf(t.uppercase()) }.getOrNull()
@@ -220,25 +242,26 @@ class JsProviderEngine(
             asyncFunction("get") { args ->
                 val reqUrl = args.getOrNull(0)?.toString().orEmpty()
                 val hdrs = parseHeadersJson(args.getOrNull(1)?.toString())
-                http.execute(EsRequest(url = reqUrl, method = "GET", headers = hdrs)).body
+                http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.GET, headers = hdrs)).body
             }
             asyncFunction("post") { args ->
                 val reqUrl = args.getOrNull(0)?.toString().orEmpty()
                 val body = args.getOrNull(1)?.toString()
                 val hdrs = parseHeadersJson(args.getOrNull(2)?.toString())
-                http.execute(EsRequest(url = reqUrl, method = "POST", headers = hdrs, body = body)).body
+                http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.POST, headers = hdrs, body = body?.toByteArray())).body
             }
             asyncFunction("request") { args ->
-                val method = args.getOrNull(0)?.toString()?.uppercase() ?: "GET"
+                val method = runCatching {
+                    EsRequest.Method.valueOf(args.getOrNull(0)?.toString()?.uppercase().orEmpty())
+                }.getOrDefault(EsRequest.Method.GET)
                 val reqUrl = args.getOrNull(1)?.toString().orEmpty()
                 val body = args.getOrNull(2)?.toString()
                 val hdrs = parseHeadersJson(args.getOrNull(3)?.toString())
-                http.execute(EsRequest(url = reqUrl, method = method, headers = hdrs, body = body)).body
+                http.execute(EsRequest(url = reqUrl, method = method, headers = hdrs, body = body?.toByteArray())).body
             }
         }
         val settingsJson = JsonObject(settings.mapValues { JsonPrimitive(it.value) }).toString()
-        qjs.evaluate<Any?>("globalThis.__settings = $settingsJson;
-$scriptSource")
+        qjs.evaluate<Any?>("globalThis.__settings = $settingsJson;\n" + scriptSource)
         quickJs = qjs
         return qjs
     }
