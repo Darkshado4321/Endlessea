@@ -29,6 +29,12 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            // Les trois schemas sont actives : certains installateurs
+            // d'appareils refusent un paquet signe uniquement avec le schema
+            // moderne, meme lorsque la version d'Android l'accepte.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
     buildTypes {
