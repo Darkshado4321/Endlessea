@@ -29,4 +29,4 @@ jobs:
           api-level: 29
           arch: x86_64
           target: google_apis
-          script: ./gradlew :player:connectedDebugAndroidTest :downloader:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace
+          script: ./gradlew :extensions-loader:connectedDebugAndroidTest :player:connectedDebugAndroidTest :downloader:connectedDebugAndroidTest :app:connectedDebugAndroidTest --stacktrace

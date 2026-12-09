@@ -11,6 +11,9 @@ android {
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
+        // Le moteur de providers repose sur une bibliotheque native : son test
+        // d'execution tourne sur appareil, pas sur la machine de compilation.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
@@ -45,4 +48,10 @@ dependencies {
     testImplementation(libs.test.truth)
     testImplementation(libs.test.kotlinx.coroutines)
     testImplementation(libs.squareup.mockwebserver)
+
+    androidTestImplementation(libs.test.junit)
+    androidTestImplementation(libs.test.truth)
+    androidTestImplementation(libs.test.kotlinx.coroutines)
+    androidTestImplementation(libs.squareup.mockwebserver)
+    androidTestImplementation(libs.androidx.test.runner)
 }
