@@ -8,7 +8,7 @@
 
 [![Android CI](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml/badge.svg)](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml)
 
-Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3.0 • version du code **2.0.1**
+Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3.0 • version du code **2.0.2**
 
 </div>
 
@@ -204,7 +204,7 @@ cd endlesssea
 ./gradlew :app:assembleDebug
 ```
 
-Version du code : **2.0.1** (versionCode 101) — APK de débogage :
+Version du code : **2.0.2** (versionCode 102) — APK de débogage :
 `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### License
