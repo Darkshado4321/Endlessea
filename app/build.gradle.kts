@@ -38,6 +38,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            // Meme clef que le deboguage : distribution hors magasin, la clef
+            // n'est pas un secret et garantit des mises a jour par dessus.
+            signingConfig = signingConfigs.getByName("debugConfig")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
