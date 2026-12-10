@@ -44,10 +44,13 @@ const ES = (function () {
      */
     async get(url, referer, extra) {
       const res = await this.getFull(url, referer, extra);
-      if (res.code && (res.code < 200 || res.code >= 300)) {
-        log("HTTP " + res.code + " sur " + url);
-      }
-      return res.body || "";
+      const body = res.body || "";
+      // Trace SYSTEMATIQUE : un 403 Cloudflare rend desormais un corps au lieu
+      // de lever, donc un catalogue vide ressemble a un succes. Sans le code
+      // et la taille recue, impossible de distinguer un blocage reseau d'un
+      // selecteur mort. console.log est route vers Diagnostics depuis 2.0.4.
+      log("GET " + (res.code || 0) + " " + body.length + "o " + url);
+      return body;
     },
 
     /** Reponse complete { code, finalUrl, headers, body }. */

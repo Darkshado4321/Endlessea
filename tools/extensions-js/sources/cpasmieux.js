@@ -1,4 +1,4 @@
-// @manifest {"id":"dev.endlesssea.ext.cpasmieux","name":"CpasMieux","version":12,"versionName":"1.6.1","apiVersion":1,"languages":["fr"],"types":["MOVIE","SERIES","ANIME"],"permissions":["INTERNET","DOWNLOAD","WEBVIEW"],"author":{"name":"Darkshado4321","url":"https://github.com/Darkshado4321/endlesssea-extensions"},"description":{"fr":"Films, series et animes en streaming VF et VOSTFR depuis CpasMieux","en":"Movies, series and anime in French from CpasMieux"},"nsfw":false,"iconUrl":"https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/icons/cpasmieux.png","sourceUrl":"https://www.cpasmieux.is"}
+// @manifest {"id":"dev.endlesssea.ext.cpasmieux","name":"CpasMieux","version":13,"versionName":"1.6.2","apiVersion":1,"languages":["fr"],"types":["MOVIE","SERIES","ANIME"],"permissions":["INTERNET","DOWNLOAD","WEBVIEW"],"author":{"name":"Darkshado4321","url":"https://github.com/Darkshado4321/endlesssea-extensions"},"description":{"fr":"Films, series et animes en streaming VF et VOSTFR depuis CpasMieux","en":"Movies, series and anime in French from CpasMieux"},"nsfw":false,"iconUrl":"https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/icons/cpasmieux.png","sourceUrl":"https://www.cpasmieux.is"}
 
 // =====================================================================
 // CpasMieux — portage en script de CpasMieuxExtension.kt
@@ -89,6 +89,12 @@ async function getMainPage(page, category) {
 
   const body = await ES.http.get(url, BASE + "/");
   const items = parseCards(body, category === "series");
+  ES.log("catalogue " + category + " : " + items.length + " fiche(s) pour " + body.length + "o");
+  if (items.length === 0) {
+    // Echantillon du debut de page : distingue un ecran Cloudflare, une
+    // redirection de domaine et un changement de gabarit du site.
+    ES.log("page inattendue : " + body.slice(0, 180).replace(/\s+/g, " "));
+  }
   return { items: items, page: p, hasNextPage: items.length >= 12 };
 }
 
