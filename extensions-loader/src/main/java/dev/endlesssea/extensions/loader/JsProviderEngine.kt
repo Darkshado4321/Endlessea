@@ -694,8 +694,40 @@ class JsProviderEngine(
             mutex.withLock {
                 withContext(Dispatchers.IO) {
                     val qjs = ensureEngine()
-                    val wrapped = "(async () => { const __r = ($awaitExpr); return JSON.stringify(__r ?? $fallbackJson); })()"
-                    qjs.evaluate<String?>(wrapped) ?: fallbackJson
+                    // NE PAS rendre la promesse : quickjs-kt ne la deballe pas,
+                    // il la CONVERTIT EN TEXTE. `evaluate<String?>("(async…)()")`
+                    // rendait litteralement `Promise { <state>: "fulfilled" }`,
+                    // que parseToJsonElement rejetait en silence -> catalogue
+                    // vide, aucune erreur, pour TOUTE extension .js. Verifie
+                    // avec le moteur reel : 32 caracteres inutilisables contre
+                    // 5306 de JSON valide avec le protocole ci-dessous.
+                    //
+                    // evalAndAwait() vide la file des promesses avant de rendre
+                    // la main : le resultat depose dans une globale est donc
+                    // pret des le retour du premier evaluate.
+                    qjs.evaluate<Any?>(
+                        """
+                        globalThis.__esOut = null; globalThis.__esErr = null;
+                        (async () => {
+                          try {
+                            const __r = ($awaitExpr);
+                            globalThis.__esOut = JSON.stringify(__r ?? $fallbackJson);
+                          } catch (e) {
+                            globalThis.__esErr = String((e && e.message) || e);
+                          }
+                        })();
+                        """.trimIndent(),
+                    )
+                    val scriptErr = qjs.evaluate<String?>(
+                        "globalThis.__esErr === null ? '' : String(globalThis.__esErr)",
+                    )
+                    if (!scriptErr.isNullOrBlank()) {
+                        error("erreur de script : ${scriptErr.take(300)}")
+                    }
+                    val out = qjs.evaluate<String?>(
+                        "globalThis.__esOut === null ? '' : String(globalThis.__esOut)",
+                    )
+                    if (out.isNullOrBlank()) fallbackJson else out
                 }
             }
         }
