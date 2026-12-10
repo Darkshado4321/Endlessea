@@ -201,6 +201,62 @@ class EsPlayer(
 
     /** Playback generation that reached STATE_ENDED, used to advance a queue exactly once. */
     val playbackEnded: SharedFlow<Long> = _playbackEnded.asSharedFlow()
+
+    // --- Filet de securite des effets GPU -----------------------------------
+    // La chaine d'effets (filtres, Anime4K, upscale) passe par OpenGL. Selon le
+    // decodeur et le pilote de l'appareil, elle peut echouer *silencieusement* :
+    // la lecture avance, le son sort, mais aucune image n'arrive -> ecran noir
+    // ou image figee. L'utilisateur n'avait d'autre recours que de remettre
+    // chaque reglage a sa valeur d'origine. On detecte le cas et on retire les
+    // effets tout seuls.
+    private val _videoEffectsDropped = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Emis quand les effets GPU ont du etre retires d'office. Porte le motif. */
+    val videoEffectsDropped: SharedFlow<String> = _videoEffectsDropped.asSharedFlow()
+
+    private var effectsArmedAtMs = 0L
+    private var framesSeenSinceEffects = false
+    private var effectsFallbackDone = false
+    private val effectsWatchdog = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Delai laisse a la chaine GL pour produire sa premiere image. */
+    private val EFFECTS_WATCHDOG_MS = 6_000L
+
+    /** Codes d'erreur qui designent la chaine d'effets, pas la source video. */
+    private fun isVideoEffectsError(code: Int): Boolean = code in setOf(
+        androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+        androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+    )
+
+    /** Retire la chaine GL et relance, en gardant la position. */
+    private fun dropVideoEffects(reason: String) {
+        if (!videoEffectsEnabled || effectsFallbackDone) return
+        effectsFallbackDone = true
+        videoEffectsEnabled = false
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        runCatching { player.setVideoEffects(emptyList()) }
+        _stats.value = _stats.value.copy(gpuEffectsActive = false)
+        runCatching {
+            player.prepare()
+            if (player.isCurrentMediaItemSeekable) player.seekTo(pos)
+        }
+        dev.endlesssea.core.diag.EsLog.e(
+            "Player", "EsPlayer", "VIDEO_EFFECTS_FALLBACK", reason, recoverable = true,
+        )
+        _videoEffectsDropped.tryEmit(reason)
+    }
+
+    /**
+     * Appele peu apres l'activation des effets. Si la lecture tourne mais
+     * qu'aucune image n'est parvenue a l'ecran, la chaine GL est en cause.
+     */
+    private fun checkEffectsProducedFrames() {
+        if (!videoEffectsEnabled || framesSeenSinceEffects || effectsFallbackDone) return
+        if (effectsArmedAtMs == 0L) return
+        if (android.os.SystemClock.elapsedRealtime() - effectsArmedAtMs < EFFECTS_WATCHDOG_MS) return
+        if (player.playbackState != Player.STATE_READY || !player.playWhenReady) return
+        dropVideoEffects("aucune image rendue apres activation des effets")
+    }
     val currentPlaybackGeneration: Long get() = playbackGeneration
 
     private val relativeSeekTarget = RelativeSeekTarget()
@@ -225,8 +281,19 @@ class EsPlayer(
                     _playbackEnded.tryEmit(playbackGeneration)
                 }
             }
+            override fun onRenderedFirstFrame() {
+                // Une image est bien arrivee a l'ecran : la chaine GL tient.
+                framesSeenSinceEffects = true
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 publishPlaybackIntent()
+                if (videoEffectsEnabled && isVideoEffectsError(error.errorCode)) {
+                    // L'echec vient des effets, pas du flux : on les retire et on
+                    // repart, plutot que de laisser l'utilisateur sur un ecran noir.
+                    dropVideoEffects("effets video refuses par l'appareil (${error.errorCodeName})")
+                    return
+                }
                 dev.endlesssea.core.diag.EsLog.e(
                     "Player", "EsPlayer", error.errorCodeName,
                     (error.message ?: error.cause?.javaClass?.simpleName ?: "")
@@ -804,6 +871,16 @@ class EsPlayer(
         if (enabledChanged || (enabled && targetChanged)) {
             videoEffectsEnabled = enabled
             runCatching { player.setVideoEffects(if (enabled) listOf(liveVideoEffect) else emptyList()) }
+            // Arme le filet : si aucune image n'arrive, on retirera les effets.
+            effectsWatchdog.removeCallbacksAndMessages(null)
+            if (enabled) {
+                effectsArmedAtMs = android.os.SystemClock.elapsedRealtime()
+                framesSeenSinceEffects = false
+                effectsFallbackDone = false
+                effectsWatchdog.postDelayed({ checkEffectsProducedFrames() }, EFFECTS_WATCHDOG_MS + 250L)
+            } else {
+                effectsArmedAtMs = 0L
+            }
             if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
                 if (player.isCurrentMediaItemSeekable) {
                     player.seekTo(player.currentPosition.coerceAtLeast(0L))
@@ -997,6 +1074,7 @@ class EsPlayer(
     )
 
     override fun release() {
+        effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
         audioEffectsController.release()
         player.release()

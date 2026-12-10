@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,8 +44,14 @@ fun EndlessSeaTopBar(
     icon: ImageVector? = null,
     onSearch: (() -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
+    /** Fleche de retour en tete de barre. Remplace l'icone de section. */
+    onBack: (() -> Unit)? = null,
+    /** Acces aux reglages, a droite de la barre. */
+    onSettings: (() -> Unit)? = null,
     searchDescription: String = "Rechercher",
     menuDescription: String = "Menu",
+    backDescription: String = "Retour",
+    settingsDescription: String = "Parametres",
     iconTint: Color? = null,
 ) {
     GlassCard(
@@ -58,7 +66,11 @@ fun EndlessSeaTopBar(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SectionMenuButton(icon)
+            if (onBack != null) {
+                BarIcon(Icons.AutoMirrored.Filled.ArrowBack, backDescription, "top_bar_back", onBack)
+            } else {
+                SectionMenuButton(icon)
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -82,6 +94,9 @@ fun EndlessSeaTopBar(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onSearch != null) {
                     BarIcon(Icons.Filled.Search, searchDescription, "top_bar_search", onSearch)
+                }
+                if (onSettings != null) {
+                    BarIcon(Icons.Filled.Settings, settingsDescription, "top_bar_settings", onSettings)
                 }
                 if (onMenu != null) {
                     BarIcon(Icons.Filled.Menu, menuDescription, "top_bar_menu", onMenu)

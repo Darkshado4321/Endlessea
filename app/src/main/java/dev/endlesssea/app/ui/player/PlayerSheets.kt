@@ -359,6 +359,25 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             }
         }
 
+        // Sortie de secours : un reglage refuse par l'appareil laissait l'ecran
+        // noir ou fige, sans moyen simple de revenir en arriere.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Image noire ou figee ? Tout remettre d'origine.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = { viewModel.resetVideoEffectSettings() },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) { Text("Reinitialiser") }
+        }
+
         SectionLabel("Pipeline de rendu")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(

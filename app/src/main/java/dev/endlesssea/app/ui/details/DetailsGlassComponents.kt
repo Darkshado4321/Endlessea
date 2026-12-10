@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -117,10 +115,10 @@ internal fun DetailsBottomFloatingTabs(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // « Plus » a disparu : son contenu est passe a la suite d'Info.
     val tabs = listOf(
         Triple(0, t("Info"), Pair(Icons.Filled.Info, Icons.Outlined.Info)),
         Triple(1, t("Regarder"), Pair(Icons.Filled.PlayArrow, Icons.Outlined.PlayArrow)),
-        Triple(2, t("Plus"), Pair(Icons.Filled.CollectionsBookmark, Icons.Outlined.CollectionsBookmark)),
     )
     Surface(
         modifier = modifier

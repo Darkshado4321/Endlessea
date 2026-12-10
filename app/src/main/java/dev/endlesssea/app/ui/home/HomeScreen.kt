@@ -28,7 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,12 +92,35 @@ fun HomeScreen(
     }
     val animationsOn = LocalAppMotion.current.loop
 
+    // L'indicateur suivait `state.loading`, vrai aussi pour les chargements de
+    // fond et au tout premier affichage : il surgissait sans qu'on ait tire, et
+    // se figeait par-dessus la barre du haut. Il ne repond plus qu'a un geste
+    // de l'utilisateur, et se place sous la barre d'etat.
+    var pullRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading) pullRequested = false
+    }
+    val refreshState = rememberPullToRefreshState()
+
     PullToRefreshBox(
-        isRefreshing = state.loading,
+        isRefreshing = pullRequested && state.loading,
+        state = refreshState,
         onRefresh = {
+            pullRequested = true
             viewModel.loadLocalRows()
             viewModel.loadRemote()
             viewModel.publishSources()
+        },
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = refreshState,
+                isRefreshing = pullRequested && state.loading,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding(),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
+            )
         },
         modifier = Modifier.fillMaxSize(),
     ) {

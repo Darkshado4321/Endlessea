@@ -481,6 +481,7 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
         val pkg = Uri.decode(entry.arguments?.getString("pkg").orEmpty())
         ExploreScreen(
             initialSource = pkg,
+            onBack = { nav.popBackStack() },
             onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
             onSeeAll = { sourcePkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(sourcePkg)}/${Uri.encode(category)}") },
             onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },

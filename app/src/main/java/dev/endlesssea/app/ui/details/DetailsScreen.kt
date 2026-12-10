@@ -304,22 +304,28 @@ fun DetailsScreen(
                                     onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
                                 )
                             }
+                            // L'onglet « Plus » n'avait pas de raison d'etre a lui
+                            // seul : bandes-annonces, generiques et fichiers de
+                            // l'appareil vivent maintenant a la suite d'Info.
+                            item {
+                                DetailsExtrasTabContent(
+                                    details = state.details,
+                                    extras = extras,
+                                    deviceFiles = state.deviceFiles,
+                                    onPlayTrailer = { url, label -> inAppExtraPlay = url to label },
+                                    onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
+                                    onDownloadThemes = viewModel::enqueueThemeSongs,
+                                    onPlayDeviceFile = { f -> viewModel.playDeviceFile(f, launchPlayer()) },
+                                    onDeleteDeviceFile = { f -> deleteCandidate = f },
+                                )
+                            }
                         }
 
                         1 -> {
-                            item {
-                                WatchSourceHeaderCard(
-                                    sourceName = sourceName,
-                                    isLocal = viewModel.isLocal,
-                                    title = state.details?.title,
-                                    audioLangs = seasonLangs.map { it.first },
-                                    onSearchSources = { state.details?.title?.let(onSearchRelated) },
-                                    onOpenParams = { showParams = true },
-                                    onOpenMetadata = { showMetadata = true },
-                                    onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
-                                )
-                            }
-
+                            // Le bandeau d'extension a ete retire d'ici : il
+                            // repoussait la liste des episodes vers le bas sans
+                            // rien apporter. Ses actions restent dans Info et
+                            // dans les parametres de la fiche.
                             if (state.episodes.isNotEmpty()) {
                                 item {
                                     val seasonMeta = state.details?.seasons.orEmpty().associateBy { it.number }
@@ -447,20 +453,6 @@ fun DetailsScreen(
                             }
                         }
 
-                        else -> {
-                            item {
-                                DetailsExtrasTabContent(
-                                    details = state.details,
-                                    extras = extras,
-                                    deviceFiles = state.deviceFiles,
-                                    onPlayTrailer = { url, label -> inAppExtraPlay = url to label },
-                                    onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
-                                    onDownloadThemes = viewModel::enqueueThemeSongs,
-                                    onPlayDeviceFile = { f -> viewModel.playDeviceFile(f, launchPlayer()) },
-                                    onDeleteDeviceFile = { f -> deleteCandidate = f },
-                                )
-                            }
-                        }
                     }
 
                     state.error?.let { err ->

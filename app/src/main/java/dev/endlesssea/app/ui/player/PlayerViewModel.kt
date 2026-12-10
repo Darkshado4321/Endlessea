@@ -311,6 +311,16 @@ class PlayerViewModel @Inject constructor(
                 rebuildEffects()
             }
         }
+        // Le moteur a du retirer les effets GPU pour sauver la lecture : on
+        // remet les reglages concernes a plat, sinon ils se reappliqueraient au
+        // media suivant et l'ecran redeviendrait noir.
+        safeLaunch {
+            engine.videoEffectsDropped.collect { reason ->
+                resetVideoEffectSettings()
+                showBriefToast("Effets video desactives : votre appareil les a refuses")
+                dev.endlesssea.core.diag.EsLog.e("Player", "PlayerViewModel", "effets retires", reason)
+            }
+        }
         safeLaunch {
             kotlinx.coroutines.flow.combine(
                 prefs.debanding, prefs.debandThreshold, prefs.debandGrain,
@@ -1195,6 +1205,50 @@ class PlayerViewModel @Inject constructor(
     }
     fun setProgressThickness(v: Int) = prefs.setProgressThickness(v)
     fun setProgressRounded(v: Boolean) = prefs.setProgressRounded(v)
+
+    /**
+     * Remet TOUS les reglages d'image a leur valeur d'origine, en un geste.
+     *
+     * C'est la sortie de secours : un reglage video refuse par l'appareil
+     * laissait un ecran noir ou fige, et il fallait retrouver un par un les
+     * reglages touches pour revenir en arriere. Appele automatiquement quand le
+     * moteur retire les effets, et disponible comme bouton dans la feuille
+     * « Image ».
+     */
+    fun resetVideoEffectSettings() {
+        prefs.setVideoScale(1f)
+        prefs.setVideoSharpen(0f)
+        prefs.setVideoEnhance("none")
+        prefs.setVideoAdvanced(1f, 1f, 0f, 0f)
+        prefs.setUpscaleTarget(0)
+        prefs.setDebanding("off")
+        prefs.setEnableHdrToys(false)
+        prefs.setBoostSdrToHdr(false)
+        prefs.setInverseToneMapping(false)
+        prefs.setMpvSharpen(0f)
+        prefs.extra.setAnime4kMode("off")
+        prefs.extra.setShaderPreset("none")
+        prefs.extra.setPostProcessingFx("none")
+        prefs.extra.setColorFilterPreset(dev.endlesssea.player.ColorFilterPreset.NATURAL.id)
+        prefs.extra.setColorBrightness(0f)
+        prefs.extra.setColorContrast(1f)
+        prefs.extra.setColorSaturation(0f)
+        prefs.extra.setColorGamma(1f)
+        prefs.extra.setColorTemperature(0f)
+        prefs.extra.setColorHue(0f)
+        prefs.extra.setColorSharpness(0f)
+        prefs.extra.setFxBloom(0f)
+        prefs.extra.setFxScanlines(0f)
+        prefs.extra.setFxVignette(0f)
+        prefs.extra.setFlowEnabled(false)
+        _uiState.value = _uiState.value.copy(
+            videoScale = 1f, videoSharpen = 0f, enhance = "none",
+            filterContrast = 1f, filterGamma = 1f, filterSharp = 0f, filterTemp = 0f,
+            filterBrightness = 0f, filterSaturation = 0f, filterHue = 0f,
+        )
+        appliedEffectSettings = null
+        rebuildEffects()
+    }
 
     /** §rendu-vidéo : "texture" (filtres/CAS) ou "surface" (perf/HDR natif). */
     val videoRender: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.videoRender

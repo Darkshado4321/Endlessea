@@ -37,6 +37,7 @@ fun ExploreScreen(
     onSeeAll: (String, String) -> Unit,
     onOpenAgenda: (String) -> Unit = {},
     initialSource: String = "ALL",
+    onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenExtensions: (() -> Unit)? = null,
     onOpenTrackers: (() -> Unit)? = null,
@@ -80,12 +81,27 @@ fun ExploreScreen(
     val menu = LocalSectionMenu.current
     Column(Modifier.fillMaxSize()) {
         if (discoveryCatalogMode) {
+            // Avant, le retour n'existait que lorsqu'on etait entre par le hub
+            // (initialSource == "ALL") : ouvert directement sur une extension,
+            // l'ecran etait sans issue et sans acces aux reglages.
+            val leaveCatalog: () -> Unit = {
+                if (initialSource == "ALL") {
+                    discoveryCatalogMode = false
+                    source = "ALL"
+                } else {
+                    onBack()
+                }
+            }
             EndlessSeaTopBar(
                 state.extensions.firstOrNull { it.first == source }?.second ?: t("Explorer"),
                 icon = Icons.Default.Explore,
-                onMenu = if (initialSource == "ALL") { { discoveryCatalogMode = false; source = "ALL" } } else null,
-                menuDescription = t("Retour au hub Explorer"),
+                onBack = leaveCatalog,
+                onSettings = onOpenSettings,
+                backDescription = t("Retour"),
+                settingsDescription = t("Parametres de l'extension"),
             )
+            // Le geste retour du systeme doit faire la meme chose.
+            androidx.activity.compose.BackHandler(onBack = leaveCatalog)
         }
         PullToRefreshBox(
             isRefreshing = state.loading,
