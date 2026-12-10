@@ -5,7 +5,11 @@ import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.EsResponse
 import dev.endlesssea.extensions.api.ExtensionHttpClient
 import dev.endlesssea.extensions.api.model.FilterSet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -14,6 +18,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class JsProviderExecutionTest {
 
     private lateinit var server: MockWebServer
@@ -71,12 +76,16 @@ class JsProviderExecutionTest {
         val manifest = requireNotNull(JsProviderEngine.parseManifest(script))
         val engine = JsProviderEngine(script, manifest, httpFacade)
         try {
-            val first = engine.search("frieren", 1, FilterSet())
-            assertThat(first.items).hasSize(1)
-            assertThat(first.items[0].title).isEqualTo("Frieren")
+            withContext(Dispatchers.Default.limitedParallelism(1)) {
+                withTimeout(30_000L) {
+                    val first = engine.search("frieren", 1, FilterSet())
+                    assertThat(first.items).hasSize(1)
+                    assertThat(first.items[0].title).isEqualTo("Frieren")
 
-            val second = engine.search("frieren", 2, FilterSet())
-            assertThat(second.items[0].title).isEqualTo("Cached #2")
+                    val second = engine.search("frieren", 2, FilterSet())
+                    assertThat(second.items[0].title).isEqualTo("Cached #2")
+                }
+            }
         } finally {
             engine.close()
         }

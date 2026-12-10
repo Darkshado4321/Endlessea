@@ -236,6 +236,7 @@ class NextEpisodePreloader @Inject constructor(
         val numStr = ep.number.let { n ->
             if (n % 1f == 0f) n.toInt().toString() else n.toString()
         }
-        return if (ep.season != null && ep.season!! > 0) "S${ep.season} E$numStr" else "Ép. $numStr"
+        val seasonNum = ep.season
+        return if (seasonNum != null && seasonNum > 0) "S$seasonNum E$numStr" else "Ép. $numStr"
     }
 }

@@ -147,4 +147,107 @@ class BuiltInExtractorsTest {
         assertThat(links.single().url).isEqualTo("https://override.cdn.example/1080.m3u8")
         assertThat(links.single().server).isEqualTo("JsOverride")
     }
+
+    @Test
+    fun allNineteenBuiltInExtractors_registerAndResolveMixdropStreamWishPixeldrain(): Unit = runBlocking {
+        val http = fakeHttp { req ->
+            when {
+                "mixdrop.ag" in req.url -> EsResponse(
+                    200,
+                    """<script>MDCore.wurl="//s1.mixdrop.ag/v/movie.mp4?token=1";</script>""",
+                    emptyMap(),
+                    req.url,
+                )
+                "streamwish.to" in req.url -> EsResponse(
+                    200,
+                    """<script>sources:[{file:"https://cdn.wish.example/master.m3u8"}]</script>""",
+                    emptyMap(),
+                    req.url,
+                )
+                else -> EsResponse(404, "", emptyMap(), req.url)
+            }
+        }
+        val all = BuiltInExtractors.all(http)
+        assertThat(all).hasSize(30)
+
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { emptyList() },
+            fallbackExtractorsProvider = {
+                all.map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
+            },
+        )
+        assertThat(registry.resolveEmbed("https://mixdrop.ag/f/xyz123").single().url)
+            .isEqualTo("https://s1.mixdrop.ag/v/movie.mp4?token=1")
+        assertThat(registry.resolveEmbed("https://streamwish.to/e/abc").single().url)
+            .isEqualTo("https://cdn.wish.example/master.m3u8")
+        assertThat(registry.resolveEmbed("https://pixeldrain.com/u/FileID99").single().url)
+            .isEqualTo("https://pixeldrain.com/api/file/FileID99?download")
+    }
+
+    @Test
+    fun extendedRegionalAndSocialHosts_resolveVkDailymotionRutubeMailRuMyVi(): Unit = runBlocking {
+        val http = fakeHttp { req ->
+            when {
+                "vk.com/video_ext" in req.url -> EsResponse(
+                    200,
+                    """{"hls":"https:\/\/vkvd.example\/master.m3u8","url720":"https:\/\/vkvd.example\/720.mp4"}""",
+                    emptyMap(),
+                    req.url,
+                )
+                "dailymotion.com/player/metadata/video/" in req.url -> EsResponse(
+                    200,
+                    """{"qualities":{"auto":[{"type":"application/x-mpegURL","url":"https://dm.example/master.m3u8"}]}}""",
+                    emptyMap(),
+                    req.url,
+                )
+                "rutube.ru/api/play/options/" in req.url -> EsResponse(
+                    200,
+                    """{"video_balancer":{"m3u8":"https://rt.example/playlist.m3u8"}}""",
+                    emptyMap(),
+                    req.url,
+                )
+                "myvi.ru/embed" in req.url -> EsResponse(
+                    200,
+                    """<script>PlayerLoader.Create("?v=https%3A%2F%2Fmyvi-cdn.example%2Fvideo.mp4\u0026t=1");</script>""",
+                    emptyMap(),
+                    req.url,
+                )
+                "my.mail.ru/video" in req.url -> EsResponse(
+                    200,
+                    """<script>{"metadataUrl":"https:\/\/my.mail.ru\/meta\/42.json"}</script>""",
+                    emptyMap(),
+                    req.url,
+                )
+                "my.mail.ru/meta/42.json" in req.url -> EsResponse(
+                    200,
+                    """{"videos":[{"url":"https://mailcdn.example/720.mp4","key":"720p"}]}""",
+                    emptyMap(),
+                    req.url,
+                )
+                else -> EsResponse(404, "", emptyMap(), req.url)
+            }
+        }
+
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { emptyList() },
+            fallbackExtractorsProvider = {
+                BuiltInExtractors.all(http).map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
+            },
+        )
+
+        val vkLinks = registry.resolveEmbed("https://vk.com/video_ext.php?oid=1&id=2")
+        assertThat(vkLinks.map { it.url }).containsExactly(
+            "https://vkvd.example/master.m3u8",
+            "https://vkvd.example/720.mp4",
+        )
+        assertThat(registry.resolveEmbed("https://www.dailymotion.com/video/x8abcde").single().url)
+            .isEqualTo("https://dm.example/master.m3u8")
+        assertThat(registry.resolveEmbed("https://rutube.ru/play/embed/abc123").single().url)
+            .isEqualTo("https://rt.example/playlist.m3u8")
+        assertThat(registry.resolveEmbed("https://myvi.ru/embed/123").single().url)
+            .isEqualTo("https://myvi-cdn.example/video.mp4")
+        val mail = registry.resolveEmbed("https://my.mail.ru/video/embed/42").single()
+        assertThat(mail.url).isEqualTo("https://mailcdn.example/720.mp4")
+        assertThat(mail.quality).isEqualTo(Quality.Q720)
+    }
 }

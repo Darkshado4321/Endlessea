@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -109,17 +110,19 @@ class SourceHealthMonitor @Inject constructor(
         val row = extensionDao.byId(pkg)
         val name = row?.name ?: pkg
         val prev = _reports.value[pkg]
-        _reports.value = _reports.value + (
-            pkg to SourceHealthReport(
-                pkg = pkg,
-                name = name,
-                status = SourceHealthStatus.CHECKING,
-                detail = "Vérification recherche & liens…",
-                lastLinksProbeAtMs = prev?.lastLinksProbeAtMs ?: 0L,
-            )
-        )
+        _reports.update {
+            it + (
+                pkg to SourceHealthReport(
+                    pkg = pkg,
+                    name = name,
+                    status = SourceHealthStatus.CHECKING,
+                    detail = "Vérification recherche & liens…",
+                    lastLinksProbeAtMs = prev?.lastLinksProbeAtMs ?: 0L,
+                )
+                )
+        }
         val report = probeSource(pkg, name, prev = prev, forceLinksProbe = true)
-        _reports.value = _reports.value + (pkg to report)
+        _reports.update { it + (pkg to report) }
         persistReports(_reports.value)
         report
     }
@@ -160,7 +163,7 @@ class SourceHealthMonitor @Inject constructor(
                             forceLinksProbe = forceLinksProbe,
                             nowMs = nowMs,
                         )
-                        _reports.value = _reports.value + (ext.pkg to report)
+                        _reports.update { it + (ext.pkg to report) }
                     }
                 }
             }.awaitAll()
@@ -210,7 +213,22 @@ class SourceHealthMonitor @Inject constructor(
 
                 val items = searchItems.ifEmpty { catalogItems }
                 if (items.isEmpty()) {
+                    val sharedExt = runCatching { ext.extractors() }.getOrDefault(emptyList())
                     val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                    if (sharedExt.isNotEmpty()) {
+                        return@withTimeout SourceHealthReport(
+                            pkg = pkg,
+                            name = name,
+                            status = SourceHealthStatus.HEALTHY,
+                            latencyMs = elapsed,
+                            catalogItems = 0,
+                            searchOk = true,
+                            linksCount = sharedExt.size,
+                            detail = "${sharedExt.size} extracteur(s) partagé(s)",
+                            checkedAtMs = nowMs,
+                            lastLinksProbeAtMs = nowMs,
+                        )
+                    }
                     EsLog.e(
                         "SourceHealth",
                         pkg,

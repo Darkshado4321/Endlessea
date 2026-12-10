@@ -52,7 +52,7 @@ object BuiltInExtractors {
         VidozaExtractor(http),
         OkRuExtractor(http),
         MultiUpExtractor(http, nestedResolver),
-    )
+    ) + extraBuiltInExtractors(http) + extendedHostBuiltInExtractors(http)
 
     internal object JsPacker {
         private val packerHeaderRegex = Regex(

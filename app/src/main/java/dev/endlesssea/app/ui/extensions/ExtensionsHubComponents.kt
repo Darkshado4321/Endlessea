@@ -699,6 +699,8 @@ internal fun SharedExtractorsDialog(
     extractors: List<dev.endlesssea.extensions.loader.SharedExtractorRegistry.ContributedExtractorInfo>,
     testResult: String?,
     onTestUrl: (String) -> Unit,
+    onSharePack: (() -> Unit)? = null,
+    onShareResult: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var testUrl by remember { mutableStateOf("") }
@@ -746,12 +748,29 @@ internal fun SharedExtractorsDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            testResult,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Column(
                             modifier = Modifier.padding(10.dp),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                testResult,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (onShareResult != null && testResult.contains("->")) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(
+                                        onClick = { onShareResult(testResult) },
+                                        modifier = Modifier.testTag("shared_extractor_share_result"),
+                                    ) {
+                                        Text(t("Partager les flux"))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (extractors.isEmpty()) {
@@ -818,6 +837,16 @@ internal fun SharedExtractorsDialog(
                 }
             }
         },
+        dismissButton = if (onSharePack != null && extractors.isNotEmpty()) {
+            {
+                TextButton(
+                    onClick = onSharePack,
+                    modifier = Modifier.testTag("shared_extractor_share_pack"),
+                ) {
+                    Text(t("Partager le pack (.js)"))
+                }
+            }
+        } else null,
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(t("Fermer")) }
         },

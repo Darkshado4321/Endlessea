@@ -373,4 +373,82 @@ class DataPersistenceAndBackupTest {
         db.searchHistoryDao().deleteQuery("naruto")
         assertThat(db.searchHistoryDao().all().map { it.query }).containsExactly("bleach")
     }
+
+    @Test
+    fun backupRestore_corruptPayloadsFailSafelyWithoutWipingExistingData(): Unit = runBlocking {
+        val existingId = "ext:keep_me"
+        db.mediaDao().upsertAll(
+            listOf(
+                MediaEntity(
+                    id = existingId,
+                    extensionId = "ext",
+                    type = "ANIME",
+                    title = "Titre Conservé",
+                    titleKey = "titre conserve",
+                ),
+            ),
+        )
+        db.libraryDao().upsert(LibraryEntity(mediaId = existingId, category = "ANIME", status = "WATCHING"))
+
+        val corruptSamples = listOf(
+            "{\"version\":1,\"library\":[{\"mediaId\":",
+            "[]",
+            "\u0000\u0001\u0002not-json",
+            "just-random-plain-text",
+        )
+        for (bad in corruptSamples) {
+            assertThat(backupRepo.inspectBackup(bad).isFailure).isTrue()
+            val res = backupRepo.restore(bad, merge = false)
+            assertThat(res.isFailure).isTrue()
+        }
+
+        // Existing rows MUST remain completely untouched when corrupt payloads fail
+        assertThat(db.mediaDao().byId(existingId)?.title).isEqualTo("Titre Conservé")
+        assertThat(db.libraryDao().contains(existingId)).isTrue()
+        assertThat(db.libraryDao().all()).hasSize(1)
+    }
+
+    @Test
+    fun backupRestore_partialPayloadRestoresProvidedSectionsAndKeepsExistingTablesOnMerge(): Unit = runBlocking {
+        val keepId = "ext:existing"
+        db.mediaDao().upsertAll(
+            listOf(
+                MediaEntity(
+                    id = keepId,
+                    extensionId = "ext",
+                    type = "ANIME",
+                    title = "Série Existante",
+                    titleKey = "serie existante",
+                ),
+            ),
+        )
+        db.libraryDao().upsert(LibraryEntity(mediaId = keepId, category = "ANIME", status = "COMPLETED"))
+        db.repoDao().upsert(RepoEntity(url = "https://repo.existing/index.json", name = "Existant"))
+
+        // Partial JSON containing only a new repo and a search query (no library/media/history keys)
+        val partialJson = """
+            {
+              "version": 1,
+              "repos": [
+                { "url": "https://repo.new/index.json", "name": "Nouveau Dépôt", "enabled": true }
+              ],
+              "searchHistory": [
+                { "query": "frieren", "timestamp": 2000 }
+              ]
+            }
+        """.trimIndent()
+
+        val preview = backupRepo.inspectBackup(partialJson).getOrThrow()
+        assertThat(preview.repoCount).isEqualTo(1)
+        assertThat(preview.libraryCount).isEqualTo(0)
+
+        backupRepo.restore(partialJson, merge = true).getOrThrow()
+
+        assertThat(db.repoDao().all().map { it.url }).containsExactly(
+            "https://repo.existing/index.json",
+            "https://repo.new/index.json",
+        )
+        assertThat(db.mediaDao().observeLibraryMedia().first().map { it.id }).containsExactly(keepId)
+        assertThat(db.searchHistoryDao().all().map { it.query }).containsExactly("frieren")
+    }
 }

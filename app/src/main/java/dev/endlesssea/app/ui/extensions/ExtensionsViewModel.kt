@@ -816,6 +816,34 @@ class ExtensionsViewModel @Inject constructor(
         }
     }
 
+    fun exportSharedExtractorPackScript(): String {
+        val list = _contributedExtractors.value
+        val arr = org.json.JSONArray()
+        list.distinctBy { it.extractorName }.forEach { info ->
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("name", info.extractorName)
+                    put("mainUrl", info.mainUrl)
+                    put("hosts", org.json.JSONArray(info.hosts))
+                    put("priority", 0)
+                    put("requiresReferer", true)
+                },
+            )
+        }
+        return buildString {
+            appendLine("""// @manifest {"id":"dev.endlesssea.shared.extractors","name":"Pack Extracteurs Partagés","version":1,"versionName":"1.0.0","apiVersion":1,"languages":["fr","en"],"types":["ANIME","SERIES","MOVIE"],"permissions":["INTERNET","EXTRACTORS"]}""")
+            appendLine("// @extractors $arr")
+            appendLine()
+            appendLine("// Pack d'extracteurs partagés généré par Endless Sea.")
+            appendLine("// Toute source .js peut appeler : await extractors.resolve(url, referer)")
+            appendLine("async function categories() { return []; }")
+            appendLine("async function search() { return { items: [], hasNextPage: false }; }")
+            appendLine("async function resolveExtractor(name, url, referer) {")
+            appendLine("  return await extractors.resolve(url, referer);")
+            appendLine("}")
+        }
+    }
+
     fun clearExtractorTestResult() { _extractorTestResult.value = null }
 
     fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }

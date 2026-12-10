@@ -917,10 +917,33 @@ fun ExtensionsScreen(
         )
     }
     if (extractorsOpen) {
+        val sharePackSubject = t("Pack d'extracteurs partagés Endless Sea (.js)")
+        val shareResultSubject = t("Flux résolus Endless Sea")
         SharedExtractorsDialog(
             extractors = contributedExtractors,
             testResult = extractorTestResult,
             onTestUrl = viewModel::testSharedExtractor,
+            onSharePack = {
+                val script = viewModel.exportSharedExtractorPackScript()
+                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, sharePackSubject)
+                    putExtra(android.content.Intent.EXTRA_TEXT, script)
+                }
+                runCatching {
+                    context.startActivity(android.content.Intent.createChooser(sendIntent, sharePackSubject))
+                }
+            },
+            onShareResult = { resultText ->
+                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, shareResultSubject)
+                    putExtra(android.content.Intent.EXTRA_TEXT, resultText)
+                }
+                runCatching {
+                    context.startActivity(android.content.Intent.createChooser(sendIntent, shareResultSubject))
+                }
+            },
             onDismiss = {
                 viewModel.clearExtractorTestResult()
                 extractorsOpen = false
