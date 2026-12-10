@@ -390,6 +390,7 @@ object AppModule {
         loader: ExtensionLoader,
     ): dev.endlesssea.extensions.loader.SharedExtractorRegistry =
         dev.endlesssea.extensions.loader.SharedExtractorRegistry(registry).also { shared ->
+            shared.registerBuiltInFallbacks(loader.sharedHttpClient)
             loader.sharedExtractorResolver = { url, referer -> shared.resolveEmbed(url, referer) }
             loader.sharedExtractorHosts = { shared.listContributedExtractors().flatMap { it.hosts }.distinct() }
         }

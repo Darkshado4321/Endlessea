@@ -46,6 +46,8 @@ data class ContinueItemUi(
     val isLocal: Boolean = false,
     /** A local file to frame-extract when no user-selected cover exists. */
     val localVideoUri: String? = null,
+    val nextEpisodeLabel: String? = null,
+    val nextPreloaded: Boolean = false,
 )
 
 data class HomeRowUi(
@@ -93,6 +95,7 @@ class HomeViewModel @Inject constructor(
     private val registry: ExtensionRegistry,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val downloadsDao: dev.endlesssea.data.db.DownloadsDao,
+    private val nextPreloader: dev.endlesssea.app.player.NextEpisodePreloader,
     healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -202,7 +205,29 @@ class HomeViewModel @Inject constructor(
                         else -> null
                     }
                 }.distinctBy { it.id }.take(12)
-                _uiState.value = _uiState.value.copy(continueWatching = items)
+                val enriched = attachPreloadBadges(items)
+                _uiState.value = _uiState.value.copy(continueWatching = enriched)
+                if (!prefs.batteryOptimization.value && !prefs.dataSaver.value) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        items.asSequence()
+                            .filter { !it.isLocal }
+                            .take(2)
+                            .forEach { item ->
+                                runCatching { nextPreloader.preloadForResume(item.mediaId, item.episodeId) }
+                            }
+                    }
+                }
+            }
+        }
+        safeLaunch {
+            kotlinx.coroutines.flow.combine(
+                dev.endlesssea.app.player.NextEpisodePreloadCache.preloadedEpisodeIds,
+                dev.endlesssea.app.player.NextEpisodePreloadCache.nextMappings,
+            ) { ids, mappings -> ids to mappings }.collect {
+                _uiState.update { st ->
+                    if (st.continueWatching.isEmpty()) st
+                    else st.copy(continueWatching = attachPreloadBadges(st.continueWatching))
+                }
             }
         }
         safeLaunch {
@@ -210,6 +235,19 @@ class HomeViewModel @Inject constructor(
                 val items = favs.mapNotNull { f -> mediaDao.byId(f.mediaId)?.toUi() }
                 _uiState.value = _uiState.value.copy(favorites = items)
             }
+        }
+    }
+
+    private fun attachPreloadBadges(items: List<ContinueItemUi>): List<ContinueItemUi> {
+        val mappings = dev.endlesssea.app.player.NextEpisodePreloadCache.nextMappings.value
+        val preloaded = dev.endlesssea.app.player.NextEpisodePreloadCache.preloadedEpisodeIds.value
+        return items.map { item ->
+            val ref = mappings[item.episodeId]
+            val ready = ref != null && ref.nextEpisodeId in preloaded
+            item.copy(
+                nextEpisodeLabel = ref?.nextEpisodeLabel,
+                nextPreloaded = ready,
+            )
         }
     }
 

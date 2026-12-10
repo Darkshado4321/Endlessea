@@ -102,6 +102,7 @@ fun DiagnosticsScreen(
     val onToggleFloatingOverlay: (Boolean) -> Unit = viewModel::setFloatingDebugOverlay
     val healthReports by viewModel.healthReports.collectAsState()
     val healthChecking by viewModel.healthChecking.collectAsState()
+    val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsState()
     val context = LocalContext.current
     val entries by EsLog.entriesFlow.collectAsState()
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -302,6 +303,28 @@ fun DiagnosticsScreen(
                                     "• ${rep.name} (${rep.latencyMs} ms) — ${rep.detail}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = color,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (perfMetrics.isNotEmpty()) {
+                item(key = "diag_perf_metrics_card") {
+                    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                t("Performances des fiches"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            perfMetrics.values.sortedBy { it.name }.forEach { stat ->
+                                Text(
+                                    "• ${stat.name} : moy. ${stat.avgMs} ms · max ${stat.maxMs} ms (${stat.count} mesures, ${stat.slowCount} lente(s))",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (stat.slowCount > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }

@@ -354,7 +354,14 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                     onOpenSettings = { nav.navigate("$branch/settings") },
                     onSearch = { nav.navigate("$branch/search/${Uri.encode(homeProviderId)}") },
                     onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
-                    onContinue = { item -> openDetailsInBranch(nav, branch, item.mediaId.ifBlank { item.id }) },
+                    onContinue = { item ->
+                        val target = item.mediaId.ifBlank { item.id }
+                        if (!item.isLocal && !target.startsWith("downloaded:") && !target.startsWith("local:")) {
+                            nav.navigate("$branch/resume/${Uri.encode(target)}")
+                        } else {
+                            openDetailsInBranch(nav, branch, target)
+                        }
+                    },
                     onOpenContinueDetails = { item -> openDetailsInBranch(nav, branch, item.mediaId.ifBlank { item.id }) },
                     onSeeAll = { pkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
                     onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },

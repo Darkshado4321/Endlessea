@@ -109,6 +109,18 @@ internal fun DataAndSecuritySettingsContent(
         }
     }
 
+    val selectBackupFolderLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            viewModel.setBackupTreeUri(uri.toString())
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionTitle("Données et sauvegarde")
         SettingsGlassCard {
@@ -130,17 +142,29 @@ internal fun DataAndSecuritySettingsContent(
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Sauvegarde automatique locale",
+                title = "Sauvegarde automatique (interne + Documents)",
                 subtitle = if (autoBackupStatus.exists) {
                     val dateStr = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(autoBackupStatus.updatedAtMs))
                     val sizeKb = (autoBackupStatus.sizeBytes / 1024L).coerceAtLeast(1L)
-                    "Instantané local à jour ($dateStr · $sizeKb Ko)"
+                    val copies = "${autoBackupStatus.slotCount}/3 copies"
+                    "$dateStr · $sizeKb Ko · $copies · ${autoBackupStatus.locationLabel}"
                 } else {
-                    "Enregistre un instantané automatique dans le stockage interne de l'app"
+                    "Conserve 3 copies rotatives dans Documents/EndlessSea (survit à la désinstallation)"
                 },
                 checked = autoLocalBackup,
                 tag = "settings_auto_local_backup_switch",
                 onCheckedChange = viewModel::setAutoLocalBackup,
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Dossier de sauvegarde personnalisé",
+                subtitle = if (autoBackupStatus.customFolderConfigured) {
+                    "Dossier externe configuré (carte SD / Cloud / Documents)"
+                } else {
+                    "Optionnel : choisir un dossier externe ou une carte SD pour synchroniser les 3 copies"
+                },
+                tag = "settings_backup_custom_folder_row",
+                onClick = { selectBackupFolderLauncher.launch(null) },
             )
             Row(
                 modifier = Modifier
@@ -155,7 +179,7 @@ internal fun DataAndSecuritySettingsContent(
                 ) {
                     Text(t("Sauvegarder maintenant"))
                 }
-                if (autoBackupStatus.exists) {
+                if (autoBackupStatus.exists || autoBackupStatus.externalSynced) {
                     TextButton(
                         onClick = { viewModel.openLatestLocalBackup() },
                         enabled = !backupBusy,

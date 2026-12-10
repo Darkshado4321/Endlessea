@@ -36,12 +36,30 @@ class SharedExtractorRegistry(
     registerInvalidate: (() -> Unit) -> Unit = {},
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val isNsfwExtension: suspend (String) -> Boolean = { false },
+    private val fallbackExtractorsProvider: () -> List<Pair<String, ExtractorApi>> = { emptyList() },
 ) {
-    constructor(registry: ExtensionRegistry) : this(
+    constructor(
+        registry: ExtensionRegistry,
+        fallbackHttp: dev.endlesssea.extensions.api.ExtensionHttpClient? = null,
+    ) : this(
         extensionsProvider = { registry.enabledExtensions() },
         registerInvalidate = { listener -> registry.addOnChangeListener(listener) },
         isNsfwExtension = { pkg -> registry.isNsfw(pkg) },
-    )
+    ) {
+        if (fallbackHttp != null) {
+            registerBuiltInFallbacks(fallbackHttp)
+        }
+    }
+
+    @Volatile
+    private var dynamicFallbacksProvider: (() -> List<Pair<String, ExtractorApi>>)? = null
+
+    fun registerBuiltInFallbacks(http: dev.endlesssea.extensions.api.ExtensionHttpClient) {
+        val list = BuiltInExtractors.all(http) { url, referer -> resolveEmbed(url, referer) }
+            .map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
+        dynamicFallbacksProvider = { list }
+        invalidateCache()
+    }
 
     private data class CacheKey(val url: String, val referer: String?, val allowNsfw: Boolean)
     private data class CacheEntry(val links: List<VideoLink>, val expiresAtMs: Long)
@@ -77,12 +95,15 @@ class SharedExtractorRegistry(
         return extId.isNotBlank() && runCatching { isNsfwExtension(extId) }.getOrDefault(false)
     }
 
-    /** Lists all video host extractors currently transmitted from installed extensions to the app. */
+    private fun activeFallbacks(): List<Pair<String, ExtractorApi>> =
+        dynamicFallbacksProvider?.invoke() ?: fallbackExtractorsProvider()
+
+    /** Lists all video host extractors currently transmitted from installed extensions or built-in fallbacks. */
     suspend fun listContributedExtractors(
         includeNsfw: Boolean = AppEnv.showNsfw,
     ): List<ContributedExtractorInfo> = withContext(Dispatchers.IO) {
         val all = runCatching { extensionsProvider() }.getOrDefault(emptyList())
-        all.filter { (_, ext) -> includeNsfw || !isExtNsfw(ext) }
+        val fromExtensions = all.filter { (_, ext) -> includeNsfw || !isExtNsfw(ext) }
             .flatMap { (ownerName, ext) ->
                 runCatching {
                     ext.extractors().map { extractor ->
@@ -96,6 +117,16 @@ class SharedExtractorRegistry(
                     }
                 }.getOrDefault(emptyList())
             }.sortedByDescending { it.priority }
+        val builtIns = activeFallbacks().map { (ownerName, extractor) ->
+            ContributedExtractorInfo(
+                extensionName = ownerName,
+                extractorName = extractor.name,
+                mainUrl = extractor.mainUrl,
+                hosts = extractor.hosts.distinct(),
+                priority = extractor.priority,
+            )
+        }
+        (fromExtensions + builtIns)
     }
 
     /** Returns true if any extension-contributed extractor matches [url]. */
@@ -140,12 +171,14 @@ class SharedExtractorRegistry(
                 for ((ownerName, extractor) in extractors) {
                     val links = try {
                         val callbackCollected = mutableListOf<VideoLink>()
-                        val returned = extractor.getUrl(
-                            url = url,
-                            referer = referer,
-                            subtitleCallback = { sub -> synchronized(discoveredSubs) { discoveredSubs += sub } },
-                            callback = { link -> synchronized(callbackCollected) { callbackCollected += link } },
-                        )
+                        val returned = withTimeoutOrNull(PER_EXTRACTOR_TIMEOUT_MS) {
+                            extractor.getUrl(
+                                url = url,
+                                referer = referer,
+                                subtitleCallback = { sub -> synchronized(discoveredSubs) { discoveredSubs += sub } },
+                                callback = { link -> synchronized(callbackCollected) { callbackCollected += link } },
+                            )
+                        }.orEmpty()
                         (callbackCollected + returned).distinctBy { Triple(it.url, it.quality, it.server) }
                     } catch (c: CancellationException) {
                         throw c
@@ -350,12 +383,19 @@ class SharedExtractorRegistry(
         }
     }
 
+    private data class CandidateExtractor(
+        val ownerName: String,
+        val extractor: ExtractorApi,
+        val isNsfw: Boolean,
+        val isFallback: Boolean,
+    )
+
     private suspend fun collectMatchingExtractors(
         url: String,
         allowNsfw: Boolean,
     ): List<Pair<String, ExtractorApi>> {
         val all = runCatching { extensionsProvider() }.getOrDefault(emptyList())
-        return all.mapNotNull { (name, ext) ->
+        val fromExtensions = all.mapNotNull { (name, ext) ->
             val nsfw = isExtNsfw(ext)
             if (!allowNsfw && nsfw) return@mapNotNull null
             val extractors = try {
@@ -369,24 +409,37 @@ class SharedExtractorRegistry(
                 } catch (_: Throwable) {
                     false
                 }
-                if (matches) Triple(name, extractor, nsfw) else null
+                if (matches) CandidateExtractor(name, extractor, nsfw, isFallback = false) else null
             }
-        }.flatten().sortedWith(
-            compareBy<Triple<String, ExtractorApi, Boolean>> { it.third }
-                .thenByDescending { (_, extractor, _) ->
+        }.flatten()
+
+        val fromFallbacks = activeFallbacks().mapNotNull { (ownerName, extractor) ->
+            val matches = try {
+                extractor.matchesUrl(url)
+            } catch (_: Throwable) {
+                false
+            }
+            if (matches) CandidateExtractor(ownerName, extractor, isNsfw = false, isFallback = true) else null
+        }
+
+        return (fromExtensions + fromFallbacks).sortedWith(
+            compareBy<CandidateExtractor> { it.isFallback }
+                .thenBy { it.isNsfw }
+                .thenByDescending { candidate ->
                     try {
-                        extractor.priority
+                        candidate.extractor.priority
                     } catch (_: Throwable) {
                         0
                     }
                 },
-        ).map { (name, extractor, _) -> name to extractor }
+        ).map { it.ownerName to it.extractor }
     }
 
     private companion object {
-        const val MAX_CACHE_ENTRIES = 64
+        const val MAX_CACHE_ENTRIES = 128
         const val CACHE_TTL_MS = 5 * 60 * 1_000L
-        const val EXPAND_CONCURRENCY = 4
+        const val EXPAND_CONCURRENCY = 8
+        const val PER_EXTRACTOR_TIMEOUT_MS = 8_000L
         const val DEFAULT_EXPAND_TIMEOUT_MS = 15_000L
         const val DEFAULT_MISSING_TIMEOUT_MS = 8_000L
     }

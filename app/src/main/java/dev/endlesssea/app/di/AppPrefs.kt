@@ -1679,6 +1679,14 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _autoLocalBackup.value = v
     }
 
+    private val _backupTreeUri = MutableStateFlow(p.getString("backup_tree_uri", null)?.takeIf { it.isNotBlank() })
+    val backupTreeUri: StateFlow<String?> = _backupTreeUri
+    fun setBackupTreeUri(uri: String?) {
+        val clean = uri?.trim()?.takeIf { it.isNotBlank() }
+        p.edit().putString("backup_tree_uri", clean).apply()
+        _backupTreeUri.value = clean
+    }
+
     private val nonPortableBackupKeys = setOf(
         "app_lock_hash",
         "anime_schedule_token",
@@ -1687,6 +1695,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         "storage_history",
         "local_video_dirs",
         "bg_image_uri",
+        "backup_tree_uri",
     )
 
     fun exportPortablePrefs(): Map<String, Any?> =

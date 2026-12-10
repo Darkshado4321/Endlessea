@@ -65,8 +65,8 @@ class EndlessSeaApp : Application() {
             requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
         )
         val healthMon = sourceHealthMonitor.get()
-        dev.endlesssea.app.extensions.SourceHealthWorkerBridge.bind(healthMon)
-        dev.endlesssea.app.extensions.SourceHealthScheduler.scheduleDaily(this)
+        dev.endlesssea.core.extensions.SourceHealthBridge.bind(healthMon)
+        dev.endlesssea.core.extensions.SourceHealthScheduler.scheduleDaily(this)
         appScope.launch {
             if (!prefs.batteryOptimization.value) {
                 runCatching { healthMon.checkIfDue() }

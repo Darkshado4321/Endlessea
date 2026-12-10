@@ -557,72 +557,149 @@ private fun ContinueWatchingCard(
     onRequestDelete: () -> Unit,
 ) {
     var menuOpen by remember(item.id) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
+    val playContentDesc = t("Lire")
+    val nextReadyText = if (item.nextPreloaded) {
+        val label = item.nextEpisodeLabel.orEmpty()
+        if (label.isNotBlank()) t("Suivant prêt") + " · $label" else t("Suivant prêt")
+    } else null
+
     Box {
-        Column(Modifier.width(116.dp)) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(162.dp)
-                    .clip(shape)
-                    .combinedClickable(onClick = onOpenDetails, onLongClick = { menuOpen = true }),
-            ) {
-                when {
-                    !item.thumbUrl.isNullOrBlank() -> AsyncImage(
-                        model = item.thumbUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    item.localVideoUri != null -> LocalVideoThumbnail(
-                        uri = item.localVideoUri,
-                        bytes = 0L,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                val percent = (item.progress * 100).toInt().coerceIn(0, 100)
-                if (percent in 1..99) {
-                    Text(
-                        "$percent%",
+        GlassCard(
+            modifier = Modifier.width(196.dp),
+            cornerRadius = 18.dp,
+            contentPadding = PaddingValues(8.dp),
+        ) {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick = onOpenDetails, onLongClick = { menuOpen = true }),
+                ) {
+                    when {
+                        !item.thumbUrl.isNullOrBlank() -> AsyncImage(
+                            model = item.thumbUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        item.localVideoUri != null -> LocalVideoThumbnail(
+                            uri = item.localVideoUri,
+                            bytes = 0L,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.68f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.65f),
+                                    ),
+                                ),
+                            ),
+                    )
+                    val epLabel = episodePill(item.subtitle).ifBlank { item.subtitle }
+                    if (epLabel.isNotBlank()) {
+                        Text(
+                            epLabel,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                    val percent = (item.progress * 100).toInt().coerceIn(0, 100)
+                    if (percent in 1..99) {
+                        Text(
+                            "$percent%",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                    if (nextReadyText != null) {
+                        Text(
+                            nextReadyText,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 6.dp, bottom = 8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { item.progress },
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.25f),
+                        drawStopIndicator = {},
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { item.progress },
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.White.copy(alpha = 0.25f),
-                    drawStopIndicator = {},
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                t(item.title),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = onPlay,
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.fillMaxWidth().height(34.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, t("Lire"), Modifier.size(16.dp))
-                val episode = episodePill(item.subtitle)
-                if (episode.isNotBlank()) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(episode, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onOpenDetails),
+                    ) {
+                        Text(
+                            t(item.title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val metaLine = item.remainingLabel.ifBlank { item.watchedLabel }
+                        if (metaLine.isNotBlank()) {
+                            Text(
+                                metaLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onPlay,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_continue_play_${item.episodeId}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.PlayArrow, playContentDesc, Modifier.size(22.dp))
+                        }
+                    }
                 }
             }
         }
@@ -661,10 +738,23 @@ private fun ContinueWatchingLine(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(t(item.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(item.remainingLabel, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val infoLine = buildString {
+                    append(item.remainingLabel.ifBlank { item.subtitle })
+                    if (item.nextPreloaded) {
+                        append(" · ")
+                        append(t("Suivant prêt"))
+                    }
+                }
+                Text(infoLine, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, t("Lire"), tint = MaterialTheme.colorScheme.primary) }
-            IconButton(onClick = onRequestDelete) { Icon(Icons.Filled.Delete, t("Supprimer"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier.size(48.dp).testTag("home_continue_play_${item.episodeId}"),
+            ) { Icon(Icons.Filled.PlayArrow, t("Lire"), tint = MaterialTheme.colorScheme.primary) }
+            IconButton(
+                onClick = onRequestDelete,
+                modifier = Modifier.size(48.dp),
+            ) { Icon(Icons.Filled.Delete, t("Supprimer"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
     if (frosted) {

@@ -113,4 +113,59 @@ class SourceHealthMonitorTest {
         assertThat(reloaded.reports.value["src.ok"]?.status).isEqualTo(SourceHealthStatus.HEALTHY)
         assertThat(reloaded.reports.value["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
     }
+
+    @Test
+    fun checkRotationBatch_rotatesFiveSourcesDailyAndRunsLinksWeekly(): Unit = runBlocking {
+        val prefs = memoryPrefs()
+        val context = mock(Context::class.java).apply {
+            `when`(getSharedPreferences(anyString(), anyInt())).thenReturn(prefs)
+        }
+        val dao = mock(ExtensionDao::class.java)
+        val entities = (1..7).map { idx -> ExtensionEntity("src.$idx", "Source $idx", 1, "1.0", 1) }
+        `when`(dao.enabled()).thenReturn(entities)
+
+        val item = SearchItem(id = "id1", title = "Anime One", url = "https://src.example/anime-1", type = MediaType.ANIME)
+        val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
+        val linkCalls = mutableMapOf<String, Int>()
+        val registry = mock(ExtensionRegistry::class.java)
+        entities.forEach { e ->
+            `when`(registry.instance(e.pkg)).thenReturn(
+                object : EsExtension {
+                    override val info = ExtensionInfo(e.pkg, e.name, 1, 1, listOf("fr"), setOf(MediaType.ANIME), emptySet())
+                    override suspend fun search(query: String, page: Int, filters: FilterSet) = PagedResult(listOf(item), page, false)
+                    override suspend fun load(url: String) = MediaDetails(
+                        id = "${e.pkg}:$url",
+                        url = url,
+                        title = "Titre Test",
+                        type = MediaType.ANIME,
+                        seasons = listOf(Season(number = 1, episodes = listOf(Episode("ep1", 1f, data = "ep1-data")))),
+                    )
+                    override suspend fun loadLinks(data: LinkRequest): List<VideoLink> {
+                        linkCalls[e.pkg] = (linkCalls[e.pkg] ?: 0) + 1
+                        return listOf(link)
+                    }
+                },
+            )
+        }
+
+        val monitor = SourceHealthMonitor(dao, registry, context)
+        val day1 = 1_700_000_000_000L
+        monitor.checkRotationBatch(limit = 5, forceLinksProbe = false, nowMs = day1)
+        // First 5 probed (with first-time loadLinks)
+        assertThat(monitor.reports.value.keys).containsExactly("src.1", "src.2", "src.3", "src.4", "src.5")
+        assertThat(linkCalls["src.1"]).isEqualTo(1)
+
+        // Day 2: remaining 2 never-checked sources are probed first, then 3 oldest; none re-run loadLinks if already probed <7d ago
+        val day2 = day1 + 24L * 3_600_000L
+        monitor.checkRotationBatch(limit = 5, forceLinksProbe = false, nowMs = day2)
+        assertThat(monitor.reports.value.keys).hasSize(7)
+        assertThat(linkCalls["src.6"]).isEqualTo(1)
+        assertThat(linkCalls["src.7"]).isEqualTo(1)
+        assertThat(linkCalls["src.1"]).isEqualTo(1) // skipped weekly links on intermediate check
+
+        // Day 9 (>= 7 days later): weekly links probe triggers again
+        val day9 = day1 + 8L * 24L * 3_600_000L
+        monitor.checkRotationBatch(limit = 7, forceLinksProbe = false, nowMs = day9)
+        assertThat(linkCalls["src.1"]).isEqualTo(2)
+    }
 }

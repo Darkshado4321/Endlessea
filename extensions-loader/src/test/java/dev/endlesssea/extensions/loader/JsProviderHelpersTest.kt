@@ -186,4 +186,46 @@ class JsProviderHelpersTest {
         assertThat(links[1].server).isEqualTo("5d41402abc4b2a76b9719d911017c592")
         assertThat(links[2].url).isEqualTo("https://site.example/v/99/master.m3u8")
     }
+
+    @Test
+    fun parsedHtmlCache_parsesLargePageOnlyOnceAcrossThirtyQueries() {
+        val cache = ParsedHtmlCache(maxEntries = 4)
+        val largeHtml = buildString {
+            append("<html><body><h1>Titre Principal</h1><ul>")
+            repeat(500) { idx -> append("<li data-idx=\"$idx\"><a href=\"/ep/$idx\">Episode $idx</a></li>") }
+            append("</ul></body></html>")
+        }
+
+        val handle = cache.registerHandle(largeHtml, "https://source.example")
+        repeat(30) { idx ->
+            val doc = cache.parse(largeHtml, "https://source.example")
+            assertThat(doc.select("a").size).isEqualTo(500)
+            val viaBlankBase = cache.parse(largeHtml, "")
+            assertThat(viaBlankBase.selectFirst("h1")?.text()).isEqualTo("Titre Principal")
+            val byHandle = cache.getByHandle(handle)
+            assertThat(byHandle?.select("li[data-idx=${idx * 10}]")?.isNotEmpty()).isTrue()
+        }
+
+        assertThat(cache.parseCount).isEqualTo(1L)
+    }
+
+    @Test
+    fun jsCryptoBridge_supportsHexKeysAndLogsInvalidCiphertext() {
+        val logged = mutableListOf<String>()
+        val bridge = JsCryptoBridge("ext.crypto") { _, _, msg, _ -> logged += msg }
+
+        val keyBytes = "0123456789abcdef".toByteArray()
+        val ivBytes = "fedcba9876543210".toByteArray()
+        val hexKey = "hex:" + keyBytes.joinToString("") { "%02x".format(it) }
+        val hexIv = "hex:" + ivBytes.joinToString("") { "%02x".format(it) }
+
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding").apply {
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(ivBytes))
+        }
+        val b64 = Base64.getEncoder().encodeToString(cipher.doFinal("secret-stream".toByteArray()))
+
+        assertThat(bridge.decryptAesCbc(b64, hexKey, hexIv)).isEqualTo("secret-stream")
+        assertThat(bridge.decryptAesCbc("not-valid-cipher", hexKey, hexIv)).isEmpty()
+        assertThat(logged).contains("Échec déchiffrement AES-CBC")
+    }
 }

@@ -49,18 +49,10 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.MessageDigest
-import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.Mac
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Moteur JavaScript complet (QuickJS) pour les extensions `.js`.
@@ -87,6 +79,8 @@ class JsProviderEngine(
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mutex = Mutex()
     private var quickJs: QuickJs? = null
+    private val htmlCache = ParsedHtmlCache()
+    private val cryptoBridge = JsCryptoBridge(manifest.id)
 
     override val info: ExtensionInfo = ExtensionInfo(
         id = manifest.id,
@@ -439,12 +433,54 @@ class JsProviderEngine(
             }
         }
         qjs.define("html") {
+            function<String>("parse") { args ->
+                val rawHtml = args.getOrNull(0)?.toString().orEmpty()
+                val base = args.getOrNull(1)?.toString().orEmpty()
+                if (rawHtml.isBlank()) return@function ""
+                htmlCache.registerHandle(rawHtml, base)
+            }
+            function<String>("selectDoc") { args ->
+                val handle = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                if (handle.isBlank() || css.isBlank()) return@function "[]"
+                val doc = htmlCache.getByHandle(handle) ?: return@function "[]"
+                JsonArray(doc.select(css).map { elementToJson(it) }).toString()
+            }
+            function<String>("selectFirstDoc") { args ->
+                val handle = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                if (handle.isBlank() || css.isBlank()) return@function "null"
+                val doc = htmlCache.getByHandle(handle) ?: return@function "null"
+                val el = doc.selectFirst(css) ?: return@function "null"
+                elementToJson(el).toString()
+            }
+            function<String>("textDoc") { args ->
+                val handle = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                if (handle.isBlank()) return@function ""
+                val doc = htmlCache.getByHandle(handle) ?: return@function ""
+                if (css.isBlank()) doc.text() else doc.selectFirst(css)?.text().orEmpty()
+            }
+            function<String>("attrDoc") { args ->
+                val handle = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                val attrName = args.getOrNull(2)?.toString().orEmpty()
+                if (handle.isBlank() || css.isBlank() || attrName.isBlank()) return@function ""
+                val doc = htmlCache.getByHandle(handle) ?: return@function ""
+                val el = doc.selectFirst(css) ?: return@function ""
+                val hasBase = doc.baseUri().isNotBlank()
+                if (hasBase && (attrName == "href" || attrName == "src")) {
+                    el.absUrl(attrName).ifBlank { el.attr(attrName) }
+                } else {
+                    el.attr(attrName)
+                }
+            }
             function<String>("select") { args ->
                 val rawHtml = args.getOrNull(0)?.toString().orEmpty()
                 val css = args.getOrNull(1)?.toString().orEmpty()
                 val base = args.getOrNull(2)?.toString().orEmpty()
                 if (rawHtml.isBlank() || css.isBlank()) return@function "[]"
-                val doc = Jsoup.parse(rawHtml, base)
+                val doc = htmlCache.parse(rawHtml, base)
                 val elements = doc.select(css)
                 JsonArray(elements.map { el -> elementToJson(el) }).toString()
             }
@@ -453,7 +489,7 @@ class JsProviderEngine(
                 val css = args.getOrNull(1)?.toString().orEmpty()
                 val base = args.getOrNull(2)?.toString().orEmpty()
                 if (rawHtml.isBlank() || css.isBlank()) return@function "null"
-                val doc = Jsoup.parse(rawHtml, base)
+                val doc = htmlCache.parse(rawHtml, base)
                 val el = doc.selectFirst(css) ?: return@function "null"
                 elementToJson(el).toString()
             }
@@ -461,7 +497,7 @@ class JsProviderEngine(
                 val rawHtml = args.getOrNull(0)?.toString().orEmpty()
                 val css = args.getOrNull(1)?.toString().orEmpty()
                 if (rawHtml.isBlank()) return@function ""
-                val doc = Jsoup.parse(rawHtml)
+                val doc = htmlCache.parse(rawHtml)
                 if (css.isBlank()) doc.text() else doc.selectFirst(css)?.text().orEmpty()
             }
             function<String>("attr") { args ->
@@ -470,7 +506,7 @@ class JsProviderEngine(
                 val attrName = args.getOrNull(2)?.toString().orEmpty()
                 val base = args.getOrNull(3)?.toString().orEmpty()
                 if (rawHtml.isBlank() || css.isBlank() || attrName.isBlank()) return@function ""
-                val el = Jsoup.parse(rawHtml, base).selectFirst(css) ?: return@function ""
+                val el = htmlCache.parse(rawHtml, base).selectFirst(css) ?: return@function ""
                 if (base.isNotBlank() && (attrName == "href" || attrName == "src")) {
                     el.absUrl(attrName).ifBlank { el.attr(attrName) }
                 } else {
@@ -485,16 +521,13 @@ class JsProviderEngine(
         }
         qjs.define("crypto") {
             function<String>("btoa") { args ->
-                val s = args.getOrNull(0)?.toString().orEmpty()
-                Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+                cryptoBridge.encodeBase64(args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("atob") { args ->
-                val s = args.getOrNull(0)?.toString().orEmpty()
-                runCatching { String(decodeBase64Flexible(s), Charsets.UTF_8) }.getOrDefault("")
+                cryptoBridge.decodeBase64ToString(args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("b64UrlDecode") { args ->
-                val s = args.getOrNull(0)?.toString().orEmpty()
-                runCatching { String(decodeBase64Flexible(s), Charsets.UTF_8) }.getOrDefault("")
+                cryptoBridge.decodeBase64ToString(args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("urlEncode") { args ->
                 runCatching { URLEncoder.encode(args.getOrNull(0)?.toString().orEmpty(), "UTF-8") }.getOrDefault("")
@@ -503,32 +536,28 @@ class JsProviderEngine(
                 runCatching { URLDecoder.decode(args.getOrNull(0)?.toString().orEmpty(), "UTF-8") }.getOrDefault("")
             }
             function<String>("md5") { args ->
-                hashHex("MD5", args.getOrNull(0)?.toString().orEmpty())
+                cryptoBridge.hashHex("MD5", args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("sha256") { args ->
-                hashHex("SHA-256", args.getOrNull(0)?.toString().orEmpty())
+                cryptoBridge.hashHex("SHA-256", args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("hmacSha256") { args ->
                 val key = args.getOrNull(0)?.toString().orEmpty()
                 val data = args.getOrNull(1)?.toString().orEmpty()
-                runCatching {
-                    val mac = Mac.getInstance("HmacSHA256")
-                    mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-                    mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-                }.getOrDefault("")
+                cryptoBridge.hmacSha256(key, data)
             }
             function<String>("aesCbcDecrypt") { args ->
                 val cipherB64 = args.getOrNull(0)?.toString().orEmpty()
                 val keyStr = args.getOrNull(1)?.toString().orEmpty()
                 val ivStr = args.getOrNull(2)?.toString().orEmpty()
-                decryptAesCbc(cipherB64, keyStr, ivStr)
+                cryptoBridge.decryptAesCbc(cipherB64, keyStr, ivStr)
             }
             function<String>("aesGcmDecrypt") { args ->
                 val cipherB64 = args.getOrNull(0)?.toString().orEmpty()
                 val keyStr = args.getOrNull(1)?.toString().orEmpty()
                 val ivStr = args.getOrNull(2)?.toString().orEmpty()
                 val tagBits = args.getOrNull(3)?.toString()?.toIntOrNull() ?: 128
-                decryptAesGcm(cipherB64, keyStr, ivStr, tagBits)
+                cryptoBridge.decryptAesGcm(cipherB64, keyStr, ivStr, tagBits)
             }
         }
         qjs.define("extractors") {
@@ -536,7 +565,9 @@ class JsProviderEngine(
                 val targetUrl = args.getOrNull(0)?.toString().orEmpty()
                 val referer = args.getOrNull(1)?.toString()?.takeIf { it.isNotBlank() }
                 val resolver = sharedExtractorResolver ?: return@asyncFunction "[]"
-                val links = runCatching { resolver(targetUrl, referer) }.getOrDefault(emptyList())
+                val links = runCatching { resolver(targetUrl, referer) }.onFailure { err ->
+                    EsLog.e("JsEngine", manifest.id, "Échec resolve extracteur", "${targetUrl.take(80)}: ${err.javaClass.simpleName}", recoverable = true)
+                }.getOrDefault(emptyList())
                 encodeVideoLinksJson(links)
             }
             asyncFunction("hosts") { _ ->
@@ -554,13 +585,16 @@ class JsProviderEngine(
             globalThis.btoa = (s) => crypto.btoa(String(s ?? ""));
             globalThis.encodeUrl = (s) => crypto.urlEncode(String(s ?? ""));
             globalThis.decodeUrl = (s) => crypto.urlDecode(String(s ?? ""));
-            globalThis.dom = (rawHtml, baseUrl = "") => ({
-              select: (css) => JSON.parse(html.select(String(rawHtml ?? ""), css, baseUrl)),
-              first: (css) => JSON.parse(html.selectFirst(String(rawHtml ?? ""), css, baseUrl)),
-              text: (css = "") => html.text(String(rawHtml ?? ""), css),
-              attr: (css, attrName) => html.attr(String(rawHtml ?? ""), css, attrName, baseUrl),
-              absUrl: (rel) => html.absUrl(baseUrl, rel)
-            });
+            globalThis.dom = (rawHtml, baseUrl = "") => {
+              const handle = html.parse(String(rawHtml ?? ""), baseUrl);
+              return {
+                select: (css) => handle ? JSON.parse(html.selectDoc(handle, css)) : [],
+                first: (css) => handle ? JSON.parse(html.selectFirstDoc(handle, css)) : null,
+                text: (css = "") => handle ? html.textDoc(handle, css) : "",
+                attr: (css, attrName) => handle ? html.attrDoc(handle, css, attrName) : "",
+                absUrl: (rel) => html.absUrl(baseUrl, rel)
+              };
+            };
             """.trimIndent() + "\n" + scriptSource,
         )
         quickJs = qjs
@@ -607,45 +641,6 @@ class JsProviderEngine(
         return runCatching { URI(base).resolve(rel).toString() }.getOrDefault(rel)
     }
 
-    private fun hashHex(algo: String, input: String): String =
-        MessageDigest.getInstance(algo).digest(input.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-    private fun decodeBase64Flexible(input: String): ByteArray {
-        val clean = input.trim().replace('-', '+').replace('_', '/')
-        val padded = when (clean.length % 4) {
-            2 -> "$clean=="
-            3 -> "$clean="
-            else -> clean
-        }
-        return Base64.getDecoder().decode(padded)
-    }
-
-    private fun keyOrIvBytes(raw: String): ByteArray =
-        if (raw.startsWith("b64:", ignoreCase = true)) {
-            decodeBase64Flexible(raw.substring(4))
-        } else {
-            raw.toByteArray(Charsets.UTF_8)
-        }
-
-    private fun decryptAesCbc(cipherB64: String, keyStr: String, ivStr: String): String = runCatching {
-        val cipherBytes = decodeBase64Flexible(cipherB64)
-        val keyBytes = keyOrIvBytes(keyStr)
-        val ivBytes = if (ivStr.isBlank()) ByteArray(16) else keyOrIvBytes(ivStr)
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(ivBytes))
-        String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-    }.getOrDefault("")
-
-    private fun decryptAesGcm(cipherB64: String, keyStr: String, ivStr: String, tagBits: Int): String = runCatching {
-        val cipherBytes = decodeBase64Flexible(cipherB64)
-        val keyBytes = keyOrIvBytes(keyStr)
-        val ivBytes = keyOrIvBytes(ivStr)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(tagBits.coerceIn(96, 128), ivBytes))
-        String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-    }.getOrDefault("")
-
     private fun encodeVideoLinksJson(links: List<VideoLink>): String =
         JsonArray(
             links.map { l ->
@@ -685,6 +680,7 @@ class JsProviderEngine(
     }
 
     override fun close() {
+        htmlCache.clear()
         quickJs?.close()
         quickJs = null
     }

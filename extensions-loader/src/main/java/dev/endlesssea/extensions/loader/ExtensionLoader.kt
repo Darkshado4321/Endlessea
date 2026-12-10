@@ -40,6 +40,11 @@ class ExtensionLoader(
     private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker? = null,
 ) {
+    private val sharedHttpFacade: HttpFacade by lazy { HttpFacade(http) }
+
+    /** Façade HTTP partagée réutilisant le pool OkHttp/TLS/HTTP2 global de l'application. */
+    val sharedHttpClient: ExtensionHttpClient get() = sharedHttpFacade
+
     @Volatile
     var sharedExtractorResolver: (suspend (url: String, referer: String?) -> List<dev.endlesssea.extensions.api.model.VideoLink>)? = null
 
@@ -213,7 +218,7 @@ class ExtensionLoader(
 
     /** Re-instantiates a previously installed extension (fast path, no network). */
     fun instantiate(pkgFile: File, manifest: ExtensionManifest, locale: String): EsExtension {
-        val httpFacade = HttpFacade(context)
+        val httpFacade = sharedHttpFacade
         if (pkgFile.extension.equals("js", ignoreCase = true)) {
             return JsProviderEngine(
                 scriptSource = pkgFile.readText(),
@@ -347,8 +352,9 @@ class ExtensionLoader(
      * HTTP facade des extensions : partage le pont de cookies WebView, injecte des
      * en-têtes navigateur standards et réessaie les erreurs réseau transitoires.
      */
-    private class HttpFacade(private val context: Context) : ExtensionHttpClient {
-        private val client = dev.endlesssea.core.net.HttpClients.baseBuilder().build()
+    private class HttpFacade(
+        private val client: OkHttpClient,
+    ) : ExtensionHttpClient {
         override val userAgent: String = dev.endlesssea.core.net.HttpClients.USER_AGENT
 
         override suspend fun execute(request: EsRequest): EsResponse = withContext(Dispatchers.IO) {

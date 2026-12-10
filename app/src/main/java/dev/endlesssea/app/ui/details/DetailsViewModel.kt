@@ -208,13 +208,11 @@ class DetailsViewModel @Inject constructor(
                 val localDetailsModel = catalog.media.toDetails(mediaKey)
                 localDetailsModel.trailerUrl = localDetailsModel.externalIds["trailer"]?.takeIf { it.startsWith("https://") }
                 applyStoredExtras(localDetailsModel)
-                val localElapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
-                dev.endlesssea.core.diag.EsLog.e(
-                    "Performance",
-                    "local",
-                    "Fiche locale ouverte en ${localElapsedMs} ms",
-                    "id=$mediaId · ${episodes.size} fichier(s)",
-                    recoverable = localElapsedMs < 3000L,
+                val localElapsedMs = dev.endlesssea.core.diag.PerformanceTracker.record(
+                    operation = "details_local_load",
+                    component = "local",
+                    elapsedMs = System.currentTimeMillis() - startedMs,
+                    detail = "id=$mediaId · ${episodes.size} fichier(s)",
                 )
                 _uiState.value = _uiState.value.copy(
                     loading = false,
@@ -307,13 +305,11 @@ class DetailsViewModel @Inject constructor(
                 copy.characters = details.characters
             }
             applyStoredExtras(displayed)
-            val elapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
-            dev.endlesssea.core.diag.EsLog.e(
-                "Performance",
-                extensionId,
-                "Fiche ouverte en ${elapsedMs} ms",
-                "id=$mediaId · ${episodes.size} ép.",
-                recoverable = elapsedMs < 3000L,
+            val elapsedMs = dev.endlesssea.core.diag.PerformanceTracker.record(
+                operation = "details_remote_load",
+                component = extensionId,
+                elapsedMs = System.currentTimeMillis() - startedMs,
+                detail = "id=$mediaId · ${episodes.size} ép.",
             )
             _uiState.value = _uiState.value.copy(
                 loading = false, details = displayed, episodes = episodes,
@@ -1256,7 +1252,14 @@ class DetailsViewModel @Inject constructor(
 
     fun loadLinks(episode: Episode, force: Boolean = false, onDone: (List<VideoLink>) -> Unit = {}) {
         val cached = _uiState.value.linksByEpisode[episode.id]
-        if (!force && cached != null) { onDone(cached); return }
+            ?: if (!force) dev.endlesssea.app.player.NextEpisodePreloadCache.get(episode.id)?.let(::orderByLangPref) else null
+        if (!force && cached != null) {
+            if (_uiState.value.linksByEpisode[episode.id] == null) {
+                _uiState.update { it.copy(linksByEpisode = it.linksByEpisode + (episode.id to cached)) }
+            }
+            onDone(cached)
+            return
+        }
         val running = linkJobs[episode.id]
         if (!force && running?.isActive == true) return
         val generation = (linkGeneration[episode.id] ?: 0) + 1
@@ -1628,7 +1631,9 @@ class DetailsViewModel @Inject constructor(
             } else if (ep == null || isLocal) {
                 emptyList()
             } else {
-                _uiState.value.linksByEpisode[id] ?: withContext(Dispatchers.IO) {
+                _uiState.value.linksByEpisode[id]
+                    ?: dev.endlesssea.app.player.NextEpisodePreloadCache.get(id)?.let(::orderByLangPref)
+                    ?: withContext(Dispatchers.IO) {
                     val out = mutableListOf<VideoLink>()
                     val sourceNsfw = isSourceNsfw()
                     runCatching {

@@ -3,7 +3,11 @@ package dev.endlesssea.app.extensions
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.core.diag.EsLog
+import dev.endlesssea.core.extensions.SourceHealthChecker
+import dev.endlesssea.core.extensions.SourceHealthReport as CoreSourceHealthReport
+import dev.endlesssea.core.extensions.SourceHealthStatus as CoreSourceHealthStatus
 import dev.endlesssea.data.db.ExtensionDao
+import dev.endlesssea.data.db.ExtensionEntity
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.FilterSet
 import dev.endlesssea.extensions.api.model.LinkRequest
@@ -25,32 +29,16 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class SourceHealthStatus {
-    UNKNOWN,
-    CHECKING,
-    HEALTHY,
-    DEGRADED,
-    DOWN,
-}
-
-data class SourceHealthReport(
-    val pkg: String,
-    val name: String,
-    val status: SourceHealthStatus,
-    val latencyMs: Long = 0L,
-    val catalogItems: Int = 0,
-    val searchOk: Boolean = false,
-    val linksCount: Int = 0,
-    val detail: String = "",
-    val checkedAtMs: Long = System.currentTimeMillis(),
-)
+typealias SourceHealthStatus = CoreSourceHealthStatus
+typealias SourceHealthReport = CoreSourceHealthReport
 
 @Singleton
 class SourceHealthMonitor @Inject constructor(
     private val extensionDao: ExtensionDao,
     private val registry: ExtensionRegistry,
     @ApplicationContext private val context: Context,
-) {
+) : SourceHealthChecker {
+
     private val prefs by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -61,43 +49,57 @@ class SourceHealthMonitor @Inject constructor(
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking
 
+    override suspend fun runScheduledCheck(): Boolean {
+        if (!dev.endlesssea.app.net.MobileData.allowed(context)) return false
+        checkRotationBatch(limit = DAILY_ROTATION_LIMIT, forceLinksProbe = false)
+        return true
+    }
+
     suspend fun checkIfDue(intervalMs: Long = DEFAULT_CHECK_INTERVAL_MS) {
         val lastAt = prefs.getLong(KEY_LAST_CHECK_AT, 0L)
         if (System.currentTimeMillis() - lastAt < intervalMs) return
         if (!dev.endlesssea.app.net.MobileData.allowed(context)) return
-        checkAllEnabled()
+        checkRotationBatch(limit = DAILY_ROTATION_LIMIT, forceLinksProbe = false)
     }
 
+    /**
+     * Contrôle quotidien par rotation : teste jusqu'à [limit] sources (les plus anciennement
+     * vérifiées en priorité) et réserve la résolution coûteuse `loadLinks` au contrôle
+     * hebdomadaire (ou premier passage).
+     */
+    suspend fun checkRotationBatch(
+        limit: Int = DAILY_ROTATION_LIMIT,
+        forceLinksProbe: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        if (_checking.value) return@withContext
+        _checking.value = true
+        try {
+            val enabled = extensionDao.enabled()
+            if (enabled.isEmpty()) return@withContext
+            val existing = _reports.value
+            val batch = enabled
+                .sortedWith(
+                    compareBy<ExtensionEntity>(
+                        { existing[it.pkg]?.checkedAtMs ?: 0L },
+                        { it.pkg },
+                    ),
+                )
+                .take(limit.coerceAtLeast(1))
+            probeBatch(batch, existing, forceLinksProbe = forceLinksProbe, nowMs = nowMs)
+        } finally {
+            _checking.value = false
+        }
+    }
+
+    /** Contrôle manuel complet de toutes les sources activées (inclut `loadLinks`). */
     suspend fun checkAllEnabled() = withContext(Dispatchers.IO) {
         if (_checking.value) return@withContext
         _checking.value = true
         try {
             val enabled = extensionDao.enabled()
             if (enabled.isEmpty()) return@withContext
-            val current = _reports.value.toMutableMap()
-            enabled.forEach { ext ->
-                current[ext.pkg] = SourceHealthReport(
-                    pkg = ext.pkg,
-                    name = ext.name,
-                    status = SourceHealthStatus.CHECKING,
-                    detail = "Vérification recherche & liens…",
-                )
-            }
-            _reports.value = current.toMap()
-
-            val gate = Semaphore(4)
-            coroutineScope {
-                enabled.map { ext ->
-                    async {
-                        gate.withPermit {
-                            val report = probeSource(ext.pkg, ext.name)
-                            _reports.value = _reports.value + (ext.pkg to report)
-                        }
-                    }
-                }.awaitAll()
-            }
-            prefs.edit().putLong(KEY_LAST_CHECK_AT, System.currentTimeMillis()).apply()
-            persistReports(_reports.value)
+            probeBatch(enabled, _reports.value, forceLinksProbe = true, nowMs = System.currentTimeMillis())
         } finally {
             _checking.value = false
         }
@@ -106,22 +108,87 @@ class SourceHealthMonitor @Inject constructor(
     suspend fun checkSingle(pkg: String): SourceHealthReport = withContext(Dispatchers.IO) {
         val row = extensionDao.byId(pkg)
         val name = row?.name ?: pkg
+        val prev = _reports.value[pkg]
         _reports.value = _reports.value + (
             pkg to SourceHealthReport(
                 pkg = pkg,
                 name = name,
                 status = SourceHealthStatus.CHECKING,
                 detail = "Vérification recherche & liens…",
+                lastLinksProbeAtMs = prev?.lastLinksProbeAtMs ?: 0L,
             )
         )
-        val report = probeSource(pkg, name)
+        val report = probeSource(pkg, name, prev = prev, forceLinksProbe = true)
         _reports.value = _reports.value + (pkg to report)
         persistReports(_reports.value)
         report
     }
 
-    private suspend fun probeSource(pkg: String, name: String): SourceHealthReport {
+    private suspend fun probeBatch(
+        batch: List<ExtensionEntity>,
+        previous: Map<String, SourceHealthReport>,
+        forceLinksProbe: Boolean,
+        nowMs: Long,
+    ) {
+        val current = previous.toMutableMap()
+        batch.forEach { ext ->
+            val prev = previous[ext.pkg]
+            current[ext.pkg] = SourceHealthReport(
+                pkg = ext.pkg,
+                name = ext.name,
+                status = SourceHealthStatus.CHECKING,
+                detail = if (shouldProbeLinks(prev, forceLinksProbe, nowMs)) {
+                    "Vérification recherche & liens…"
+                } else {
+                    "Vérification recherche & catalogue…"
+                },
+                lastLinksProbeAtMs = prev?.lastLinksProbeAtMs ?: 0L,
+            )
+        }
+        _reports.value = current.toMap()
+
+        val gate = Semaphore(4)
+        coroutineScope {
+            batch.map { ext ->
+                async {
+                    gate.withPermit {
+                        val prev = previous[ext.pkg]
+                        val report = probeSource(
+                            pkg = ext.pkg,
+                            name = ext.name,
+                            prev = prev,
+                            forceLinksProbe = forceLinksProbe,
+                            nowMs = nowMs,
+                        )
+                        _reports.value = _reports.value + (ext.pkg to report)
+                    }
+                }
+            }.awaitAll()
+        }
+        prefs.edit().putLong(KEY_LAST_CHECK_AT, nowMs).apply()
+        persistReports(_reports.value)
+    }
+
+    private fun shouldProbeLinks(
+        prev: SourceHealthReport?,
+        forceLinksProbe: Boolean,
+        nowMs: Long,
+    ): Boolean {
+        if (forceLinksProbe) return true
+        val lastLinksAt = prev?.lastLinksProbeAtMs ?: 0L
+        return lastLinksAt <= 0L || (nowMs - lastLinksAt) >= WEEKLY_LINKS_INTERVAL_MS
+    }
+
+    private suspend fun probeSource(
+        pkg: String,
+        name: String,
+        prev: SourceHealthReport? = null,
+        forceLinksProbe: Boolean = true,
+        nowMs: Long = System.currentTimeMillis(),
+    ): SourceHealthReport {
         val startedAt = System.currentTimeMillis()
+        val prevLinksAt = prev?.lastLinksProbeAtMs ?: 0L
+        val doLinks = shouldProbeLinks(prev, forceLinksProbe, nowMs)
         return try {
             withTimeout(18_000L) {
                 val ext = registry.instance(pkg)
@@ -159,6 +226,8 @@ class SourceHealthMonitor @Inject constructor(
                         searchOk = false,
                         linksCount = 0,
                         detail = "Recherche et catalogue vides",
+                        checkedAtMs = nowMs,
+                        lastLinksProbeAtMs = prevLinksAt,
                     )
                 }
 
@@ -182,6 +251,35 @@ class SourceHealthMonitor @Inject constructor(
                         searchOk = searchOk,
                         linksCount = 0,
                         detail = "Recherche OK (${items.size}) · fiche inaccessible",
+                        checkedAtMs = nowMs,
+                        lastLinksProbeAtMs = prevLinksAt,
+                    )
+                }
+
+                if (!doLinks) {
+                    val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+                    val carriedLinks = prev?.linksCount ?: 0
+                    val status = when {
+                        !searchOk || elapsed >= 4500L -> SourceHealthStatus.DEGRADED
+                        else -> SourceHealthStatus.HEALTHY
+                    }
+                    val detail = when {
+                        !searchOk -> "Catalogue OK · recherche vide (liens hebdo)"
+                        elapsed >= 4500L -> "Lent (${elapsed} ms) · fiche OK"
+                        carriedLinks > 0 -> "Recherche & fiche OK ($carriedLinks lien(s) hebdo)"
+                        else -> "Recherche & fiche OK"
+                    }
+                    return@withTimeout SourceHealthReport(
+                        pkg = pkg,
+                        name = name,
+                        status = status,
+                        latencyMs = elapsed,
+                        catalogItems = items.size,
+                        searchOk = searchOk,
+                        linksCount = carriedLinks,
+                        detail = detail,
+                        checkedAtMs = nowMs,
+                        lastLinksProbeAtMs = prevLinksAt,
                     )
                 }
 
@@ -217,6 +315,8 @@ class SourceHealthMonitor @Inject constructor(
                             searchOk = searchOk,
                             linksCount = 0,
                             detail = "${if (searchOk) "Recherche OK" else "Catalogue OK"} · liens indisponibles",
+                            checkedAtMs = nowMs,
+                            lastLinksProbeAtMs = nowMs,
                         )
                     }
                     !searchOk -> {
@@ -235,6 +335,8 @@ class SourceHealthMonitor @Inject constructor(
                             searchOk = false,
                             linksCount = resolvedLinks.size,
                             detail = "Catalogue OK · ${resolvedLinks.size} lien(s) · recherche vide",
+                            checkedAtMs = nowMs,
+                            lastLinksProbeAtMs = nowMs,
                         )
                     }
                     elapsed >= 4500L -> {
@@ -253,6 +355,8 @@ class SourceHealthMonitor @Inject constructor(
                             searchOk = true,
                             linksCount = resolvedLinks.size,
                             detail = "Lent (${elapsed} ms) · ${resolvedLinks.size} lien(s)",
+                            checkedAtMs = nowMs,
+                            lastLinksProbeAtMs = nowMs,
                         )
                     }
                     else -> {
@@ -265,6 +369,8 @@ class SourceHealthMonitor @Inject constructor(
                             searchOk = true,
                             linksCount = resolvedLinks.size,
                             detail = "Recherche OK · ${resolvedLinks.size} lien(s) résolu(s)",
+                            checkedAtMs = nowMs,
+                            lastLinksProbeAtMs = nowMs,
                         )
                     }
                 }
@@ -289,6 +395,8 @@ class SourceHealthMonitor @Inject constructor(
                 searchOk = false,
                 linksCount = 0,
                 detail = t.message?.take(70) ?: "Erreur de réponse",
+                checkedAtMs = nowMs,
+                lastLinksProbeAtMs = prevLinksAt,
             )
         }
     }
@@ -310,6 +418,7 @@ class SourceHealthMonitor @Inject constructor(
                             put("linksCount", rep.linksCount)
                             put("detail", rep.detail)
                             put("checkedAtMs", rep.checkedAtMs)
+                            put("lastLinksProbeAtMs", rep.lastLinksProbeAtMs)
                         },
                     )
                 }
@@ -337,6 +446,7 @@ class SourceHealthMonitor @Inject constructor(
                 linksCount = o.optInt("linksCount", 0),
                 detail = o.optString("detail", ""),
                 checkedAtMs = o.optLong("checkedAtMs", 0L),
+                lastLinksProbeAtMs = o.optLong("lastLinksProbeAtMs", 0L),
             )
         }
         out
@@ -347,5 +457,7 @@ class SourceHealthMonitor @Inject constructor(
         private const val KEY_REPORTS_JSON = "reports_json"
         private const val KEY_LAST_CHECK_AT = "last_check_at_ms"
         private const val DEFAULT_CHECK_INTERVAL_MS = 24L * 3_600_000L
+        const val WEEKLY_LINKS_INTERVAL_MS = 7L * 24L * 3_600_000L
+        const val DAILY_ROTATION_LIMIT = 5
     }
 }

@@ -364,12 +364,20 @@ class SettingsViewModel @Inject constructor(
         toastState(if (enabled) "Sauvegarde automatique locale activée" else "Sauvegarde automatique locale désactivée")
     }
 
+    fun setBackupTreeUri(uri: String?) {
+        backupCoordinator.setCustomBackupTreeUri(uri)
+        if (!uri.isNullOrBlank() && prefs.autoLocalBackup.value) {
+            runAutoLocalBackupNow(silent = true)
+        }
+        toastState(if (uri.isNullOrBlank()) "Dossier externe personnalisé retiré" else "Dossier de sauvegarde externe enregistré")
+    }
+
     suspend fun generateBackupJson(): Result<String> = backupCoordinator.exportJson(writeLocalSnapshot = true)
 
     fun runAutoLocalBackupNow(silent: Boolean = false) = safeLaunch {
         _backupBusy.value = true
         backupCoordinator.writeLocalBackupNow()
-            .onSuccess { if (!silent) toastState("Instantané local enregistré") }
+            .onSuccess { if (!silent) toastState("Instantané local + externe enregistré") }
             .onFailure { if (!silent) toastState("Échec de la sauvegarde locale : ${it.message}") }
         _backupBusy.value = false
     }
