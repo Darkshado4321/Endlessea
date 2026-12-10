@@ -312,4 +312,48 @@ class SharedExtractorRegistryTest {
 
         assertThat(links).isEmpty()
     }
+
+    @Test
+    fun unknownHostUsageCountsPerHostAndRanksMostFrequentFirst(): Unit = runBlocking {
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a")) },
+        )
+        registry.lastResortResolver = { url, _ ->
+            if (url.contains("muet")) emptyList()
+            else listOf(VideoLink("https://cdn.example/x.m3u8", StreamType.HLS, Quality.Q1080, "Détection automatique"))
+        }
+
+        registry.resolveEmbed("https://www.frequent.example/e/1")
+        registry.resolveEmbed("https://frequent.example/e/2")
+        registry.resolveEmbed("https://rare.example/e/3")
+        registry.resolveEmbed("https://muet.example/e/4")
+
+        val usage = registry.unknownHostUsage.value
+        assertThat(usage.first().host).isEqualTo("frequent.example")
+        assertThat(usage.first().attempts).isEqualTo(2L)
+        assertThat(usage.first().successes).isEqualTo(2L)
+
+        val muet = usage.single { it.host == "muet.example" }
+        assertThat(muet.attempts).isEqualTo(1L)
+        assertThat(muet.successes).isEqualTo(0L)
+    }
+
+    @Test
+    fun unknownHostUsageStaysEmptyWhenNamedExtractorHandlesTheUrl(): Unit = runBlocking {
+        val good = object : ExtractorApi() {
+            override val name = "BonHost"
+            override val mainUrl = "https://connu.example"
+            override val requiresReferer = false
+            override suspend fun getUrl(url: String, referer: String?, subtitleCallback: (SubtitleTrack) -> Unit, callback: (VideoLink) -> Unit) =
+                listOf(VideoLink("https://cdn.example/ok.m3u8", StreamType.HLS, Quality.Q1080, "BonHost"))
+        }
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a", extractors = listOf(good))) },
+        )
+        registry.lastResortResolver = { _, _ -> emptyList() }
+
+        registry.resolveEmbed("https://connu.example/e/1")
+
+        assertThat(registry.unknownHostUsage.value).isEmpty()
+    }
 }

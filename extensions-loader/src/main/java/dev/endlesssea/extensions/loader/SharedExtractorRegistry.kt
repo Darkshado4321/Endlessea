@@ -67,6 +67,32 @@ class SharedExtractorRegistry(
     @Volatile
     var lastResortResolver: (suspend (url: String, referer: String?) -> List<VideoLink>)? = null
 
+    /** Relevé d'usage du filet universel pour un hôte donné. */
+    data class UnknownHostUsage(
+        val host: String,
+        val attempts: Long,
+        val successes: Long,
+        val lastMs: Long,
+        val lastUsedMs: Long,
+    )
+
+    private data class MutableLastResortStat(
+        var attempts: Long = 0L,
+        var successes: Long = 0L,
+        var lastMs: Long = 0L,
+        var lastUsedMs: Long = 0L,
+    )
+
+    private val lastResortLock = Any()
+    private val lastResortStats = linkedMapOf<String, MutableLastResortStat>()
+    private val _unknownHostUsage = kotlinx.coroutines.flow.MutableStateFlow<List<UnknownHostUsage>>(emptyList())
+
+    /**
+     * Hébergeurs lus sans extracteur dédié, les plus fréquents d'abord.
+     * Sert à décider quel extracteur écrire ensuite.
+     */
+    val unknownHostUsage: kotlinx.coroutines.flow.StateFlow<List<UnknownHostUsage>> = _unknownHostUsage
+
     fun registerBuiltInFallbacks(http: dev.endlesssea.extensions.api.ExtensionHttpClient) {
         val list = BuiltInExtractors.all(http) { url, referer -> resolveEmbed(url, referer) }
             .map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
@@ -243,14 +269,70 @@ class SharedExtractorRegistry(
      */
     private suspend fun resolveWithLastResort(url: String, referer: String?): List<VideoLink> {
         val resolver = lastResortResolver ?: return emptyList()
-        return try {
+        val host = hostOf(url)
+        val startedAt = clockMs()
+        val links = try {
             withTimeoutOrNull(LAST_RESORT_TIMEOUT_MS) { resolver(url, referer) }.orEmpty()
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             emptyList()
         }
+        recordLastResortUse(host, succeeded = links.isNotEmpty(), elapsedMs = clockMs() - startedAt)
+        return links
     }
+
+    /**
+     * Comptabilise chaque recours au filet universel, par hôte.
+     *
+     * Un hôte qui revient souvent ici est un hébergeur qu'il faudrait doter d'un
+     * extracteur nommé : le filet le lit, mais lentement, sans choix de qualité
+     * et sans sous-titres. Ces compteurs disent donc quoi ajouter en priorité,
+     * au lieu de le deviner.
+     */
+    private fun recordLastResortUse(host: String, succeeded: Boolean, elapsedMs: Long) {
+        if (host.isBlank()) return
+        val stat = synchronized(lastResortLock) {
+            val st = lastResortStats.getOrPut(host) { MutableLastResortStat() }
+            st.attempts += 1L
+            if (succeeded) st.successes += 1L
+            st.lastMs = elapsedMs
+            st.lastUsedMs = clockMs()
+            UnknownHostUsage(host, st.attempts, st.successes, st.lastMs, st.lastUsedMs)
+        }
+        runCatching {
+            dev.endlesssea.core.diag.PerformanceTracker.record(
+                operation = "extracteur-absent:$host",
+                component = "SharedExtractorRegistry",
+                elapsedMs = elapsedMs,
+                detail = if (succeeded) "flux detecte" else "aucun flux",
+            )
+        }
+        publishLastResortStats()
+        if (!succeeded) return
+        runCatching {
+            dev.endlesssea.core.diag.EsLog.e(
+                "Extension",
+                "SharedExtractorRegistry",
+                "Hebergeur sans extracteur dedie : $host",
+                "lu par detection automatique (${stat.attempts} fois, ${elapsedMs} ms)",
+                recoverable = true,
+            )
+        }
+    }
+
+    private fun publishLastResortStats() {
+        val snapshot = synchronized(lastResortLock) {
+            lastResortStats.map { (host, st) ->
+                UnknownHostUsage(host, st.attempts, st.successes, st.lastMs, st.lastUsedMs)
+            }.sortedByDescending { it.attempts }
+        }
+        _unknownHostUsage.value = snapshot
+    }
+
+    private fun hostOf(url: String): String = runCatching {
+        java.net.URI(url).host.orEmpty().removePrefix("www.")
+    }.getOrDefault("")
 
     /** Expands any [StreamType.EMBED] links concurrently while preserving direct links and fallbacks. */
     suspend fun expandLinks(

@@ -81,8 +81,13 @@ import javax.inject.Inject
 class DiagnosticsViewModel @Inject constructor(
     private val prefs: AppPrefs,
     private val healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
+    sharedExtractors: dev.endlesssea.extensions.loader.SharedExtractorRegistry,
 ) : ViewModel() {
     val floatingDebugOverlay = prefs.floatingDebugOverlay
+
+    /** Hébergeurs lus sans extracteur dédié : dit quel extracteur écrire ensuite. */
+    val unknownHosts = sharedExtractors.unknownHostUsage
+
     fun setFloatingDebugOverlay(enabled: Boolean) = prefs.setFloatingDebugOverlay(enabled)
     val healthReports = healthMonitor.reports
     val healthChecking = healthMonitor.checking
@@ -103,6 +108,7 @@ fun DiagnosticsScreen(
     val healthReports by viewModel.healthReports.collectAsState()
     val healthChecking by viewModel.healthChecking.collectAsState()
     val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsState()
+    val unknownHosts by viewModel.unknownHosts.collectAsState()
     val context = LocalContext.current
     val entries by EsLog.entriesFlow.collectAsState()
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -325,6 +331,40 @@ fun DiagnosticsScreen(
                                     "• ${stat.name} : moy. ${stat.avgMs} ms · max ${stat.maxMs} ms (${stat.count} mesures, ${stat.slowCount} lente(s))",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (stat.slowCount > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (unknownHosts.isNotEmpty()) {
+                item(key = "diag_unknown_hosts_card") {
+                    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                t("Hébergeurs sans extracteur dédié"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                t("Lus par détection automatique : plus lent, sans choix de qualité ni sous-titres. Les plus fréquents méritent un extracteur."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            unknownHosts.take(12).forEach { usage ->
+                                val echecs = usage.attempts - usage.successes
+                                Text(
+                                    "• ${usage.host} : ${usage.attempts} fois · ${usage.successes} lu(s)" +
+                                        (if (echecs > 0) " · $echecs échec(s)" else "") +
+                                        " · ${usage.lastMs} ms",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (usage.successes == 0L) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 )
                             }
                         }
