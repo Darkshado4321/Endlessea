@@ -167,12 +167,19 @@ fun main(args: Array<String>) = runBlocking {
 }
 
 fun fetch(url: String): String = fetchFull(url).second
-fun fetchFull(url: String): Pair<Int, String> {
+
+// HttpURLConnection de la JVM echoue en parallele dans ce bac a sable
+// (code 0) la ou OkHttp, cote application, tient tres bien la charge.
+// On serialise donc les requetes de la sonde : seule la logique du script
+// est en cause ici, pas le debit.
+private val verrou = Object()
+
+fun fetchFull(url: String): Pair<Int, String> = synchronized(verrou) {
     val c = URL(url).openConnection() as HttpURLConnection
     c.instanceFollowRedirects = true
     c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 EndlessSea/0.33")
     c.connectTimeout = 15000; c.readTimeout = 20000
     val code = runCatching { c.responseCode }.getOrDefault(0)
     val body = runCatching { (if (code in 200..299) c.inputStream else c.errorStream).bufferedReader().readText() }.getOrDefault("")
-    return code to body
+    return@synchronized code to body
 }
