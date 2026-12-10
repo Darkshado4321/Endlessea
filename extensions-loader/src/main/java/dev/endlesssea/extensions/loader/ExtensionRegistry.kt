@@ -36,6 +36,15 @@ class ExtensionRegistry(
             if (count >= 3) {
                 // 2-minute cooldown after 3 consecutive failures
                 openUntilMs[pkg] = System.currentTimeMillis() + 120_000L
+                // Sans cette trace, une extension disparaissait des resultats
+                // pendant deux minutes sans aucun message visible.
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Extension",
+                    pkg,
+                    "extension masquee 120 s",
+                    "3 echecs consecutifs",
+                    recoverable = true,
+                )
             }
         }
     }

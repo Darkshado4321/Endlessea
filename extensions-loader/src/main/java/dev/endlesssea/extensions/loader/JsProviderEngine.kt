@@ -385,7 +385,12 @@ class JsProviderEngine(
         quickJs?.let { return it }
         val qjs = QuickJs.create(Dispatchers.IO)
         qjs.define("console") {
-            function<Unit>("log") { }
+            // Etait un corps vide : tout console.log d'une extension JS
+            // disparaissait, ce qui rendait ces extensions indebuggables depuis
+            // l'ecran Diagnostics. On route vers EsLog comme warn et error.
+            function<Unit>("log") { args ->
+                EsLog.e("JsExt", manifest.id, "journal de script", args.joinToString(" ").take(500), recoverable = true)
+            }
             function<Unit>("warn") { args ->
                 EsLog.e("JsExt", manifest.id, "avertissement de script", args.joinToString(" "), recoverable = true)
             }
@@ -677,14 +682,32 @@ class JsProviderEngine(
             },
         ).toString()
 
-    private suspend fun evalAsyncJson(awaitExpr: String, fallbackJson: String): String = withTimeout(30_000L) {
-        mutex.withLock {
-            withContext(Dispatchers.IO) {
-                val qjs = ensureEngine()
-                val wrapped = "(async () => { const __r = ($awaitExpr); return JSON.stringify(__r ?? $fallbackJson); })()"
-                qjs.evaluate<String?>(wrapped) ?: fallbackJson
+    /**
+     * Toute exception levee ici (erreur de script, pont HTTP en echec, delai
+     * de 30 s depasse) remontait jusqu'au disjoncteur d'ExtensionRegistry, qui
+     * masquait l'extension 120 s SANS RIEN JOURNALISER : l'utilisateur voyait
+     * un catalogue vide et aucun message. On journalise la cause avant de
+     * relancer, pour que l'ecran Diagnostics la montre.
+     */
+    private suspend fun evalAsyncJson(awaitExpr: String, fallbackJson: String): String = try {
+        withTimeout(30_000L) {
+            mutex.withLock {
+                withContext(Dispatchers.IO) {
+                    val qjs = ensureEngine()
+                    val wrapped = "(async () => { const __r = ($awaitExpr); return JSON.stringify(__r ?? $fallbackJson); })()"
+                    qjs.evaluate<String?>(wrapped) ?: fallbackJson
+                }
             }
         }
+    } catch (t: Throwable) {
+        EsLog.e(
+            "JsExt",
+            manifest.id,
+            "echec d'execution du script",
+            "${awaitExpr.take(60)} -> ${t.javaClass.simpleName}: ${t.message?.take(300).orEmpty()}",
+            recoverable = true,
+        )
+        throw t
     }
 
     override fun close() {
