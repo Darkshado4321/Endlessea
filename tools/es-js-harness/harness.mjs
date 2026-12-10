@@ -88,6 +88,10 @@ export function createJsBridgeContext({
         href: abs(attrs.href || ''),
         src: abs(attrs.src || attrs['data-src'] || ''),
         attrs,
+        // Bornes dans le document source : elles permettent de savoir qui
+        // contient qui, donc d'honorer les combinateurs descendants.
+        __start: m.index,
+        __end: m.index + outerHtml.length,
       });
     }
     return elements;
@@ -137,12 +141,33 @@ export function createJsBridgeContext({
     return true;
   };
 
-  const matchSelector = (el, css) =>
+  /**
+   * Combinateur descendant (`.bloc a[href]`) : chaque partie a gauche doit
+   * correspondre a un element qui CONTIENT le candidat. Sans cela le harnais
+   * n'evalue que la partie finale et rend des elements que Jsoup ecarte —
+   * un script correct passe alors pour casse, et un script casse pour correct.
+   */
+  const matchDescendant = (el, selector, all) => {
+    const parts = selector.trim().split(/\s+(?![^[]*\])/).filter(Boolean);
+    if (parts.length <= 1) return matchOneSelector(el, selector);
+    if (!matchOneSelector(el, parts[parts.length - 1])) return false;
+    let bound = el;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      const ancestor = all.find(
+        (c) => c !== bound && c.__start <= bound.__start && c.__end >= bound.__end && matchOneSelector(c, parts[i]),
+      );
+      if (!ancestor) return false;
+      bound = ancestor;
+    }
+    return true;
+  };
+
+  const matchSelector = (el, css, all = []) =>
     String(css ?? '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .some((s) => matchOneSelector(el, s));
+      .some((s) => matchDescendant(el, s, all));
 
   const sandbox = {
     console,
@@ -167,15 +192,16 @@ export function createJsBridgeContext({
         if (rel.startsWith('//')) return `https:${rel}`;
         try { return new URL(rel, base).toString(); } catch { return rel; }
       },
-      select: (raw, css, base = '') => JSON.stringify(parseElements(raw, base).filter((e) => matchSelector(e, css))),
-      selectFirst: (raw, css, base = '') => JSON.stringify(parseElements(raw, base).find((e) => matchSelector(e, css)) || null),
+      select: (raw, css, base = '') => { const all = parseElements(raw, base); return JSON.stringify(all.filter((e) => matchSelector(e, css, all))); },
+      selectFirst: (raw, css, base = '') => { const all = parseElements(raw, base); return JSON.stringify(all.find((e) => matchSelector(e, css, all)) || null); },
       text: (raw, css = '') => {
         const list = parseElements(raw);
         if (!css) return String(raw ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        return (list.find((e) => matchSelector(e, css)) || {}).text || '';
+        return (list.find((e) => matchSelector(e, css, list)) || {}).text || '';
       },
       attr: (raw, css, attrName, base = '') => {
-        const found = parseElements(raw, base).find((e) => matchSelector(e, css));
+        const all = parseElements(raw, base);
+        const found = all.find((e) => matchSelector(e, css, all));
         if (!found) return '';
         if (attrName === 'href') return found.href;
         if (attrName === 'src') return found.src;

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Assemble runtime partage + source -> un fichier .js installable.
+#
+#   ./build.sh            # toutes les sources
+#   ./build.sh coflix     # une seule
+#
+# Le manifeste `// @manifest {...}` de la source est remonte en 1re ligne :
+# JsProviderEngine.parseManifest le cherche en debut de fichier.
+
+set -euo pipefail
+cd "$(dirname "$0")"
+
+RUNTIME="runtime/es-runtime.js"
+OUT="dist"
+mkdir -p "$OUT"
+
+build_one() {
+  local src="$1"
+  local name
+  name="$(basename "$src" .js)"
+  local manifest
+  manifest="$(grep -m1 '^// @manifest ' "$src" || true)"
+
+  if [ -z "$manifest" ]; then
+    echo "  ✗ $name : pas de ligne '// @manifest {...}'" >&2
+    return 1
+  fi
+
+  {
+    echo "$manifest"
+    echo "// ---- genere par build.sh, ne pas editer a la main ----"
+    cat "$RUNTIME"
+    echo ""
+    grep -v '^// @manifest ' "$src"
+  } > "$OUT/$name.js"
+
+  printf '  ✓ %-16s %6s octets\n' "$name" "$(wc -c < "$OUT/$name.js")"
+}
+
+echo "Assemblage des sources en script :"
+if [ $# -gt 0 ]; then
+  for n in "$@"; do build_one "sources/$n.js"; done
+else
+  for f in sources/*.js; do build_one "$f"; done
+fi
+echo "-> $OUT/"
