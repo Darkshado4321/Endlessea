@@ -51,3 +51,21 @@ Rappel : l'en-tête `// @manifest {...}` et la ligne `// @extractors [...]`
 doivent chacune tenir **sur une seule ligne** — `JsProviderEngine` les lit
 avec une expression régulière en mode `MULTILINE` où `.` ne franchit pas un
 retour à la ligne.
+
+## Contrôle obligatoire avant publication
+
+```sh
+node test/manifest.mjs <fichier.js>
+```
+
+`ExtensionManifest` (`extensions-api/.../manifest/ManifestModels.kt`) impose
+`id`, `name`, `version`, `versionName`, `apiVersion`, déclare `author` comme
+un objet `{name,url}` et `description` comme une carte `{"fr":"…"}`.
+kotlinx.serialization refuse le manifeste en bloc au moindre écart, et
+l'application n'affiche qu'un laconique « invalid .js package ».
+
+Deux paquets ont été publiés ininstallables pour cette raison.
+
+Vérifier aussi que le `version` du manifeste est **identique** à celui de
+l'entrée d'`index.json` : sinon l'application compare la version installée à
+une version annoncée différente et propose la mise à jour sans fin.
