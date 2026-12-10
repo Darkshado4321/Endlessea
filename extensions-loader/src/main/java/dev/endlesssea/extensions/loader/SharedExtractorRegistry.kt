@@ -54,6 +54,19 @@ class SharedExtractorRegistry(
     @Volatile
     private var dynamicFallbacksProvider: (() -> List<Pair<String, ExtractorApi>>)? = null
 
+    /**
+     * Dernier recours universel, branché par la couche application (renifleur WebView).
+     *
+     * Il n'est sollicité que lorsque AUCUN extracteur nommé — ni d'extension, ni intégré —
+     * n'a su produire un lien. C'est ce qui permet de lire un hébergeur inconnu, y compris
+     * un hébergeur apparu après la publication de cette version.
+     *
+     * Volontairement hors du module `extensions-loader` : il a besoin d'un `Context` Android
+     * et d'un WebView, que seule l'application possède.
+     */
+    @Volatile
+    var lastResortResolver: (suspend (url: String, referer: String?) -> List<VideoLink>)? = null
+
     fun registerBuiltInFallbacks(http: dev.endlesssea.extensions.api.ExtensionHttpClient) {
         val list = BuiltInExtractors.all(http) { url, referer -> resolveEmbed(url, referer) }
             .map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
@@ -165,7 +178,7 @@ class SharedExtractorRegistry(
         return try {
             val result = withContext(Dispatchers.IO) {
                 val extractors = collectMatchingExtractors(url, allowNsfw = allowNsfw)
-                if (extractors.isEmpty()) return@withContext emptyList()
+                if (extractors.isEmpty()) return@withContext resolveWithLastResort(url, referer)
                 val discoveredSubs = mutableListOf<SubtitleTrack>()
                 val resolved = mutableListOf<VideoLink>()
                 for ((ownerName, extractor) in extractors) {
@@ -204,7 +217,10 @@ class SharedExtractorRegistry(
                 if (collectSubtitles != null) {
                     synchronized(discoveredSubs) { collectSubtitles += discoveredSubs }
                 }
-                resolved.distinctBy { Triple(it.url, it.quality, it.audioLang) }
+                val named = resolved.distinctBy { Triple(it.url, it.quality, it.audioLang) }
+                // Des extracteurs correspondaient mais aucun n'a rendu de lien
+                // (hébergeur qui a changé son code) : on tente quand même le renifleur.
+                named.ifEmpty { resolveWithLastResort(url, referer) }
             }
             if (result.isNotEmpty()) {
                 synchronized(cacheLock) {
@@ -218,6 +234,21 @@ class SharedExtractorRegistry(
             throw t
         } finally {
             inFlight.remove(key, mine)
+        }
+    }
+
+    /**
+     * Invoque le dernier recours universel. Jamais d'exception vers l'appelant :
+     * un échec du renifleur doit rester une absence de lien, pas une erreur de lecture.
+     */
+    private suspend fun resolveWithLastResort(url: String, referer: String?): List<VideoLink> {
+        val resolver = lastResortResolver ?: return emptyList()
+        return try {
+            withTimeoutOrNull(LAST_RESORT_TIMEOUT_MS) { resolver(url, referer) }.orEmpty()
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            emptyList()
         }
     }
 
@@ -440,6 +471,13 @@ class SharedExtractorRegistry(
         const val CACHE_TTL_MS = 5 * 60 * 1_000L
         const val EXPAND_CONCURRENCY = 8
         const val PER_EXTRACTOR_TIMEOUT_MS = 8_000L
+
+        /**
+         * Le renifleur charge une page complète dans un WebView : il lui faut
+         * davantage que les 8 s d'un extracteur nommé, mais on borne l'attente
+         * pour ne jamais bloquer la lecture indéfiniment.
+         */
+        const val LAST_RESORT_TIMEOUT_MS = 20_000L
         const val DEFAULT_EXPAND_TIMEOUT_MS = 15_000L
         const val DEFAULT_MISSING_TIMEOUT_MS = 8_000L
     }

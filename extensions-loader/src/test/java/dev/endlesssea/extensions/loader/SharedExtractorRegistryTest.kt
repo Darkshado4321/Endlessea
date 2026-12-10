@@ -230,4 +230,86 @@ class SharedExtractorRegistryTest {
         val nsfwResolved = registry.resolveEmbed("https://sharedhost.test/e/1", allowNsfw = true)
         assertThat(nsfwResolved.single().server).isEqualTo("NsfwServer")
     }
+
+    // --- Filet universel : lecture d'un hebergeur inconnu -------------------
+
+    @Test
+    fun unknownHostFallsBackToLastResortResolver(): Unit = runBlocking {
+        val sniffed = AtomicInteger()
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a")) },
+        )
+        registry.lastResortResolver = { url, referer ->
+            sniffed.incrementAndGet()
+            assertThat(url).isEqualTo("https://hebergeur-jamais-vu.example/e/42")
+            assertThat(referer).isEqualTo("https://source.example")
+            listOf(VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "Détection automatique"))
+        }
+
+        val links = registry.resolveEmbed(
+            "https://hebergeur-jamais-vu.example/e/42",
+            referer = "https://source.example",
+        )
+
+        assertThat(sniffed.get()).isEqualTo(1)
+        assertThat(links.single().url).isEqualTo("https://cdn.example/master.m3u8")
+        assertThat(links.single().streamType).isEqualTo(StreamType.HLS)
+    }
+
+    @Test
+    fun lastResortAlsoRunsWhenMatchingExtractorReturnsNothing(): Unit = runBlocking {
+        val silentExtractor = object : ExtractorApi() {
+            override val name = "CasseHost"
+            override val mainUrl = "https://casse.example"
+            override val requiresReferer = false
+            override suspend fun getUrl(url: String, referer: String?, subtitleCallback: (SubtitleTrack) -> Unit, callback: (VideoLink) -> Unit) =
+                emptyList<VideoLink>()
+        }
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a", extractors = listOf(silentExtractor))) },
+        )
+        registry.lastResortResolver = { _, _ ->
+            listOf(VideoLink("https://cdn.example/rattrape.mp4", StreamType.DIRECT_FILE, Quality.Q720, "Détection automatique"))
+        }
+
+        val links = registry.resolveEmbed("https://casse.example/e/7")
+
+        assertThat(links.single().url).isEqualTo("https://cdn.example/rattrape.mp4")
+    }
+
+    @Test
+    fun namedExtractorWinsAndLastResortIsNotCalled(): Unit = runBlocking {
+        val lastResortCalls = AtomicInteger()
+        val good = object : ExtractorApi() {
+            override val name = "BonHost"
+            override val mainUrl = "https://bon.example"
+            override val requiresReferer = false
+            override suspend fun getUrl(url: String, referer: String?, subtitleCallback: (SubtitleTrack) -> Unit, callback: (VideoLink) -> Unit) =
+                listOf(VideoLink("https://cdn.example/direct.m3u8", StreamType.HLS, Quality.Q1080, "BonHost"))
+        }
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a", extractors = listOf(good))) },
+        )
+        registry.lastResortResolver = { _, _ ->
+            lastResortCalls.incrementAndGet()
+            emptyList()
+        }
+
+        val links = registry.resolveEmbed("https://bon.example/e/1")
+
+        assertThat(links.single().url).isEqualTo("https://cdn.example/direct.m3u8")
+        assertThat(lastResortCalls.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun lastResortFailureDegradesToEmptyInsteadOfCrashing(): Unit = runBlocking {
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { listOf("ExtA" to stubExtension("ext.a")) },
+        )
+        registry.lastResortResolver = { _, _ -> error("WebView indisponible") }
+
+        val links = registry.resolveEmbed("https://inconnu.example/e/9")
+
+        assertThat(links).isEmpty()
+    }
 }

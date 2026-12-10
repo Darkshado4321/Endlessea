@@ -388,10 +388,41 @@ object AppModule {
     fun provideSharedExtractorRegistry(
         registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
         loader: ExtensionLoader,
+        @ApplicationContext context: Context,
     ): dev.endlesssea.extensions.loader.SharedExtractorRegistry =
         dev.endlesssea.extensions.loader.SharedExtractorRegistry(registry).also { shared ->
             shared.registerBuiltInFallbacks(loader.sharedHttpClient)
             loader.sharedExtractorResolver = { url, referer -> shared.resolveEmbed(url, referer) }
             loader.sharedExtractorHosts = { shared.listContributedExtractors().flatMap { it.hosts }.distinct() }
+
+            // Filet universel : quand aucun extracteur nommé ne sait traiter l'adresse
+            // (hébergeur inconnu, ou hébergeur connu qui a changé son code), on charge
+            // la page dans un WebView hors écran et on intercepte le flux réellement joué.
+            shared.lastResortResolver = { url, referer ->
+                val headers = buildMap {
+                    if (!referer.isNullOrBlank()) put("Referer", referer)
+                }
+                val sniffed = dev.endlesssea.app.downloads.HeadlessStreamSniffer.sniff(
+                    context = context,
+                    pageUrl = url,
+                    initialHeaders = headers,
+                )
+                if (sniffed == null) {
+                    emptyList()
+                } else {
+                    listOf(
+                        dev.endlesssea.extensions.api.model.VideoLink(
+                            url = sniffed.url,
+                            streamType = when (sniffed.streamKind.lowercase()) {
+                                "hls", "m3u8" -> dev.endlesssea.extensions.api.model.StreamType.HLS
+                                "dash", "mpd" -> dev.endlesssea.extensions.api.model.StreamType.DASH
+                                else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
+                            },
+                            server = "Détection automatique",
+                            headers = headers + sniffed.headers,
+                        ),
+                    )
+                }
+            }
         }
 }
