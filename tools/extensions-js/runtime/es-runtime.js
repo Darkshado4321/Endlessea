@@ -34,8 +34,20 @@ const ES = (function () {
   const httpApi = {
     ua: CHROME_UA,
 
+    /**
+     * Toujours via `getFull` : le pont `http.get` LEVE une exception sur un
+     * 403 ou un 503 Cloudflare. Une extension compilee utilisait
+     * HttpHelper.get, qui rend la reponse quel que soit le code et laisse
+     * l'extension decider. Passer par `http.get` ici faisait donc echouer
+     * tout un catalogue sur un simple ecran d'attente Cloudflare, sans
+     * message. On rend le corps dans tous les cas.
+     */
     async get(url, referer, extra) {
-      return await http.get(url, JSON.stringify(headers(referer, extra)));
+      const res = await this.getFull(url, referer, extra);
+      if (res.code && (res.code < 200 || res.code >= 300)) {
+        log("HTTP " + res.code + " sur " + url);
+      }
+      return res.body || "";
     },
 
     /** Reponse complete { code, finalUrl, headers, body }. */

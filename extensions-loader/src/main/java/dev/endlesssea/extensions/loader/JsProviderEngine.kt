@@ -88,9 +88,17 @@ class JsProviderEngine(
         version = manifest.version,
         apiVersion = manifest.apiVersion,
         languages = manifest.languages,
-        types = manifest.types.mapNotNull { raw ->
-            runCatching { MediaType.valueOf(raw.uppercase()) }.getOrNull()
-        }.toSet().ifEmpty { setOf(MediaType.ANIME) },
+        // Un `types` vide est une declaration deliberee : le paquet n'a pas de
+        // catalogue (pack d'extracteurs). On la respecte, sinon il s'affiche
+        // comme une source vide dans Explorer et la recherche. En revanche, un
+        // `types` renseigne mais illisible reste rattrape par un repli.
+        types = if (manifest.types.isEmpty()) {
+            emptySet()
+        } else {
+            manifest.types.mapNotNull { raw ->
+                runCatching { MediaType.valueOf(raw.uppercase()) }.getOrNull()
+            }.toSet().ifEmpty { setOf(MediaType.ANIME) }
+        },
         permissions = manifest.permissions.mapNotNull { raw ->
             runCatching { ExtensionPermission.valueOf(raw.uppercase()) }.getOrNull()
         }.toSet(),
