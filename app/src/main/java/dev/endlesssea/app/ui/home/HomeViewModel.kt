@@ -297,7 +297,7 @@ class HomeViewModel @Inject constructor(
      * noyer le décodeur d'images.
      */
     fun loadRemote() = safeLaunch {
-        val extensions = runCatching { registry.enabledExtensions() }.getOrDefault(emptyList())
+        val extensions = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
         _uiState.update { it.copy(extensionCount = extensions.size) }
         if (extensions.isEmpty()) {
@@ -391,7 +391,7 @@ class HomeViewModel @Inject constructor(
 
     /** §accueil-multi : publie la liste des sources (extensions + stockage local). */
     fun publishSources() = safeLaunch {
-        val exts = runCatching { registry.enabledExtensions() }.getOrDefault(emptyList())
+        val exts = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
         _uiState.value = _uiState.value.copy(
             // §catalogue-par-source : les rangées sont indexées par ext.info.id —
@@ -524,7 +524,7 @@ class HomeViewModel @Inject constructor(
      * vue « toutes sources »), sinon l'accueil filtré paraissait vide.
      */
     fun loadSourceCatalogue(id: String) = safeLaunch {
-        val entry = runCatching { registry.enabledExtensions() }.getOrDefault(emptyList())
+        val entry = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .firstOrNull { (_, ext) -> ext.info.id == id } ?: return@safeLaunch
         val ext = entry.second
         _uiState.update { it.copy(loading = true, remoteRows = it.remoteRows.filterNot { row -> row.sourcePkg == id }) }

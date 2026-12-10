@@ -89,7 +89,7 @@ class SearchViewModel @Inject constructor(
     init {
         safeLaunch {
             val loaded = runCatching {
-                val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
+                val extensions = registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
                 prefs.rememberSources(extensions.map { (_, ext) -> ext.info.id } + extensions.map { (_, ext) -> ext.info.name })
                 extensions.map { (_, ext) -> SearchSourceUi(ext.info.id, ext.info.name, ext.info.iconUrl) }
             }.getOrDefault(emptyList())
@@ -221,7 +221,7 @@ class SearchViewModel @Inject constructor(
         val results = mutableListOf<Triple<dev.endlesssea.extensions.api.model.SearchItem, String, String>>()
         val errors = mutableMapOf<String, String>()
 
-        registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
+        registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
             // §recherche-sources : on saute les sources désactivées dans l'écran
             .filter { (_, ext) -> ext.info.id !in prefs.searchExcluded.value }
             .filter { (_, ext) -> sourceFilter == "ALL" || ext.info.id == sourceFilter }

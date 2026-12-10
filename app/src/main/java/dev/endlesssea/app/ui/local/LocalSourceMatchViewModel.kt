@@ -48,7 +48,7 @@ internal class LocalSourceMatchViewModel @Inject constructor(
                 val hits = withTimeout(45_000) { withContext(Dispatchers.IO) {
                     val gate = Semaphore(3)
                     coroutineScope {
-                        registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value).map { (_, ext) -> async {
+                        registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value).map { (_, ext) -> async {
                             gate.withPermit {
                                 try {
                                     withTimeout(15_000) {

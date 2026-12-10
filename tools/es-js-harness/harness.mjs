@@ -93,21 +93,56 @@ export function createJsBridgeContext({
     return elements;
   };
 
-  const matchSelector = (el, css) => {
-    const parts = String(css ?? '').trim().split(/\s+/);
-    const leaf = parts[parts.length - 1];
-    const m = /^([a-zA-Z0-9-]+)?(?:#([a-zA-Z0-9_-]+))?((?:\.[a-zA-Z0-9_-]+)*)$/.exec(leaf);
+  /**
+   * Sélecteur CSS simplifié, calqué sur le sous-ensemble de Jsoup réellement
+   * utilisé par les extensions : liste séparée par des virgules, balise, `#id`,
+   * `.classe` et sélecteurs d'attribut (`[src]`, `[a=v]`, `[a*=v]`, `[a^=v]`,
+   * `[a$=v]`). Seule la partie finale du sélecteur est évaluée : les
+   * combinateurs descendants (`div a`) sont acceptés mais non vérifiés, ce qui
+   * peut rendre des éléments que Jsoup écarterait.
+   */
+  const matchOneSelector = (el, selector) => {
+    const leaf = selector.trim().split(/\s+(?![^[]*\])/).pop();
+    if (!leaf) return false;
+    const attrConditions = [];
+    const base = leaf.replace(/\[([^\]]*)\]/g, (_, cond) => {
+      attrConditions.push(cond);
+      return '';
+    });
+    const m = /^([a-zA-Z0-9-]+|\*)?(?:#([a-zA-Z0-9_-]+))?((?:\.[a-zA-Z0-9_-]+)*)$/.exec(base);
     if (!m) return false;
     const [, tag, id, classesRaw] = m;
-    if (tag && el.tag !== tag.toLowerCase()) return false;
+    if (tag && tag !== '*' && el.tag !== tag.toLowerCase()) return false;
     if (id && el.attrs.id !== id) return false;
     if (classesRaw) {
       const elClasses = String(el.attrs.class || '').split(/\s+/).filter(Boolean);
-      const want = classesRaw.split('.').filter(Boolean);
-      if (!want.every((c) => elClasses.includes(c))) return false;
+      if (!classesRaw.split('.').filter(Boolean).every((c) => elClasses.includes(c))) return false;
+    }
+    for (const cond of attrConditions) {
+      const am = /^([a-zA-Z0-9:_-]+)(?:([*^$|~]?=)\s*(.*))?$/.exec(cond.trim());
+      if (!am) return false;
+      const [, attrName, op, rawValue] = am;
+      const key = attrName.toLowerCase();
+      if (!(key in el.attrs)) return false;
+      if (!op) continue;
+      const actual = String(el.attrs[key] ?? '');
+      const want = String(rawValue ?? '').trim().replace(/^["']|["']$/g, '');
+      if (op === '=' && actual !== want) return false;
+      if (op === '*=' && !actual.includes(want)) return false;
+      if (op === '^=' && !actual.startsWith(want)) return false;
+      if (op === '$=' && !actual.endsWith(want)) return false;
+      if (op === '~=' && !actual.split(/\s+/).includes(want)) return false;
+      if (op === '|=' && actual !== want && !actual.startsWith(want + '-')) return false;
     }
     return true;
   };
+
+  const matchSelector = (el, css) =>
+    String(css ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .some((s) => matchOneSelector(el, s));
 
   const sandbox = {
     console,

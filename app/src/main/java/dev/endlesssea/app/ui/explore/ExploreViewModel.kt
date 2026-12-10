@@ -90,7 +90,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun refresh() = safeLaunch {
-        val extensions = registry.enabledExtensions().bySourcePriority(prefs.sourcePriority.value)
+        val extensions = registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
         val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
         val extMetas = extensions.map { (_, ext) ->
             ExploreExtensionMeta(

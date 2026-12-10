@@ -67,6 +67,21 @@ class ExtensionRegistry(
         }
     }
 
+    /**
+     * Extensions enabled that actually offer a catalog to browse.
+     *
+     * Un paquet d'extracteurs ne déclare aucun type de média : il n'a ni
+     * catalogue, ni recherche, et ne sert qu'à fournir des `ExtractorApi`.
+     * Le lister dans Explorer ou la recherche n'afficherait qu'une source
+     * vide, et une erreur « aucun résultat » à chaque requête. Les extracteurs
+     * restent collectés par [collectExtractors], qui part de
+     * [enabledExtensions] et voit donc toujours ces paquets.
+     */
+    suspend fun enabledCatalogExtensions(): List<Pair<String, EsExtension>> =
+        enabledExtensions().filterNot { (_, ext) ->
+            runCatching { ext.info.types.isEmpty() }.getOrDefault(false)
+        }
+
     /** All [ExtractorApi] resolvers contributed by currently enabled extensions. */
     suspend fun collectExtractors(): List<Pair<String, ExtractorApi>> = enabledExtensions().flatMap { (name, ext) ->
         try {
