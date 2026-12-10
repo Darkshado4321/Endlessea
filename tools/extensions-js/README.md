@@ -69,3 +69,23 @@ Deux paquets ont été publiés ininstallables pour cette raison.
 Vérifier aussi que le `version` du manifeste est **identique** à celui de
 l'entrée d'`index.json` : sinon l'application compare la version installée à
 une version annoncée différente et propose la mise à jour sans fin.
+
+## Portee : export global obligatoire
+
+Evalue comme **module**, un script ne rend pas ses declarations de haut
+niveau globales. `JsProviderEngine` teste `typeof getMainPage === 'function'`
+et, si le test echoue, rend son repli vide : **succes, 0 resultat, aucune
+erreur**. Un catalogue vide sans le moindre message.
+
+Verifie dans un vrai QuickJS :
+
+| mode   | `typeof getMainPage` |
+|--------|----------------------|
+| global | `function`           |
+| module | `undefined`          |
+
+`build.sh` ajoute donc `runtime/es-exports.js` en pied de page. Controle :
+
+```
+node test/scope.mjs dist/*.js
+```

@@ -11,6 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 RUNTIME="runtime/es-runtime.js"
+EXPORTS="runtime/es-exports.js"
 OUT="dist"
 mkdir -p "$OUT"
 
@@ -32,6 +33,10 @@ build_one() {
     cat "$RUNTIME"
     echo ""
     grep -v '^// @manifest ' "$src"
+    echo ""
+    # Pied de page obligatoire : rend les fonctions globales meme si le
+    # moteur evalue le script comme un module (sinon repli vide silencieux).
+    cat "$EXPORTS"
   } > "$OUT/$name.js"
 
   printf '  ✓ %-16s %6s octets\n' "$name" "$(wc -c < "$OUT/$name.js")"
