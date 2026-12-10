@@ -28,6 +28,7 @@ import java.util.zip.ZipFile
  * Installs, verifies and instantiates extensions (docs/en/04).
  *
  * Containers supported:
+ *  - `.js` = sandboxed JavaScript provider (executed via [JsProviderEngine] / QuickJS)
  *  - `.esx` = APK-shaped zip (`classes.dex` + `assets/extension.json`, or `assets/provider.json`)
  *  - `.json` = declarative JSON provider (executed via [JsonProviderEngine], zero code execution)
  */
@@ -39,6 +40,11 @@ class ExtensionLoader(
     private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker? = null,
 ) {
+    @Volatile
+    var sharedExtractorResolver: (suspend (url: String, referer: String?) -> List<dev.endlesssea.extensions.api.model.VideoLink>)? = null
+
+    @Volatile
+    var sharedExtractorHosts: (suspend () -> List<String>)? = null
 
     sealed interface InstallResult {
         data class Success(val extension: EsExtension, val manifest: ExtensionManifest) : InstallResult
@@ -123,7 +129,7 @@ class ExtensionLoader(
     }
 
     /**
-     * Installe un paquet `.esx` ou `.json` LOCAL (choisi via le sélecteur de fichiers).
+     * Installe un paquet `.js`, `.esx` ou `.json` LOCAL (choisi via le sélecteur de fichiers).
      */
     suspend fun installLocal(
         src: File,
@@ -209,7 +215,14 @@ class ExtensionLoader(
     fun instantiate(pkgFile: File, manifest: ExtensionManifest, locale: String): EsExtension {
         val httpFacade = HttpFacade(context)
         if (pkgFile.extension.equals("js", ignoreCase = true)) {
-            return JsProviderEngine(pkgFile.readText(), manifest, httpFacade, settingsProvider(manifest.id))
+            return JsProviderEngine(
+                scriptSource = pkgFile.readText(),
+                manifest = manifest,
+                http = httpFacade,
+                settings = settingsProvider(manifest.id),
+                sharedExtractorResolver = { url, ref -> sharedExtractorResolver?.invoke(url, ref).orEmpty() },
+                sharedExtractorHosts = { sharedExtractorHosts?.invoke().orEmpty() },
+            )
         }
         val entry = manifest.entryClass
         if (entry.isNullOrBlank()) {
@@ -297,7 +310,7 @@ class ExtensionLoader(
         val text = runCatching { String(head, Charsets.UTF_8) }.getOrNull() ?: return false
         val trimmed = text.trimStart()
         if (trimmed.startsWith("{") || trimmed.startsWith("PK")) return false
-        return JS_MANIFEST_MARKER.containsMatchIn(text)
+        return JS_MANIFEST_MARKER.containsMatchIn(text) || JS_BLOCK_MANIFEST_MARKER.containsMatchIn(text)
     }
 
     private fun looksLikeJson(bytes: ByteArray): Boolean {
@@ -401,6 +414,7 @@ class ExtensionLoader(
     companion object {
         /** Ligne de manifeste obligatoire en tête d'un script de provider. */
         private val JS_MANIFEST_MARKER = Regex("""^\s*//\s*@manifest\s+\{""", RegexOption.MULTILINE)
+        private val JS_BLOCK_MANIFEST_MARKER = Regex("""/\*\s*@manifest\s+\{""")
 
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

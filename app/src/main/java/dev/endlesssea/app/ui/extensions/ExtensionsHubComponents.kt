@@ -328,7 +328,7 @@ internal fun EmptyStore(onAdd: () -> Unit) {
     GlassCard(contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                t("Collez l'adresse d'un dépôt d'extensions ou installez un fichier local (.esx / .json)."),
+                t("Collez l'adresse d'un dépôt d'extensions ou installez un fichier local (.js / .esx / .json)."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -356,7 +356,7 @@ internal fun AddRepoDialog(
                 OutlinedTextField(
                     value = repoUrl,
                     onValueChange = { repoUrl = it },
-                    placeholder = { Text(t("index.json, URL GitHub, ou .esx")) },
+                    placeholder = { Text(t("index.json, URL GitHub, ou .js / .esx")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("repo_url_input"),
                     trailingIcon = {
@@ -373,7 +373,7 @@ internal fun AddRepoDialog(
                     },
                 )
                 Text(
-                    t("Collez un lien index.json, un dépôt GitHub ou un paquet .esx direct."),
+                    t("Collez un lien index.json, un dépôt GitHub ou un script .js / paquet .esx direct."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

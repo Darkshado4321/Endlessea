@@ -1,0 +1,116 @@
+package dev.endlesssea.app.extensions
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.google.common.truth.Truth.assertThat
+import dev.endlesssea.data.db.ExtensionDao
+import dev.endlesssea.data.db.ExtensionEntity
+import dev.endlesssea.extensions.api.EsExtension
+import dev.endlesssea.extensions.api.model.Episode
+import dev.endlesssea.extensions.api.model.ExtensionInfo
+import dev.endlesssea.extensions.api.model.FilterSet
+import dev.endlesssea.extensions.api.model.LinkRequest
+import dev.endlesssea.extensions.api.model.MediaDetails
+import dev.endlesssea.extensions.api.model.MediaType
+import dev.endlesssea.extensions.api.model.PagedResult
+import dev.endlesssea.extensions.api.model.Quality
+import dev.endlesssea.extensions.api.model.SearchItem
+import dev.endlesssea.extensions.api.model.Season
+import dev.endlesssea.extensions.api.model.StreamType
+import dev.endlesssea.extensions.api.model.VideoLink
+import dev.endlesssea.extensions.loader.ExtensionRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
+
+class SourceHealthMonitorTest {
+
+    private fun memoryPrefs(): SharedPreferences {
+        val data = mutableMapOf<String, Any?>()
+        val editor = mock(SharedPreferences.Editor::class.java)
+        `when`(editor.putString(anyString(), anyString())).thenAnswer { inv ->
+            data[inv.getArgument(0)] = inv.getArgument(1)
+            editor
+        }
+        `when`(editor.putLong(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer { inv ->
+            data[inv.getArgument(0)] = inv.getArgument(1)
+            editor
+        }
+        `when`(editor.apply()).then {}
+
+        return mock(SharedPreferences::class.java).apply {
+            `when`(getString(anyString(), org.mockito.ArgumentMatchers.nullable(String::class.java))).thenAnswer { inv ->
+                (data[inv.getArgument(0)] as? String) ?: inv.getArgument(1)
+            }
+            `when`(getLong(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenAnswer { inv ->
+                (data[inv.getArgument(0)] as? Long) ?: inv.getArgument(1)
+            }
+            `when`(edit()).thenReturn(editor)
+        }
+    }
+
+    private fun stubExt(
+        id: String,
+        name: String,
+        searchItems: List<SearchItem>,
+        links: List<VideoLink>,
+    ): EsExtension = object : EsExtension {
+        override val info = ExtensionInfo(id, name, 1, 1, listOf("fr"), setOf(MediaType.ANIME), emptySet())
+        override suspend fun search(query: String, page: Int, filters: FilterSet) = PagedResult(searchItems, page, false)
+        override suspend fun load(url: String) = MediaDetails(
+            id = "$id:$url",
+            url = url,
+            title = "Titre Test",
+            type = MediaType.ANIME,
+            seasons = listOf(Season(number = 1, episodes = listOf(Episode("ep1", 1f, data = "ep1-data")))),
+        )
+        override suspend fun loadLinks(data: LinkRequest) = links
+    }
+
+    @Test
+    fun checkAllEnabled_probesSearchDetailsAndLinksAndClassifiesStatus(): Unit = runBlocking {
+        val prefs = memoryPrefs()
+        val context = mock(Context::class.java).apply {
+            `when`(getSharedPreferences(anyString(), anyInt())).thenReturn(prefs)
+        }
+        val dao = mock(ExtensionDao::class.java)
+        `when`(dao.enabled()).thenReturn(
+            listOf(
+                ExtensionEntity("src.ok", "Source OK", 1, "1.0", 1),
+                ExtensionEntity("src.nolinks", "Source Sans Liens", 1, "1.0", 1),
+                ExtensionEntity("src.down", "Source En Panne", 1, "1.0", 1),
+            ),
+        )
+
+        val item = SearchItem(id = "id1", title = "Anime One", url = "https://src.example/anime-1", type = MediaType.ANIME)
+        val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
+
+        val registry = mock(ExtensionRegistry::class.java)
+        `when`(registry.instance("src.ok")).thenReturn(stubExt("src.ok", "Source OK", listOf(item), listOf(link)))
+        `when`(registry.instance("src.nolinks")).thenReturn(stubExt("src.nolinks", "Source Sans Liens", listOf(item), emptyList()))
+        `when`(registry.instance("src.down")).thenReturn(stubExt("src.down", "Source En Panne", emptyList(), emptyList()))
+
+        val monitor = SourceHealthMonitor(dao, registry, context)
+        monitor.checkAllEnabled()
+
+        val reports = monitor.reports.value
+        assertThat(reports["src.ok"]?.status).isEqualTo(SourceHealthStatus.HEALTHY)
+        assertThat(reports["src.ok"]?.searchOk).isTrue()
+        assertThat(reports["src.ok"]?.linksCount).isEqualTo(1)
+
+        assertThat(reports["src.nolinks"]?.status).isEqualTo(SourceHealthStatus.DEGRADED)
+        assertThat(reports["src.nolinks"]?.searchOk).isTrue()
+        assertThat(reports["src.nolinks"]?.linksCount).isEqualTo(0)
+
+        assertThat(reports["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
+        assertThat(reports["src.down"]?.searchOk).isFalse()
+
+        // Verify persisted reports are reloaded on new instance
+        val reloaded = SourceHealthMonitor(dao, registry, context)
+        assertThat(reloaded.reports.value["src.ok"]?.status).isEqualTo(SourceHealthStatus.HEALTHY)
+        assertThat(reloaded.reports.value["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
+    }
+}

@@ -95,6 +95,8 @@ data class DetailsUiState(
     val deviceFiles: List<DeviceFileUi> = emptyList(),
     /** Recherche publique d'une bande-annonce quand la source n'en donne pas. */
     val trailerLoading: Boolean = false,
+    /** Temps d'ouverture complet de la fiche en millisecondes. */
+    val loadDurationMs: Long? = null,
 )
 
 @HiltViewModel
@@ -117,8 +119,11 @@ class DetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    val mediaId: String = savedStateHandle.get<String>("id")
+    private val rawId: String = savedStateHandle.get<String>("id")
         ?: dev.endlesssea.app.local.LocalMediaIds.series(checkNotNull(savedStateHandle.get<String>("folder")))
+    val mediaId: String = if (rawId.contains("%3A", ignoreCase = true) && !rawId.contains(':')) {
+        android.net.Uri.decode(rawId)
+    } else rawId
     val isLocal: Boolean = mediaId.startsWith("local:")
     val localFolder: String? = mediaId.removePrefix("local:").takeIf { isLocal }
     var localFiles: List<dev.endlesssea.app.ui.library.LocalVideoUi> = emptyList()
@@ -189,6 +194,7 @@ class DetailsViewModel @Inject constructor(
     fun load(keepVisible: Boolean = false): kotlinx.coroutines.Job {
         loadJob?.cancel()
         return safeLaunch {
+        val startedMs = System.currentTimeMillis()
         _uiState.value = _uiState.value.copy(
             loading = !keepVisible,
             error = null,
@@ -202,10 +208,19 @@ class DetailsViewModel @Inject constructor(
                 val localDetailsModel = catalog.media.toDetails(mediaKey)
                 localDetailsModel.trailerUrl = localDetailsModel.externalIds["trailer"]?.takeIf { it.startsWith("https://") }
                 applyStoredExtras(localDetailsModel)
+                val localElapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Performance",
+                    "local",
+                    "Fiche locale ouverte en ${localElapsedMs} ms",
+                    "id=$mediaId · ${episodes.size} fichier(s)",
+                    recoverable = localElapsedMs < 3000L,
+                )
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     details = localDetailsModel,
                     episodes = episodes,
+                    loadDurationMs = localElapsedMs,
                     deviceFiles = catalog.files.map {
                         DeviceFileUi(
                             id = it.uri,
@@ -233,7 +248,10 @@ class DetailsViewModel @Inject constructor(
         }
         // §transition-fiche : contenu local AFFICHÉ TOUT DE SUITE (titre, affiche, épisodes
         // déjà vus, fichiers sur l'appareil) puis la source rafraîchit par-dessus.
-        mediaDao.byId(mediaId)?.let { cached ->
+        val cachedPair = withContext(Dispatchers.IO) {
+            mediaDao.byId(mediaId) to episodeDao.ofMedia(mediaId).first()
+        }
+        cachedPair.first?.let { cached ->
             if (_uiState.value.details == null) {
                 val shown = cached.toDetails(mediaKey)
                 applyStoredExtras(shown)
@@ -242,26 +260,27 @@ class DetailsViewModel @Inject constructor(
             }
         }
         // §hors-ligne : épisodes déjà en cache Room (la fiche n'apparaît jamais vide hors-ligne)
-        if (_uiState.value.episodes.isEmpty()) {
-            val cachedEpisodes = episodeDao.ofMedia(mediaId).first()
-            if (cachedEpisodes.isNotEmpty()) {
-                _uiState.value = _uiState.value.copy(
-                    episodes = cachedEpisodes.map { it.toEpisode() },
-                )
-            }
+        if (_uiState.value.episodes.isEmpty() && cachedPair.second.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                episodes = cachedPair.second.map { it.toEpisode() },
+            )
         }
         refreshDeviceFiles()
         // §suivi : rattachement + services connectés (bloc « Suivi » de la fiche)
         refreshTracker()
         // §progression-immersive : compteur d'épisodes terminés (carte « Watching progress »)
-        safeLaunch {
+        safeLaunch(Dispatchers.IO) {
             watchedCount.value = runCatching { historyDao.watchedCount(mediaId) }.getOrDefault(0)
             resumeEpisodeId.value = runCatching { historyDao.resumeForMedia(mediaId)?.episodeId }.getOrNull()
         }
         val remote = runCatching {
-            dev.endlesssea.app.withCaptchaRetry {
-                val ext = registry.instance(extensionId)
-                ext.load(mediaKey)
+            withContext(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeout(15_000L) {
+                    dev.endlesssea.app.withCaptchaRetry {
+                        val ext = registry.instance(extensionId)
+                        ext.load(mediaKey)
+                    }
+                }
             }
         }
         remote.onSuccess { details ->
@@ -288,9 +307,18 @@ class DetailsViewModel @Inject constructor(
                 copy.characters = details.characters
             }
             applyStoredExtras(displayed)
+            val elapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
+            dev.endlesssea.core.diag.EsLog.e(
+                "Performance",
+                extensionId,
+                "Fiche ouverte en ${elapsedMs} ms",
+                "id=$mediaId · ${episodes.size} ép.",
+                recoverable = elapsedMs < 3000L,
+            )
             _uiState.value = _uiState.value.copy(
                 loading = false, details = displayed, episodes = episodes,
                 trailerLoading = displayed.trailerUrl.isNullOrBlank(),
+                loadDurationMs = elapsedMs,
             )
             refreshLibraryFlags()
             refreshResume()
@@ -305,17 +333,27 @@ class DetailsViewModel @Inject constructor(
         }
         remote.onFailure { e ->
             if (e is kotlinx.coroutines.CancellationException) throw e
+            val elapsedMs = (System.currentTimeMillis() - startedMs).coerceAtLeast(1L)
+            dev.endlesssea.core.diag.EsLog.e(
+                "Performance",
+                extensionId,
+                "Échec ouverture fiche (${elapsedMs} ms)",
+                "id=$mediaId · ${e.message.orEmpty()}",
+                recoverable = false,
+            )
             // Repli sur le cache local (hors-ligne)
             val cached = mediaDao.byId(mediaId)
             if (cached != null) {
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     details = cached.toDetails(mediaKey),
+                    loadDurationMs = elapsedMs,
                     error = "Hors-ligne : cache local affiché (${e.message ?: ""})".trim(),
                 )
             } else {
                 _uiState.value = _uiState.value.copy(
                     loading = false,
+                    loadDurationMs = elapsedMs,
                     error = e.message ?: "Impossible de charger cette fiche",
                 )
             }

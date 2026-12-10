@@ -43,6 +43,18 @@ data class DownloadSegmentUi(
     val done: Boolean,
 )
 
+data class DownloadStorageSummaryUi(
+    val volumeLabel: String = "Stockage interne",
+    val totalBytes: Long = 0L,
+    val freeBytes: Long = 0L,
+    val completedDownloadsBytes: Long = 0L,
+    val queuedRemainingBytes: Long = 0L,
+    val pausedCount: Int = 0,
+    val safAuthorizedCount: Int = 0,
+    val hasSdCardVolume: Boolean = false,
+    val hasMissingCriticalPermission: Boolean = false,
+)
+
 data class DownloadsUiState(
     /** Rangées déjà filtrées + triées pour l'affichage. */
     val rows: List<DownloadRowUi> = emptyList(),
@@ -54,6 +66,7 @@ data class DownloadsUiState(
     val totalCount: Int = 0,
     val failedCount: Int = 0,
     val filterCounts: Map<DownloadFilter, Int> = emptyMap(),
+    val storageSummary: DownloadStorageSummaryUi = DownloadStorageSummaryUi(),
 )
 
 /**
@@ -191,6 +204,70 @@ class DownloadsViewModel @Inject constructor(
             totalCount = rows.size,
             failedCount = counts[DownloadFilter.ECHEC] ?: 0,
             filterCounts = counts,
+        )
+        refreshStorageSummary(rows)
+    }
+
+    val storageRoot: StateFlow<String?> = prefs.storageRoot
+
+    fun refreshStorageSummary(rows: List<DownloadRowUi> = rawRows) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val summary = computeStorageSummary(rows)
+        _uiState.value = _uiState.value.copy(storageSummary = summary)
+    }
+
+    fun onStorageFolderAuthorized(uriString: String) = safeLaunch {
+        prefs.setStorageRoot(uriString)
+        val dirs = prefs.localVideoDirs.value
+        if (uriString !in dirs) prefs.setLocalVideoDirs(dirs + uriString)
+        refreshStorageSummary(rawRows)
+        _uiState.value = _uiState.value.copy(notice = "Dossier / carte SD enregistré pour les téléchargements")
+    }
+
+    private fun computeStorageSummary(rows: List<DownloadRowUi>): DownloadStorageSummaryUi {
+        val snap = dev.endlesssea.app.local.StoragePermissionsHelper.inspect(context, prefs.storageRoot.value)
+        val activeUri = prefs.storageRoot.value
+        val matchedVol = snap.volumes.firstOrNull { vol ->
+            val pfx = vol.rootDocumentPrefix
+            !activeUri.isNullOrBlank() && pfx != null && activeUri.contains(pfx, ignoreCase = true)
+        } ?: snap.volumes.firstOrNull { it.isPrimary } ?: snap.volumes.firstOrNull()
+
+        val rootDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val fallbackStat = runCatching { android.os.StatFs(rootDir.absolutePath) }.getOrNull()
+        val total = matchedVol?.totalBytes?.takeIf { it > 0L } ?: fallbackStat?.totalBytes ?: 0L
+        val free = matchedVol?.availableBytes?.takeIf { it > 0L } ?: fallbackStat?.availableBytes ?: 0L
+
+        val completedBytes = rows.filter { it.status == DownloadStatus.COMPLETED.name }
+            .sumOf { it.totalBytes.coerceAtLeast(0L) }
+        val queuedBytes = rows.filter {
+            it.status in setOf(
+                DownloadStatus.DOWNLOADING.name,
+                DownloadStatus.PROBING.name,
+                DownloadStatus.QUEUED.name,
+                DownloadStatus.PAUSED.name,
+            ) && it.totalBytes > 0L
+        }.sumOf { row ->
+            val remFrac = (1f - row.fraction.coerceIn(0f, 1f))
+            (row.totalBytes * remFrac).toLong().coerceAtLeast(0L)
+        }
+        val pausedCount = rows.count { it.status == DownloadStatus.PAUSED.name }
+        val activeFolderName = snap.safFolders.firstOrNull { it.uriString == activeUri }?.displayName
+        val label = when {
+            activeFolderName != null && matchedVol?.isRemovable == true -> "Carte SD · $activeFolderName"
+            activeFolderName != null -> "${matchedVol?.label ?: "Dossier"} · $activeFolderName"
+            matchedVol != null -> matchedVol.label
+            else -> "Stockage interne"
+        }
+
+        return DownloadStorageSummaryUi(
+            volumeLabel = label,
+            totalBytes = total,
+            freeBytes = free,
+            completedDownloadsBytes = completedBytes,
+            queuedRemainingBytes = queuedBytes,
+            pausedCount = pausedCount,
+            safAuthorizedCount = snap.safFolders.count { it.canWrite },
+            hasSdCardVolume = snap.hasSdOrRemovableVolume,
+            hasMissingCriticalPermission = snap.missingRecommendedCount > 0,
         )
     }
 

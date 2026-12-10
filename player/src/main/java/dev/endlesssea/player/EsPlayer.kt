@@ -790,26 +790,37 @@ class EsPlayer(
         }
     }
 
-    /** Updates uniforms only unless targetHeight or active state requires graph change. */
-    fun applyVideoSettings(settings: LiveVideoSettings) {
+    /** Atomically updates effect uniforms, target output resolution, and whether the GL chain is attached. */
+    fun configureVideoEffects(enabled: Boolean, settings: LiveVideoSettings) {
         val bounded = settings.bounded()
         val target = bounded.targetHeight
-        if (target != appliedTargetHeight) {
+        val targetChanged = target != appliedTargetHeight
+        val enabledChanged = videoEffectsEnabled != enabled
+        if (targetChanged) {
             appliedTargetHeight = target
             liveVideoEffect = LiveVideoEffect()
-            if (videoEffectsEnabled) {
-                runCatching { player.setVideoEffects(listOf(liveVideoEffect)) }
-            }
         }
-        val changed = liveVideoEffect.update(bounded)
-        _stats.value = _stats.value.copy(
-            upscaleHeight = target,
-            gpuEffectsActive = videoEffectsEnabled,
-        )
-        if (!changed) return
-        if (!player.playWhenReady && player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable) {
+        val uniformsChanged = liveVideoEffect.update(bounded)
+        if (enabledChanged || (enabled && targetChanged)) {
+            videoEffectsEnabled = enabled
+            runCatching { player.setVideoEffects(if (enabled) listOf(liveVideoEffect) else emptyList()) }
+            if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
+                if (player.isCurrentMediaItemSeekable) {
+                    player.seekTo(player.currentPosition.coerceAtLeast(0L))
+                }
+            }
+        } else if (uniformsChanged && !player.playWhenReady && player.playbackState == Player.STATE_READY && player.isCurrentMediaItemSeekable) {
             player.seekTo(player.currentPosition.coerceAtLeast(0L))
         }
+        _stats.value = _stats.value.copy(
+            upscaleHeight = target,
+            gpuEffectsActive = enabled,
+        )
+    }
+
+    /** Updates uniforms only unless targetHeight or active state requires graph change. */
+    fun applyVideoSettings(settings: LiveVideoSettings) {
+        configureVideoEffects(videoEffectsEnabled, settings)
     }
 
     override fun selectSubtitle(track: SubtitleTrack?) {

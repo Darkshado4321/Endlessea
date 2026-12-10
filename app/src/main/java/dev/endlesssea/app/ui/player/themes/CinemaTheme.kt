@@ -3,8 +3,10 @@
 package dev.endlesssea.app.ui.player.themes
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -16,28 +18,39 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Unique disposition du lecteur : il n'y a plus de skins interchangeables. */
+private val PlayerPillBg = Color(0xCC111823)
+private val PlayerPillBorder = Color(0x26FFFFFF)
+private val PlayerSubtitlePillBg = Color(0xC0122A3A)
+private val PlayerAccentBlue = Color(0xFF8CD3FA)
+
+/** Unique disposition moderne du lecteur (capsules verre sombre + accent bleu glacé). */
 object CinemaTheme : PlayerTheme {
     override val id = "cinema"
     override val label = "Essentiel"
-    override val accent = Color(0xFF68D0F3)
+    override val accent = PlayerAccentBlue
     @Composable private fun liveAccent() = MaterialTheme.colorScheme.primary
     override val scrim = 0f
 
     @Composable
     override fun TopControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
-        val padH = if (state.hudCompactMode) 6.dp else 10.dp
-        val padV = if (state.hudCompactMode) 2.dp else 6.dp
+        val padH = if (state.hudCompactMode) 10.dp else 14.dp
+        val padV = if (state.hudCompactMode) 6.dp else 10.dp
+        val accentColor = liveAccent()
         HudSurfaceContainer(
             top = true,
             opacity = state.hudOpacity,
@@ -48,12 +61,31 @@ object CinemaTheme : PlayerTheme {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if ("back" !in hidden) {
-                    Control(Icons.AutoMirrored.Filled.ArrowBack, "Fermer le lecteur", actions.onBack)
+                    Surface(
+                        onClick = actions.onBack,
+                        shape = RoundedCornerShape(16.dp),
+                        color = PlayerPillBg,
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                        modifier = Modifier.size(48.dp).testTag("player_back_btn"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Fermer le lecteur",
+                                tint = accentColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
                 if ("title_meta" !in hidden) {
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             dev.endlesssea.app.i18n.t(state.title),
                             color = Color.White,
@@ -64,6 +96,7 @@ object CinemaTheme : PlayerTheme {
                         )
                         val meta = buildList {
                             if (state.subtitle.isNotBlank()) add(dev.endlesssea.app.i18n.t(state.subtitle))
+                            if (state.upscaleLabel.isNotBlank()) add(state.upscaleLabel)
                             if ("ambient_badge" !in hidden && state.ambientEnabled) add("Ambient")
                             if ("flow_badge" !in hidden && state.flowActiveFps > 0) add("Flow ${state.flowActiveFps}Hz")
                             if (state.abLoop.first != null) {
@@ -73,32 +106,65 @@ object CinemaTheme : PlayerTheme {
                             }
                         }.joinToString(" · ")
                         if (meta.isNotBlank()) {
-                            Text(
-                                meta,
-                                color = Color.White.copy(alpha = 0.78f),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = PlayerSubtitlePillBg,
+                                border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.25f)),
+                            ) {
+                                Text(
+                                    meta,
+                                    color = accentColor,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
-                    Control(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
-                }
-                if ("framing" !in hidden) {
-                    Control(Icons.Default.AspectRatio, "Cadrage vidéo", actions.onCycleZoom)
-                }
-                if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
-                    Control(Icons.Default.PictureInPictureAlt, "Image dans l'image", actions.onEnterPip)
-                }
-                if ("lock" !in hidden) {
-                    Control(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock)
-                }
-                if ("more_settings" !in hidden) {
-                    Control(Icons.Default.Settings, "Paramètres complets du lecteur", actions.onOpenMore)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if ("decoder_pill" !in hidden) {
+                        Surface(
+                            onClick = actions.onOpenDecoder,
+                            shape = RoundedCornerShape(12.dp),
+                            color = PlayerPillBg,
+                            border = BorderStroke(1.dp, PlayerPillBorder),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    state.effectiveDecoderLabel.uppercase(),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                    if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
+                        PillIconButton(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
+                    }
+                    if ("stats" !in hidden && state.statsVisible) {
+                        PillIconButton(Icons.Default.QueryStats, "Statistiques", actions.onToggleStats, tint = accentColor)
+                    }
+                    if ("lock" !in hidden) {
+                        PillIconButton(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock)
+                    }
+                    if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
+                        PillIconButton(Icons.Default.PictureInPictureAlt, "Image dans l'image", actions.onEnterPip)
+                    }
+                    if ("more_settings" !in hidden) {
+                        PillIconButton(Icons.Default.Settings, "Paramètres complets du lecteur", actions.onOpenMore, tag = "player_more_btn")
+                    }
                 }
             }
         }
@@ -107,45 +173,84 @@ object CinemaTheme : PlayerTheme {
     @Composable
     override fun CenterControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            if ("prev_ep" !in hidden && state.hasPrev) {
-                Control(Icons.Default.SkipPrevious, "Épisode précédent", actions.onPrev, enabled = true, size = 50)
+        val accentColor = liveAccent()
+        Row(
+            modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            if ("prev_ep" !in hidden) {
+                Surface(
+                    onClick = actions.onPrev,
+                    enabled = state.hasPrev,
+                    shape = RoundedCornerShape(16.dp),
+                    color = PlayerPillBg,
+                    border = BorderStroke(1.dp, PlayerPillBorder),
+                    modifier = Modifier.size(52.dp).testTag("player_prev_ep_btn"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.SkipPrevious,
+                            contentDescription = "Épisode précédent",
+                            tint = if (state.hasPrev) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
             }
             if ("step_back" !in hidden && !state.playing) {
-                Control(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 44)
+                PillIconButton(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 48)
             }
             if ("play_pause" !in hidden) {
-                val centerSize = if (state.hudCompactMode) 58.dp else 68.dp
+                val centerSize = if (state.hudCompactMode) 64.dp else 72.dp
                 Surface(
                     onClick = actions.onTogglePlay,
-                    color = Color.Black.copy(alpha = 0.34f),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                    modifier = Modifier.size(centerSize),
+                    color = accentColor,
+                    contentColor = Color(0xFF061B29),
+                    shape = RoundedCornerShape(22.dp),
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                    modifier = Modifier.size(centerSize).testTag("player_play_pause_btn"),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            if (state.playing) "Mettre en pause" else "Lire",
-                            tint = Color.White,
-                            modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
+                            contentDescription = if (state.playing) "Mettre en pause" else "Lire",
+                            tint = Color(0xFF061B29),
+                            modifier = Modifier.size(if (state.hudCompactMode) 30.dp else 34.dp),
                         )
                     }
                 }
             }
             if ("step_fwd" !in hidden && !state.playing) {
-                Control(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 44)
+                PillIconButton(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 48)
             }
-            if ("next_ep" !in hidden && state.hasNext) {
-                Control(Icons.Default.SkipNext, "Épisode suivant", actions.onNext, enabled = true, size = 50)
+            if ("next_ep" !in hidden) {
+                Surface(
+                    onClick = actions.onNext,
+                    enabled = state.hasNext,
+                    shape = RoundedCornerShape(16.dp),
+                    color = PlayerPillBg,
+                    border = BorderStroke(1.dp, PlayerPillBorder),
+                    modifier = Modifier.size(52.dp).testTag("player_next_ep_btn"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.SkipNext,
+                            contentDescription = "Épisode suivant",
+                            tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
             }
         }
     }
 
     @Composable
     override fun BottomControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
-        val padH = if (state.hudCompactMode) 8.dp else 12.dp
-        val padV = if (state.hudCompactMode) 4.dp else 8.dp
+        val padH = if (state.hudCompactMode) 10.dp else 14.dp
+        val padV = if (state.hudCompactMode) 6.dp else 10.dp
         HudSurfaceContainer(
             top = false,
             opacity = state.hudOpacity,
@@ -153,7 +258,10 @@ object CinemaTheme : PlayerTheme {
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV)) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Sections(state, actions, top = false)
             }
         }
@@ -163,25 +271,51 @@ object CinemaTheme : PlayerTheme {
     internal fun Sections(state: PlayerControlsState, actions: PlayerControlsActions, top: Boolean) {
         if (!ReferencePlayerPlacement.showBottomSections(top)) return
         val hidden = state.hiddenButtons
+        val accentColor = liveAccent()
+        val duration = state.durationMs.coerceAtLeast(1L)
+        val previewPosMs = ((state.dragFraction ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f) * duration).toLong()
+        val remainingMs = (duration - previewPosMs).coerceAtLeast(0L)
+        var showRemaining by remember { mutableStateOf(false) }
+
         val segmentSkips = state.customSkips.filter { it.enabled }
-        if (state.activeSkip != null || segmentSkips.isNotEmpty()) {
+        val hasMega = "megaskip" !in hidden
+        if (state.activeSkip != null || segmentSkips.isNotEmpty() || hasMega) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                state.activeSkip?.let { skip ->
-                    SkipPill("Passer ${skip.type.label}", actions.onSkipSegment)
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hasMega && state.megaSkipLeft) {
+                        MegaSkipChip(state, actions, accentColor)
+                    }
+                    state.activeSkip?.let { skip ->
+                        SkipPill("Passer ${skip.type.label}", actions.onSkipSegment, accentColor)
+                    }
+                    segmentSkips.forEach { skip ->
+                        SkipPill(dev.endlesssea.app.i18n.t(skip.label), { actions.onCustomSkip(skip) }, accentColor)
+                    }
                 }
-                segmentSkips.forEach { skip ->
-                    SkipPill(dev.endlesssea.app.i18n.t(skip.label)) { actions.onCustomSkip(skip) }
+                if (hasMega && !state.megaSkipLeft) {
+                    Spacer(Modifier.width(8.dp))
+                    MegaSkipChip(state, actions, accentColor)
                 }
             }
         }
-        if ("megaskip" !in hidden) {
-            MegaSkip(state, actions)
-        }
-        PlayerSeekBar(state, actions, liveAccent())
+
+        // Sleek full-width seekbar with vertical bar thumb
+        PlayerSeekBar(
+            state = state,
+            actions = actions,
+            accent = accentColor,
+            inlineTimes = false,
+        )
+
+        // Bottom control row: [Time pill] [Playlist]  [Unified frosted action capsule]  [Remaining/Total pill]
         val orderedTools = buildList {
             addAll(LocalPlayerToolOrder.current)
             listOf(
@@ -189,168 +323,245 @@ object CinemaTheme : PlayerTheme {
                 "skip_editor", "customize",
             ).forEach { if (it !in this) add(it) }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = PlayerPillBg,
+                border = BorderStroke(1.dp, PlayerPillBorder),
             ) {
-                orderedTools.forEach { id ->
-                    when (id) {
-                        "playlist" -> if ("playlist" !in hidden) {
-                            Control(Icons.Default.PlaylistPlay, "Liste des épisodes", actions.onOpenPlaylist)
-                        }
-                        "filters" -> if ("filters" !in hidden) {
-                            Control(
-                                Icons.Default.AutoFixHigh,
-                                "Upscale & Shaders",
-                                actions.onOpenFilters,
-                                tint = if (state.filterActive) liveAccent() else Color.White,
-                            )
-                        }
-                        "quality" -> if ("quality" !in hidden) {
-                            Control(Icons.Default.HighQuality, "Qualité vidéo", actions.onOpenQuality, enabled = state.hasLinks)
-                        }
-                        "subtitles" -> if ("subtitles" !in hidden) {
-                            Control(Icons.Default.Subtitles, "Sous-titres & Traduction", actions.onOpenSubtitles)
-                        }
-                        "audio" -> if ("audio" !in hidden) {
-                            Control(Icons.Default.Equalizer, "Audio, EQ & Paroles", actions.onOpenAudio)
-                        }
-                        "speed" -> if ("speed" !in hidden) {
-                            Control(Icons.Default.Speed, "Vitesse ${state.speed}×", actions.onOpenSpeed)
-                        }
-                        "cast" -> if ("cast" !in hidden) {
-                            Control(
-                                if (state.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
-                                state.castDeviceName?.let { "Diffusion sur $it" } ?: "Diffuser sur TV (Cast)",
-                                actions.onOpenCast,
-                                tint = if (state.isCasting) liveAccent() else Color.White,
-                            )
-                        }
-                        "orientation" -> if ("orientation" !in hidden) {
-                            Control(Icons.Default.ScreenRotation, "Changer l'orientation", actions.onToggleOrientation)
-                        }
-                        "back" -> if ("skip_back" !in hidden) {
-                            JumpButton(Icons.Default.FastRewind, "Reculer de ${state.skipSeconds} secondes", state.skipSeconds) {
-                                actions.onJumpRelative(-state.skipSeconds)
+                Text(
+                    fmtTime(previewPosMs),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+
+            if ("playlist" !in hidden) {
+                PillIconButton(
+                    Icons.Default.PlaylistPlay,
+                    "Liste des épisodes",
+                    actions.onOpenPlaylist,
+                    size = 48,
+                    tag = "player_playlist_btn",
+                )
+            }
+
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(22.dp),
+                color = PlayerPillBg,
+                border = BorderStroke(1.dp, PlayerPillBorder),
+            ) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    orderedTools.forEach { id ->
+                        when (id) {
+                            "filters" -> if ("filters" !in hidden) {
+                                ToolbarIcon(
+                                    Icons.Default.Tune,
+                                    "Upscale & Shaders",
+                                    actions.onOpenFilters,
+                                    tint = if (state.filterActive) accentColor else Color.White,
+                                )
                             }
-                        }
-                        "forward" -> if ("skip_fwd" !in hidden) {
-                            JumpButton(Icons.Default.FastForward, "Avancer de ${state.skipSeconds} secondes", state.skipSeconds) {
-                                actions.onJumpRelative(state.skipSeconds)
+                            "quality" -> if ("quality" !in hidden) {
+                                ToolbarIcon(Icons.Default.HighQuality, "Qualité vidéo", actions.onOpenQuality, enabled = state.hasLinks)
                             }
-                        }
-                        "ab_loop" -> if ("ab_loop" !in hidden) {
-                            val loopColor = if (state.abLoop.first != null) Color(0xFF4ADE80) else Color.White
-                            Control(Icons.Default.Repeat, "Boucle A-B", {
-                                when {
-                                    state.abLoop.first == null -> actions.onSetLoopA()
-                                    state.abLoop.second == null -> actions.onSetLoopB()
-                                    else -> actions.onClearLoop()
+                            "subtitles" -> if ("subtitles" !in hidden) {
+                                ToolbarIcon(Icons.Default.Subtitles, "Sous-titres & Synchro", actions.onOpenSubtitles, tag = "player_subtitles_btn")
+                            }
+                            "audio" -> if ("audio" !in hidden) {
+                                ToolbarIcon(Icons.AutoMirrored.Filled.ArrowBack.let { Icons.Default.VolumeUp }, "Audio, EQ & Paroles", actions.onOpenAudio, tag = "player_audio_btn")
+                            }
+                            "speed" -> if ("speed" !in hidden) {
+                                val speedActive = kotlin.math.abs(state.speed - 1f) > 0.02f
+                                Surface(
+                                    onClick = actions.onOpenSpeed,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (speedActive) accentColor.copy(alpha = 0.22f) else Color.Transparent,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_speed_btn"),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Speed,
+                                            contentDescription = "Vitesse ${state.speed}×",
+                                            tint = if (speedActive) accentColor else Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        if (speedActive) {
+                                            Text(
+                                                "%.2f×".format(state.speed).replace(".00×", "×").replace("0×", "×"),
+                                                color = accentColor,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
-                            }, tint = loopColor)
-                        }
-                        "bookmark" -> if ("bookmark" !in hidden) {
-                            Control(Icons.Default.BookmarkAdd, "Ajouter un signet", actions.onAddBookmark)
-                        }
-                        "screenshot" -> if ("screenshot" !in hidden) {
-                            Control(Icons.Default.CameraAlt, "Capture d'écran", actions.onCaptureScreenshot)
-                        }
-                        "mirror_h" -> if ("mirror_h" !in hidden) {
-                            Control(
-                                Icons.Default.Flip,
-                                "Miroir horizontal",
-                                actions.onToggleMirror,
-                                tint = if (state.mirrorH) liveAccent() else Color.White,
-                            )
-                        }
-                        "flip_v" -> if ("flip_v" !in hidden) {
-                            Control(
-                                Icons.Default.FlipCameraAndroid,
-                                "Retournement vertical",
-                                actions.onToggleFlip,
-                                tint = if (state.flipV) liveAccent() else Color.White,
-                            )
-                        }
-                        "danmaku" -> if ("danmaku" !in hidden) {
-                            Control(
-                                Icons.Default.Comment,
-                                "Danmaku",
-                                actions.onToggleDanmaku,
-                                tint = if (state.danmakuEnabled) liveAccent() else Color.White,
-                            )
-                        }
-                        "skip_editor" -> if ("skip_editor" !in hidden) {
-                            Control(Icons.Default.FastForward, "Sauts personnalisés", actions.onOpenSkipEditor)
-                        }
-                        "customize" -> if ("customize" !in hidden) {
-                            Control(Icons.Default.DashboardCustomize, "Personnaliser les boutons", actions.onOpenButtonCustomizer)
+                            }
+                            "orientation" -> if ("orientation" !in hidden) {
+                                ToolbarIcon(Icons.Default.ScreenRotation, "Changer l'orientation", actions.onToggleOrientation)
+                            }
+                            "back" -> if ("skip_back" !in hidden) {
+                                JumpButton(Icons.Default.FastRewind, "Reculer de ${state.skipSeconds} secondes", state.skipSeconds) {
+                                    actions.onJumpRelative(-state.skipSeconds)
+                                }
+                            }
+                            "forward" -> if ("skip_fwd" !in hidden) {
+                                JumpButton(Icons.Default.FastForward, "Avancer de ${state.skipSeconds} secondes", state.skipSeconds) {
+                                    actions.onJumpRelative(state.skipSeconds)
+                                }
+                            }
+                            "cast" -> if ("cast" !in hidden) {
+                                ToolbarIcon(
+                                    if (state.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                                    state.castDeviceName?.let { "Diffusion sur $it" } ?: "Diffuser sur TV (Cast)",
+                                    actions.onOpenCast,
+                                    tint = if (state.isCasting) accentColor else Color.White,
+                                )
+                            }
+                            "ab_loop" -> if ("ab_loop" !in hidden) {
+                                val loopColor = if (state.abLoop.first != null) Color(0xFF4ADE80) else Color.White
+                                ToolbarIcon(Icons.Default.Repeat, "Boucle A-B", {
+                                    when {
+                                        state.abLoop.first == null -> actions.onSetLoopA()
+                                        state.abLoop.second == null -> actions.onSetLoopB()
+                                        else -> actions.onClearLoop()
+                                    }
+                                }, tint = loopColor)
+                            }
+                            "bookmark" -> if ("bookmark" !in hidden) {
+                                ToolbarIcon(Icons.Default.BookmarkAdd, "Ajouter un signet", actions.onAddBookmark)
+                            }
+                            "screenshot" -> if ("screenshot" !in hidden) {
+                                ToolbarIcon(Icons.Default.CameraAlt, "Capture d'écran", actions.onCaptureScreenshot)
+                            }
+                            "mirror_h" -> if ("mirror_h" !in hidden) {
+                                ToolbarIcon(Icons.Default.Flip, "Miroir horizontal", actions.onToggleMirror, tint = if (state.mirrorH) accentColor else Color.White)
+                            }
+                            "flip_v" -> if ("flip_v" !in hidden) {
+                                ToolbarIcon(Icons.Default.FlipCameraAndroid, "Retournement vertical", actions.onToggleFlip, tint = if (state.flipV) accentColor else Color.White)
+                            }
+                            "danmaku" -> if ("danmaku" !in hidden) {
+                                ToolbarIcon(Icons.Default.Comment, "Danmaku", actions.onToggleDanmaku, tint = if (state.danmakuEnabled) accentColor else Color.White)
+                            }
+                            "skip_editor" -> if ("skip_editor" !in hidden) {
+                                ToolbarIcon(Icons.Default.FastForward, "Sauts personnalisés", actions.onOpenSkipEditor)
+                            }
+                            "customize" -> if ("customize" !in hidden) {
+                                ToolbarIcon(Icons.Default.DashboardCustomize, "Personnaliser les boutons", actions.onOpenButtonCustomizer)
+                            }
                         }
                     }
+                }
+            }
+
+            if ("time_remaining" !in hidden) {
+                Surface(
+                    onClick = { if (state.durationMs > 0L) showRemaining = !showRemaining },
+                    shape = RoundedCornerShape(20.dp),
+                    color = PlayerPillBg,
+                    border = BorderStroke(1.dp, PlayerPillBorder),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                ) {
+                    Text(
+                        if (showRemaining && state.durationMs > 0L) "-${fmtTime(remainingMs)}" else fmtTime(state.durationMs),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
                 }
             }
         }
     }
 
     @Composable
-    private fun SkipPill(label: String, action: () -> Unit) {
-        Surface(onClick = action, color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(20.dp)) {
+    private fun SkipPill(label: String, action: () -> Unit, accentColor: Color) {
+        Surface(
+            onClick = action,
+            color = accentColor.copy(alpha = 0.22f),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+        ) {
             Text(
                 label,
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
     }
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun MegaSkip(state: PlayerControlsState, actions: PlayerControlsActions) {
-        val accent = liveAccent()
-        val align = if (state.megaSkipLeft) Alignment.CenterStart else Alignment.CenterEnd
-        Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = align) {
-            Surface(
-                color = Color(0xA60A0D16),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+    private fun MegaSkipChip(state: PlayerControlsState, actions: PlayerControlsActions, accentColor: Color) {
+        Surface(
+            color = PlayerPillBg,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, PlayerPillBorder),
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .defaultMinSize(minHeight = 46.dp)
+                .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold)
+                .testTag("player_megaskip_pill"),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp))
-                            .defaultMinSize(minHeight = 48.dp)
-                            .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold)
-                            .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}s ⏭" else "Mégasaut 0s",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = actions.onMegaHold),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Modifier le mégasaut",
-                            tint = accent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+                Text(
+                    if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}" else "0s",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun PillIconButton(
+        icon: ImageVector,
+        description: String,
+        action: () -> Unit,
+        tint: Color = Color.White,
+        size: Int = 48,
+        tag: String = "",
+    ) {
+        Surface(
+            onClick = action,
+            shape = RoundedCornerShape(16.dp),
+            color = PlayerPillBg,
+            border = BorderStroke(1.dp, PlayerPillBorder),
+            modifier = Modifier.size(size.coerceAtLeast(48).dp).then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, description, tint = tint, modifier = Modifier.size(21.dp))
             }
         }
     }
@@ -364,7 +575,7 @@ object CinemaTheme : PlayerTheme {
             modifier = Modifier.size(48.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, description, tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(icon, description, tint = Color.White, modifier = Modifier.size(21.dp))
                 Text(
                     "${seconds}s",
                     color = Color.White,
@@ -378,27 +589,27 @@ object CinemaTheme : PlayerTheme {
     }
 
     @Composable
-    private fun Control(
+    private fun ToolbarIcon(
         icon: ImageVector,
         description: String,
         action: () -> Unit,
         enabled: Boolean = true,
         tint: Color = Color.White,
-        size: Int = 48,
+        tag: String = "",
     ) {
         Surface(
             onClick = action,
             enabled = enabled,
             shape = CircleShape,
             color = Color.Transparent,
-            modifier = Modifier.size(size.coerceAtLeast(48).dp),
+            modifier = Modifier.size(46.dp).minimumInteractiveComponentSize().then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     icon,
                     description,
                     tint = if (enabled) tint else tint.copy(alpha = 0.3f),
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(21.dp),
                 )
             }
         }

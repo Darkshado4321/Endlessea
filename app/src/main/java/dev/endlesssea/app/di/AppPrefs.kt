@@ -565,6 +565,14 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val safe = dev.endlesssea.app.branding.AppLogos.resolve(id).id
         p.edit().putString("app_logo", safe).apply()
         _appLogo.value = safe
+        dev.endlesssea.app.branding.ActiveAppLogo.currentId.value = safe
+    }
+
+    private val _floatingDebugOverlay = MutableStateFlow(p.getBoolean("floating_debug_overlay", false))
+    val floatingDebugOverlay: StateFlow<Boolean> = _floatingDebugOverlay
+    fun setFloatingDebugOverlay(enabled: Boolean) {
+        p.edit().putBoolean("floating_debug_overlay", enabled).apply()
+        _floatingDebugOverlay.value = enabled
     }
 
     private val _logoTint = MutableStateFlow(p.getString("logo_tint", "original") ?: "original")
@@ -1664,6 +1672,97 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val mpvSharpen: StateFlow<Float> = _mpvSharpen
     fun setMpvSharpen(v: Float) { val c = v.coerceIn(0f, 2f); p.edit().putFloat("mpv_sharpen", c).apply(); _mpvSharpen.value = c }
 
+    private val _autoLocalBackup = MutableStateFlow(p.getBoolean("auto_local_backup", true))
+    val autoLocalBackup: StateFlow<Boolean> = _autoLocalBackup
+    fun setAutoLocalBackup(v: Boolean) {
+        p.edit().putBoolean("auto_local_backup", v).apply()
+        _autoLocalBackup.value = v
+    }
+
+    private val nonPortableBackupKeys = setOf(
+        "app_lock_hash",
+        "anime_schedule_token",
+        "jimaku_key",
+        "storage_uri",
+        "storage_history",
+        "local_video_dirs",
+        "bg_image_uri",
+    )
+
+    fun exportPortablePrefs(): Map<String, Any?> =
+        p.all.filterKeys { it !in nonPortableBackupKeys }
+
+    fun importPortablePrefs(values: Map<String, Any?>, merge: Boolean) {
+        val preserved = if (!merge) {
+            p.all.filterKeys { it in nonPortableBackupKeys }
+        } else {
+            emptyMap()
+        }
+        val edit = p.edit()
+        if (!merge) {
+            edit.clear()
+            preserved.forEach { (key, value) -> writeAnyPref(edit, key, value) }
+        }
+        values.forEach { (key, value) ->
+            if (key !in nonPortableBackupKeys) {
+                writeAnyPref(edit, key, value)
+            }
+        }
+        edit.apply()
+        reloadKeyStateFlows()
+    }
+
+    private fun writeAnyPref(edit: android.content.SharedPreferences.Editor, key: String, value: Any?) {
+        when (value) {
+            is String -> edit.putString(key, value)
+            is Boolean -> edit.putBoolean(key, value)
+            is Int -> edit.putInt(key, value)
+            is Long -> edit.putLong(key, value)
+            is Float -> edit.putFloat(key, value)
+            is Double -> edit.putFloat(key, value.toFloat())
+            is Set<*> -> edit.putStringSet(key, value.filterIsInstance<String>().toSet())
+        }
+    }
+
+    private fun reloadKeyStateFlows() {
+        _recordHistory.value = p.getBoolean("record_history", true)
+        _startTab.value = p.getString("start_tab", "home")?.takeIf { it in ALL_TAB_ROUTES } ?: "home"
+        _blockCapture.value = p.getBoolean("block_capture", false)
+        _themeMode.value = p.getInt("theme_mode", THEME_SYSTEM)
+        _barTabs.value = (p.getStringSet("bar_tabs", DEFAULT_TABS)?.toSet() ?: DEFAULT_TABS)
+            .filter { it in ALL_TAB_ROUTES }.toSet().ifEmpty { DEFAULT_TABS }
+        _accent.value = normalizeAccent(p.getString("accent", DEFAULT_ACCENT))
+        _palette.value = p.getString("palette", "mer") ?: "mer"
+        _tabOrder.value = p.getString("tab_order", null)?.split(",")?.filter { it in ALL_TAB_ROUTES }
+            ?.takeIf { it.isNotEmpty() } ?: ALL_TAB_ROUTES
+        _barMargin.value = p.getInt("bar_margin", 16)
+        _floatingBar.value = p.getBoolean("floating_bar", true)
+        _forYouPlace.value = p.getString("for_you_place", "home")?.takeIf { it in setOf("home", "library", "both") } ?: "home"
+        _wifiOnly.value = p.getBoolean("wifi_only", true)
+        _defaultSpeed.value = p.getFloat("speed", 1f)
+        _autoResume.value = p.getBoolean("auto_resume", true)
+        _showNsfw.value = p.getBoolean("show_nsfw", false)
+        _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
+        _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"
+        _preferredPlaybackQuality.value = p.getString("playback_quality", "auto")?.takeIf { it in PLAYBACK_QUALITY_OPTIONS } ?: "auto"
+        _customCategories.value = loadJsonStringList("lib_categories")
+        _categoryItemsTick.value++
+        _sourcePriority.value = loadJsonStringList("source_priority")
+        _languagePriority.value = loadJsonStringList("language_priority").ifEmpty { defaultLanguagePriority }
+        _extensionRepos.value = loadJsonStringList("extension_repos")
+        _floatingDebugOverlay.value = p.getBoolean("floating_debug_overlay", false)
+        _autoLocalBackup.value = p.getBoolean("auto_local_backup", true)
+        _upscaleLevel.value = p.getString("upscale_level", "off") ?: "off"
+        _upscaleTarget.value = p.getInt("upscale_target", 0)
+        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "cinema"))
+        p.getString("ui_language", "")?.let { code ->
+            _uiLanguage.value = code
+            if (code.isNotBlank()) dev.endlesssea.app.i18n.AppText.setLanguage(code)
+        }
+        dev.endlesssea.core.net.EsNet.dnsMode = _dnsMode.value
+        dev.endlesssea.core.net.EsNet.customDohUrl = _customDohUrl.value
+    }
+
     fun buildPlayerRenderConfig(): dev.endlesssea.player.PlayerRenderConfig = dev.endlesssea.player.PlayerRenderConfig(
         profile = dev.endlesssea.player.PlayerProfile.of(_playerProfile.value),
         tryHwDec = _tryHwDec.value,
@@ -1710,6 +1809,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     init {
         extra = PlayerExtraPrefs(p)
         net = NetworkDownloadPrefs(p)
+        dev.endlesssea.app.branding.ActiveAppLogo.currentId.value = _appLogo.value
         // Synchronise le résolveur réseau global dès la création des préférences.
         dev.endlesssea.core.net.EsNet.dnsMode = _dnsMode.value
         dev.endlesssea.core.net.EsNet.customDohUrl = _customDohUrl.value

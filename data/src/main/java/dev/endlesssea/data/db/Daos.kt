@@ -25,6 +25,8 @@ interface MediaDao {
     /** §métadonnées-éditées : écrase le titre/affiche perso d'une source téléchargée. */
     @Query("UPDATE media SET customTitle = :title, customCoverUri = :coverUri WHERE id = :id")
     suspend fun setCustomMeta(id: String, title: String?, coverUri: String?)
+    @Query("SELECT * FROM media") suspend fun all(): List<MediaEntity>
+    @Query("DELETE FROM media") suspend fun deleteAll()
 }
 
 @Dao
@@ -33,6 +35,8 @@ interface EpisodeDao {
     @Upsert suspend fun upsertAll(items: List<EpisodeEntity>)
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY season, number")
     fun ofMedia(mediaId: String): Flow<List<EpisodeEntity>>
+    @Query("SELECT * FROM episodes") suspend fun all(): List<EpisodeEntity>
+    @Query("DELETE FROM episodes") suspend fun deleteAll()
 }
 
 @Dao
@@ -52,12 +56,18 @@ interface LibraryDao {
     /** Watchlist §29 : met à jour le statut de suivi d'un titre en bibliothèque. */
     @Query("UPDATE library SET status = :status WHERE mediaId = :mediaId")
     suspend fun setStatus(mediaId: String, status: String)
+    @Query("SELECT * FROM library ORDER BY addedAt DESC")
+    suspend fun all(): List<LibraryEntity>
+    @Upsert suspend fun upsertAll(entries: List<LibraryEntity>)
+    @Query("DELETE FROM library") suspend fun deleteAll()
 }
 
 @Dao
 interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<WatchHistoryEntity>>
+    @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
+    suspend fun all(): List<WatchHistoryEntity>
     @Query("DELETE FROM watch_history WHERE episodeId = :id") suspend fun deleteEpisode(id: String)
     @Query("DELETE FROM watch_history WHERE mediaId = :id") suspend fun deleteMedia(id: String)
     @Query("DELETE FROM watch_history WHERE watched = 1 OR (durationMs > 0 AND positionMs * 1.0 / durationMs >= 0.95)") suspend fun deleteCompleted(): Int
@@ -202,39 +212,55 @@ interface SkipDao {
 
     @Query("DELETE FROM skip_buttons WHERE id = :id")
     suspend fun deleteButton(id: Long)
+
+    @Query("SELECT * FROM skip_buttons ORDER BY position, id")
+    suspend fun allButtons(): List<SkipButtonEntity>
+
+    @Upsert suspend fun upsertButtons(buttons: List<SkipButtonEntity>)
+
+    @Query("DELETE FROM skip_buttons")
+    suspend fun deleteAllButtons()
 }
 
 @Dao
 interface GenreDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertAll(items: List<GenreEntity>)
     @Upsert suspend fun upsert(genre: GenreEntity)
+    @Upsert suspend fun upsertAll(items: List<GenreEntity>)
+    @Query("SELECT * FROM genres ORDER BY position") suspend fun all(): List<GenreEntity>
     @Query("SELECT * FROM genres WHERE visible = 1 ORDER BY position") fun observeVisible(): Flow<List<GenreEntity>>
     @Query("SELECT * FROM genres ORDER BY position") fun observeAll(): Flow<List<GenreEntity>>
     @Query("UPDATE genres SET position = :position WHERE id = :id") suspend fun reorder(id: Long, position: Int)
     @Query("UPDATE genres SET name = :name WHERE id = :id") suspend fun rename(id: Long, name: String)
     @Query("UPDATE genres SET visible = :visible WHERE id = :id") suspend fun setVisible(id: Long, visible: Boolean)
     @Query("DELETE FROM genres WHERE id = :id") suspend fun delete(id: Long)
+    @Query("DELETE FROM genres") suspend fun deleteAll()
 }
 
 @Dao
 interface RepoDao {
     @Upsert suspend fun upsert(repo: RepoEntity)
+    @Upsert suspend fun upsertAll(repos: List<RepoEntity>)
     @Query("SELECT * FROM repos ORDER BY addedAt") fun observeAll(): Flow<List<RepoEntity>>
     @Query("SELECT * FROM repos ORDER BY addedAt") suspend fun all(): List<RepoEntity>
     @Query("SELECT * FROM repos WHERE enabled = 1") suspend fun enabled(): List<RepoEntity>
     @Query("UPDATE repos SET enabled = :enabled WHERE url = :url") suspend fun setEnabled(url: String, enabled: Boolean)
     @Query("DELETE FROM repos WHERE url = :url") suspend fun delete(url: String)
+    @Query("DELETE FROM repos") suspend fun deleteAll()
 }
 
 @Dao
 interface ExtensionDao {
     @Upsert suspend fun upsert(extension: ExtensionEntity)
+    @Upsert suspend fun upsertAll(extensions: List<ExtensionEntity>)
     @Query("SELECT * FROM extensions ORDER BY name") fun observeInstalled(): Flow<List<ExtensionEntity>>
+    @Query("SELECT * FROM extensions ORDER BY name") suspend fun all(): List<ExtensionEntity>
     @Query("SELECT * FROM extensions WHERE status = 'ENABLED'") suspend fun enabled(): List<ExtensionEntity>
     @Query("SELECT * FROM extensions WHERE pkg = :pkg") suspend fun byId(pkg: String): ExtensionEntity?
     @Query("UPDATE extensions SET status = :status WHERE pkg = :pkg") suspend fun setStatus(pkg: String, status: String)
     @Query("UPDATE extensions SET lastError = :error WHERE pkg = :pkg") suspend fun logError(pkg: String, error: String?)
     @Query("DELETE FROM extensions WHERE pkg = :pkg") suspend fun delete(pkg: String)
+    @Query("DELETE FROM extensions") suspend fun deleteAll()
 }
 
 @Dao
@@ -242,8 +268,14 @@ interface SearchHistoryDao {
     @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT :limit")
     fun observeRecent(limit: Int = 25): Flow<List<SearchHistoryEntity>>
 
+    @Query("SELECT * FROM search_history ORDER BY timestamp DESC")
+    suspend fun all(): List<SearchHistoryEntity>
+
     @Upsert
     suspend fun upsert(entry: SearchHistoryEntity)
+
+    @Upsert
+    suspend fun upsertAll(entries: List<SearchHistoryEntity>)
 
     @Query("DELETE FROM search_history WHERE query = :query")
     suspend fun deleteQuery(query: String)

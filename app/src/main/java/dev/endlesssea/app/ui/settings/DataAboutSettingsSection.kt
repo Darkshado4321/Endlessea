@@ -26,9 +26,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.testTag
 import dev.endlesssea.app.BuildConfig
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.core.diag.EsLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,10 +54,119 @@ internal fun DataAndSecuritySettingsContent(
     val blockCapture by viewModel.blockCapture.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
     val analyticsSummary by viewModel.analyticsSummary.collectAsState()
+    val autoLocalBackup by viewModel.autoLocalBackup.collectAsState()
+    val autoBackupStatus by viewModel.autoBackupStatus.collectAsState()
+    val pendingBackupImport by viewModel.pendingBackupImport.collectAsState()
+    val backupBusy by viewModel.backupBusy.collectAsState()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = viewModel.generateBackupJson()
+                val ok = res.mapCatching { payload ->
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use {
+                            it.write(payload.toByteArray(Charsets.UTF_8))
+                        } ?: error("flux introuvable")
+                    }
+                    true
+                }.getOrDefault(false)
+                viewModel.toastState(
+                    if (ok) "Sauvegarde exportée (.json)"
+                    else "Impossible d'écrire la sauvegarde",
+                )
+            }
+        }
+    }
+
+    val importBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val readRes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val rawBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val max = dev.endlesssea.data.backup.DataBackupRepository.MAX_BACKUP_BYTES.toInt() + 1
+                            val buf = input.readNBytes(max)
+                            require(buf.size <= dev.endlesssea.data.backup.DataBackupRepository.MAX_BACKUP_BYTES) {
+                                "Fichier trop volumineux (> 20 Mio)"
+                            }
+                            String(buf, Charsets.UTF_8)
+                        } ?: error("Fichier illisible")
+                        rawBytes
+                    }
+                }
+                readRes
+                    .onSuccess { viewModel.inspectBackupRaw(it) }
+                    .onFailure { viewModel.toastState(it.message ?: "Impossible de lire ce fichier") }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSectionTitle("Données et sauvegarde")
+        SettingsGlassCard {
+            SettingsActionRow(
+                title = "Exporter une sauvegarde (.json)",
+                subtitle = "Bibliothèque, historique, progression, sources, dépôts et préférences",
+                tag = "settings_export_backup_row",
+                onClick = {
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    exportBackupLauncher.launch("endlesssea_backup_$stamp.json")
+                },
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Importer une sauvegarde",
+                subtitle = "Vérification et aperçu avant fusion · JSON de 20 Mio maximum · anciennes sauvegardes acceptées",
+                tag = "settings_import_backup_row",
+                onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Sauvegarde automatique locale",
+                subtitle = if (autoBackupStatus.exists) {
+                    val dateStr = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(autoBackupStatus.updatedAtMs))
+                    val sizeKb = (autoBackupStatus.sizeBytes / 1024L).coerceAtLeast(1L)
+                    "Instantané local à jour ($dateStr · $sizeKb Ko)"
+                } else {
+                    "Enregistre un instantané automatique dans le stockage interne de l'app"
+                },
+                checked = autoLocalBackup,
+                tag = "settings_auto_local_backup_switch",
+                onCheckedChange = viewModel::setAutoLocalBackup,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    onClick = { viewModel.runAutoLocalBackupNow(silent = false) },
+                    enabled = !backupBusy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("settings_backup_snapshot_now_btn"),
+                ) {
+                    Text(t("Sauvegarder maintenant"))
+                }
+                if (autoBackupStatus.exists) {
+                    TextButton(
+                        onClick = { viewModel.openLatestLocalBackup() },
+                        enabled = !backupBusy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_restore_local_snapshot_btn"),
+                    ) {
+                        Text(t("Restaurer l'instantané"))
+                    }
+                }
+            }
+        }
+
         SettingsSectionTitle("Confidentialité & sécurité")
         SettingsGlassCard {
             SettingsActionRow(
@@ -192,16 +311,108 @@ internal fun DataAndSecuritySettingsContent(
             )
         }
     }
+
+    pendingBackupImport?.let { pending ->
+        val p = pending.preview
+        AlertDialog(
+            onDismissRequest = { if (!backupBusy) viewModel.dismissBackupImport() },
+            title = { Text(t("Fusionner cette sauvegarde ?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (pending.fromAutoSnapshot) {
+                        Text(
+                            t("Instantané automatique local"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (p.sourceLinesOnly > 0) {
+                        Text(
+                            "${p.sourceLinesOnly} source(s) / dépôt(s) détecté(s) (liste texte)",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        Text(
+                            "Format v${p.version} · ${p.libraryCount} fiche(s) en bibliothèque",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "${p.historyCount} historique(s) · ${p.mediaCount} fiche(s) en cache · ${p.episodeCount} épisode(s)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "${p.repoCount} dépôt(s) · ${p.extensionCount} extension(s) · ${p.trackerLinkCount} suivi(s) · ${p.prefsCount} réglage(s)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        t("Fusionner conserve vos données actuelles et ajoute/met à jour celles du fichier. Remplacer réinitialise la base avant import."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { viewModel.confirmBackupImport(merge = false) },
+                        enabled = !backupBusy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("backup_replace_btn"),
+                    ) {
+                        Text(t("Remplacer"), color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        onClick = { viewModel.confirmBackupImport(merge = true) },
+                        enabled = !backupBusy,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("backup_merge_btn"),
+                    ) {
+                        Text(t("Fusionner"))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissBackupImport,
+                    enabled = !backupBusy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(t("Annuler"))
+                }
+            },
+        )
+    }
 }
 
 @Composable
 internal fun AboutSettingsContent(
     viewModel: SettingsViewModel,
     state: SettingsUiState,
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val floatingOverlay by viewModel.floatingDebugOverlay.collectAsState()
     var journalOpen by remember { mutableStateOf(false) }
+
+    val exportTxtLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            val report = EsLog.exportReport(
+                appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                deviceSummary = dev.endlesssea.app.ui.diagnostics.buildDeviceDiagnosticsSummary(context),
+                crashTrace = dev.endlesssea.app.util.CrashReporter.lastCrash(context),
+                installDiagnostics = dev.endlesssea.app.ui.diagnostics.buildInstallDiagnostics(context),
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray(Charsets.UTF_8)) }
+                true
+            }.getOrDefault(false)
+            viewModel.toastState(if (ok) "Logs exportés en .txt" else "Impossible d'écrire le fichier .txt")
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionTitle("Mises à jour de l'application")
@@ -224,8 +435,33 @@ internal fun AboutSettingsContent(
         SettingsSectionTitle("Diagnostic & projet")
         SettingsGlassCard {
             SettingsActionRow(
-                title = "Journal d'erreurs",
-                subtitle = "Consulter, copier ou exporter les logs techniques",
+                title = "Diagnostics & rapports de plantage",
+                subtitle = "Console d'erreurs, compatibilité Realme/APK et traces en direct",
+                tag = "settings_open_diagnostics_row",
+                onClick = onOpenDiagnostics,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                title = "Overlay debug flottant",
+                subtitle = "Affiche une bulle flottante par-dessus l'interface pour copier les stack traces",
+                checked = floatingOverlay,
+                tag = "settings_floating_debug_switch",
+                onCheckedChange = viewModel::setFloatingDebugOverlay,
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Exporter les diagnostics (.txt)",
+                subtitle = "Enregistre journaux, plantages et infos appareil dans un fichier texte",
+                tag = "settings_export_logs_txt_row",
+                onClick = {
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    exportTxtLauncher.launch("endlesssea_diagnostics_$stamp.txt")
+                },
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "Journal d'erreurs rapide",
+                subtitle = "Consulter, copier ou partager les logs techniques",
                 tag = "settings_open_journal_row",
                 onClick = { journalOpen = true },
             )

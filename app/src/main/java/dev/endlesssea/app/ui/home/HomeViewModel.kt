@@ -93,9 +93,11 @@ class HomeViewModel @Inject constructor(
     private val registry: ExtensionRegistry,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val downloadsDao: dev.endlesssea.data.db.DownloadsDao,
+    healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val forYouPlace = prefs.forYouPlace
+    val healthReports = healthMonitor.reports
 
     /**
      * §anti-plantage : une extension tierce qui lève une exception (ou un

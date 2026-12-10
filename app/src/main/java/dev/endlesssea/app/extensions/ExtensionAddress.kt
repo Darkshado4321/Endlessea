@@ -16,7 +16,11 @@ object ExtensionAddress {
 
     fun isDirectPackage(raw: String): Boolean {
         val path = raw.trim().substringBefore('?').substringBefore('#')
-        return path.endsWith(".esx", ignoreCase = true)
+        val fileName = path.substringAfterLast('/')
+        if (fileName.equals("index.json", ignoreCase = true)) return false
+        return path.endsWith(".js", ignoreCase = true) ||
+            path.endsWith(".esx", ignoreCase = true) ||
+            path.endsWith(".json", ignoreCase = true)
     }
 
     /** Candidate index.json addresses, best first. Empty when [raw] is a package. */

@@ -6,10 +6,14 @@ import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.extensions.api.EsExtension
 import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.ExtensionHttpClient
+import dev.endlesssea.extensions.api.ExtractorApi
+import dev.endlesssea.extensions.api.error.SourceException
 import dev.endlesssea.extensions.api.manifest.ExtensionManifest
 import dev.endlesssea.extensions.api.model.AudioLang
+import dev.endlesssea.extensions.api.model.CharacterCredit
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.ExtensionInfo
+import dev.endlesssea.extensions.api.model.ExtensionSetting
 import dev.endlesssea.extensions.api.model.FilterSet
 import dev.endlesssea.extensions.api.model.HomeCategory
 import dev.endlesssea.extensions.api.model.LinkRequest
@@ -21,6 +25,7 @@ import dev.endlesssea.extensions.api.model.PagedResult
 import dev.endlesssea.extensions.api.model.Quality
 import dev.endlesssea.extensions.api.model.Season
 import dev.endlesssea.extensions.api.model.SearchItem
+import dev.endlesssea.extensions.api.model.ServerRef
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.SubtitleFormat
 import dev.endlesssea.extensions.api.model.SubtitleTrack
@@ -32,31 +37,51 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
- * Moteur d'exécution JavaScript (QuickJS) pour les extensions `.js`.
+ * Moteur JavaScript complet (QuickJS) pour les extensions `.js`.
  *
- * - Instance [QuickJs] conservée entre les appels (protégée par [Mutex]) pour éviter
- *   de réévaluer le script à chaque requête et préserver l'état JS en mémoire.
- * - Toutes les fonctions (`categories`, `getMainPage`, `search`, `load`, `loadLinks`)
- *   supportent aussi bien les fonctions synchrones que `async` / `await`.
- * - Pont réseau complet (`http.get`, `http.post`, `http.request`) via [ExtensionHttpClient]
- *   (HTTP, HTTPS, en-têtes personnalisés et redirections).
+ * Expose aux scripts :
+ *  - `http.get(url, headersJson?)`, `http.post(url, body?, headersJson?)`, `http.request(...)`,
+ *    `http.getFull(...)`, `http.postFull(...)`, `http.cookies(host)`
+ *  - `html.select(doc, css, baseUrl?)`, `html.selectFirst(...)`, `html.text(...)`, `html.attr(...)`, `html.absUrl(base, rel)`
+ *  - `extractors.resolve(url, referer?)` et `extractors.hosts()` (pont natif vers les extracteurs partagés)
+ *  - Boîte à outils : `dom(htmlText, baseUrl?)`, `atob`, `btoa`, `encodeUrl`, `decodeUrl`,
+ *    `crypto.md5`, `crypto.sha256`, `crypto.hmacSha256`, `crypto.aesCbcDecrypt`, `crypto.aesGcmDecrypt`
+ *  - Entrée complète : `categories`, `getMainPage`, `search(query, page, filters)`, `load`,
+ *    `loadLinks`, `settings()`, et `extractors()` + `resolveExtractor(name, url, referer)`.
  */
 class JsProviderEngine(
     private val scriptSource: String,
     private val manifest: ExtensionManifest,
     private val http: ExtensionHttpClient,
     private val settings: Map<String, String> = emptyMap(),
+    private val sharedExtractorResolver: (suspend (url: String, referer: String?) -> List<VideoLink>)? = null,
+    private val sharedExtractorHosts: (suspend () -> List<String>)? = null,
 ) : EsExtension, AutoCloseable {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -102,7 +127,20 @@ class JsProviderEngine(
 
     override suspend fun search(query: String, page: Int, filters: FilterSet): PagedResult<SearchItem> {
         val q = jsonQuote(query)
-        val raw = evalAsyncJson("typeof search === 'function' ? await search($q, $page) : {}", "{}")
+        val filtersJson = JsonObject(
+            buildMap {
+                put("query", JsonPrimitive(query))
+                if (filters.types.isNotEmpty()) put("types", JsonArray(filters.types.map { JsonPrimitive(it.name) }))
+                if (filters.genres.isNotEmpty()) put("genres", JsonArray(filters.genres.map(::JsonPrimitive)))
+                filters.years?.let {
+                    put("yearFrom", JsonPrimitive(it.first))
+                    put("yearTo", JsonPrimitive(it.last))
+                }
+                if (filters.languages.isNotEmpty()) put("languages", JsonArray(filters.languages.map(::JsonPrimitive)))
+                filters.status?.let { put("status", JsonPrimitive(it.name)) }
+            },
+        ).toString()
+        val raw = evalAsyncJson("typeof search === 'function' ? await search($q, $page, $filtersJson) : {}", "{}")
         return parsePagedSearch(raw, page)
     }
 
@@ -110,28 +148,39 @@ class JsProviderEngine(
         val u = jsonQuote(url)
         val raw = evalAsyncJson("typeof load === 'function' ? await load($u) : {}", "{}")
         val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
-        val episodes = obj["episodes"]?.jsonArray?.mapIndexedNotNull { idx, epEl ->
-            val e = runCatching { epEl.jsonObject }.getOrNull() ?: return@mapIndexedNotNull null
-            val payload = e["data"]?.jsonPrimitive?.contentOrNull
-                ?: e["url"]?.jsonPrimitive?.contentOrNull
-                ?: return@mapIndexedNotNull null
-            Episode(
-                id = e["id"]?.jsonPrimitive?.contentOrNull ?: payload,
-                number = e["number"]?.jsonPrimitive?.floatOrNull ?: (idx + 1).toFloat(),
-                season = e["season"]?.jsonPrimitive?.intOrNull,
-                title = e["title"]?.jsonPrimitive?.contentOrNull,
-                thumbnailUrl = e["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
-                data = payload,
-            )
+        val explicitSeasons = obj["seasons"]?.let { sEl ->
+            runCatching {
+                sEl.jsonArray.mapIndexedNotNull { idx, seasonObjEl ->
+                    val so = seasonObjEl.jsonObject
+                    val num = so["number"]?.jsonPrimitive?.intOrNull ?: (idx + 1)
+                    val sName = so["name"]?.jsonPrimitive?.contentOrNull
+                    val eps = so["episodes"]?.jsonArray?.let { parseEpisodesArray(it) }.orEmpty()
+                    Season(number = num, name = sName, episodes = eps.sortedBy { it.number })
+                }
+            }.getOrNull()
         }.orEmpty()
-        // L'API expose les épisodes par saison : on regroupe sur le champ `season`
-        // (absent = saison 1) pour que la fiche affiche un sélecteur cohérent.
-        val seasons = episodes
-            .groupBy { it.season ?: 1 }
-            .toSortedMap()
-            .map { (number, eps) -> Season(number = number, episodes = eps.sortedBy { it.number }) }
+        val flatEpisodes = obj["episodes"]?.jsonArray?.let { parseEpisodesArray(it) }.orEmpty()
+        val seasons = if (explicitSeasons.isNotEmpty()) {
+            explicitSeasons
+        } else {
+            flatEpisodes
+                .groupBy { it.season ?: 1 }
+                .toSortedMap()
+                .map { (number, eps) -> Season(number = number, episodes = eps.sortedBy { it.number }) }
+        }
+        val totalEpisodes = seasons.sumOf { it.episodes.size }
+        val servers = obj["servers"]?.let { sEl ->
+            runCatching {
+                sEl.jsonArray.mapNotNull { srvEl ->
+                    val so = srvEl.jsonObject
+                    val sId = so["id"]?.jsonPrimitive?.contentOrNull ?: so["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val sName = so["name"]?.jsonPrimitive?.contentOrNull ?: sId
+                    ServerRef(id = sId, name = sName)
+                }
+            }.getOrNull()
+        }.orEmpty()
         val detailsUrl = obj["url"]?.jsonPrimitive?.contentOrNull ?: url
-        return MediaDetails(
+        val result = MediaDetails(
             id = obj["id"]?.jsonPrimitive?.contentOrNull ?: detailsUrl,
             url = detailsUrl,
             title = obj["title"]?.jsonPrimitive?.contentOrNull ?: manifest.name,
@@ -146,9 +195,29 @@ class JsProviderEngine(
                 runCatching { MediaType.valueOf(t.uppercase()) }.getOrNull()
             } ?: info.types.firstOrNull() ?: MediaType.ANIME,
             year = obj["year"]?.jsonPrimitive?.intOrNull,
-            episodeCount = episodes.size.takeIf { it > 0 },
+            episodeCount = obj["episodeCount"]?.jsonPrimitive?.intOrNull ?: totalEpisodes.takeIf { it > 0 },
             seasons = seasons,
+            servers = servers,
         )
+        result.rating = obj["rating"]?.jsonPrimitive?.doubleOrNull
+        result.ratingCount = obj["ratingCount"]?.jsonPrimitive?.intOrNull
+        result.trailerUrl = obj["trailerUrl"]?.jsonPrimitive?.contentOrNull
+        obj["characters"]?.let { cEl ->
+            runCatching {
+                result.characters = cEl.jsonArray.mapNotNull { chEl ->
+                    val co = chEl.jsonObject
+                    val name = co["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    CharacterCredit(
+                        name = name,
+                        role = co["role"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        imageUrl = co["imageUrl"]?.jsonPrimitive?.contentOrNull,
+                        voiceActor = co["voiceActor"]?.jsonPrimitive?.contentOrNull,
+                        voiceActorLang = co["voiceActorLang"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }
+            }
+        }
+        return result
     }
 
     override suspend fun loadLinks(data: LinkRequest): List<VideoLink> {
@@ -159,12 +228,88 @@ class JsProviderEngine(
                 "number" to JsonPrimitive(data.episode.number),
                 "season" to JsonPrimitive(data.episode.season ?: 1),
                 "mediaId" to JsonPrimitive(data.mediaId),
+                "preferredServer" to JsonPrimitive(data.preferredServer?.id.orEmpty()),
             ),
         ).toString()
         val raw = evalAsyncJson("typeof loadLinks === 'function' ? await loadLinks(${jsonQuote(payload)}) : []", "[]")
+        return parseVideoLinks(raw)
+    }
+
+    override suspend fun settings(): List<ExtensionSetting> {
+        val raw = evalAsyncJson("typeof settings === 'function' ? await settings() : []", "[]")
         val arr = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
         return arr.mapNotNull { el ->
-            val obj = el.jsonObject
+            val obj = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val key = obj["key"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull ?: key
+            val type = obj["type"]?.jsonPrimitive?.contentOrNull?.let { t ->
+                runCatching { ExtensionSetting.Type.valueOf(t.uppercase()) }.getOrNull()
+            } ?: ExtensionSetting.Type.TEXT
+            ExtensionSetting(
+                key = key,
+                title = title,
+                summary = obj["summary"]?.jsonPrimitive?.contentOrNull,
+                type = type,
+                defaultValue = obj["defaultValue"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            ).apply {
+                options = obj["options"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+            }
+        }
+    }
+
+    override fun extractors(): List<ExtractorApi> {
+        // Extraction déclarative synchrone via le bloc optionnel `// @extractors [...]` ou inspecté lors du chargement
+        val descriptors = parseExtractorDescriptors(scriptSource)
+        if (descriptors.isEmpty()) return emptyList()
+        return descriptors.map { desc ->
+            object : ExtractorApi() {
+                override val name: String = desc.name
+                override val mainUrl: String = desc.mainUrl
+                override val hosts: List<String> = desc.hosts
+                override val priority: Int = desc.priority
+                override val requiresReferer: Boolean = desc.requiresReferer
+
+                override suspend fun getUrl(
+                    url: String,
+                    referer: String?,
+                    subtitleCallback: (SubtitleTrack) -> Unit,
+                    callback: (VideoLink) -> Unit,
+                ): List<VideoLink> {
+                    val refArg = referer?.let(::jsonQuote) ?: "null"
+                    val raw = evalAsyncJson(
+                        "typeof resolveExtractor === 'function' ? await resolveExtractor(${jsonQuote(desc.name)}, ${jsonQuote(url)}, $refArg) : []",
+                        "[]",
+                    )
+                    val links = parseVideoLinks(raw)
+                    links.flatMap { it.subtitles }.distinctBy { it.url }.forEach(subtitleCallback)
+                    links.forEach(callback)
+                    return links
+                }
+            }
+        }
+    }
+
+    private fun parseEpisodesArray(arr: JsonArray): List<Episode> =
+        arr.mapIndexedNotNull { idx, epEl ->
+            val e = runCatching { epEl.jsonObject }.getOrNull() ?: return@mapIndexedNotNull null
+            val payload = e["data"]?.jsonPrimitive?.contentOrNull
+                ?: e["url"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapIndexedNotNull null
+            Episode(
+                id = e["id"]?.jsonPrimitive?.contentOrNull ?: payload,
+                number = e["number"]?.jsonPrimitive?.floatOrNull ?: (idx + 1).toFloat(),
+                season = e["season"]?.jsonPrimitive?.intOrNull,
+                title = e["title"]?.jsonPrimitive?.contentOrNull,
+                thumbnailUrl = e["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
+                durationMs = e["durationMs"]?.jsonPrimitive?.longOrNull,
+                data = payload,
+            )
+        }
+
+    private fun parseVideoLinks(raw: String): List<VideoLink> {
+        val arr = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
             val linkUrl = obj["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val headers = obj["headers"]?.let { h ->
                 runCatching {
@@ -191,7 +336,7 @@ class JsProviderEngine(
                 url = linkUrl,
                 server = obj["server"]?.jsonPrimitive?.contentOrNull ?: manifest.name,
                 quality = obj["quality"]?.jsonPrimitive?.contentOrNull?.let { q ->
-                    runCatching { Quality.valueOf(q.uppercase()) }.getOrNull()
+                    Quality.fromLabel(q)
                 } ?: Quality.UNKNOWN,
                 audioLang = obj["audioLang"]?.jsonPrimitive?.contentOrNull?.let { a ->
                     runCatching { AudioLang.valueOf(a.uppercase()) }.getOrNull()
@@ -209,7 +354,7 @@ class JsProviderEngine(
         val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
             ?: return PagedResult(emptyList(), page, hasNextPage = false)
         val items = obj["items"]?.jsonArray?.mapNotNull { el ->
-            val o = el.jsonObject
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
             val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val title = o["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             SearchItem(
@@ -221,7 +366,14 @@ class JsProviderEngine(
                 type = o["type"]?.jsonPrimitive?.contentOrNull?.let { t ->
                     runCatching { MediaType.valueOf(t.uppercase()) }.getOrNull()
                 } ?: info.types.firstOrNull() ?: MediaType.ANIME,
-            )
+            ).also { item ->
+                item.rating = o["rating"]?.jsonPrimitive?.doubleOrNull
+                item.audioLangs = o["audioLangs"]?.jsonArray?.mapNotNull { el ->
+                    el.jsonPrimitive.contentOrNull?.let { code ->
+                        runCatching { AudioLang.valueOf(code.uppercase()) }.getOrNull()
+                    }
+                }.orEmpty()
+            }
         }.orEmpty()
         val hasNext = obj["hasNextPage"]?.jsonPrimitive?.booleanOrNull ?: false
         return PagedResult(items = items, page = page, hasNextPage = hasNext)
@@ -231,24 +383,33 @@ class JsProviderEngine(
         quickJs?.let { return it }
         val qjs = QuickJs.create(Dispatchers.IO)
         qjs.define("console") {
-            // Le journal de diagnostic ne conserve que les anomalies : `log` est
-            // accepte cote script mais volontairement sans effet.
             function<Unit>("log") { }
+            function<Unit>("warn") { args ->
+                EsLog.e("JsExt", manifest.id, "avertissement de script", args.joinToString(" "), recoverable = true)
+            }
             function<Unit>("error") { args ->
-                EsLog.e("JsExt", manifest.id, "erreur de script", args.joinToString(" "))
+                EsLog.e("JsExt", manifest.id, "erreur de script", args.joinToString(" "), recoverable = true)
             }
         }
         qjs.define("http") {
             asyncFunction("get") { args ->
                 val reqUrl = args.getOrNull(0)?.toString().orEmpty()
                 val hdrs = parseHeadersJson(args.getOrNull(1)?.toString())
-                http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.GET, headers = hdrs)).body
+                val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.GET, headers = hdrs))
+                if (res.code == 403 || (res.code == 503 && res.body.contains("cloudflare", true))) {
+                    throw SourceException.CaptchaRequired(res.finalUrl.ifBlank { reqUrl })
+                }
+                res.body
             }
             asyncFunction("post") { args ->
                 val reqUrl = args.getOrNull(0)?.toString().orEmpty()
                 val body = args.getOrNull(1)?.toString()
                 val hdrs = parseHeadersJson(args.getOrNull(2)?.toString())
-                http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.POST, headers = hdrs, body = body?.toByteArray())).body
+                val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.POST, headers = hdrs, body = body?.toByteArray()))
+                if (res.code == 403 || (res.code == 503 && res.body.contains("cloudflare", true))) {
+                    throw SourceException.CaptchaRequired(res.finalUrl.ifBlank { reqUrl })
+                }
+                res.body
             }
             asyncFunction("request") { args ->
                 val method = runCatching {
@@ -259,12 +420,259 @@ class JsProviderEngine(
                 val hdrs = parseHeadersJson(args.getOrNull(3)?.toString())
                 http.execute(EsRequest(url = reqUrl, method = method, headers = hdrs, body = body?.toByteArray())).body
             }
+            asyncFunction("getFull") { args ->
+                val reqUrl = args.getOrNull(0)?.toString().orEmpty()
+                val hdrs = parseHeadersJson(args.getOrNull(1)?.toString())
+                val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.GET, headers = hdrs))
+                encodeResponseJson(res.code, res.finalUrl, res.headers, res.body)
+            }
+            asyncFunction("postFull") { args ->
+                val reqUrl = args.getOrNull(0)?.toString().orEmpty()
+                val body = args.getOrNull(1)?.toString()
+                val hdrs = parseHeadersJson(args.getOrNull(2)?.toString())
+                val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.POST, headers = hdrs, body = body?.toByteArray()))
+                encodeResponseJson(res.code, res.finalUrl, res.headers, res.body)
+            }
+            function<String>("cookies") { args ->
+                val host = args.getOrNull(0)?.toString().orEmpty()
+                JsonObject(http.dumpCookies(host).mapValues { JsonPrimitive(it.value) }).toString()
+            }
+        }
+        qjs.define("html") {
+            function<String>("select") { args ->
+                val rawHtml = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                val base = args.getOrNull(2)?.toString().orEmpty()
+                if (rawHtml.isBlank() || css.isBlank()) return@function "[]"
+                val doc = Jsoup.parse(rawHtml, base)
+                val elements = doc.select(css)
+                JsonArray(elements.map { el -> elementToJson(el) }).toString()
+            }
+            function<String>("selectFirst") { args ->
+                val rawHtml = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                val base = args.getOrNull(2)?.toString().orEmpty()
+                if (rawHtml.isBlank() || css.isBlank()) return@function "null"
+                val doc = Jsoup.parse(rawHtml, base)
+                val el = doc.selectFirst(css) ?: return@function "null"
+                elementToJson(el).toString()
+            }
+            function<String>("text") { args ->
+                val rawHtml = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                if (rawHtml.isBlank()) return@function ""
+                val doc = Jsoup.parse(rawHtml)
+                if (css.isBlank()) doc.text() else doc.selectFirst(css)?.text().orEmpty()
+            }
+            function<String>("attr") { args ->
+                val rawHtml = args.getOrNull(0)?.toString().orEmpty()
+                val css = args.getOrNull(1)?.toString().orEmpty()
+                val attrName = args.getOrNull(2)?.toString().orEmpty()
+                val base = args.getOrNull(3)?.toString().orEmpty()
+                if (rawHtml.isBlank() || css.isBlank() || attrName.isBlank()) return@function ""
+                val el = Jsoup.parse(rawHtml, base).selectFirst(css) ?: return@function ""
+                if (base.isNotBlank() && (attrName == "href" || attrName == "src")) {
+                    el.absUrl(attrName).ifBlank { el.attr(attrName) }
+                } else {
+                    el.attr(attrName)
+                }
+            }
+            function<String>("absUrl") { args ->
+                val base = args.getOrNull(0)?.toString().orEmpty()
+                val rel = args.getOrNull(1)?.toString().orEmpty()
+                resolveUrl(base, rel)
+            }
+        }
+        qjs.define("crypto") {
+            function<String>("btoa") { args ->
+                val s = args.getOrNull(0)?.toString().orEmpty()
+                Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+            }
+            function<String>("atob") { args ->
+                val s = args.getOrNull(0)?.toString().orEmpty()
+                runCatching { String(decodeBase64Flexible(s), Charsets.UTF_8) }.getOrDefault("")
+            }
+            function<String>("b64UrlDecode") { args ->
+                val s = args.getOrNull(0)?.toString().orEmpty()
+                runCatching { String(decodeBase64Flexible(s), Charsets.UTF_8) }.getOrDefault("")
+            }
+            function<String>("urlEncode") { args ->
+                runCatching { URLEncoder.encode(args.getOrNull(0)?.toString().orEmpty(), "UTF-8") }.getOrDefault("")
+            }
+            function<String>("urlDecode") { args ->
+                runCatching { URLDecoder.decode(args.getOrNull(0)?.toString().orEmpty(), "UTF-8") }.getOrDefault("")
+            }
+            function<String>("md5") { args ->
+                hashHex("MD5", args.getOrNull(0)?.toString().orEmpty())
+            }
+            function<String>("sha256") { args ->
+                hashHex("SHA-256", args.getOrNull(0)?.toString().orEmpty())
+            }
+            function<String>("hmacSha256") { args ->
+                val key = args.getOrNull(0)?.toString().orEmpty()
+                val data = args.getOrNull(1)?.toString().orEmpty()
+                runCatching {
+                    val mac = Mac.getInstance("HmacSHA256")
+                    mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+                    mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                }.getOrDefault("")
+            }
+            function<String>("aesCbcDecrypt") { args ->
+                val cipherB64 = args.getOrNull(0)?.toString().orEmpty()
+                val keyStr = args.getOrNull(1)?.toString().orEmpty()
+                val ivStr = args.getOrNull(2)?.toString().orEmpty()
+                decryptAesCbc(cipherB64, keyStr, ivStr)
+            }
+            function<String>("aesGcmDecrypt") { args ->
+                val cipherB64 = args.getOrNull(0)?.toString().orEmpty()
+                val keyStr = args.getOrNull(1)?.toString().orEmpty()
+                val ivStr = args.getOrNull(2)?.toString().orEmpty()
+                val tagBits = args.getOrNull(3)?.toString()?.toIntOrNull() ?: 128
+                decryptAesGcm(cipherB64, keyStr, ivStr, tagBits)
+            }
+        }
+        qjs.define("extractors") {
+            asyncFunction("resolve") { args ->
+                val targetUrl = args.getOrNull(0)?.toString().orEmpty()
+                val referer = args.getOrNull(1)?.toString()?.takeIf { it.isNotBlank() }
+                val resolver = sharedExtractorResolver ?: return@asyncFunction "[]"
+                val links = runCatching { resolver(targetUrl, referer) }.getOrDefault(emptyList())
+                encodeVideoLinksJson(links)
+            }
+            asyncFunction("hosts") { _ ->
+                val hostsProvider = sharedExtractorHosts ?: return@asyncFunction "[]"
+                val hosts = runCatching { hostsProvider() }.getOrDefault(emptyList())
+                JsonArray(hosts.distinct().map(::JsonPrimitive)).toString()
+            }
         }
         val settingsJson = JsonObject(settings.mapValues { JsonPrimitive(it.value) }).toString()
-        qjs.evaluate<Any?>("globalThis.__settings = $settingsJson;\n" + scriptSource)
+        qjs.evaluate<Any?>(
+            """
+            globalThis.__settings = $settingsJson;
+            globalThis.setting = (k, defVal) => (globalThis.__settings && k in globalThis.__settings) ? globalThis.__settings[k] : defVal;
+            globalThis.atob = (s) => crypto.atob(String(s ?? ""));
+            globalThis.btoa = (s) => crypto.btoa(String(s ?? ""));
+            globalThis.encodeUrl = (s) => crypto.urlEncode(String(s ?? ""));
+            globalThis.decodeUrl = (s) => crypto.urlDecode(String(s ?? ""));
+            globalThis.dom = (rawHtml, baseUrl = "") => ({
+              select: (css) => JSON.parse(html.select(String(rawHtml ?? ""), css, baseUrl)),
+              first: (css) => JSON.parse(html.selectFirst(String(rawHtml ?? ""), css, baseUrl)),
+              text: (css = "") => html.text(String(rawHtml ?? ""), css),
+              attr: (css, attrName) => html.attr(String(rawHtml ?? ""), css, attrName, baseUrl),
+              absUrl: (rel) => html.absUrl(baseUrl, rel)
+            });
+            """.trimIndent() + "\n" + scriptSource,
+        )
         quickJs = qjs
         return qjs
     }
+
+    private fun elementToJson(el: Element): JsonObject {
+        val attrsMap = el.attributes().associate { it.key to JsonPrimitive(it.value) }
+        val href = el.absUrl("href").ifBlank { el.attr("href") }
+        val src = el.absUrl("src")
+            .ifBlank { el.absUrl("data-src") }
+            .ifBlank { el.absUrl("data-lazy-src") }
+            .ifBlank { el.attr("src") }
+            .ifBlank { el.attr("data-src") }
+        return JsonObject(
+            mapOf(
+                "tag" to JsonPrimitive(el.tagName()),
+                "text" to JsonPrimitive(el.text()),
+                "ownText" to JsonPrimitive(el.ownText()),
+                "html" to JsonPrimitive(el.outerHtml()),
+                "innerHtml" to JsonPrimitive(el.html()),
+                "href" to JsonPrimitive(href),
+                "src" to JsonPrimitive(src),
+                "attrs" to JsonObject(attrsMap),
+            ),
+        )
+    }
+
+    private fun encodeResponseJson(code: Int, finalUrl: String, headers: Map<String, String>, body: String): String =
+        JsonObject(
+            mapOf(
+                "code" to JsonPrimitive(code),
+                "finalUrl" to JsonPrimitive(finalUrl),
+                "headers" to JsonObject(headers.mapValues { JsonPrimitive(it.value) }),
+                "body" to JsonPrimitive(body),
+            ),
+        ).toString()
+
+    private fun resolveUrl(base: String, rel: String): String {
+        if (rel.isBlank()) return ""
+        if (rel.startsWith("http://", true) || rel.startsWith("https://", true)) return rel
+        if (rel.startsWith("//")) return "https:$rel"
+        if (base.isBlank()) return rel
+        return runCatching { URI(base).resolve(rel).toString() }.getOrDefault(rel)
+    }
+
+    private fun hashHex(algo: String, input: String): String =
+        MessageDigest.getInstance(algo).digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun decodeBase64Flexible(input: String): ByteArray {
+        val clean = input.trim().replace('-', '+').replace('_', '/')
+        val padded = when (clean.length % 4) {
+            2 -> "$clean=="
+            3 -> "$clean="
+            else -> clean
+        }
+        return Base64.getDecoder().decode(padded)
+    }
+
+    private fun keyOrIvBytes(raw: String): ByteArray =
+        if (raw.startsWith("b64:", ignoreCase = true)) {
+            decodeBase64Flexible(raw.substring(4))
+        } else {
+            raw.toByteArray(Charsets.UTF_8)
+        }
+
+    private fun decryptAesCbc(cipherB64: String, keyStr: String, ivStr: String): String = runCatching {
+        val cipherBytes = decodeBase64Flexible(cipherB64)
+        val keyBytes = keyOrIvBytes(keyStr)
+        val ivBytes = if (ivStr.isBlank()) ByteArray(16) else keyOrIvBytes(ivStr)
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(ivBytes))
+        String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+    }.getOrDefault("")
+
+    private fun decryptAesGcm(cipherB64: String, keyStr: String, ivStr: String, tagBits: Int): String = runCatching {
+        val cipherBytes = decodeBase64Flexible(cipherB64)
+        val keyBytes = keyOrIvBytes(keyStr)
+        val ivBytes = keyOrIvBytes(ivStr)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(tagBits.coerceIn(96, 128), ivBytes))
+        String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+    }.getOrDefault("")
+
+    private fun encodeVideoLinksJson(links: List<VideoLink>): String =
+        JsonArray(
+            links.map { l ->
+                JsonObject(
+                    mapOf(
+                        "url" to JsonPrimitive(l.url),
+                        "server" to JsonPrimitive(l.server),
+                        "quality" to JsonPrimitive(l.quality.label),
+                        "audioLang" to JsonPrimitive(l.audioLang.name),
+                        "streamType" to JsonPrimitive(l.streamType.name),
+                        "headers" to JsonObject(l.headers.mapValues { JsonPrimitive(it.value) }),
+                        "subtitles" to JsonArray(
+                            l.subtitles.map { s ->
+                                JsonObject(
+                                    mapOf(
+                                        "url" to JsonPrimitive(s.url),
+                                        "lang" to JsonPrimitive(s.lang),
+                                        "label" to JsonPrimitive(s.label),
+                                        "format" to JsonPrimitive(s.format.name),
+                                    ),
+                                )
+                            },
+                        ),
+                    ),
+                )
+            },
+        ).toString()
 
     private suspend fun evalAsyncJson(awaitExpr: String, fallbackJson: String): String = withTimeout(30_000L) {
         mutex.withLock {
@@ -297,13 +705,45 @@ class JsProviderEngine(
 
     private fun jsonQuote(value: String): String = JsonPrimitive(value).toString()
 
+    private data class ExtractorDescriptor(
+        val name: String,
+        val mainUrl: String,
+        val hosts: List<String>,
+        val priority: Int,
+        val requiresReferer: Boolean,
+    )
+
+    private fun parseExtractorDescriptors(jsSource: String): List<ExtractorDescriptor> {
+        val m = extractorsLineRegex.find(jsSource) ?: return emptyList()
+        val arr = runCatching { lenient.parseToJsonElement(m.groupValues[1]).jsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val name = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val mainUrl = o["mainUrl"]?.jsonPrimitive?.contentOrNull ?: o["host"]?.jsonPrimitive?.contentOrNull ?: ""
+            val hosts = o["hosts"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                ?.ifEmpty { listOfNotNull(mainUrl.takeIf { it.isNotBlank() }) }
+                ?: listOfNotNull(mainUrl.takeIf { it.isNotBlank() })
+            ExtractorDescriptor(
+                name = name,
+                mainUrl = mainUrl,
+                hosts = hosts,
+                priority = o["priority"]?.jsonPrimitive?.intOrNull ?: 0,
+                requiresReferer = o["requiresReferer"]?.jsonPrimitive?.booleanOrNull ?: false,
+            )
+        }
+    }
+
     companion object {
         private val manifestLineRegex = Regex("""^\s*//\s*@manifest\s+(\{.+\})\s*$""", RegexOption.MULTILINE)
+        private val blockManifestRegex = Regex("""/\*\s*@manifest\s+(\{[\s\S]*?\})\s*\*/""")
+        private val extractorsLineRegex = Regex("""^\s*//\s*@extractors\s+(\[.+\])\s*$""", RegexOption.MULTILINE)
         private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 
         fun parseManifest(jsSource: String): ExtensionManifest? {
-            val match = manifestLineRegex.find(jsSource) ?: return null
-            return runCatching { lenient.decodeFromString<ExtensionManifest>(match.groupValues[1]) }.getOrNull()
+            val raw = manifestLineRegex.find(jsSource)?.groupValues?.getOrNull(1)
+                ?: blockManifestRegex.find(jsSource)?.groupValues?.getOrNull(1)
+                ?: return null
+            return runCatching { lenient.decodeFromString<ExtensionManifest>(raw) }.getOrNull()
         }
     }
 }

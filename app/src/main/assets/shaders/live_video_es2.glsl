@@ -1,7 +1,8 @@
 #version 100
 precision highp float;
 uniform sampler2D uTexSampler;
-uniform float uTexelW, uTexelH, uBrightness, uSaturation, uHue;
+uniform float uTexelW, uTexelH, uInputW, uInputH, uOutputW, uOutputH, uScaleRatio;
+uniform float uBrightness, uSaturation, uHue;
 uniform float uContrast, uGamma, uTemperature, uSharpness;
 uniform float uDebandStrength, uDebandThreshold, uDebandGrain;
 uniform float uHdrToneMapMode, uHdrBoost, uAstraShadowWeight, uAstraExposure, uGamutMode;
@@ -18,6 +19,32 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// Fast anti-ringing bicubic-sharpened reconstruction for GPU upscaling (eliminates hardware bilinear softness).
+vec3 sampleSharpUpscaled(vec2 uv) {
+    vec3 center = texture2D(uTexSampler, uv).rgb;
+    if (uScaleRatio <= 1.04) {
+        return center;
+    }
+    vec2 texSize = vec2(max(uInputW, 1.0), max(uInputH, 1.0));
+    vec2 texPos = uv * texSize - 0.5;
+    vec2 f = fract(texPos);
+    // Sharp Mitchell/Catmull-like curve weights around bilinear lattice
+    vec2 w = f * f * (3.0 - 2.0 * f);
+    vec2 alignedUv = (floor(texPos) + w + 0.5) / texSize;
+    vec3 s0 = texture2D(uTexSampler, alignedUv).rgb;
+
+    // 4-axis detail extraction at native source texel spacing
+    vec3 n = texture2D(uTexSampler, uv + vec2(0.0, -uTexelH)).rgb;
+    vec3 s = texture2D(uTexSampler, uv + vec2(0.0,  uTexelH)).rgb;
+    vec3 l = texture2D(uTexSampler, uv + vec2(-uTexelW, 0.0)).rgb;
+    vec3 r = texture2D(uTexSampler, uv + vec2( uTexelW, 0.0)).rgb;
+    vec3 mn = min(s0, min(min(n, s), min(l, r)));
+    vec3 mx = max(s0, max(max(n, s), max(l, r)));
+    vec3 blur = (n + s + l + r) * 0.25;
+    float boost = clamp((uScaleRatio - 1.0) * 0.85, 0.25, 1.25);
+    return clamp(s0 + (s0 - blur) * boost, mn, mx);
+}
+
 vec3 applyDeband(vec2 uv, vec3 base) {
     float r = 2.2 * uDebandStrength;
     vec3 s1 = texture2D(uTexSampler, uv + vec2( uTexelW * r,  uTexelH * r)).rgb;
@@ -30,20 +57,23 @@ vec3 applyDeband(vec2 uv, vec3 base) {
     float thresh = clamp(uDebandThreshold / 1024.0, 0.004, 0.20);
     float w = 1.0 - smoothstep(thresh * 0.4, thresh * 1.4, maxDiff);
     vec3 smoothCol = mix(base, avg, w * 0.85);
-    float n = (hash12(uv * vec2(1920.0, 1080.0)) - 0.5) * (uDebandGrain / 4096.0);
+    float n = (hash12(uv * vec2(max(uOutputW, 1920.0), max(uOutputH, 1080.0))) - 0.5) * (uDebandGrain / 4096.0);
     return clamp(smoothCol + vec3(n), 0.0, 1.0);
 }
 
 // Anime4K-inspired gradient push + line thinning + bilateral denoise on GPU
 vec3 applyAnime4K(vec2 uv, vec3 c, int mode) {
-    vec3 n  = texture2D(uTexSampler, uv + vec2(0.0, -uTexelH)).rgb;
-    vec3 s  = texture2D(uTexSampler, uv + vec2(0.0,  uTexelH)).rgb;
-    vec3 w  = texture2D(uTexSampler, uv + vec2(-uTexelW, 0.0)).rgb;
-    vec3 e  = texture2D(uTexSampler, uv + vec2( uTexelW, 0.0)).rgb;
-    vec3 nw = texture2D(uTexSampler, uv + vec2(-uTexelW, -uTexelH)).rgb;
-    vec3 ne = texture2D(uTexSampler, uv + vec2( uTexelW, -uTexelH)).rgb;
-    vec3 sw = texture2D(uTexSampler, uv + vec2(-uTexelW,  uTexelH)).rgb;
-    vec3 se = texture2D(uTexSampler, uv + vec2( uTexelW,  uTexelH)).rgb;
+    float stepScale = mix(1.0, 0.72, clamp(uScaleRatio - 1.0, 0.0, 1.0));
+    float dx = uTexelW * stepScale;
+    float dy = uTexelH * stepScale;
+    vec3 n  = texture2D(uTexSampler, uv + vec2(0.0, -dy)).rgb;
+    vec3 s  = texture2D(uTexSampler, uv + vec2(0.0,  dy)).rgb;
+    vec3 w  = texture2D(uTexSampler, uv + vec2(-dx, 0.0)).rgb;
+    vec3 e  = texture2D(uTexSampler, uv + vec2( dx, 0.0)).rgb;
+    vec3 nw = texture2D(uTexSampler, uv + vec2(-dx, -dy)).rgb;
+    vec3 ne = texture2D(uTexSampler, uv + vec2( dx, -dy)).rgb;
+    vec3 sw = texture2D(uTexSampler, uv + vec2(-dx,  dy)).rgb;
+    vec3 se = texture2D(uTexSampler, uv + vec2( dx,  dy)).rgb;
 
     float lc = luma(c);
     float ln = luma(n);
@@ -54,26 +84,30 @@ vec3 applyAnime4K(vec2 uv, vec3 c, int mode) {
     // Line-thinning directional darken toward ink strokes
     float gx = abs(le - lw);
     float gy = abs(ls - ln);
-    float grad = clamp(sqrt(gx * gx + gy * gy) * 2.4, 0.0, 1.0);
+    float grad = clamp(sqrt(gx * gx + gy * gy) * 3.2, 0.0, 1.0);
 
-    vec3 minNb = min(min(n, s), min(w, e));
-    vec3 maxNb = max(max(n, s), max(w, e));
+    vec3 minNb = min(c, min(min(n, s), min(w, e)));
+    vec3 maxNb = max(c, max(max(n, s), max(w, e)));
     vec3 avg8 = (n + s + w + e + nw + ne + sw + se) * 0.125;
 
-    float gain = clamp(uAnime4kStrength, 0.25, 1.5);
+    float gain = clamp(uAnime4kStrength, 0.35, 1.65) * (1.0 + 0.25 * clamp(uScaleRatio - 1.0, 0.0, 1.5));
     vec3 res = c;
 
     if (mode == 3 || mode == 6) {
         // C / C+: denoise flat cel regions first while keeping ink crisp
-        float flatMask = 1.0 - smoothstep(0.03, 0.18, grad);
-        res = mix(res, avg8, flatMask * (mode == 6 ? 0.55 : 0.35) * gain);
+        float flatMask = 1.0 - smoothstep(0.025, 0.16, grad);
+        res = mix(res, avg8, flatMask * (mode == 6 ? 0.62 : 0.42) * min(gain, 1.3));
     }
 
     // Dark line thinning & anti-ringing clamp
-    float isDarkLine = step(lc, luma(avg8) - 0.025);
-    vec3 sharpened = mix(res, clamp(res + (res - avg8) * (0.85 * gain), minNb, maxNb), smoothstep(0.06, 0.35, grad));
+    float isDarkLine = step(lc, luma(avg8) - 0.015);
+    vec3 sharpened = mix(
+        res,
+        clamp(res + (res - avg8) * (1.15 * gain), minNb, maxNb),
+        smoothstep(0.04, 0.28, grad)
+    );
     if (mode == 1 || mode == 4 || mode == 5 || mode == 6) {
-        float pushAmt = (mode == 4 || mode == 5 || mode == 6) ? 0.42 * gain : 0.28 * gain;
+        float pushAmt = (mode == 4 || mode == 5 || mode == 6) ? 0.58 * min(gain, 1.4) : 0.42 * min(gain, 1.4);
         sharpened = mix(sharpened, minNb, isDarkLine * pushAmt * grad);
     }
     return clamp(sharpened, 0.0, 1.0);
@@ -183,8 +217,7 @@ vec3 applyPostFx(vec2 uv, vec3 c, int fx) {
 
 void main() {
     vec2 uv = vTexSamplingCoord;
-    vec4 source = texture2D(uTexSampler, uv);
-    vec3 c = source.rgb;
+    vec3 c = sampleSharpUpscaled(uv);
 
     if (uDebandStrength > 0.01) {
         c = applyDeband(uv, c);
@@ -195,7 +228,8 @@ void main() {
         c = applyAnime4K(uv, c, a4k);
     }
 
-    if (uSharpness > 0.001) {
+    float effectiveSharpness = uSharpness * (1.0 + 0.45 * clamp(uScaleRatio - 1.0, 0.0, 2.0));
+    if (effectiveSharpness > 0.001) {
         vec3 n = texture2D(uTexSampler, uv + vec2(0.0, -uTexelH)).rgb;
         vec3 s = texture2D(uTexSampler, uv + vec2(0.0,  uTexelH)).rgb;
         vec3 w = texture2D(uTexSampler, uv + vec2(-uTexelW, 0.0)).rgb;
@@ -211,7 +245,7 @@ void main() {
         float edgeGate = smoothstep(0.012, 0.16, localContrast);
         vec3 blur = (n + s + w + e) * 0.25;
         vec3 delta = (c - blur) * amp * (0.45 + 0.55 * edgeGate);
-        c = clamp(c + delta * uSharpness, 0.0, 1.0);
+        c = clamp(c + delta * effectiveSharpness, 0.0, 1.0);
     }
 
     int fx = int(uFxMode + 0.5);

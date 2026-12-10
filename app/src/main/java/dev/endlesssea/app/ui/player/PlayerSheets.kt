@@ -73,8 +73,8 @@ internal fun PlayerSettingsHubSheet(
 ) {
     val mappedInitial = when (initialTab) {
         0 -> 0
-        1, 2 -> 1
-        3 -> 2
+        1 -> 1
+        2 -> 2
         else -> 3
     }.coerceIn(0, PLAYER_HUB_TABS.lastIndex)
     var selectedTab by remember(initialTab) { mutableIntStateOf(mappedInitial) }
@@ -320,6 +320,34 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
     val effectiveTier = UpscalingLevel.recommendUpscaleTier(Anime4KTier.of(a4kTier), thermal)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val outSize = dev.endlesssea.player.upscaledOutputSize(
+            stats.width.coerceAtLeast(1),
+            stats.height.coerceAtLeast(1),
+            upscaleTarget,
+        )
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (stats.gpuEffectsActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth().testTag("player_gpu_pipeline_banner"),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (stats.gpuEffectsActive) "Pipeline GPU actif · Shaders & Upscale en direct" else "Pipeline natif (aucun shader actif)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (stats.width > 0 && stats.height > 0) {
+                        val arrow = if (stats.gpuEffectsActive && outSize.height > stats.height) " → ${outSize.width}×${outSize.height}" else " (natif)"
+                        "Source ${stats.width}×${stats.height}$arrow · Anime4K : ${Anime4KMode.of(a4kMode).label}"
+                    } else {
+                        "Lecture en attente de flux · Anime4K : ${Anime4KMode.of(a4kMode).label}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (batterySaver.suppressGpuShaders) {
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(

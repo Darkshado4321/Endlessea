@@ -46,6 +46,8 @@ fun ExploreScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
+    val healthReports by viewModel.healthReports.collectAsState()
+    val healthChecking by viewModel.healthChecking.collectAsState()
     val singleExtensionMode = initialSource.isNotBlank() && initialSource != "ALL"
     var source by rememberSaveable { mutableStateOf(initialSource.ifBlank { "ALL" }) }
     var discoveryCatalogMode by rememberSaveable { mutableStateOf(singleExtensionMode) }
@@ -93,6 +95,9 @@ fun ExploreScreen(
             if (!discoveryCatalogMode && source == "ALL") {
                 ExploreHubContent(
                     state = state,
+                    healthReports = healthReports,
+                    healthChecking = healthChecking,
+                    onCheckHealth = viewModel::refreshSourceHealth,
                     onSearch = { onSearch("", "ALL") },
                     onOpenSettings = onOpenSettings,
                     onOpenExtensions = onOpenExtensions ?: menu.extensions,
@@ -112,12 +117,30 @@ fun ExploreScreen(
         LazyVerticalGrid(
             GridCells.Adaptive(140.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(top = 0.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val activeHealth = if (source != "ALL") healthReports[source] else null
+                    if (activeHealth?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("explore_source_down_banner"),
+                            cornerRadius = 18.dp,
+                            contentPadding = PaddingValues(12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Text(
+                                    t("Cette source est en panne (${activeHealth.detail}). Inutile d'insister pour le moment."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                     GlassCard(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         cornerRadius = 22.dp,

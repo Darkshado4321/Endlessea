@@ -55,4 +55,12 @@ interface TrackerDao {
     /** Nombre de fiches suivies, par service (affiché dans les Paramètres). */
     @Query("SELECT COUNT(*) FROM tracker_links WHERE service = :service")
     fun observeLinkCount(service: String): Flow<Int>
+
+    @Query("SELECT * FROM tracker_links")
+    suspend fun allLinks(): List<TrackerLinkEntity>
+
+    @Upsert suspend fun upsertLinks(links: List<TrackerLinkEntity>)
+
+    @Query("DELETE FROM tracker_links")
+    suspend fun deleteAllLinks()
 }

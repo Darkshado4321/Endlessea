@@ -74,6 +74,7 @@ fun HomeScreen(
     var forYouOpen by remember { mutableStateOf(false) }
     val carouselStyle by UiTuning.carouselStyle.collectAsState()
     val forYouPlace by viewModel.forYouPlace.collectAsState()
+    val healthReports by viewModel.healthReports.collectAsState()
     val sectionMenu = LocalSectionMenu.current
 
     val providerRequest by HomeUiBus.providerSheetRequest.collectAsState()
@@ -99,7 +100,7 @@ fun HomeScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
+            contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "home_top_bar") {
@@ -108,16 +109,6 @@ fun HomeScreen(
                     extensionCount = state.sources.size,
                     onOpenSettings = onOpenSettings,
                     onOpenMenu = { providerSheetOpen = true },
-                )
-            }
-
-            item(key = "home_quick_chips") {
-                HomeQuickShortcutsRow(
-                    onOpenForYou = sectionMenu.suggestions,
-                    onOpenCalendar = { onOpenAgenda("programme") },
-                    onOpenHistory = sectionMenu.history,
-                    onOpenTrackers = sectionMenu.trackers,
-                    onOpenExtensions = sectionMenu.extensions,
                 )
             }
 
@@ -218,6 +209,7 @@ fun HomeScreen(
                             subtitle = "Catalogue de l'extension $name",
                             iconUrl = iconUrl,
                             selected = state.sourceFilter == pkg,
+                            health = healthReports[pkg],
                             onClick = { viewModel.setSourceFilter(pkg); providerSheetOpen = false },
                         )
                     }
@@ -312,7 +304,7 @@ fun ForYouScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(120.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),

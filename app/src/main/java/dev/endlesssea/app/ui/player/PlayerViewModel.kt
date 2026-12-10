@@ -298,17 +298,17 @@ class PlayerViewModel @Inject constructor(
     }
 
     private var effectsJob: kotlinx.coroutines.Job? = null
+    private var toastJob: kotlinx.coroutines.Job? = null
     private var appliedEffectSettings: List<Any>? = null
 
     init {
-        // Smart GL chain: only attach VideoEffects when rendering on texture AND filters/upscale are active.
+        // Smart GL chain: attach VideoEffects atomically whenever rendering on texture AND filters/upscale are active.
         runCatching { engine.setVideoEffectsEnabled(false) }
         runCatching { engine.applyRenderConfig(prefs.buildPlayerRenderConfig()) }
         safeLaunch {
-            prefs.videoRender.collect { mode ->
-                val identity = buildEffectiveVideoSettings().isIdentity()
-                val embed = prefs.mediacodecEmbed.value
-                runCatching { engine.setVideoEffectsEnabled(!embed && mode != "surface" && !identity) }
+            prefs.videoRender.collect { _ ->
+                appliedEffectSettings = null
+                rebuildEffects()
             }
         }
         safeLaunch {
@@ -430,9 +430,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     if (status >= 3 && cooled != hotTarget) {
                         prefs.setUpscaleTarget(cooled)
-                        _uiState.value = _uiState.value.copy(toast = "Appareil chaud : upscaling réduit (${if (cooled == 0) "natif" else "${cooled}p"})")
-                        kotlinx.coroutines.delay(1_800)
-                        _uiState.value = _uiState.value.copy(toast = null)
+                        showBriefToast("Appareil chaud : upscaling réduit (${if (cooled == 0) "natif" else "${cooled}p"})", 1_800L)
                     }
                 }
                 val current = dev.endlesssea.player.UpscalingLevel.of(prefs.upscaleLevel.value)
@@ -451,11 +449,7 @@ class PlayerViewModel @Inject constructor(
                     prefs.setUpscaleLevel(next.id)
                     prefs.setVideoScale(next.scale)
                     prefs.setVideoSharpen(next.sharpen)
-                    _uiState.value = _uiState.value.copy(
-                        toast = "Appareil chaud : upscaling → ${next.label}",
-                    )
-                    kotlinx.coroutines.delay(1_800)
-                    _uiState.value = _uiState.value.copy(toast = null)
+                    showBriefToast("Appareil chaud : upscaling → ${next.label}", 1_800L)
                 }
             }
         }
@@ -481,7 +475,7 @@ class PlayerViewModel @Inject constructor(
                     _uiState.value.skipSegments.isEmpty() && !_uiState.value.skipLoading
                 ) {
                     skipDurationRetried = true
-                    loadSkipSegments(force = true)
+                    loadSkipSegments(force = true, notifyUser = false)
                 }
                 if (engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED) persistPosition()
                 delay(if (batterySaverController.state.value.active) 1_200L else 500L)
@@ -577,7 +571,7 @@ class PlayerViewModel @Inject constructor(
                 )
                 _uiState.value = _uiState.value.copy(skipSettings = settings)
                 // Un changement de fournisseurs relance la recherche (cache conservé).
-                if (skipSettingsChanged(settings)) loadSkipSegments(force = true)
+                if (skipSettingsChanged(settings)) loadSkipSegments(force = true, notifyUser = false)
             }
         }
         skipSettingsSnapshot = _uiState.value.skipSettings
@@ -636,6 +630,7 @@ class PlayerViewModel @Inject constructor(
     fun setVideoScale(v: Float) {
         _uiState.value = _uiState.value.copy(videoScale = v)
         prefs.setVideoScale(v)
+        if (v > 1.05f && prefs.videoRender.value == "surface") prefs.setVideoRender("texture")
         rebuildEffects()
     }
 
@@ -643,12 +638,14 @@ class PlayerViewModel @Inject constructor(
     fun setVideoSharpen(v: Float) {
         _uiState.value = _uiState.value.copy(videoSharpen = v)
         prefs.setVideoSharpen(v)
+        if (v > 0.05f && prefs.videoRender.value == "surface") prefs.setVideoRender("texture")
         rebuildEffects()
     }
 
     fun setEnhance(mode: String) {
         _uiState.value = _uiState.value.copy(enhance = mode)
         prefs.setVideoEnhance(mode)
+        if (mode != "none" && prefs.videoRender.value == "surface") prefs.setVideoRender("texture")
         rebuildEffects()
     }
 
@@ -690,7 +687,7 @@ class PlayerViewModel @Inject constructor(
             // Slider and preference emissions are one edit, not many graph rebuilds/seeks.
             delay(120)
             runCatching { applyCurrentEffects(settings) }.onFailure {
-                _uiState.value = _uiState.value.copy(toast = "Réglage vidéo refusé : ${it.message ?: "valeur invalide"}")
+                showBriefToast("Réglage vidéo refusé : ${it.message ?: "valeur invalide"}")
             }
         }
     }
@@ -707,8 +704,7 @@ class PlayerViewModel @Inject constructor(
         val effective = buildEffectiveVideoSettings()
         val embed = prefs.mediacodecEmbed.value
         val shouldUseGpu = !embed && prefs.videoRender.value != "surface" && !effective.isIdentity()
-        runCatching { engine.setVideoEffectsEnabled(shouldUseGpu) }
-        engine.applyVideoSettings(effective)
+        engine.configureVideoEffects(shouldUseGpu, effective)
         appliedEffectSettings = settings
     }
 
@@ -722,19 +718,26 @@ class PlayerViewModel @Inject constructor(
         sleepJob?.cancel()
         sleepJob = null
         if (minutes <= 0) {
-            _uiState.value = _uiState.value.copy(sleepEndAt = null, toast = "Minuterie désactivée")
+            _uiState.value = _uiState.value.copy(sleepEndAt = null)
+            showBriefToast("Minuterie désactivée")
             return
         }
         val endAt = System.currentTimeMillis() + minutes * 60_000L
-        _uiState.value = _uiState.value.copy(sleepEndAt = endAt, toast = "Pause dans $minutes min")
+        _uiState.value = _uiState.value.copy(sleepEndAt = endAt)
+        showBriefToast("Pause dans $minutes min")
         sleepJob = safeLaunch {
             kotlinx.coroutines.delay(minutes * 60_000L)
             engine.pause()
-            _uiState.value = _uiState.value.copy(sleepEndAt = null, toast = "Minuterie — lecture mise en pause")
+            _uiState.value = _uiState.value.copy(sleepEndAt = null)
+            showBriefToast("Minuterie — lecture mise en pause")
         }
     }
 
-    fun clearToast() { if (_uiState.value.toast != null) _uiState.value = _uiState.value.copy(toast = null) }
+    fun clearToast() {
+        toastJob?.cancel()
+        toastJob = null
+        if (_uiState.value.toast != null) _uiState.value = _uiState.value.copy(toast = null)
+    }
 
     /** Enregistre le filtre courant comme préréglage nommé (dans les préférences JSON). */
     fun saveCurrentAsPreset(name: String) {
@@ -876,11 +879,11 @@ class PlayerViewModel @Inject constructor(
         ).join()
         }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            _uiState.value = _uiState.value.copy(toast = "La source ne répond pas. Réessayez.")
+            showBriefToast("La source ne répond pas. Réessayez.")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            _uiState.value = _uiState.value.copy(toast = e.message ?: "Épisode indisponible")
+            showBriefToast(e.message ?: "Épisode indisponible")
         } finally {
             _uiState.value = _uiState.value.copy(loading = false)
         }
@@ -960,7 +963,7 @@ class PlayerViewModel @Inject constructor(
      * §megaskip : charge les segments du média courant. Hors-ligne d'abord (cache
      * Room), puis TheIntroDB → IntroDB → AniSkip. [force] pour forcer le réseau.
      */
-    fun loadSkipSegments(force: Boolean = false) = safeLaunch {
+    fun loadSkipSegments(force: Boolean = false, notifyUser: Boolean = false) = safeLaunch {
         val state = _uiState.value
         // Un fichier téléchargé a souvent une durée connue du lecteur avant que
         // l'état d'écran ne l'ait copiée. AniSkip refuse une durée nulle.
@@ -985,10 +988,12 @@ class PlayerViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             skipSegments = segments,
             skipLoading = false,
-            toast = if (force) {
-                if (segments.isEmpty()) "Aucun segment trouvé" else "${segments.size} segment(s) trouvé(s)"
-            } else _uiState.value.toast,
         )
+        if (notifyUser) {
+            showBriefToast(
+                if (segments.isEmpty()) "Aucun segment trouvé" else "${segments.size} segment(s) trouvé(s)",
+            )
+        }
     }
 
     /** Identité du média : ids externes de la fiche + saison/épisode déduits. */
@@ -1075,12 +1080,8 @@ class PlayerViewModel @Inject constructor(
                 engine.seekTo(segment.endMs)
                 _uiState.value = _uiState.value.copy(
                     activeSkip = null, skipCountdown = null,
-                    toast = "${segment.type.label} passée",
                 )
-                safeLaunch {
-                    delay(1_600)
-                    _uiState.value = _uiState.value.copy(toast = null)
-                }
+                showBriefToast("${segment.type.label} passée", 1_600L)
             }
             return
         }
@@ -1107,8 +1108,7 @@ class PlayerViewModel @Inject constructor(
     /** Bouton personnalisé : saut relatif à la position courante. */
     fun customSkip(button: dev.endlesssea.app.skip.CustomSkipButton) {
         engine.seekBy(button.seconds * 1000L)
-        _uiState.value = _uiState.value.copy(toast = "${button.label} · ${button.human}")
-        safeLaunch { delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
+        showBriefToast("${button.label} · ${button.human}", 1_500L)
     }
 
     fun addSkipButton(label: String, seconds: Int) = safeLaunch {
@@ -1124,7 +1124,7 @@ class PlayerViewModel @Inject constructor(
     /** §stats : bascule la surimpression technique (résolution/débit/codec). */
     fun toggleStats() = prefs.setPlayerStats(!_uiState.value.statsVisible)
 
-    fun refreshSkip() = loadSkipSegments(force = true)
+    fun refreshSkip() = loadSkipSegments(force = true, notifyUser = true)
 
     // §lecteur-placement : réglages qui influencent l'interface Essentiel.
     val megaSkipSide: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.megaSkipSide
@@ -1222,18 +1222,17 @@ class PlayerViewModel @Inject constructor(
     fun shiftSubtitle(deltaMs: Long) {
         val value = engine.shiftSubtitle(deltaMs)
         rememberSubtitleDelay(value.toInt())
-        _uiState.value = _uiState.value.copy(
-            toast = "Sous-titres " + (if (value >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(value) / 1000.0),
+        showBriefToast(
+            "Sous-titres " + (if (value >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(value) / 1000.0),
+            1_500L,
         )
-        safeLaunch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
     }
 
     /** §sous-titres : remet le décalage à zéro pour cette fiche. */
     fun resetSubtitleDelay() {
         engine.setSubtitleDelay(0L)
         rememberSubtitleDelay(0)
-        _uiState.value = _uiState.value.copy(toast = "Sous-titres recalés")
-        safeLaunch { kotlinx.coroutines.delay(1_500); _uiState.value = _uiState.value.copy(toast = null) }
+        showBriefToast("Sous-titres recalés", 1_500L)
     }
 
     /** §sous-titres : synchro manuelle directe dans la plage ±5 s. */
@@ -1454,11 +1453,14 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun showBriefToast(message: String) {
+    fun showBriefToast(message: String, durationMs: Long = 2_200L) {
+        toastJob?.cancel()
         _uiState.value = _uiState.value.copy(toast = message)
-        safeLaunch {
-            delay(2_200)
-            if (_uiState.value.toast == message) clearToast()
+        toastJob = safeLaunch {
+            delay(durationMs)
+            if (_uiState.value.toast == message) {
+                _uiState.value = _uiState.value.copy(toast = null)
+            }
         }
     }
 
@@ -1477,8 +1479,7 @@ class PlayerViewModel @Inject constructor(
         val nextLabel = if (engine.resolvedBackend.value.activeEngine == dev.endlesssea.player.PlaybackEngineChoice.NATIVE) {
             "Media3 natif"
         } else "Lecteur avancé"
-        _uiState.value = _uiState.value.copy(toast = "Moteur : $nextLabel (position, pistes & rotation conservées)")
-        safeLaunch { delay(2_000); clearToast() }
+        showBriefToast("Moteur : $nextLabel (position, pistes & rotation conservées)", 2_000L)
     }
 
     fun media3Chapters(): List<dev.endlesssea.player.Media3ChapterSegment> {

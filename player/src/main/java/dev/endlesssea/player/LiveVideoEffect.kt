@@ -22,18 +22,27 @@ class LiveVideoEffect : GlEffect {
         private val program = GlProgram(context, "shaders/vertex_es2.glsl", "shaders/live_video_es2.glsl")
         private var width = 1
         private var height = 1
+        private var outWidth = 1
+        private var outHeight = 1
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             width = inputWidth.coerceAtLeast(1); height = inputHeight.coerceAtLeast(1)
             val out = upscaledOutputSize(width, height, settings.get().targetHeight)
-            return Size(out.width, out.height)
+            outWidth = out.width; outHeight = out.height
+            return Size(outWidth, outHeight)
         }
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
             try {
                 val s = settings.get()
+                val scaleRatio = (outHeight.toFloat() / height.toFloat()).coerceAtLeast(1f)
                 program.use()
                 program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
                 program.setFloatUniform("uTexelW", 1f / width)
                 program.setFloatUniform("uTexelH", 1f / height)
+                program.setFloatUniform("uInputW", width.toFloat())
+                program.setFloatUniform("uInputH", height.toFloat())
+                program.setFloatUniform("uOutputW", outWidth.toFloat())
+                program.setFloatUniform("uOutputH", outHeight.toFloat())
+                program.setFloatUniform("uScaleRatio", scaleRatio)
                 program.setFloatUniform("uBrightness", s.brightness)
                 program.setFloatUniform("uSaturation", s.saturation)
                 program.setFloatUniform("uHue", s.hue * .017453292f)

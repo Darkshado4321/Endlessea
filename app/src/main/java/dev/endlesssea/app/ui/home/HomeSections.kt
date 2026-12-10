@@ -410,6 +410,7 @@ internal fun ProviderRow(
     iconUrl: String? = null,
     selected: Boolean,
     enabled: Boolean = true,
+    health: dev.endlesssea.app.extensions.SourceHealthReport? = null,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -444,10 +445,21 @@ internal fun ProviderRow(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 )
+                val statusLabel = when (health?.status) {
+                    dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health.latencyMs} ms"
+                    dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Dégradé") + " · ${health.detail}"
+                    dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("Source en panne — inutile d'insister")
+                    dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Vérification…")
+                    else -> null
+                }
                 Text(
-                    t(subtitle),
+                    statusLabel ?: t(subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when (health?.status) {
+                        dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> MaterialTheme.colorScheme.error
+                        dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> MaterialTheme.colorScheme.tertiary
+                        else -> if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

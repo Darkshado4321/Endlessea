@@ -46,6 +46,8 @@ data class ExtensionUi(
     val packageSha256: String = "",
     val languages: List<String> = emptyList(),
     val types: List<String> = emptyList(),
+    val format: String = ".esx",
+    val canMigrateToJs: Boolean = false,
 )
 
 data class RepoEntryUi(
@@ -80,6 +82,7 @@ class ExtensionsViewModel @Inject constructor(
     private val extSettingsStore: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
+    private val healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -132,6 +135,26 @@ class ExtensionsViewModel @Inject constructor(
 
     private val _extractorTestResult = MutableStateFlow<String?>(null)
     val extractorTestResult: StateFlow<String?> = _extractorTestResult
+
+    val healthReports = healthMonitor.reports
+    val healthChecking = healthMonitor.checking
+
+    fun checkAllSourcesHealth() = safeLaunch {
+        healthMonitor.checkAllEnabled()
+        val values = healthMonitor.reports.value.values
+        val ok = values.count { it.status == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY }
+        val down = values.count { it.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN }
+        _uiState.value = _uiState.value.copy(
+            message = "Santé des sources : $ok OK" + if (down > 0) " · $down en panne" else "",
+        )
+    }
+
+    fun checkSingleSourceHealth(pkg: String) = safeLaunch {
+        val rep = healthMonitor.checkSingle(pkg)
+        _uiState.value = _uiState.value.copy(
+            message = "${rep.name} : ${rep.detail} (${rep.latencyMs} ms)",
+        )
+    }
 
     /** Derniers index synchronisés (mémoire — re-synchronisation manuelle possible). */
     private val cachedIndexes = linkedMapOf<String, RepositoryIndex>()
@@ -189,6 +212,17 @@ class ExtensionsViewModel @Inject constructor(
             ?: descriptionJson.substringAfter(":", "").trim().trim('"').trim('{', '}')
         val langs = published?.second?.languages?.takeIf { it.isNotEmpty() } ?: parseJsonStringList(languagesJson)
         val mediaTypes = published?.second?.types?.takeIf { it.isNotEmpty() } ?: parseJsonStringList(typesJson)
+        val extDir = File(File(context.filesDir, "extensions"), "$pkg/$version")
+        val hasJs = File(extDir, "$pkg.js").exists()
+        val hasJson = File(extDir, "$pkg.json").exists()
+        val detectedFormat = when {
+            hasJs -> ".js"
+            hasJson -> ".json"
+            File(extDir, "$pkg.esx").exists() -> ".esx"
+            published?.second?.apkUrl?.substringBefore('?')?.endsWith(".js", true) == true -> ".js"
+            published?.second?.apkUrl?.substringBefore('?')?.endsWith(".json", true) == true -> ".json"
+            else -> ".esx"
+        }
         return ExtensionUi(
             pkg = pkg,
             name = name,
@@ -205,6 +239,8 @@ class ExtensionsViewModel @Inject constructor(
             sourceUrl = source,
             languages = langs,
             types = mediaTypes,
+            format = detectedFormat,
+            canMigrateToJs = !hasJs && hasJson,
         )
     }
 
@@ -237,7 +273,7 @@ class ExtensionsViewModel @Inject constructor(
     fun addRepo(url: String) = safeLaunch {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
-            _uiState.value = _uiState.value.copy(message = "Collez une adresse HTTPS : index.json, dépôt GitHub ou fichier .esx")
+            _uiState.value = _uiState.value.copy(message = "Collez une adresse HTTPS : index.json, dépôt GitHub ou fichier .js / .esx / .json")
             return@safeLaunch
         }
         if (!trimmed.startsWith("http")) {
@@ -269,7 +305,7 @@ class ExtensionsViewModel @Inject constructor(
         }
         _uiState.value = _uiState.value.copy(
             busy = false,
-            message = "Aucun index trouvé ($last). Une release n'est pas obligatoire : collez index.json ou un fichier .esx.",
+            message = "Aucun index trouvé ($last). Une release n'est pas obligatoire : collez index.json ou un fichier .js / .esx / .json.",
         )
     }
 
@@ -311,8 +347,17 @@ class ExtensionsViewModel @Inject constructor(
         if (bytes.size > 32 * 1024 * 1024) error("paquet trop volumineux")
         val isZip = bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
         val isJson = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }?.toInt()?.toChar() == '{'
-        if (!isZip && !isJson) error("ce lien n'est ni un paquet .esx ni un module JSON")
-        val ext = if (isJson) "json" else "esx"
+        val headText = runCatching { String(bytes.take(4096).toByteArray(), Charsets.UTF_8) }.getOrDefault("")
+        val isJs = !isZip && !isJson && (
+            url.substringBefore('?').substringBefore('#').endsWith(".js", true) ||
+                headText.contains("@manifest")
+            )
+        if (!isZip && !isJson && !isJs) error("ce lien n'est ni un script .js, ni un paquet .esx, ni un module .json")
+        val ext = when {
+            isJs -> "js"
+            isJson -> "json"
+            else -> "esx"
+        }
         File(context.cacheDir, "ext-${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
     }
 
@@ -627,6 +672,75 @@ class ExtensionsViewModel @Inject constructor(
         extensionDao.delete(pkg)
         registry.invalidate(pkg)
         _uiState.value = _uiState.value.copy(message = "Extension désinstallée")
+    }
+
+    fun convertExtensionToJs(pkg: String) = safeLaunch {
+        val row = extensionDao.byId(pkg) ?: run {
+            _uiState.value = _uiState.value.copy(message = "Extension introuvable")
+            return@safeLaunch
+        }
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            migratePackageToJs(row)
+        }
+        if (ok) {
+            registry.invalidate(pkg)
+            extensionDao.logError(pkg, null)
+            _uiState.value = _uiState.value.copy(
+                extensions = _uiState.value.extensions.map { ext ->
+                    if (ext.pkg == pkg) ext.copy(format = ".js", canMigrateToJs = false) else ext
+                },
+                message = "« ${row.name} » migrée vers JavaScript (.js)",
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(
+                message = "« ${row.name} » utilise déjà JS ou du bytecode natif .esx",
+            )
+        }
+    }
+
+    fun convertAllJsonToJs() = safeLaunch {
+        _uiState.value = _uiState.value.copy(busy = true)
+        val snapshot = _uiState.value.extensions
+        val convertedPkgs = linkedSetOf<String>()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            snapshot.forEach { ext ->
+                val row = extensionDao.byId(ext.pkg) ?: return@forEach
+                if (migratePackageToJs(row)) {
+                    convertedPkgs += ext.pkg
+                }
+            }
+        }
+        convertedPkgs.forEach { pkg ->
+            registry.invalidate(pkg)
+            extensionDao.logError(pkg, null)
+        }
+        _uiState.value = _uiState.value.copy(
+            busy = false,
+            extensions = _uiState.value.extensions.map { ext ->
+                if (ext.pkg in convertedPkgs) ext.copy(format = ".js", canMigrateToJs = false) else ext
+            },
+            message = if (convertedPkgs.isNotEmpty()) {
+                "${convertedPkgs.size} extension(s) migrée(s) en .js"
+            } else {
+                "Aucune extension .json à migrer"
+            },
+        )
+    }
+
+    private fun migratePackageToJs(row: ExtensionEntity): Boolean {
+        val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
+        val jsFile = File(dir, "${row.pkg}.js")
+        if (jsFile.exists()) return false
+        val jsonFile = File(dir, "${row.pkg}.json")
+        val rawRules = when {
+            jsonFile.exists() -> jsonFile.readText()
+            else -> return false
+        }
+        if (!dev.endlesssea.extensions.loader.JsonToJsConverter.canConvert(rawRules)) return false
+        val jsCode = dev.endlesssea.extensions.loader.JsonToJsConverter.convertRulesToJs(rawRules)
+        jsFile.writeText(jsCode, Charsets.UTF_8)
+        jsonFile.delete()
+        return true
     }
 
     // ------------------------------------------------- réglages par extension

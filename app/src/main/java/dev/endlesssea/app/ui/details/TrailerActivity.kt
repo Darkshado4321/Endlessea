@@ -236,19 +236,21 @@ internal object TrailerUrls {
     fun embedDocument(embedUrl: String): String {
         val src = embedUrl.replace("&", "&amp;").replace("\"", "")
         return "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+            "<meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">" +
             "<style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%}</style></head>" +
-            "<body><iframe src=\"$src\" allow=\"autoplay; encrypted-media; fullscreen; picture-in-picture\" allowfullscreen></iframe></body></html>"
+            "<body><iframe src=\"$src\" referrerpolicy=\"strict-origin-when-cross-origin\" allow=\"autoplay; encrypted-media; fullscreen; picture-in-picture\" allowfullscreen></iframe></body></html>"
     }
 
     fun embedBase(embedUrl: String): String = when {
-        embedUrl.contains("youtube") -> "https://www.youtube-nocookie.com"
-        embedUrl.contains("vimeo") -> "https://player.vimeo.com"
-        else -> "https://www.dailymotion.com"
+        embedUrl.contains("youtube") -> "https://www.youtube-nocookie.com/"
+        embedUrl.contains("vimeo") -> "https://player.vimeo.com/"
+        else -> "https://www.dailymotion.com/"
     }
 
     fun isDirect(url: String): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return false
         return uri.scheme in setOf("https", "http") && uri.host != null &&
-            uri.path.orEmpty().substringAfterLast('.').lowercase() in setOf("mp4", "webm", "m3u8", "mpd", "mkv", "m4v")
+            uri.path.orEmpty().substringAfterLast('.').lowercase() in
+            setOf("mp4", "webm", "m3u8", "mpd", "mkv", "m4v", "mp3", "ogg", "opus", "aac", "m4a", "flac")
     }
 }

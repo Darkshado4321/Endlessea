@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
@@ -99,11 +100,18 @@ private enum class ExtensionSort(val label: String) {
     ERRORS_FIRST("Erreurs"),
 }
 
+private enum class PackageFormatFilter(val label: String) {
+    ALL("Tous formats"),
+    JS(".js"),
+    ESX(".esx"),
+    JSON(".json"),
+}
+
 private const val EXTENSION_PAGE_STEP = 40
 
 /**
  * Hub des extensions : dépôts parallélisés, mises à jour en un clic,
- * filtres rapides, tri avancé, chargement progressif et installation directe .esx/.json.
+ * filtres rapides, tri avancé, chargement progressif et installation directe .js/.esx/.json.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +131,8 @@ fun ExtensionsScreen(
     val analyticsSummary by viewModel.analyticsSummary.collectAsState()
     val contributedExtractors by viewModel.contributedExtractors.collectAsState()
     val extractorTestResult by viewModel.extractorTestResult.collectAsState()
+    val healthReports by viewModel.healthReports.collectAsState()
+    val healthChecking by viewModel.healthChecking.collectAsState()
 
     var addDialog by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
@@ -136,6 +146,7 @@ fun ExtensionsScreen(
     var lang by remember { mutableStateOf<String?>(null) }
     var installedFilter by remember { mutableStateOf(InstalledFilter.ALL) }
     var repoCatalogFilter by remember { mutableStateOf(RepoCatalogFilter.ALL) }
+    var formatFilter by remember { mutableStateOf(PackageFormatFilter.ALL) }
     var sortMode by remember { mutableStateOf(ExtensionSort.NAME) }
     var visibleLimit by remember { mutableStateOf(EXTENSION_PAGE_STEP) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -173,11 +184,19 @@ fun ExtensionsScreen(
         scope.launch {
             val tmp = withContext(Dispatchers.IO) {
                 runCatching {
-                    val out = File(context.cacheDir, "picked-${System.currentTimeMillis()}.esx")
                     val input = context.contentResolver.openInputStream(uri)
                         ?: error("Fichier illisible : l'application qui l'a fourni ne le partage plus.")
-                    input.use { stream -> out.outputStream().use { stream.copyTo(it) } }
-                    out
+                    val bytes = input.use { it.readBytes() }
+                    val head = runCatching { String(bytes.take(4096).toByteArray(), Charsets.UTF_8) }.getOrDefault("")
+                    val isZip = bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+                    val isJson = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() }?.toInt()?.toChar() == '{'
+                    val isJs = !isZip && !isJson && (uri.toString().endsWith(".js", true) || head.contains("@manifest"))
+                    val ext = when {
+                        isJs -> "js"
+                        isJson -> "json"
+                        else -> "esx"
+                    }
+                    File(context.cacheDir, "picked-${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
                 }.getOrNull()
             }
             if (tmp != null) viewModel.installFromFile(tmp)
@@ -219,10 +238,19 @@ fun ExtensionsScreen(
         }.filter { showNsfw || !it.entry.nsfw }
     }
 
-    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, sortMode, installedByPkg) {
+    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, formatFilter, sortMode, installedByPkg) {
         val filtered = allRepoCatalog
             .filter { entryLangs(it.entry, selectedLangs, lang) }
             .filter { matches(it.entry.name, descriptionOf(it.entry), debouncedQuery) || it.entry.id.contains(debouncedQuery, true) }
+            .filter { row ->
+                val fmt = packageFormatLabel(row.entry)
+                when (formatFilter) {
+                    PackageFormatFilter.ALL -> true
+                    PackageFormatFilter.JS -> fmt == ".js"
+                    PackageFormatFilter.ESX -> fmt == ".esx"
+                    PackageFormatFilter.JSON -> fmt == ".json"
+                }
+            }
             .filter { row ->
                 val isInstalled = installedByPkg.containsKey(row.entry.id)
                 val hasUpdate = row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
@@ -260,7 +288,7 @@ fun ExtensionsScreen(
         }
     }
 
-    val shownInstalled = remember(installedList, installedFilter, lang, debouncedQuery, sortMode, updatePkgs) {
+    val shownInstalled = remember(installedList, installedFilter, formatFilter, lang, debouncedQuery, sortMode, updatePkgs) {
         val filtered = installedList
             .filter {
                 when (installedFilter) {
@@ -268,6 +296,14 @@ fun ExtensionsScreen(
                     InstalledFilter.ACTIVE -> it.enabled
                     InstalledFilter.UPDATES -> it.pkg in updatePkgs
                     InstalledFilter.ERRORS -> !it.lastError.isNullOrBlank()
+                }
+            }
+            .filter {
+                when (formatFilter) {
+                    PackageFormatFilter.ALL -> true
+                    PackageFormatFilter.JS -> it.format == ".js"
+                    PackageFormatFilter.ESX -> it.format == ".esx"
+                    PackageFormatFilter.JSON -> it.format == ".json"
                 }
             }
             .filter { lang == null || it.languages.any { c -> c.equals(lang, true) } }
@@ -335,11 +371,19 @@ fun ExtensionsScreen(
                             modifier = Modifier.testTag("ext_sync_all_button"),
                         )
                         DropdownMenuItem(
-                            text = { Text(t("Installer un fichier (.esx / .json)")) },
+                            text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
                             leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
                             onClick = { topOverflowOpen = false; filePicker.launch(arrayOf("*/*")) },
                             modifier = Modifier.testTag("ext_file_button"),
                         )
+                        if (installedList.any { it.canMigrateToJs }) {
+                            DropdownMenuItem(
+                                text = { Text(t("Migrer .json → .js")) },
+                                leadingIcon = { Icon(Icons.Filled.Science, null) },
+                                onClick = { topOverflowOpen = false; viewModel.convertAllJsonToJs() },
+                                modifier = Modifier.testTag("ext_migrate_js_button"),
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(t("Extracteurs partagés")) },
                             leadingIcon = { Icon(Icons.Filled.Hub, null) },
@@ -355,6 +399,13 @@ fun ExtensionsScreen(
                             leadingIcon = { Icon(Icons.Filled.Assessment, null) },
                             onClick = { topOverflowOpen = false; analyticsOpen = true },
                             modifier = Modifier.testTag("ext_analytics_button"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (healthChecking) t("Santé des sources (test…)") else t("Vérifier la santé des sources")) },
+                            leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                            enabled = !healthChecking,
+                            onClick = { topOverflowOpen = false; viewModel.checkAllSourcesHealth() },
+                            modifier = Modifier.testTag("ext_health_check_button"),
                         )
                         if (installedList.isNotEmpty()) {
                             DropdownMenuItem(
@@ -482,7 +533,7 @@ fun ExtensionsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(t("Catalogue des dépôts (.esx)"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t("Catalogue des dépôts (.js / .esx / .json)"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
                                 style = MaterialTheme.typography.labelSmall,
@@ -567,6 +618,9 @@ fun ExtensionsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StoreChip(if (showNsfw) "18+ ON" else "18+ OFF", showNsfw) { viewModel.setShowNsfw(!showNsfw) }
+                PackageFormatFilter.entries.forEach { pf ->
+                    StoreChip(t(pf.label), formatFilter == pf) { formatFilter = pf }
+                }
                 ExtensionSort.entries.forEach { mode ->
                     StoreChip(t(mode.label), sortMode == mode) { sortMode = mode }
                 }
@@ -585,7 +639,7 @@ fun ExtensionsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 6.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp, top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                 if (shelf == null && state.repos.isNotEmpty()) {
@@ -605,20 +659,34 @@ fun ExtensionsScreen(
                         val meta = entryByPkg[ext.pkg]?.entry
                         val update = ext.pkg in updatePkgs
                         val isInstalling = ext.pkg in state.installingIds
+                        val health = healthReports[ext.pkg]
+                        val healthBadge = when (health?.status) {
+                            dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health.latencyMs}ms"
+                            dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Lent") + " · ${health.latencyMs}ms"
+                            dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("En panne")
+                            dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Test…")
+                            else -> null
+                        }
+                        val healthErrorLine = if (health?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                            health.detail.takeIf { it.isNotBlank() }
+                        } else null
+                        val classifiedLastError = ext.lastError?.let { raw ->
+                            val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
+                            if (cat == dev.endlesssea.core.analytics.ExtensionErrorCategory.UNKNOWN) raw
+                            else "${cat.label} — ${cat.advice}"
+                        }
                         StoreRow(
                             name = ext.name,
                             line = meta?.let { descriptionOf(it) } ?: ext.description,
                             meta = listOfNotNull(
                                 ext.versionName.takeIf { it.isNotBlank() }?.let { "v$it" },
                                 ext.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
+                                if (update) healthBadge else null,
                             ).joinToString(" · "),
-                            badge = if (update) t("Mise à jour") else null,
+                            badge = if (update) t("Mise à jour") else healthBadge,
+                            formatTag = ext.format,
                             iconUrl = ext.iconUrl ?: meta?.iconUrl,
-                            error = ext.lastError?.let { raw ->
-                                val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
-                                if (cat == dev.endlesssea.core.analytics.ExtensionErrorCategory.UNKNOWN) raw
-                                else "${cat.label} — ${cat.advice}"
-                            },
+                            error = classifiedLastError ?: healthErrorLine,
                             onClick = { detail = ext },
                             trailing = {
                                 if (isInstalling) {
@@ -638,6 +706,14 @@ fun ExtensionsScreen(
                                         DropdownMenuItem(text = { Text(t("Explorer")) }, onClick = { menuFor = null; onOpenExtension(ext.pkg) }, enabled = ext.enabled)
                                         DropdownMenuItem(text = { Text(t("Réglages")) }, onClick = { menuFor = null; viewModel.openExtSettings(ext.pkg, ext.name) }, enabled = ext.enabled)
                                         DropdownMenuItem(text = { Text(t("Tester")) }, leadingIcon = { Icon(Icons.Filled.Science, null) }, onClick = { menuFor = null; onTestExtension(ext.pkg) })
+                                        DropdownMenuItem(
+                                            text = { Text(t("Vérifier la santé")) },
+                                            leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                                            onClick = { menuFor = null; viewModel.checkSingleSourceHealth(ext.pkg) },
+                                        )
+                                        if (ext.canMigrateToJs) {
+                                            DropdownMenuItem(text = { Text(t("Convertir en .js")) }, onClick = { menuFor = null; viewModel.convertExtensionToJs(ext.pkg) })
+                                        }
                                         if (!ext.lastError.isNullOrBlank()) {
                                             DropdownMenuItem(text = { Text(t("Effacer l'erreur")) }, onClick = { menuFor = null; viewModel.clearExtensionError(ext.pkg) })
                                         }
@@ -873,11 +949,16 @@ private fun newerThanInstalled(entries: List<RepoEntryUi>, ext: ExtensionUi): Bo
     )
 }
 
-internal fun packageFormatLabel(entry: RepoExtensionEntry): String = when {
-    entry.apkUrl.substringBefore('?').endsWith(".esx", ignoreCase = true) -> ".esx"
-    entry.apkUrl.substringBefore('?').endsWith(".json", ignoreCase = true) -> ".json"
-    entry.kind.equals("DECLARATIVE", ignoreCase = true) -> ".json"
-    else -> ".esx"
+internal fun packageFormatLabel(entry: RepoExtensionEntry): String {
+    val cleanUrl = entry.apkUrl.substringBefore('?').substringBefore('#')
+    return when {
+        cleanUrl.endsWith(".js", ignoreCase = true) -> ".js"
+        entry.kind.equals("JS", ignoreCase = true) || entry.kind.equals("JAVASCRIPT", ignoreCase = true) -> ".js"
+        cleanUrl.endsWith(".esx", ignoreCase = true) -> ".esx"
+        cleanUrl.endsWith(".json", ignoreCase = true) -> ".json"
+        entry.kind.equals("DECLARATIVE", ignoreCase = true) -> ".json"
+        else -> ".esx"
+    }
 }
 
 internal fun formatByteSize(bytes: Long): String? {

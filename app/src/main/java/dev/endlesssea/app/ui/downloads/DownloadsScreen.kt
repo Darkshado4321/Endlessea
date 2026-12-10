@@ -66,11 +66,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.i18n.t
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.SdCard
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.endlesssea.app.ui.components.EndlessSeaTopBar
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.motion.LocalAppMotion
 import dev.endlesssea.app.ui.player.PlayConfirm
 import dev.endlesssea.app.ui.player.PlayerActivity
+import dev.endlesssea.app.ui.settings.PermissionsAndSdModalSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,10 +105,21 @@ fun DownloadsScreen(
     val scheduleStart by viewModel.scheduleStartHour.collectAsState()
     val scheduleEnd by viewModel.scheduleEndHour.collectAsState()
     val batteryStatus by viewModel.batteryStatus.collectAsState()
+    val activeStorageRoot by viewModel.storageRoot.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshStorageSummary()
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     var exportTargetId by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<DownloadRowUi?>(null) }
+    var permissionsSheetOpen by remember { mutableStateOf(false) }
 
     deleteCandidate?.let { row ->
         AlertDialog(
@@ -309,6 +334,13 @@ fun DownloadsScreen(
                         }
                     }
                 }
+            }
+            item(key = "downloads_storage_progress") {
+                DownloadsStorageProgressCard(
+                    summary = state.storageSummary,
+                    onOpenPermissions = { permissionsSheetOpen = true },
+                    onCleanOld = { viewModel.tidy() },
+                )
             }
             item(key = "workmanager_active_tracker") {
                 WorkManagerActiveDownloadsSection(
@@ -525,4 +557,167 @@ fun DownloadsScreen(
             }
         }
     }
+
+    if (permissionsSheetOpen) {
+        PermissionsAndSdModalSheet(
+            activeStorageUri = activeStorageRoot,
+            onStorageAuthorized = { uri -> viewModel.onStorageFolderAuthorized(uri) },
+            onDismiss = {
+                permissionsSheetOpen = false
+                viewModel.refreshStorageSummary()
+            },
+        )
+    }
 }
+
+@Composable
+private fun DownloadsStorageProgressCard(
+    summary: DownloadStorageSummaryUi,
+    onOpenPermissions: () -> Unit,
+    onCleanOld: () -> Unit,
+) {
+    val total = summary.totalBytes.coerceAtLeast(1L)
+    val usedDeviceFrac = ((summary.totalBytes - summary.freeBytes).toFloat() / total).coerceIn(0f, 1f)
+    val downloadsFrac = ((summary.completedDownloadsBytes + summary.queuedRemainingBytes).toFloat() / total)
+        .coerceIn(0f, 1f)
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("downloads_storage_progress_card"),
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = if (summary.hasSdCardVolume) Icons.Filled.SdCard else Icons.Filled.Storage,
+                        contentDescription = null,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = summary.volumeLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val breakdown = buildString {
+                        append("${DownloadsViewModel.formatBytes(summary.freeBytes)} libres")
+                        if (summary.totalBytes > 0L) append(" / ${DownloadsViewModel.formatBytes(summary.totalBytes)}")
+                        if (summary.completedDownloadsBytes > 0L) {
+                            append(" · ${DownloadsViewModel.formatBytes(summary.completedDownloadsBytes)} acquis")
+                        }
+                    }
+                    Text(
+                        text = breakdown,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onOpenPermissions,
+                    modifier = Modifier.testTag("downloads_permissions_button"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = if (summary.hasSdCardVolume) t("SD / Droits") else t("Droits"),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
+            if (summary.totalBytes > 0L) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .testTag("downloads_storage_progress_bar"),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { usedDeviceFrac },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    if (downloadsFrac > 0f) {
+                        LinearProgressIndicator(
+                            progress = { downloadsFrac.coerceAtMost(usedDeviceFrac.coerceAtLeast(downloadsFrac)) },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = if (summary.freeBytes < (1L shl 30)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            trackColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val queueInfo = buildString {
+                    if (summary.queuedRemainingBytes > 0L) {
+                        append("${DownloadsViewModel.formatBytes(summary.queuedRemainingBytes)} restants en file")
+                    } else if (summary.safAuthorizedCount > 0) {
+                        append("${summary.safAuthorizedCount} dossier(s) autorisé(s)")
+                    } else {
+                        append(t("Stockage public Movies/EndlessSea"))
+                    }
+                    if (summary.pausedCount > 0) append(" · ${summary.pausedCount} en pause")
+                }
+                Text(
+                    text = queueInfo,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (summary.completedDownloadsBytes > 0L) {
+                    TextButton(
+                        onClick = onCleanOld,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text(t("Nettoyer"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
+            if (summary.hasMissingCriticalPermission) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenPermissions),
+                ) {
+                    Text(
+                        text = t("Certaines autorisations manquent (carte SD, notifications ou batterie). Touchez pour tout activer."),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+

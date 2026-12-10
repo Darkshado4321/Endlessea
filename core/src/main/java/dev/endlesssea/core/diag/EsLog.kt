@@ -1,22 +1,25 @@
 package dev.endlesssea.core.diag
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Journal centralisé des erreurs de l'application (spec §7 « ErrorManager »).
+ * Journal centralisé des erreurs et diagnostics de l'application (spec §7 « ErrorManager »).
  *
  * - anneau mémoire (300 entrées) : ne grossit jamais indéfiniment ;
  * - **rien de sensible** n'est admis ici : appelants, PAS de mots de passe,
  *   tokens, cookies, clés API, contenus de pages ;
- * - lectures thread-safe depuis n'importe quel thread.
+ * - lectures thread-safe depuis n'importe quel thread + StateFlow temps réel pour l'UI.
  */
 object EsLog {
 
     data class Entry(
         val timestamp: Long,
-        val category: String,      // Extension / WebView / Network / DNS / Download / Player / Update / Image / Metadata / Storage
+        val category: String,      // Extension / WebView / Network / DNS / Download / Player / Update / Image / Metadata / Storage / Crash / Install
         val component: String,     // ex. « HlsEngine », « CaptchaActivity »…
         val message: String,       // court, lisible
         val details: String = "",
@@ -32,14 +35,27 @@ object EsLog {
     private const val MAX_ENTRIES = 300
     private val lock = Any()
     private val entries = ArrayDeque<Entry>(MAX_ENTRIES)
+    private val _entriesFlow = MutableStateFlow<List<Entry>>(emptyList())
+    val entriesFlow: StateFlow<List<Entry>> = _entriesFlow.asStateFlow()
 
     /** Enregistre une erreur (catégories de la spec §7). */
     fun e(category: String, component: String, message: String, details: String = "", recoverable: Boolean = true) {
         if (message.isBlank()) return
-        synchronized(lock) {
+        val snapshot = synchronized(lock) {
             entries.removeFirstOrNullIfFull()
-            entries.addLast(Entry(System.currentTimeMillis(), category, component, message.take(200), details.take(2000), recoverable))
+            entries.addLast(
+                Entry(
+                    timestamp = System.currentTimeMillis(),
+                    category = category,
+                    component = component,
+                    message = message.take(200),
+                    details = details.take(4000),
+                    recoverable = recoverable,
+                ),
+            )
+            entries.toList().asReversed()
         }
+        _entriesFlow.value = snapshot
     }
 
     /** Instantané (le plus récent en premier). */
@@ -47,14 +63,53 @@ object EsLog {
 
     fun distinctCategories(): Set<String> = synchronized(lock) { entries.map { it.category }.toSet() }
 
-    fun clear() = synchronized(lock) { entries.clear() }
+    fun clear() {
+        synchronized(lock) { entries.clear() }
+        _entriesFlow.value = emptyList()
+    }
 
-    /** Export texte complet (copier/partager). */
+    /** Export texte rapide (copier/partager). */
     fun export(): String = buildString {
-        appendLine("EndlessSea — journal d'erreurs (${entries.size} entrées)")
-        appendLine("Exporté le ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(Date())}")
+        val current = entries()
+        appendLine("EndlessSea — journal d'erreurs (${current.size} entrées)")
+        appendLine("Exporté le ${SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.FRANCE).format(Date())}")
         appendLine()
-        entries().forEach { appendLine(it.format()) }
+        current.forEach { appendLine(it.format()) }
+    }
+
+    /** Export complet (.txt) incluant appareil, diagnostic d'installation, plantages et journaux. */
+    fun exportReport(
+        appVersion: String,
+        deviceSummary: String,
+        crashTrace: String? = null,
+        installDiagnostics: String? = null,
+    ): String = buildString {
+        val current = entries()
+        appendLine("============================================================")
+        appendLine("ENDLESS SEA — RAPPORT DIAGNOSTIC COMPLET (.txt)")
+        appendLine("Exporté le : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+        appendLine("Version app : $appVersion")
+        appendLine("============================================================")
+        appendLine()
+        appendLine("--- APPAREIL & SYSTÈME ---")
+        appendLine(deviceSummary.trim())
+        if (!installDiagnostics.isNullOrBlank()) {
+            appendLine()
+            appendLine("--- DIAGNOSTIC INSTALLATION / SIGNATURE ---")
+            appendLine(installDiagnostics.trim())
+        }
+        if (!crashTrace.isNullOrBlank()) {
+            appendLine()
+            appendLine("--- DERNIER PLANTAGE ENREGISTRÉ ---")
+            appendLine(crashTrace.trim())
+        }
+        appendLine()
+        appendLine("--- JOURNAL D'ÉVÉNEMENTS (${current.size} entrées) ---")
+        if (current.isEmpty()) {
+            appendLine("(Aucune entrée enregistrée)")
+        } else {
+            current.forEach { appendLine(it.format()) }
+        }
     }
 
     private fun <T> ArrayDeque<T>.removeFirstOrNullIfFull() {

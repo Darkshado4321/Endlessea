@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var themeManager: dev.endlesssea.app.ui.theme.ThemeManager
     @Inject lateinit var trackerRepository: dev.endlesssea.app.tracking.TrackerRepository
     @Inject lateinit var updateChecker: UpdateChecker
+    @Inject lateinit var backupCoordinator: dev.endlesssea.app.data.AppBackupCoordinator
     private val lockOpen = MutableStateFlow(false)
     private var firstRunApplying = false
 
@@ -101,6 +102,9 @@ class MainActivity : ComponentActivity() {
             captchaLauncher.launch(challengeIntent)
         }
         pendingExternalIntent.value = intent
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            backupCoordinator.backupIfDue()
+        }
         enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -535,7 +539,7 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxSize()
                                     .padding(padding)
                                     .then(if (!immersive && !immersiveMode) Modifier.statusBarsPadding() else Modifier)
-                                    .then(if (showFloatingBar) Modifier.padding(bottom = if (floatingBar) 72.dp else 56.dp) else Modifier),
+                                    .then(if (showFloatingBar && !floatingBar) Modifier.padding(bottom = 56.dp) else Modifier),
                                 nav = nav,
                                 startRoute = startTab,
                             )
@@ -556,6 +560,14 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.align(Alignment.BottomCenter).then(
                                     if (immersiveMode) Modifier else Modifier.navigationBarsPadding(),
                                 ),
+                            )
+                        }
+                        val floatingDebugOverlay by prefs.floatingDebugOverlay.collectAsState()
+                        if (floatingDebugOverlay) {
+                            dev.endlesssea.app.ui.diagnostics.FloatingDebugOverlay(
+                                onOpenDiagnostics = { nav.navigate("$activeBranch/diagnostics") },
+                                onClose = { prefs.setFloatingDebugOverlay(false) },
+                                modifier = Modifier.align(Alignment.TopEnd),
                             )
                         }
                     }

@@ -79,7 +79,8 @@ data class PlayerStats(
     val resolution: String
         get() = if (width > 0 && height > 0) {
             val base = "${width}×${height}"
-            if (upscaleHeight > height && gpuEffectsActive) "$base → ${upscaleHeight}p CAS" else base
+            val out = upscaledOutputSize(width, height, upscaleHeight)
+            if (out.height > height && gpuEffectsActive) "$base → ${out.width}×${out.height} GPU" else base
         } else "—"
 
     val bitrateLabel: String

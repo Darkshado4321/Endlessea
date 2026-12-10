@@ -16,6 +16,7 @@ data class DragGestureUpdate(
     val brightness: Float? = null,
     val volume: Int? = null,
     val overlayText: String? = null,
+    val progressFraction: Float? = null,
 )
 
 /**
@@ -105,10 +106,12 @@ class VolumeBrightnessGestureController(
                 val deltaSec = ((target - startPositionMs) / 1000L).toInt()
                 val sign = if (deltaSec >= 0) "+" else "−"
                 val diff = abs(deltaSec)
+                val progress = if (durationMs > 0L) (target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else null
                 DragGestureUpdate(
                     mode = PlayerDragMode.SEEK,
                     seekTargetMs = target,
                     overlayText = "${formatTime(target)} ($sign${diff}s)",
+                    progressFraction = progress,
                 )
             }
             PlayerDragMode.BRIGHTNESS -> {
@@ -119,6 +122,7 @@ class VolumeBrightnessGestureController(
                     mode = PlayerDragMode.BRIGHTNESS,
                     brightness = brightness,
                     overlayText = "Luminosité : $pct %",
+                    progressFraction = brightness,
                 )
             }
             PlayerDragMode.VOLUME -> {
@@ -130,6 +134,7 @@ class VolumeBrightnessGestureController(
                     mode = PlayerDragMode.VOLUME,
                     volume = nextVolume,
                     overlayText = "Volume : $pct %",
+                    progressFraction = volumeFraction,
                 )
             }
         }

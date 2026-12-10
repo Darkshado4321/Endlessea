@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -114,6 +115,7 @@ fun DetailsScreen(
     var showParams by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var extrasOpen by remember { mutableStateOf(false) }
+    var inAppExtraPlay by remember { mutableStateOf<Pair<String, String>?>(null) }
     var shareDraft by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<DeviceFileUi?>(null) }
 
@@ -201,6 +203,8 @@ fun DetailsScreen(
     }
     val posterGlow = posterGlowExtract ?: MaterialTheme.colorScheme.primary
 
+    var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
+
     Box(Modifier.fillMaxSize()) {
         DetailsHeroBackdrop(details = state.details, posterGlow = posterGlow)
 
@@ -210,7 +214,7 @@ fun DetailsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = if (episodeSelectionMode) 168.dp else 32.dp),
+                contentPadding = PaddingValues(bottom = if (episodeSelectionMode) 176.dp else 112.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item {
@@ -233,8 +237,8 @@ fun DetailsScreen(
                     DetailsHeroHeader(state = state, posterGlow = posterGlow, isLocal = viewModel.isLocal)
                 }
 
-                if (state.loading) {
-                    item { Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { EsLoadingIndicator() } }
+                if (state.loading && state.details == null) {
+                    item { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { EsLoadingIndicator(Modifier.size(56.dp)) } }
                 } else if (state.error != null && state.details == null) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -244,6 +248,14 @@ fun DetailsScreen(
                         }
                     }
                 } else {
+                    if (state.loading) {
+                        item {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                color = DetailsGlassPalette.SkyAccent,
+                            )
+                        }
+                    }
                     item {
                         val playTarget = state.episodes.firstOrNull { it.id == state.resumeEpisodeId } ?: state.episodes.firstOrNull()
                         DetailsActionBar(
@@ -267,153 +279,189 @@ fun DetailsScreen(
                         )
                     }
 
-                    item {
-                        DetailsMetadataSections(
-                            details = state.details,
-                            extras = extras,
-                            onOpenExtras = { extrasOpen = true },
-                            onOpenTrailer = { url -> startExtraPlayer(context, url, "Bande-annonce") },
-                        )
-                    }
-
-                    if (state.episodes.isNotEmpty()) {
-                        item {
-                            val seasonMeta = state.details?.seasons.orEmpty().associateBy { it.number }
-                            val visibleIds = episodesShown.mapTo(hashSetOf()) { it.id }
-                            EpisodesHeaderBlock(
-                                hasMovies = movieEpisodes.isNotEmpty(),
-                                hasSeries = serieEpisodes.isNotEmpty(),
-                                shownCount = episodesShown.size,
-                                totalCount = state.episodes.size,
-                                offlineOnly = offlineOnly,
-                                onToggleOffline = { offlineOnly = !offlineOnly },
-                                episodeSearchOpen = episodeSearchOpen,
-                                onToggleSearch = { episodeSearchOpen = !episodeSearchOpen },
-                                episodeQuery = episodeQuery,
-                                onQueryChange = { episodeQuery = it },
-                                onOpenSeasonList = { seasonListOpen = true },
-                                selectionMode = episodeSelectionMode,
-                                selectedCount = selectedEpisodes.size,
-                                allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedEpisodeIds },
-                                onToggleSelectAll = {
-                                    selectedEpisodeIds = if (visibleIds.all { it in selectedEpisodeIds }) selectedEpisodeIds - visibleIds else selectedEpisodeIds + visibleIds
-                                },
-                                mediaIsMovie = movieNow,
-                                seasons = allSeasons,
-                                effectiveSeason = effectiveSeason,
-                                effectiveLang = effectiveLang,
-                                seasonLangs = seasonLangs,
-                                episodeCatalog = episodeCatalog,
-                                seasonMeta = seasonMeta,
-                                titlePoster = state.details?.posterUrl,
-                                onSelectSeason = { next ->
-                                    seasonChosen = true
-                                    selectedSeason = next
-                                    val langs = episodeCatalog.sectionChipsFor(next)
-                                    if (langs.size < 2) selectedLang = null
-                                    else if (selectedLang != null && langs.none { it.first == selectedLang }) {
-                                        selectedLang = langs.first().first; langChosen = false
-                                    }
-                                },
-                                onSelectLang = { langChosen = true; selectedLang = it },
-                            )
-                            if (allSerieEpisodes.size > EPISODE_RANGE_PAGE_SIZE) {
-                                EpisodeRangeChips(
-                                    totalEpisodes = allSerieEpisodes.size,
-                                    selectedRangeIndex = selectedEpisodeRange,
-                                    onSelectRange = { selectedEpisodeRange = it },
-                                )
-                            }
-                        }
-
-                        if (movieEpisodes.isNotEmpty()) {
+                    when (selectedDetailTab) {
+                        0 -> {
                             item {
-                                Text(t("Film"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            }
-                            items(movieEpisodes, key = { "movie-" + it.id }) { ep ->
-                                val df = viewModel.downloadedFor(ep.id)
-                                EpisodeRowCard(
-                                    episode = ep,
-                                    loading = state.linksLoadingEpisode == ep.id,
-                                    onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
-                                    downloaded = df?.managedDownload == true,
-                                    watched = ep.id in watchedIds,
-                                    localVideo = viewModel.isLocal || (df != null && !df.managedDownload),
-                                    localThumbUri = df?.targetUri,
-                                    canDownload = !viewModel.isLocal,
-                                    localVideoBytes = df?.sizeBytes ?: 0L,
-                                    onEdit = if (viewModel.isLocal) ({ localTool = "episode:${ep.id}" }) else null,
-                                    onDownload = {
-                                        if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
+                                val playTarget = state.episodes.firstOrNull { it.id == state.resumeEpisodeId } ?: state.episodes.firstOrNull()
+                                val trailerLabel = t("Bande-annonce")
+                                DetailsInfoTabContent(
+                                    state = state,
+                                    watchedCount = watchedIds.size,
+                                    sourceName = sourceName,
+                                    isLocal = viewModel.isLocal,
+                                    extras = extras,
+                                    onPlayMain = {
+                                        if (state.resumeEpisodeId != null) viewModel.playResume(onReady = launchPlayer())
+                                        else playTarget?.let { viewModel.playEpisode(it, onReady = launchPlayer()) }
                                     },
-                                    isMovie = true,
-                                    mediaTitle = state.details?.title,
-                                    selectionMode = episodeSelectionMode,
-                                    selected = ep.id in selectedEpisodeIds,
-                                    onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },
-                                    onLongSelect = { episodeSelectionMode = true; selectedEpisodeIds = selectedEpisodeIds + ep.id },
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    onOpenTracking = { showTracking = true },
+                                    onOpenParams = { showParams = true },
+                                    onOpenTrailer = { url -> inAppExtraPlay = url to trailerLabel },
+                                    onOpenExtras = { extrasOpen = true },
+                                    onOpenWatchTab = { selectedDetailTab = 1 },
+                                    onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
                                 )
                             }
                         }
 
-                        items(serieEpisodes, key = { it.id }) { ep ->
-                            val df = viewModel.downloadedFor(ep.id)
-                            EpisodeRowCard(
-                                episode = ep,
-                                loading = state.linksLoadingEpisode == ep.id,
-                                onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
-                                downloaded = df?.managedDownload == true,
-                                watched = ep.id in watchedIds,
-                                localVideo = viewModel.isLocal || (df != null && !df.managedDownload),
-                                localThumbUri = df?.targetUri,
-                                canDownload = !viewModel.isLocal,
-                                localVideoBytes = df?.sizeBytes ?: 0L,
-                                onEdit = if (viewModel.isLocal) ({ localTool = "episode:${ep.id}" }) else null,
-                                onDownload = {
-                                    if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
-                                },
-                                selectionMode = episodeSelectionMode,
-                                selected = ep.id in selectedEpisodeIds,
-                                onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },
-                                onLongSelect = { episodeSelectionMode = true; selectedEpisodeIds = selectedEpisodeIds + ep.id },
-                                sectionLabel = listOfNotNull(
-                                    episodeCatalog.labelFor(ep.id),
-                                    ep.number.takeIf { it.isFinite() }?.toInt()?.let { fillerLabel(filler[it]) },
-                                ).joinToString(" · ").ifBlank { null },
-                            )
-                        }
-                    }
+                        1 -> {
+                            item {
+                                WatchSourceHeaderCard(
+                                    sourceName = sourceName,
+                                    isLocal = viewModel.isLocal,
+                                    title = state.details?.title,
+                                    audioLangs = seasonLangs.map { it.first },
+                                    onSearchSources = { state.details?.title?.let(onSearchRelated) },
+                                    onOpenParams = { showParams = true },
+                                    onOpenMetadata = { showMetadata = true },
+                                    onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
+                                )
+                            }
 
-                    val extraLocalFiles = state.deviceFiles.filter { f -> state.episodes.none { it.id == f.episodeId } }
-                    if (extraLocalFiles.isNotEmpty()) {
-                        item {
-                            Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                        }
-                        items(extraLocalFiles, key = { "dev_" + it.id }) { f ->
-                            GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
-                                Row(
-                                    Modifier.combinedClickable(onClick = { viewModel.playDeviceFile(f, launchPlayer()) }, onLongClick = { deleteCandidate = f }),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Filled.Download, null, tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        ExpandableText(text = f.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, dialogTitle = t("Fichier sur l'appareil"))
-                                        Text(f.location.ifBlank { t("Stockage de l'appareil") }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (state.episodes.isNotEmpty()) {
+                                item {
+                                    val seasonMeta = state.details?.seasons.orEmpty().associateBy { it.number }
+                                    val visibleIds = episodesShown.mapTo(hashSetOf()) { it.id }
+                                    val downloadedEpCount = state.episodes.count { viewModel.downloadedFor(it.id) != null }
+                                    EpisodesHeaderBlock(
+                                        hasMovies = movieEpisodes.isNotEmpty(),
+                                        hasSeries = serieEpisodes.isNotEmpty(),
+                                        shownCount = episodesShown.size,
+                                        totalCount = state.episodes.size,
+                                        downloadedCount = downloadedEpCount,
+                                        isLocal = viewModel.isLocal,
+                                        batchRunning = state.batchRunning,
+                                        onBatchDownload = {
+                                            batchSelectionSeed = episodeCatalog.filter(effectiveLang, effectiveSeason).map { it.id }.toSet()
+                                            serverOrderDialog = true
+                                        },
+                                        offlineOnly = offlineOnly,
+                                        onToggleOffline = { offlineOnly = !offlineOnly },
+                                        episodeSearchOpen = episodeSearchOpen,
+                                        onToggleSearch = { episodeSearchOpen = !episodeSearchOpen },
+                                        episodeQuery = episodeQuery,
+                                        onQueryChange = { episodeQuery = it },
+                                        onOpenSeasonList = { seasonListOpen = true },
+                                        selectionMode = episodeSelectionMode,
+                                        selectedCount = selectedEpisodes.size,
+                                        allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedEpisodeIds },
+                                        onToggleSelectAll = {
+                                            selectedEpisodeIds = if (visibleIds.all { it in selectedEpisodeIds }) selectedEpisodeIds - visibleIds else selectedEpisodeIds + visibleIds
+                                        },
+                                        mediaIsMovie = movieNow,
+                                        seasons = allSeasons,
+                                        effectiveSeason = effectiveSeason,
+                                        effectiveLang = effectiveLang,
+                                        seasonLangs = seasonLangs,
+                                        episodeCatalog = episodeCatalog,
+                                        seasonMeta = seasonMeta,
+                                        titlePoster = state.details?.posterUrl,
+                                        onSelectSeason = { next ->
+                                            seasonChosen = true
+                                            selectedSeason = next
+                                            val langs = episodeCatalog.sectionChipsFor(next)
+                                            if (langs.size < 2) selectedLang = null
+                                            else if (selectedLang != null && langs.none { it.first == selectedLang }) {
+                                                selectedLang = langs.first().first; langChosen = false
+                                            }
+                                        },
+                                        onSelectLang = { langChosen = true; selectedLang = it },
+                                    )
+                                    if (allSerieEpisodes.size > EPISODE_RANGE_PAGE_SIZE) {
+                                        Spacer(Modifier.height(6.dp))
+                                        EpisodeRangeChips(
+                                            totalEpisodes = allSerieEpisodes.size,
+                                            selectedRangeIndex = selectedEpisodeRange,
+                                            onSelectRange = { selectedEpisodeRange = it },
+                                        )
                                     }
-                                    Button(onClick = { viewModel.playDeviceFile(f, launchPlayer()) }) { Text(t("Lire")) }
+                                }
+
+                                if (movieEpisodes.isNotEmpty()) {
+                                    item {
+                                        Text(t("Film"), style = MaterialTheme.typography.titleSmall, color = DetailsGlassPalette.SkyAccent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                                    }
+                                    items(movieEpisodes, key = { "movie-" + it.id }) { ep ->
+                                        val df = viewModel.downloadedFor(ep.id)
+                                        EpisodeRowCard(
+                                            episode = ep,
+                                            loading = state.linksLoadingEpisode == ep.id,
+                                            onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
+                                            downloaded = df?.managedDownload == true,
+                                            watched = ep.id in watchedIds,
+                                            localVideo = viewModel.isLocal || (df != null && !df.managedDownload),
+                                            localThumbUri = df?.targetUri,
+                                            canDownload = !viewModel.isLocal,
+                                            localVideoBytes = df?.sizeBytes ?: 0L,
+                                            onEdit = if (viewModel.isLocal) ({ localTool = "episode:${ep.id}" }) else null,
+                                            onDownload = {
+                                                if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
+                                            },
+                                            isMovie = true,
+                                            mediaTitle = state.details?.title,
+                                            selectionMode = episodeSelectionMode,
+                                            selected = ep.id in selectedEpisodeIds,
+                                            onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },
+                                            onLongSelect = { episodeSelectionMode = true; selectedEpisodeIds = selectedEpisodeIds + ep.id },
+                                        )
+                                    }
+                                }
+
+                                items(serieEpisodes, key = { it.id }) { ep ->
+                                    val df = viewModel.downloadedFor(ep.id)
+                                    EpisodeRowCard(
+                                        episode = ep,
+                                        loading = state.linksLoadingEpisode == ep.id,
+                                        onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
+                                        downloaded = df?.managedDownload == true,
+                                        watched = ep.id in watchedIds,
+                                        localVideo = viewModel.isLocal || (df != null && !df.managedDownload),
+                                        localThumbUri = df?.targetUri,
+                                        canDownload = !viewModel.isLocal,
+                                        localVideoBytes = df?.sizeBytes ?: 0L,
+                                        onEdit = if (viewModel.isLocal) ({ localTool = "episode:${ep.id}" }) else null,
+                                        onDownload = {
+                                            if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
+                                        },
+                                        selectionMode = episodeSelectionMode,
+                                        selected = ep.id in selectedEpisodeIds,
+                                        onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },
+                                        onLongSelect = { episodeSelectionMode = true; selectedEpisodeIds = selectedEpisodeIds + ep.id },
+                                        sectionLabel = listOfNotNull(
+                                            episodeCatalog.labelFor(ep.id),
+                                            ep.number.takeIf { it.isFinite() }?.toInt()?.let { fillerLabel(filler[it]) },
+                                        ).joinToString(" · ").ifBlank { null },
+                                    )
+                                }
+                            } else if (!state.loading) {
+                                item {
+                                    dev.endlesssea.app.ui.components.EsEmptyState(
+                                        title = t("Aucun épisode trouvé"),
+                                        message = t("Essayez de rafraîchir ou de changer de source pour ce titre."),
+                                        actionLabel = t("Changer de source"),
+                                        onAction = { state.details?.title?.let(onSearchRelated) },
+                                    )
                                 }
                             }
                         }
-                    }
 
-                    if (!viewModel.isLocal && sourceName.isNotBlank()) {
-                        item {
-                            TextButton(onClick = { onOpenExtension(viewModel.extensionPackage()) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text(sourceName, maxLines = 1)
+                        else -> {
+                            item {
+                                DetailsExtrasTabContent(
+                                    details = state.details,
+                                    extras = extras,
+                                    deviceFiles = state.deviceFiles,
+                                    onPlayTrailer = { url, label -> inAppExtraPlay = url to label },
+                                    onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
+                                    onDownloadThemes = viewModel::enqueueThemeSongs,
+                                    onPlayDeviceFile = { f -> viewModel.playDeviceFile(f, launchPlayer()) },
+                                    onDeleteDeviceFile = { f -> deleteCandidate = f },
+                                )
                             }
                         }
                     }
+
                     state.error?.let { err ->
                         item { Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
                     }
@@ -433,6 +481,12 @@ fun DetailsScreen(
                 onMarkUnwatched = { viewModel.unmarkEpisodesWatched(selectedVisibleIds); selectedEpisodeIds = emptySet(); episodeSelectionMode = false },
                 onDownloadSelected = { batchSelectionSeed = selectedVisibleIds; serverOrderDialog = true },
                 onDeleteSelected = { confirmBulkDelete = true },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        } else {
+            DetailsBottomFloatingTabs(
+                selectedTab = selectedDetailTab,
+                onSelectTab = { selectedDetailTab = it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -576,15 +630,33 @@ fun DetailsScreen(
     }
     if (extrasOpen) {
         Dialog(onDismissRequest = { extrasOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(18.dp)) {
+            Surface(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("Génériques"), modifier = Modifier.weight(1f).padding(start = 16.dp))
+                        Text(t("Génériques"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 16.dp))
                         TextButton(onClick = { extrasOpen = false }) { Text(t("Fermer")) }
                     }
-                    TitleExtrasPanel(extras, onPlay = { url, title -> extrasOpen = false; startExtraPlayer(context, url, title) }, onDownload = { l, u -> viewModel.enqueueExtra(l, u) }, onDownloadThemes = viewModel::enqueueThemeSongs)
+                    TitleExtrasPanel(
+                        extras = extras,
+                        onPlay = { url, title ->
+                            extrasOpen = false
+                            inAppExtraPlay = url to title
+                        },
+                        onDownload = { l, u -> viewModel.enqueueExtra(l, u) },
+                        onDownloadThemes = viewModel::enqueueThemeSongs,
+                    )
                 }
             }
         }
+    }
+    inAppExtraPlay?.let { (url, label) ->
+        InAppTrailerDialog(
+            url = url,
+            title = label,
+            subtitle = state.details?.title,
+            badge = label,
+            backdropUrl = state.details?.bannerUrl ?: state.details?.posterUrl,
+            onDismiss = { inAppExtraPlay = null },
+        )
     }
 }

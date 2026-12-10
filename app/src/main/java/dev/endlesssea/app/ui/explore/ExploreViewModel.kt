@@ -52,10 +52,15 @@ class ExploreViewModel @Inject constructor(
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
+    private val healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExploreUiState())
     val uiState: StateFlow<ExploreUiState> = _uiState
+
+    val healthReports = healthMonitor.reports
+    val healthChecking = healthMonitor.checking
+    fun refreshSourceHealth() = safeLaunch { healthMonitor.checkAllEnabled() }
 
     private val _suggestions = MutableStateFlow<List<SearchItemUi>>(emptyList())
     val suggestions: StateFlow<List<SearchItemUi>> = _suggestions

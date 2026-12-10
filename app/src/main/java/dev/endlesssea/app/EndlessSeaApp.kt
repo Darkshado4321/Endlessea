@@ -38,6 +38,8 @@ class EndlessSeaApp : Application() {
 
     @Inject lateinit var batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler
 
+    @Inject lateinit var sourceHealthMonitor: dagger.Lazy<dev.endlesssea.app.extensions.SourceHealthMonitor>
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -62,6 +64,14 @@ class EndlessSeaApp : Application() {
             requiresCharging = policy.requiresCharging,
             requiresUnmeteredNetwork = policy.requiresUnmeteredNetwork,
         )
+        val healthMon = sourceHealthMonitor.get()
+        dev.endlesssea.app.extensions.SourceHealthWorkerBridge.bind(healthMon)
+        dev.endlesssea.app.extensions.SourceHealthScheduler.scheduleDaily(this)
+        appScope.launch {
+            if (!prefs.batteryOptimization.value) {
+                runCatching { healthMon.checkIfDue() }
+            }
+        }
         // Reconcile restored preferences/launcher overrides after an update or Android backup restore.
         appLogoManager.select(prefs.appLogo.value)
         // §diagnostic : journaliser les plantages AVANT tout le reste

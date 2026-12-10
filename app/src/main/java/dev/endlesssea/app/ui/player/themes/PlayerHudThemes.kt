@@ -149,6 +149,7 @@ fun PlayerSeekBar(
     actions: PlayerControlsActions,
     accent: Color,
     modifier: Modifier = Modifier,
+    inlineTimes: Boolean = true,
 ) {
     val duration = state.durationMs.coerceAtLeast(1L)
     val played = (state.dragFraction ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
@@ -159,20 +160,22 @@ fun PlayerSeekBar(
     val remaining = (duration - positionMs).coerceAtLeast(0L)
     val bufferedFrac = (state.bufferedPositionMs.toFloat() / duration).coerceIn(0f, 1f)
     val dragging = finger != null
-    val trackHeight = (state.progressThickness + 1).coerceIn(3, 14).dp
+    val trackHeight = (state.progressThickness + 3).coerceIn(6, 14).dp
 
     Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            fmtTime(positionMs),
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            softWrap = false,
-        )
+        if (inlineTimes) {
+            Text(
+                fmtTime(positionMs),
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         Box(
             Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp)
+                .padding(horizontal = if (inlineTimes) 8.dp else 2.dp)
                 .height(34.dp)
                 .pointerInput(state.durationMs) {
                     if (state.durationMs <= 0L) return@pointerInput
@@ -195,20 +198,20 @@ fun PlayerSeekBar(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            Canvas(Modifier.fillMaxWidth().height(maxOf(trackHeight, 18.dp))) {
-                val h = trackHeight.toPx() * if (dragging) 1.35f else 1f
+            Canvas(Modifier.fillMaxWidth().height(maxOf(trackHeight, 22.dp))) {
+                val h = trackHeight.toPx() * if (dragging) 1.25f else 1f
                 val cy = size.height / 2f
                 val top = cy - h / 2f
-                val r = if (state.progressRounded) h / 2f else 1.dp.toPx()
+                val r = if (state.progressRounded) h / 2f else 2.dp.toPx()
 
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.22f),
+                    color = Color(0xFF283A47).copy(alpha = 0.72f),
                     topLeft = Offset(0f, top),
                     size = Size(size.width, h),
                     cornerRadius = CornerRadius(r),
                 )
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.44f),
+                    color = Color.White.copy(alpha = 0.28f),
                     topLeft = Offset(0f, top),
                     size = Size(size.width * bufferedFrac, h),
                     cornerRadius = CornerRadius(r),
@@ -253,16 +256,27 @@ fun PlayerSeekBar(
                     }
                 }
 
-                // Curseur
+                // Curseur pilule verticale moderne
                 if (!state.autoHideThumb || dragging) {
-                    val thumbX = (size.width * fraction).coerceIn(4f, (size.width - 4f).coerceAtLeast(4f))
-                    val radius = (state.thumbSize / 2f).coerceIn(5f, 12f) * if (dragging) 1.3f else 1f
-                    drawCircle(Color.Black.copy(alpha = 0.35f), radius = radius * 1.75f, center = Offset(thumbX, cy))
-                    drawCircle(Color.White, radius = radius, center = Offset(thumbX, cy))
+                    val barW = (if (dragging) 5.dp else 4.dp).toPx()
+                    val barH = (h + 12.dp.toPx()).coerceAtLeast(18.dp.toPx())
+                    val thumbX = (size.width * fraction).coerceIn(barW / 2f, (size.width - barW / 2f).coerceAtLeast(barW / 2f))
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.45f),
+                        topLeft = Offset(thumbX - barW / 2f - 1.dp.toPx(), cy - barH / 2f - 1.dp.toPx()),
+                        size = Size(barW + 2.dp.toPx(), barH + 2.dp.toPx()),
+                        cornerRadius = CornerRadius(barW),
+                    )
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(thumbX - barW / 2f, cy - barH / 2f),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW),
+                    )
                 }
             }
         }
-        if ("time_remaining" !in state.hiddenButtons) {
+        if (inlineTimes && "time_remaining" !in state.hiddenButtons) {
             val finishEta = if (state.durationMs > 0L && remaining > 0L) {
                 formatEstimatedFinishTime(remaining, state.speed)
             } else {

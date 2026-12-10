@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Search
@@ -70,6 +71,9 @@ import dev.endlesssea.extensions.api.model.MediaType
 @Composable
 internal fun ExploreHubContent(
     state: ExploreUiState,
+    healthReports: Map<String, dev.endlesssea.app.extensions.SourceHealthReport> = emptyMap(),
+    healthChecking: Boolean = false,
+    onCheckHealth: () -> Unit = {},
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenExtensions: () -> Unit,
@@ -99,7 +103,7 @@ internal fun ExploreHubContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -110,7 +114,7 @@ internal fun ExploreHubContent(
             ) {
                 Surface(
                     onClick = onOpenSettings,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.size(48.dp).testTag("explore_settings_button"),
                 ) {
@@ -291,6 +295,17 @@ internal fun ExploreHubContent(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
+                    onClick = onCheckHealth,
+                    enabled = !healthChecking,
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("explore_check_health_button"),
+                ) {
+                    Icon(
+                        Icons.Default.HealthAndSafety,
+                        contentDescription = t("Tester la santé des sources"),
+                        tint = if (healthChecking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
                     onClick = { gridView = !gridView },
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
@@ -351,6 +366,7 @@ internal fun ExploreHubContent(
                     pair.forEach { meta ->
                         ExploreExtensionGridCard(
                             meta = meta,
+                            health = healthReports[meta.id],
                             onClick = { onOpenExtension(meta.id) },
                             modifier = Modifier.weight(1f),
                         )
@@ -362,6 +378,7 @@ internal fun ExploreHubContent(
             items(filteredSources, key = { it.id }) { meta ->
                 ExploreExtensionListCard(
                     meta = meta,
+                    health = healthReports[meta.id],
                     onClick = { onOpenExtension(meta.id) },
                 )
             }
@@ -418,6 +435,7 @@ private fun ExploreShortcutTile(
 @Composable
 private fun ExploreExtensionListCard(
     meta: ExploreExtensionMeta,
+    health: dev.endlesssea.app.extensions.SourceHealthReport? = null,
     onClick: () -> Unit,
 ) {
     GlassCard(
@@ -462,6 +480,7 @@ private fun ExploreExtensionListCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                SourceHealthPill(health)
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -475,6 +494,7 @@ private fun ExploreExtensionListCard(
 @Composable
 private fun ExploreExtensionGridCard(
     meta: ExploreExtensionMeta,
+    health: dev.endlesssea.app.extensions.SourceHealthReport? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -490,7 +510,7 @@ private fun ExploreExtensionGridCard(
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             SafeAsyncImage(
                 url = meta.iconUrl,
@@ -515,6 +535,47 @@ private fun ExploreExtensionGridCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
+            SourceHealthPill(health)
         }
+    }
+}
+
+@Composable
+private fun SourceHealthPill(health: dev.endlesssea.app.extensions.SourceHealthReport?) {
+    if (health == null || health.status == dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN) return
+    val (bg, fg, label) = when (health.status) {
+        dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> Triple(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            "OK · ${health.latencyMs}ms",
+        )
+        dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> Triple(
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            t("Dégradé"),
+        )
+        dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> Triple(
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+            MaterialTheme.colorScheme.onErrorContainer,
+            t("En panne"),
+        )
+        dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            t("Test…"),
+        )
+        else -> return
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        contentColor = fg,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        )
     }
 }

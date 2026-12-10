@@ -20,3 +20,7 @@ object AppLogos {
     )
     fun resolve(id: String?): AppLogo = all.firstOrNull { it.id == id } ?: all.first()
 }
+
+object ActiveAppLogo {
+    val currentId = kotlinx.coroutines.flow.MutableStateFlow(AppLogos.DEFAULT_ID)
+}

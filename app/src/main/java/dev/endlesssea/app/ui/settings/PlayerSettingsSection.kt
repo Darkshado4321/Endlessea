@@ -32,7 +32,30 @@ internal fun PlayerSettingsContent(
     onOpenSpeedDialog: () -> Unit,
     onOpenSkipDialog: () -> Unit,
 ) {
+    val upscale by viewModel.upscaleTarget.collectAsState()
+    val a4k by viewModel.extra.anime4kMode.collectAsState()
+    val renderMode by viewModel.videoRender.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsGlassCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Profil actif du lecteur"), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        buildList {
+                            add(if (renderMode == "surface") "Surface HDR" else "Texture GPU")
+                            add(if (upscale > 0) "Upscale ${upscale}p" else "Résolution native")
+                            if (a4k != "off") add("Anime4K $a4k")
+                            add("${state.defaultSpeed}×")
+                        }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -41,10 +64,10 @@ internal fun PlayerSettingsContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(
-                "lecture" to "Contrôles & Sauts",
-                "decodeur" to "Décodeur & Moteur",
-                "deband" to "Deband & Upscale",
-                "hdr" to "HDR & hdr-toys",
+                "lecture" to "Contrôles & Gestes",
+                "decodeur" to "Moteur & Décodeur",
+                "deband" to "Upscale & Deband",
+                "hdr" to "HDR & Tone Map",
                 "extra" to "Anime4K, Audio & HUD",
                 "langues" to "Audio & Sous-titres",
             ).forEach { (id, label) ->

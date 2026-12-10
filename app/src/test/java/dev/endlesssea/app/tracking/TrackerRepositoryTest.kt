@@ -30,6 +30,11 @@ class TrackerRepositoryTest {
         }
         override suspend fun pendingLinks(): List<TrackerLinkEntity> = stored.values.filter { it.pendingSync }
         override fun observeLinkCount(service: String): Flow<Int> = flowOf(stored.values.count { it.service == service })
+        override suspend fun allLinks(): List<TrackerLinkEntity> = stored.values.toList()
+        override suspend fun upsertLinks(links: List<TrackerLinkEntity>) {
+            links.forEach { stored[it.mediaId] = it }
+        }
+        override suspend fun deleteAllLinks() { stored.clear() }
     }
     private fun seed(dao: MemoryDao, auto: Boolean = true) {
         dao.stored["local:folder"] = TrackerLinkEntity("local:folder", "ANILIST", "42", totalEpisodes = 12, autoMatchEpisodes = auto, autoMatchSeason = 1)

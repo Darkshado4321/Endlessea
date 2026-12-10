@@ -80,12 +80,14 @@ class ExtensionRegistry(
         cache.getOrPut(pkg) {
             val row = extensionDao.byId(pkg) ?: error("extension $pkg not installed")
             val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
-            val esxFile = File(dir, "${row.pkg}.esx")
+            val jsFile = File(dir, "${row.pkg}.js")
             val jsonFile = File(dir, "${row.pkg}.json")
+            val esxFile = File(dir, "${row.pkg}.esx")
             val pkgFile = when {
-                esxFile.exists() -> esxFile
+                jsFile.exists() -> jsFile
                 jsonFile.exists() -> jsonFile
-                else -> esxFile
+                esxFile.exists() -> esxFile
+                else -> jsFile
             }
             val manifest = loader.inspectPackage(pkgFile)?.first ?: error("manifest unreadable for $pkg")
             loader.instantiate(pkgFile, manifest, locale = context.resources.configuration.locales[0].language)

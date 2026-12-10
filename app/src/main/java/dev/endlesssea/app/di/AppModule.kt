@@ -155,6 +155,10 @@ object AppModule {
     @Provides fun provideTrackerDao(db: EsDatabase): dev.endlesssea.data.db.TrackerDao = db.trackerDao()
 
     @Provides @Singleton
+    fun provideDataBackupRepository(db: EsDatabase): dev.endlesssea.data.backup.DataBackupRepository =
+        dev.endlesssea.data.backup.DataBackupRepository(db)
+
+    @Provides @Singleton
     fun provideDownloadEngine(
         dao: DownloadsDao,
         episodeDao: dev.endlesssea.data.db.EpisodeDao,
@@ -383,6 +387,10 @@ object AppModule {
     @Provides @Singleton
     fun provideSharedExtractorRegistry(
         registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+        loader: ExtensionLoader,
     ): dev.endlesssea.extensions.loader.SharedExtractorRegistry =
-        dev.endlesssea.extensions.loader.SharedExtractorRegistry(registry)
+        dev.endlesssea.extensions.loader.SharedExtractorRegistry(registry).also { shared ->
+            loader.sharedExtractorResolver = { url, referer -> shared.resolveEmbed(url, referer) }
+            loader.sharedExtractorHosts = { shared.listContributedExtractors().flatMap { it.hosts }.distinct() }
+        }
 }

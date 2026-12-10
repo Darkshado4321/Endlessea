@@ -65,6 +65,7 @@ data class PlayerControlsState(
     val castDeviceName: String? = null,
     val abrEnabled: Boolean = true,
     val batterySaverActive: Boolean = false,
+    val upscaleLabel: String = "",
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */

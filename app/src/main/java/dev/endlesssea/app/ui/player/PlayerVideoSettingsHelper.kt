@@ -31,14 +31,20 @@ internal object PlayerVideoSettingsHelper {
             "nuit" -> LiveVideoSettings(brightness = .14f, contrast = .95f)
             else -> LiveVideoSettings()
         }
-        val extraTarget = if (prefs.extra.anime4k4k.value && prefs.upscaleTarget.value == 0) 2160 else prefs.upscaleTarget.value
-        val target = if (cfg.mediacodecEmbed) 0 else extraTarget.let { if (it in setOf(720, 1080, 1440, 2160)) it else 0 }
+        val scaleDerivedTarget = when {
+            prefs.upscaleTarget.value in setOf(720, 1080, 1440, 2160) -> prefs.upscaleTarget.value
+            prefs.extra.anime4k4k.value -> 2160
+            state.videoScale >= 1.9f -> 2160
+            state.videoScale >= 1.35f -> 1080
+            else -> 0
+        }
+        val target = if (cfg.mediacodecEmbed) 0 else scaleDerivedTarget
         val effectiveSharp = maxOf(
             style.sharpness,
             state.filterSharp * .85f,
             cfg.mpvSharpen,
             prefs.extra.colorSharpness.value,
-            if (target > 0) maxOf(state.videoSharpen, 0.45f) else 0f,
+            if (target > 0) maxOf(state.videoSharpen, 0.65f) else 0f,
         )
         val debandInt = when (cfg.debandMode) {
             DebandMode.CPU -> 1

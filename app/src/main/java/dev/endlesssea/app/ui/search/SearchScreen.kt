@@ -448,7 +448,7 @@ fun SearchScreen(
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive((108f * dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState().value).dp),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
             verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
             modifier = Modifier.fillMaxSize(),

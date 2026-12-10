@@ -449,15 +449,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
         // Gesture layer (tap, double tap, long press, horizontal seek, vertical bright/vol)
         val playerActivity = context as? Activity
         val exo = viewModel.engine.player
-        var gestureOverlay by remember { mutableStateOf<String?>(null) }
-        var gestureSeq by remember { mutableIntStateOf(0) }
+        var activeGesture by remember { mutableStateOf<dev.endlesssea.player.DragGestureUpdate?>(null) }
+        var speedBoostText by remember { mutableStateOf<String?>(null) }
         var speedBoost by remember { mutableStateOf(false) }
         var speedBeforeBoost by remember { mutableFloatStateOf(1f) }
-        fun flash(txt: String) { gestureOverlay = txt; gestureSeq += 1 }
-        LaunchedEffect(gestureSeq) {
-            val seq = gestureSeq
-            if (gestureOverlay != null && !speedBoost) { delay(1_200); if (gestureSeq == seq) gestureOverlay = null }
-        }
         Box(
             Modifier.fillMaxSize().pointerInput(state.skipSeconds, state.locked) {
                 coroutineScope {
@@ -484,18 +479,26 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                                     speedBeforeBoost = exo.playbackParameters.speed
                                     viewModel.engine.setTemporarySpeed(gestures.longPressSpeed)
                                     speedBoost = true
-                                    gestureOverlay = "Vitesse ×%.0f".format(gestures.longPressSpeed)
+                                    speedBoostText = "Vitesse ×%.0f".format(gestures.longPressSpeed)
                                 }
                             },
                             onPress = {
                                 try { tryAwaitRelease() } finally {
-                                    if (speedBoost) { viewModel.engine.setTemporarySpeed(speedBeforeBoost); speedBoost = false; gestureOverlay = null }
+                                    if (speedBoost) {
+                                        viewModel.engine.setTemporarySpeed(speedBeforeBoost)
+                                        speedBoost = false
+                                        speedBoostText = null
+                                    }
                                 }
                             },
                         )
                     } finally {
                         singleTap?.cancel()
-                        if (speedBoost) { viewModel.engine.setTemporarySpeed(speedBeforeBoost); speedBoost = false }
+                        if (speedBoost) {
+                            viewModel.engine.setTemporarySpeed(speedBeforeBoost)
+                            speedBoost = false
+                            speedBoostText = null
+                        }
                     }
                 }
             }.pointerInput(state.locked, state.durationMs, gestures) {
@@ -524,17 +527,19 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                         update.volume?.let { v ->
                             audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
                         }
-                        update.overlayText?.let(::flash)
+                        if (update.overlayText != null) {
+                            activeGesture = update
+                        }
                     },
                     onDragEnd = {
                         gestureController.endDrag()?.let(exo::seekTo)
-                        if (speedBoost) { viewModel.engine.setTemporarySpeed(1f); speedBoost = false }
-                        gestureOverlay = null
+                        if (speedBoost) { viewModel.engine.setTemporarySpeed(speedBeforeBoost); speedBoost = false; speedBoostText = null }
+                        activeGesture = null
                     },
                     onDragCancel = {
                         gestureController.reset()
-                        if (speedBoost) { viewModel.engine.setTemporarySpeed(1f); speedBoost = false }
-                        gestureOverlay = null
+                        if (speedBoost) { viewModel.engine.setTemporarySpeed(speedBeforeBoost); speedBoost = false; speedBoostText = null }
+                        activeGesture = null
                     },
                 )
             },
@@ -618,10 +623,23 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
             }
         }
 
-        // Flash overlays & Community auto-skip
-        (gestureOverlay ?: state.toast)?.let { txt ->
-            Surface(Modifier.align(Alignment.TopCenter).padding(top = 88.dp), shape = RoundedCornerShape(14.dp), color = Color.Black.copy(alpha = 0.72f)) {
-                Text(txt, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+        // Flash overlays & rich Gesture HUD
+        if (activeGesture != null || speedBoostText != null) {
+            PlayerGestureHud(
+                gesture = activeGesture,
+                speedBoostText = speedBoostText,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+            )
+        } else {
+            state.toast?.let { txt ->
+                Surface(
+                    Modifier.align(Alignment.TopCenter).padding(top = 88.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xCC0A0E17),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Text(txt, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                }
             }
         }
         state.skipFlash?.let { flash ->
@@ -678,6 +696,14 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 thermalLabel = viewModel.thermalLabel,
                 isCasting = isCasting, castDeviceName = activeCastDeviceName, abrEnabled = abrEnabled,
                 batterySaverActive = batterySaverState.active,
+                upscaleLabel = buildList {
+                    if (engineStats.gpuEffectsActive && engineStats.upscaleHeight > engineStats.height) {
+                        add("${engineStats.upscaleHeight}p GPU")
+                    }
+                    if (engineStats.gpuEffectsActive && a4kMode != "off") {
+                        add(Anime4KMode.of(a4kMode).label)
+                    }
+                }.joinToString(" · "),
             )
             val controlsActions = PlayerControlsActions(
                 onBack = onBack,
@@ -689,7 +715,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 onJumpRelative = viewModel::jumpBy,
                 onOpenQuality = { showQualityDialog = true },
                 onOpenSubtitles = { showCcSheet = true },
-                onOpenAudio = { moreSheetTab = 3 },
+                onOpenAudio = { moreSheetTab = 2 },
                 onToggleLock = viewModel::toggleLock,
                 onToggleOrientation = {
                     val nextTarget = if (isCurrentlyLandscape) "portrait" else "landscape"

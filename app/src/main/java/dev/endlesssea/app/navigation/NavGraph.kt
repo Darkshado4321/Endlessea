@@ -148,7 +148,7 @@ fun EsBottomBar(
         "epure_m3" -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         "minimal" -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
         else -> (if (barDark) Color.White else MaterialTheme.colorScheme.outline)
-            .copy(alpha = if (barDark) 0.24f else 0.30f)
+            .copy(alpha = if (barDark) 0.16f else 0.24f)
     }
 
     fun navigateTo(route: String) {
@@ -166,8 +166,8 @@ fun EsBottomBar(
                 if (floating) {
                     Modifier
                         .padding(
-                            horizontal = if (barWide) 8.dp else marginDp.coerceAtLeast(12).dp,
-                            vertical = 4.dp,
+                            horizontal = if (barWide) 10.dp else marginDp.coerceAtLeast(12).dp,
+                            vertical = 6.dp,
                         )
                         .padding(bottom = barLift.coerceAtLeast(0).dp)
                 } else {
@@ -186,16 +186,19 @@ fun EsBottomBar(
         horizontalArrangement = if (searchStandalone != null) Arrangement.SpaceBetween else Arrangement.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            val floatingGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                alpha = if (barDark) 0.86f else 0.92f,
+            )
             Row(
                 modifier = Modifier
                     .weight(1f, fill = barWide || searchStandalone != null)
-                    .then(if (floating && interfaceStyle == "endless_sea") Modifier.shadow(12.dp, pillShape) else Modifier)
+                    .then(if (floating && interfaceStyle == "endless_sea") Modifier.shadow(8.dp, pillShape) else Modifier)
                     .then(
                         when {
                             !floating -> Modifier.background(Color.Transparent)
                             interfaceStyle == "epure_m3" -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             interfaceStyle == "minimal" -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f))
-                            translucent -> Modifier.glass(cornerRadius = 28.dp, scaleRadiusWithTuning = false)
+                            translucent -> Modifier.clip(pillShape).background(floatingGlassBg)
                             else -> Modifier.clip(pillShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f))
                         },
                     )
@@ -251,7 +254,7 @@ fun EsBottomBar(
                 val orbBg = if (searchSelected) {
                     MaterialTheme.colorScheme.primary
                 } else if (interfaceStyle == "endless_sea" && translucent && floating) {
-                    Color.Transparent
+                    floatingGlassBg
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 }
@@ -261,22 +264,18 @@ fun EsBottomBar(
                     MaterialTheme.colorScheme.onSurface
                 }
 
+                val searchShape = RoundedCornerShape(20.dp)
                 Box(
                     modifier = Modifier
-                        .size(if (floating) 54.dp else 48.dp)
+                        .size(if (floating) 52.dp else 48.dp)
                         .minimumInteractiveComponentSize()
-                        .shadow(if (floating && interfaceStyle == "endless_sea") 12.dp else 2.dp, CircleShape)
-                        .then(
-                            if (!searchSelected && interfaceStyle == "endless_sea" && translucent && floating) {
-                                Modifier.glass(cornerRadius = 27.dp, scaleRadiusWithTuning = false)
-                            } else {
-                                Modifier.clip(CircleShape).background(orbBg)
-                            },
-                        )
+                        .shadow(if (floating && interfaceStyle == "endless_sea") 8.dp else 2.dp, searchShape)
+                        .clip(searchShape)
+                        .background(orbBg)
                         .border(
                             1.dp,
                             if (searchSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else borderColor,
-                            CircleShape,
+                            searchShape,
                         )
                         .testTag("nav_tab_${searchStandalone.route}")
                         .clickable { navigateTo(searchStandalone.route) },
@@ -444,6 +443,7 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                     onOpenStatistics = { nav.navigate("$branch/statistics") },
                     onOpenExtensions = { nav.navigate("$branch/extensions") },
                     onOpenTrackers = { nav.navigate("$branch/trackers") },
+                    onOpenDiagnostics = { nav.navigate("$branch/diagnostics") },
                 )
             }
             Screen.Search.route -> {
@@ -592,7 +592,11 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
             onOpenStatistics = { nav.navigate("$branch/statistics") },
             onOpenExtensions = { nav.navigate("$branch/extensions") },
             onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onOpenDiagnostics = { nav.navigate("$branch/diagnostics") },
         )
+    }
+    composable("$branch/diagnostics") {
+        dev.endlesssea.app.ui.diagnostics.DiagnosticsScreen(onBack = { nav.popBackStack() })
     }
     composable("$branch/trackers") { TrackersScreen(onBack = { nav.popBackStack() }) }
     composable("$branch/resume/{id}") { entry ->

@@ -70,6 +70,7 @@ fun SettingsScreen(
     onOpenTrackers: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -353,7 +354,7 @@ fun SettingsScreen(
                 "data" -> item {
                     DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })
                 }
-                "about" -> item { AboutSettingsContent(viewModel, state) }
+                "about" -> item { AboutSettingsContent(viewModel, state, onOpenDiagnostics) }
             }
         }
 

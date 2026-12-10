@@ -94,40 +94,43 @@ internal fun DetailsHeroBackdrop(
     details: MediaDetails?,
     posterGlow: Color,
 ) {
-    val bg = MaterialTheme.colorScheme.background
+    val deepSlate = Color(0xFF0A1720)
     val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    Box(Modifier.fillMaxWidth().height(430.dp)) {
+    Box(Modifier.fillMaxSize().background(deepSlate)) {
         (details?.bannerUrl ?: details?.posterUrl)?.let { img ->
             SafeAsyncImage(
                 url = img,
                 contentDescription = null,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(360.dp)
-                    .then(if (blurOk) Modifier.blur(24.dp) else Modifier)
-                    .graphicsLayer(alpha = 0.88f),
+                    .fillMaxSize()
+                    .then(if (blurOk) Modifier.blur(42.dp) else Modifier)
+                    .graphicsLayer(alpha = 0.56f),
                 contentScale = ContentScale.Crop,
             )
         }
-        Canvas(Modifier.fillMaxWidth().height(360.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
             drawCircle(
-                posterGlow.copy(alpha = 0.34f),
-                radius = size.width * 0.36f,
-                center = Offset(size.width * 0.82f, size.height * 0.28f),
+                posterGlow.copy(alpha = 0.30f),
+                radius = size.width * 0.65f,
+                center = Offset(size.width * 0.25f, size.height * 0.16f),
             )
             drawCircle(
-                posterGlow.copy(alpha = 0.20f),
-                radius = size.width * 0.32f,
-                center = Offset(size.width * 0.14f, size.height * 0.72f),
+                Color(0xFF1A4258).copy(alpha = 0.35f),
+                radius = size.width * 0.72f,
+                center = Offset(size.width * 0.88f, size.height * 0.58f),
             )
         }
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(430.dp)
+                .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(bg.copy(alpha = 0.12f), bg.copy(alpha = 0.58f), bg.copy(alpha = 0.94f), bg),
+                        listOf(
+                            Color(0x550B1821),
+                            Color(0xA60B1821),
+                            Color(0xDC0B1821),
+                            Color(0xEE09141C),
+                        ),
                     ),
                 ),
         )
@@ -152,39 +155,58 @@ internal fun DetailsFloatingTopBar(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ImmersiveCircleButton(onClick = onBack, tag = "details_back_button") {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = Color.White)
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = DetailsGlassPalette.PillBg,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+            modifier = Modifier.size(46.dp).minimumInteractiveComponentSize().testTag("details_back_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = Color.White, modifier = Modifier.size(20.dp))
+            }
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ImmersiveCircleButton(onClick = onOpenParams, tag = "details_params_button") {
-                Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = Color.White)
-            }
-            ImmersiveCircleButton(onClick = onOpenTracking, tag = "details_tracker_button") {
-                Icon(
-                    Icons.Filled.Bookmark,
-                    t("Suivi"),
-                    tint = if (hasTrackerLink) MaterialTheme.colorScheme.primary else Color.White,
-                )
-            }
-            ImmersiveCircleButton(onClick = onTogglePrivate, tag = "details_private_button") {
-                Icon(
-                    if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    t(if (privateOn) "Lecture privée activée" else "Lecture privée"),
-                    tint = Color.White,
-                )
-            }
-            if (!isLocal && mediaId.isNotBlank()) {
-                ImmersiveCircleButton(onClick = onShare, tag = "details_share_button") {
-                    Icon(Icons.Filled.Share, t("Partager la fiche"), tint = Color.White)
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = DetailsGlassPalette.PillBg,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!isLocal && mediaId.isNotBlank()) {
+                    IconButton(onClick = onShare, modifier = Modifier.size(44.dp).testTag("details_share_button")) {
+                        Icon(Icons.Filled.Share, t("Partager la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
                 }
-            }
-            detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                ImmersiveCircleButton(onClick = { onOpenBrowser(url) }, tag = "details_browser_button") {
-                    Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = Color.White)
+                IconButton(onClick = onOpenParams, modifier = Modifier.size(44.dp).testTag("details_params_button")) {
+                    Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+                IconButton(onClick = onOpenTracking, modifier = Modifier.size(44.dp).testTag("details_tracker_button")) {
+                    Icon(
+                        Icons.Filled.Bookmark,
+                        t("Suivi"),
+                        tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                IconButton(onClick = onTogglePrivate, modifier = Modifier.size(44.dp).testTag("details_private_button")) {
+                    Icon(
+                        if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        t(if (privateOn) "Lecture privée activée" else "Lecture privée"),
+                        tint = if (privateOn) DetailsGlassPalette.SkyAccent else Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
+                    IconButton(onClick = { onOpenBrowser(url) }, modifier = Modifier.size(44.dp).testTag("details_browser_button")) {
+                        Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
                 }
             }
         }
@@ -202,69 +224,90 @@ internal fun DetailsHeroHeader(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 10.dp),
-        verticalAlignment = Alignment.Bottom,
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Canvas(Modifier.size(width = 138.dp, height = 200.dp)) {
+            Canvas(Modifier.size(width = 132.dp, height = 188.dp)) {
                 drawCircle(
-                    color = posterGlow.copy(alpha = 0.36f),
+                    color = posterGlow.copy(alpha = 0.34f),
                     radius = size.minDimension * 0.56f,
                     center = center,
                 )
             }
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                tonalElevation = 8.dp,
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
             ) {
                 SafeAsyncImage(
                     url = state.details?.posterUrl,
                     contentDescription = state.details?.title,
-                    modifier = Modifier.size(width = 124.dp, height = 184.dp),
+                    modifier = Modifier.size(width = 122.dp, height = 178.dp),
                     contentScale = ContentScale.Crop,
                 )
             }
         }
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.details?.type?.name?.let { typeName ->
+                    FrostedHeaderChip(typeName.lowercase().replaceFirstChar { it.uppercase() })
+                }
+                state.details?.status?.takeIf { it.name != "UNKNOWN" }?.let { status ->
+                    FrostedHeaderChip("• ${t(mediaStatusLabel(status.name))}")
+                }
+                state.details?.year?.let { year ->
+                    FrostedHeaderChip(year.toString())
+                }
+                if (isLocal) {
+                    FrostedHeaderChip(t("Local"))
+                }
+            }
             ExpandableText(
                 text = state.details?.title ?: t("Chargement de la fiche…"),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Color.White),
                 maxLines = 3,
                 dialogTitle = t("Titre complet"),
             )
             if (!studioSubtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = studioSubtitle,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = DetailsGlassPalette.SkyAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOfNotNull(
-                    state.details?.rating?.let { "%.1f ★".format(it) },
-                    state.details?.status?.takeIf { it.name != "UNKNOWN" }?.let { t(mediaStatusLabel(it.name)) },
-                    state.details?.type?.name?.lowercase()?.replaceFirstChar { it.uppercase() },
-                    state.details?.year?.toString(),
-                    state.details?.episodeCount?.takeIf { it > 0 }?.let { "$it ép." }
-                        ?: state.episodes.size.takeIf { it > 0 }?.let { "$it ép." },
-                    if (isLocal) t("Local") else null,
-                ).forEach { MetaPill(it) }
-            }
             if (state.inLibrary) {
-                Spacer(Modifier.height(8.dp))
-                MetaPill(watchStatusLabel(state.libraryStatus), accent = true)
+                FrostedHeaderChip(watchStatusLabel(state.libraryStatus), accent = true)
             }
         }
+    }
+}
+
+@Composable
+private fun FrostedHeaderChip(text: String, accent: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+        border = BorderStroke(
+            1.dp,
+            if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+        ),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (accent) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -282,94 +325,40 @@ internal fun DetailsActionBar(
     onBatchDownload: () -> Unit,
     onSearchSources: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val playLabel = playButtonLabel(state)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onPlayMain,
-                enabled = playTargetAvailable || state.deviceFiles.isNotEmpty(),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.weight(1.45f).height(54.dp).testTag("details_play_button"),
-            ) {
-                Icon(Icons.Filled.PlayArrow, null)
-                Spacer(Modifier.width(6.dp))
-                Text(playLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-            if (state.episodes.size > 1 && !isLocal) {
-                OutlinedButton(
-                    onClick = onBatchDownload,
-                    enabled = !state.batchRunning,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).height(54.dp).testTag("details_batch_download_button"),
-                ) {
-                    if (state.batchRunning) {
-                        EsLoadingIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
-                    } else {
-                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(t("Tout"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            } else if (isLocal && !state.details?.title.isNullOrBlank()) {
-                OutlinedButton(
-                    onClick = onSearchSources,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).height(54.dp),
-                ) {
-                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t("Sources"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-
-        GlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = onToggleLibrary,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (state.inLibrary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (state.inLibrary) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("details_library_toggle"),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(if (state.inLibrary) Icons.Filled.Check else Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
-                        Text(
-                            t(if (state.inLibrary) "Dans ma liste" else "Ajouter"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            t("Favori"),
-                            tint = if (state.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onShowMetadata, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Info, t("Métadonnées"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onShowTracking, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Bookmark, t("Suivi"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
+    val active = state.inLibrary
+    Surface(
+        onClick = onToggleLibrary,
+        shape = RoundedCornerShape(16.dp),
+        color = if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.20f) else DetailsGlassPalette.PillBg,
+        contentColor = if (active) DetailsGlassPalette.SkyAccent else Color.White,
+        border = BorderStroke(
+            1.dp,
+            if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else DetailsGlassPalette.Border,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(48.dp)
+            .minimumInteractiveComponentSize()
+            .testTag("details_library_toggle"),
+    ) {
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (active) Icons.Filled.Check else Icons.Filled.Bookmark,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = t(if (active) "Dans ma liste" else "Ajouter à ma liste"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }

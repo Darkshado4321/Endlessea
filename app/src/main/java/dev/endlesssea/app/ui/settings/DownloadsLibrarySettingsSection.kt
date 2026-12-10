@@ -103,6 +103,12 @@ internal fun DownloadsSettingsContent(
             )
         }
 
+        SettingsSectionTitle("Autorisations & Carte SD")
+        PermissionsAndSdContent(
+            activeStorageUri = state.storageUri,
+            onStorageAuthorized = { uri -> viewModel.onStorageChosen(uri) },
+        )
+
         SettingsSectionTitle("Débit & nettoyage automatique")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

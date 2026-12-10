@@ -11,6 +11,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -268,6 +277,62 @@ internal fun PlayerStatsOverlay(
                     Text(label, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(88.dp))
                     Text(value, color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerGestureHud(
+    gesture: dev.endlesssea.player.DragGestureUpdate?,
+    speedBoostText: String?,
+    modifier: Modifier = Modifier,
+) {
+    val label = speedBoostText ?: gesture?.overlayText ?: return
+    val mode = gesture?.mode
+    val fraction = gesture?.progressFraction
+    val icon = when {
+        speedBoostText != null -> Icons.Filled.Speed
+        mode == dev.endlesssea.player.PlayerDragMode.BRIGHTNESS -> Icons.Filled.BrightnessHigh
+        mode == dev.endlesssea.player.PlayerDragMode.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
+        mode == dev.endlesssea.player.PlayerDragMode.SEEK -> {
+            if (label.contains("(−")) Icons.Filled.FastRewind else Icons.Filled.FastForward
+        }
+        else -> Icons.Filled.Tune
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xD40A0E17),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(min = 152.dp, max = 248.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+            if (fraction != null) {
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.18f),
+                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                )
             }
         }
     }

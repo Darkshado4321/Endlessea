@@ -34,9 +34,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -94,11 +98,118 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 @Composable
+internal fun WatchSourceHeaderCard(
+    sourceName: String,
+    isLocal: Boolean,
+    title: String?,
+    audioLangs: List<String>,
+    onSearchSources: () -> Unit,
+    onOpenParams: () -> Unit,
+    onOpenMetadata: () -> Unit,
+    onOpenExtension: () -> Unit,
+) {
+    FrostedDetailCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = DetailsGlassPalette.InnerCardBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                modifier = Modifier.size(46.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isLocal) Icons.Default.CloudOff else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = DetailsGlassPalette.SkyAccent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).clickable(enabled = !isLocal && sourceName.isNotBlank(), onClick = onOpenExtension)) {
+                Text(
+                    text = if (isLocal) t("Stockage local") else sourceName.ifBlank { "Endless Sea" }.uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FrostedTinyChip(if (isLocal) t("Appareil") else t("Extension JS"), accent = true)
+                    FrostedTinyChip(audioLangs.firstOrNull() ?: "ALL")
+                }
+            }
+            IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Tune, t("Paramètres de la fiche"), tint = DetailsGlassPalette.SkyAccent)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${t("Trouvé")} : ${title ?: "—"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = DetailsGlassPalette.SkyAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = if (isLocal) onSearchSources else onOpenMetadata)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.SwapHoriz, null, tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = t(if (isLocal) "Autres sources" else "Mauvais titre ?"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DetailsGlassPalette.SoftText,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrostedTinyChip(label: String, accent: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (accent) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
 internal fun EpisodesHeaderBlock(
     hasMovies: Boolean,
     hasSeries: Boolean,
     shownCount: Int,
     totalCount: Int,
+    downloadedCount: Int = 0,
+    isLocal: Boolean = false,
+    batchRunning: Boolean = false,
+    onBatchDownload: () -> Unit = {},
     offlineOnly: Boolean,
     onToggleOffline: () -> Unit,
     episodeSearchOpen: Boolean,
@@ -121,52 +232,172 @@ internal fun EpisodesHeaderBlock(
     onSelectSeason: (Int?) -> Unit,
     onSelectLang: (String?) -> Unit,
 ) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Segmented Online / Downloaded pill + Batch Download & Search square-rounded frosted buttons
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                when {
-                    !hasSeries && hasMovies -> t("Film")
-                    hasMovies -> t("Film & épisodes")
-                    else -> t("Épisodes")
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                "$shownCount/$totalCount",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(onClick = onToggleOffline, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    if (offlineOnly) Icons.Filled.Download else Icons.Filled.CloudOff,
-                    t("Épisodes hors ligne"),
-                    tint = if (offlineOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                color = DetailsGlassPalette.CardBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+            ) {
+                Row(Modifier.padding(4.dp)) {
+                    Surface(
+                        onClick = { if (offlineOnly) onToggleOffline() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (!offlineOnly) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                    ) {
+                        Box(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "${t("En ligne")} $totalCount",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (!offlineOnly) FontWeight.Bold else FontWeight.Medium,
+                                color = if (!offlineOnly) Color.White else DetailsGlassPalette.MutedText,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { if (!offlineOnly) onToggleOffline() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (offlineOnly) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                    ) {
+                        Box(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "${t("Téléchargés")} $downloadedCount",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (offlineOnly) FontWeight.Bold else FontWeight.Medium,
+                                color = if (offlineOnly) Color.White else DetailsGlassPalette.MutedText,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
             }
-            IconButton(onClick = onToggleSearch, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Filled.Search, t("Rechercher un épisode"))
+            if (totalCount > 1 && !isLocal) {
+                Surface(
+                    onClick = onBatchDownload,
+                    enabled = !batchRunning,
+                    shape = RoundedCornerShape(16.dp),
+                    color = DetailsGlassPalette.CardBg,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                    modifier = Modifier.size(48.dp).testTag("details_batch_download_button"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (batchRunning) {
+                            EsLoadingIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Download, t("Tout télécharger"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
             }
-            IconButton(onClick = onOpenSeasonList, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ViewList, t("Tout voir dans cette saison"))
+            Surface(
+                onClick = onToggleSearch,
+                shape = RoundedCornerShape(16.dp),
+                color = if (episodeSearchOpen) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.CardBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Search,
+                        t("Rechercher un épisode"),
+                        tint = if (episodeSearchOpen) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
+
+        // Season picker & episode count row
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!mediaIsMovie && seasons.size > 1) {
+                var seasonMenu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(
+                        onClick = { seasonMenu = true },
+                        shape = RoundedCornerShape(18.dp),
+                        color = DetailsGlassPalette.CardBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (effectiveSeason == null) t("Toutes saisons") else "${t("Saison")} $effectiveSeason",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Default.KeyboardArrowDown, null, tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = seasonMenu,
+                        onDismissRequest = { seasonMenu = false },
+                    ) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(t("Toutes saisons")) },
+                            onClick = { seasonMenu = false; onSelectSeason(null) },
+                        )
+                        seasons.forEach { num ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("${t("Saison")} $num") },
+                                onClick = { seasonMenu = false; onSelectSeason(num) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    when {
+                        !hasSeries && hasMovies -> t("Film")
+                        hasMovies -> t("Film & épisodes")
+                        else -> t("Épisodes")
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "$shownCount ${t(if (shownCount > 1) "épisodes" else "épisode")}",
+                style = MaterialTheme.typography.labelLarge,
+                color = DetailsGlassPalette.SkyAccent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = onOpenSeasonList),
+            )
+        }
+
         if (selectionMode) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$selectedCount sélectionné(s)", Modifier.weight(1f))
+                    Text("$selectedCount sélectionné(s)", color = Color.White, modifier = Modifier.weight(1f))
                     TextButton(onClick = onToggleSelectAll) {
-                        Text(t(if (allVisibleSelected) "Désélectionner tout" else "Tout sélectionner"))
+                        Text(t(if (allVisibleSelected) "Désélectionner tout" else "Tout sélectionner"), color = DetailsGlassPalette.SkyAccent)
                     }
                 }
                 Text(
                     t("Touchez deux épisodes éloignés puis Remplir l'intervalle."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = DetailsGlassPalette.MutedText,
                 )
             }
         }
@@ -176,30 +407,11 @@ internal fun EpisodesHeaderBlock(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 label = { Text(t("Rechercher un titre ou un numéro d'épisode")) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         }
         if (shownCount == 0) {
-            Text(t("Aucun épisode pour ces filtres."), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!mediaIsMovie && seasons.size > 1) {
-            val thumbs = episodeCatalog.slots.groupBy { it.displaySeason }.mapValues { (_, slots) ->
-                slots.firstNotNullOfOrNull { it.episode.thumbnailUrl }
-            }
-            SeasonPosterRow(
-                seasons = seasons,
-                selected = effectiveSeason,
-                showAll = seasons.size > 1,
-                titleOf = { number ->
-                    val raw = episodeCatalog.slots.firstOrNull { it.displaySeason == number }?.rawSeason
-                    seasonDisplayTitle(number, raw?.let { seasonMeta[it]?.name } ?: seasonMeta[number]?.name, raw?.let { seasonMeta[it]?.arcName })
-                },
-                posterOf = { number ->
-                    val raw = episodeCatalog.slots.firstOrNull { it.displaySeason == number }?.rawSeason
-                    seasonPoster(raw?.let { seasonMeta[it]?.posterUrl } ?: number?.let { seasonMeta[it]?.posterUrl }, number?.let { thumbs[it] }, titlePoster)
-                },
-                onSelect = onSelectSeason,
-            )
+            Text(t("Aucun épisode pour ces filtres."), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = DetailsGlassPalette.MutedText)
         }
         if (seasonLangs.size > 1) {
             DubSectionRow(seasonLangs, effectiveLang, onSelectLang)
@@ -221,24 +433,51 @@ internal fun EpisodeRangeChips(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
-            selected = selectedRangeIndex == null,
+        Surface(
             onClick = { onSelectRange(null) },
+            shape = RoundedCornerShape(18.dp),
+            color = if (selectedRangeIndex == null) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.CardBg,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (selectedRangeIndex == null) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else DetailsGlassPalette.Border,
+            ),
             modifier = Modifier.testTag("episode_range_all"),
-            label = { Text(t("Tous ($totalEpisodes)"), maxLines = 1, softWrap = false) },
-        )
+        ) {
+            Text(
+                t("Tous ($totalEpisodes)"),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selectedRangeIndex == null) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         for (idx in 0 until rangeCount) {
             val start = idx * EPISODE_RANGE_PAGE_SIZE + 1
             val end = minOf((idx + 1) * EPISODE_RANGE_PAGE_SIZE, totalEpisodes)
-            FilterChip(
-                selected = selectedRangeIndex == idx,
+            val active = selectedRangeIndex == idx
+            Surface(
                 onClick = { onSelectRange(idx) },
+                shape = RoundedCornerShape(18.dp),
+                color = if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.CardBg,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else DetailsGlassPalette.Border,
+                ),
                 modifier = Modifier.testTag("episode_range_$idx"),
-                label = { Text("$start–$end", maxLines = 1, softWrap = false) },
-            )
+            ) {
+                Text(
+                    "$start–$end",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
@@ -267,58 +506,80 @@ internal fun EpisodeRowCard(
 ) {
     val rowClick: () -> Unit = { if (selectionMode) onSelectionToggle?.invoke() else onPlay() }
     val rowLongClick: (() -> Unit)? = onLongSelect ?: onEdit
-    GlassCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        cornerRadius = 16.dp,
-        contentPadding = PaddingValues(10.dp),
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = rowClick, onLongClick = rowLongClick),
+        shape = RoundedCornerShape(20.dp),
+        color = DetailsGlassPalette.CardBg,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.Border,
+        ),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(
+            Modifier.fillMaxWidth().padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 Modifier
-                    .size(width = 118.dp, height = 66.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(onClick = rowClick, onLongClick = rowLongClick),
+                    .size(width = 126.dp, height = 78.dp)
+                    .clip(RoundedCornerShape(14.dp)),
             ) {
                 val remoteThumb = episode.thumbnailUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
                 when {
                     remoteThumb != null -> SafeAsyncImage(url = remoteThumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     localVideo -> LocalVideoThumbnail(localThumbUri ?: episode.id, localVideoBytes, Modifier.fillMaxSize())
                     episode.thumbnailUrl != null -> SafeAsyncImage(url = episode.thumbnailUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
+                    else -> Box(Modifier.fillMaxSize().background(DetailsGlassPalette.InnerCardBg))
                 }
-                if (watched) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color(0x660B1821)),
+                            ),
+                        ),
+                )
+                if (watched) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color.Black.copy(alpha = 0.74f),
-                    modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xCC09131B),
+                    border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f)),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                 ) {
                     Text(
                         if (episode.number.isFinite()) "EP ${episode.number.toString().removeSuffix(".0")}" else t("Fichier"),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
                 if (watched) {
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp),
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = DetailsGlassPalette.SkyAccent,
+                        contentColor = Color(0xFF071E2C),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp),
                     ) {
                         Icon(Icons.Filled.Check, t("Vu"), modifier = Modifier.padding(3.dp))
                     }
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).combinedClickable(onClick = rowClick, onLongClick = rowLongClick)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ExpandableText(
                     text = when {
                         isMovie -> episode.title?.takeIf { it.isNotBlank() } ?: mediaTitle ?: t("Film")
                         else -> episode.title ?: episode.number.takeIf { it.isFinite() }?.toInt()?.let { "Épisode $it" } ?: t("Épisode")
                     },
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Color.White),
+                    maxLines = 2,
                     dialogTitle = t("Titre de l'épisode"),
                 )
                 val meta = buildList {
@@ -332,7 +593,7 @@ internal fun EpisodeRowCard(
                     Text(
                         meta,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = DetailsGlassPalette.MutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -341,20 +602,36 @@ internal fun EpisodeRowCard(
             if (selectionMode) {
                 Checkbox(checked = selected, onCheckedChange = { onSelectionToggle?.invoke() })
             } else {
-                if (onEdit != null) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.MoreVert, t("Modifier cet épisode"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onEdit != null) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Filled.MoreVert, t("Modifier cet épisode"), tint = DetailsGlassPalette.MutedText)
+                        }
                     }
-                }
-                if (loading) {
-                    EsLoadingIndicator(Modifier.padding(10.dp).size(20.dp), strokeWidth = 2.dp)
-                } else if (downloaded || canDownload) {
-                    IconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            if (downloaded) Icons.Filled.Delete else Icons.Filled.Download,
-                            t(if (downloaded) "Supprimer le fichier hors ligne" else "Télécharger l'épisode"),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                    if (loading) {
+                        EsLoadingIndicator(Modifier.padding(10.dp).size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        if (downloaded || canDownload) {
+                            IconButton(onClick = onDownload, modifier = Modifier.size(44.dp)) {
+                                Icon(
+                                    if (downloaded) Icons.Filled.Delete else Icons.Filled.Download,
+                                    t(if (downloaded) "Supprimer le fichier hors ligne" else "Télécharger l'épisode"),
+                                    tint = if (downloaded) MaterialTheme.colorScheme.error else DetailsGlassPalette.MutedText,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onPlay,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = DetailsGlassPalette.SkyAccent,
+                            contentColor = Color(0xFF071E2C),
+                            modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.PlayArrow, t("Lire"), modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
                 }
             }

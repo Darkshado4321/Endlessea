@@ -103,6 +103,7 @@ class SettingsViewModel @Inject constructor(
     private val skipRepository: dev.endlesssea.app.skip.SkipRepository,
     private val repoDao: dev.endlesssea.data.db.RepoDao,
     private val repoManager: dev.endlesssea.extensions.loader.RepoManager,
+    private val backupCoordinator: dev.endlesssea.app.data.AppBackupCoordinator,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -111,6 +112,20 @@ class SettingsViewModel @Inject constructor(
     val themeConfig: StateFlow<dev.endlesssea.app.ui.theme.ThemeConfig> = themeManager.themeConfig
     val customThemes: StateFlow<List<dev.endlesssea.app.ui.theme.CustomUserTheme>> = themeManager.customThemes
     val analyticsSummary: StateFlow<dev.endlesssea.core.analytics.ExtensionAnalyticsSummary> = analytics.summary
+    val autoLocalBackup: StateFlow<Boolean> = prefs.autoLocalBackup
+    val autoBackupStatus: StateFlow<dev.endlesssea.app.data.AutoBackupStatus> = backupCoordinator.autoStatus
+
+    data class PendingBackupImport(
+        val rawContent: String,
+        val preview: dev.endlesssea.data.backup.BackupPreview,
+        val fromAutoSnapshot: Boolean = false,
+    )
+
+    private val _pendingBackupImport = MutableStateFlow<PendingBackupImport?>(null)
+    val pendingBackupImport: StateFlow<PendingBackupImport?> = _pendingBackupImport
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy
 
     val appLogo get() = prefs.appLogo
     fun setAppLogo(id: String) {
@@ -118,6 +133,9 @@ class SettingsViewModel @Inject constructor(
             toastState("Logo sélectionné : ${dev.endlesssea.app.branding.AppLogos.resolve(id).label}")
         }.onFailure { toastState("Impossible de changer l'icône : ${it.message}") }
     }
+
+    val floatingDebugOverlay = prefs.floatingDebugOverlay
+    fun setFloatingDebugOverlay(enabled: Boolean) = prefs.setFloatingDebugOverlay(enabled)
 
     // ---- Thème & style global d'interface exposés en direct
     val interfaceStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.interfaceStyle
@@ -339,6 +357,67 @@ class SettingsViewModel @Inject constructor(
         toastState("Données analytiques des extensions effacées")
     }
     fun exportExtensionAnalyticsJson(): String = analytics.exportAnonymizedJson()
+
+    fun setAutoLocalBackup(enabled: Boolean) {
+        prefs.setAutoLocalBackup(enabled)
+        if (enabled) runAutoLocalBackupNow(silent = true)
+        toastState(if (enabled) "Sauvegarde automatique locale activée" else "Sauvegarde automatique locale désactivée")
+    }
+
+    suspend fun generateBackupJson(): Result<String> = backupCoordinator.exportJson(writeLocalSnapshot = true)
+
+    fun runAutoLocalBackupNow(silent: Boolean = false) = safeLaunch {
+        _backupBusy.value = true
+        backupCoordinator.writeLocalBackupNow()
+            .onSuccess { if (!silent) toastState("Instantané local enregistré") }
+            .onFailure { if (!silent) toastState("Échec de la sauvegarde locale : ${it.message}") }
+        _backupBusy.value = false
+    }
+
+    fun inspectBackupRaw(raw: String, fromAutoSnapshot: Boolean = false) {
+        backupCoordinator.inspect(raw)
+            .onSuccess { preview ->
+                _pendingBackupImport.value = PendingBackupImport(
+                    rawContent = raw,
+                    preview = preview,
+                    fromAutoSnapshot = fromAutoSnapshot,
+                )
+            }
+            .onFailure { err ->
+                toastState("Sauvegarde invalide : ${err.message ?: "format non reconnu"}")
+            }
+    }
+
+    fun openLatestLocalBackup() = safeLaunch {
+        _backupBusy.value = true
+        backupCoordinator.readLatestLocalBackup()
+            .onSuccess { raw -> inspectBackupRaw(raw, fromAutoSnapshot = true) }
+            .onFailure { err -> toastState(err.message ?: "Aucune sauvegarde locale") }
+        _backupBusy.value = false
+    }
+
+    fun dismissBackupImport() {
+        _pendingBackupImport.value = null
+    }
+
+    fun confirmBackupImport(merge: Boolean) = safeLaunch {
+        val pending = _pendingBackupImport.value ?: return@safeLaunch
+        _backupBusy.value = true
+        backupCoordinator.restore(pending.rawContent, merge)
+            .onSuccess { restored ->
+                _pendingBackupImport.value = null
+                val summary = if (restored.sourceLinesOnly > 0) {
+                    "${restored.sourceLinesOnly} source(s) importée(s)"
+                } else {
+                    "${restored.libraryCount} bibliothèque · ${restored.historyCount} historique · ${restored.repoCount} dépôts"
+                }
+                toastState((if (merge) "Sauvegarde fusionnée" else "Sauvegarde restaurée") + " ($summary)")
+            }
+            .onFailure { err ->
+                toastState("Restauration impossible : ${err.message ?: "erreur"}")
+            }
+        _backupBusy.value = false
+    }
     fun setGlassOverlay(v: Int) { prefs.setGlassOverlay(v) }
     val glassEnabled: StateFlow<Boolean> = prefs.glassEnabled
     val cardScale: StateFlow<Float> = prefs.cardScale
