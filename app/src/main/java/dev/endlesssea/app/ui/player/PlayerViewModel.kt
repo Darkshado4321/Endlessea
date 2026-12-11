@@ -317,7 +317,10 @@ class PlayerViewModel @Inject constructor(
         safeLaunch {
             engine.videoEffectsDropped.collect { reason ->
                 resetVideoEffectSettings()
-                showBriefToast("Effets video desactives : votre appareil les a refuses")
+                // Le motif exact est porte a l'ecran : « refuses par l'appareil »
+                // (erreur du decodeur) et « aucune image rendue » (chaine GL
+                // muette) n'ont pas la meme cause ni le meme remede.
+                showBriefToast("Effets video desactives — $reason")
                 dev.endlesssea.core.diag.EsLog.e("Player", "PlayerViewModel", "effets retires", reason)
             }
         }

@@ -76,9 +76,15 @@ fun LegacyLibraryScreen(
     var newCategoryName by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf("")
     }
+    // Les categories creees par l'utilisateur sont des onglets a part entiere,
+    // dans les DEUX modes : auparavant elles n'apparaissaient qu'en mode
+    // fichiers, si bien qu'une categorie creee depuis la collection restait
+    // introuvable.
     val tabs = remember(customCats, state.localMode) {
-        if (state.localMode) listOf("Tous les dossiers" to "LOCAL") + customCats.map { it to "CUSTOM:$it" }
-        else LIBRARY_TABS.filter { it.second != "LOCAL" }
+        val base =
+            if (state.localMode) listOf("Tous les dossiers" to "LOCAL")
+            else LIBRARY_TABS.filter { it.second != "LOCAL" }
+        base + customCats.map { it to "CUSTOM:$it" }
     }
     val currentKey = state.navigation.destination
     val currentLabel = when {
@@ -160,7 +166,11 @@ fun LegacyLibraryScreen(
             val catName = currentKey.removePrefix("CUSTOM:")
             val uris = remember(catName, catTick) { viewModel.categoryItems(catName).toSet() }
             val picked = state.localFiles.filter { it.uri in uris || "folder:${it.parentUri}" in uris }
-            CustomCategoryPanel(viewModel, catName, picked, onLocalFolderClick)
+            // Une categorie peut contenir des fichiers locaux ET des titres
+            // ranges depuis une fiche (« Ajouter a ma liste »), qui sont
+            // enregistres sous leur mediaId.
+            val pickedTitles = state.items.filter { it.id in uris }
+            CustomCategoryPanel(viewModel, catName, picked, pickedTitles, onLocalFolderClick, onMediaClick)
             return@Column
         }
 
@@ -497,9 +507,56 @@ private fun LocalFilesPanel(viewModel: LibraryViewModel, onLocalFolderClick: (St
 }
 
 @Composable
-private fun CustomCategoryPanel(viewModel: LibraryViewModel, name: String, files: List<LocalVideoUi>, onFolder: (String) -> Unit) {
-    LocalFolderLibrary(viewModel, viewModel.uiState.collectAsState().value, onFolder,
-        files = files, categoryName = name)
+private fun CustomCategoryPanel(
+    viewModel: LibraryViewModel,
+    name: String,
+    files: List<LocalVideoUi>,
+    titles: List<SearchItemUi>,
+    onFolder: (String) -> Unit,
+    onMedia: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        if (titles.isNotEmpty()) {
+            Text(
+                dev.endlesssea.app.i18n.t("Titres") + " (${titles.size})",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp),
+            )
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(titles, key = { it.id }) { item ->
+                    androidx.compose.foundation.layout.Box(Modifier.width(118.dp)) {
+                        MediaCard(
+                            item = item,
+                            onClick = {
+                                if (item.id.startsWith("local-folder:")) onFolder(item.id.removePrefix("local-folder:"))
+                                else onMedia(item.id)
+                            },
+                        )
+                    }
+                }
+            }
+        } else if (files.isEmpty()) {
+            Text(
+                dev.endlesssea.app.i18n.t("Cette catégorie est vide."),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            Text(
+                dev.endlesssea.app.i18n.t(
+                    "Rangez-y un titre depuis sa fiche (« Ajouter à ma liste »), " +
+                        "ou cochez des fichiers de l'appareil ci-dessous.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        LocalFolderLibrary(viewModel, viewModel.uiState.collectAsState().value, onFolder,
+            files = files, categoryName = name)
+    }
 }
 
 /** §lecture-locale : prépare la file (tout le lot affiché) puis ouvre le lecteur. */

@@ -222,6 +222,10 @@ class EsPlayer(
     /** Delai laisse a la chaine GL pour produire sa premiere image. */
     private val EFFECTS_WATCHDOG_MS = 6_000L
 
+    /** Tours de montre supplementaires quand la lecture n'est pas en cours. */
+    private val WATCHDOG_MAX_RETRIES = 3
+    private var watchdogRetries = 0
+
     /** Codes d'erreur qui designent la chaine d'effets, pas la source video. */
     private fun isVideoEffectsError(code: Int): Boolean = code in setOf(
         androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
@@ -254,7 +258,16 @@ class EsPlayer(
         if (!videoEffectsEnabled || framesSeenSinceEffects || effectsFallbackDone) return
         if (effectsArmedAtMs == 0L) return
         if (android.os.SystemClock.elapsedRealtime() - effectsArmedAtMs < EFFECTS_WATCHDOG_MS) return
-        if (player.playbackState != Player.STATE_READY || !player.playWhenReady) return
+        // Mise en pause, mise en tampon, publicite de reseau : rien ne prouve
+        // que la chaine GL soit en cause. On redonne un tour de montre au lieu
+        // de couper les effets.
+        if (player.playbackState != Player.STATE_READY || !player.playWhenReady) {
+            if (watchdogRetries < WATCHDOG_MAX_RETRIES) {
+                watchdogRetries += 1
+                effectsWatchdog.postDelayed({ checkEffectsProducedFrames() }, EFFECTS_WATCHDOG_MS)
+            }
+            return
+        }
         dropVideoEffects("aucune image rendue apres activation des effets")
     }
     val currentPlaybackGeneration: Long get() = playbackGeneration
@@ -373,6 +386,18 @@ class EsPlayer(
                 initializationDurationMs: Long,
             ) {
                 _stats.value = _stats.value.copy(decoderName = decoderName)
+            }
+
+            // Preuve que des images sortent bien du rendu. onRenderedFirstFrame
+            // ne suffisait pas : il n'est emis qu'au (re)demarrage du renderer,
+            // si bien qu'activer les effets en cours de lecture ne declenchait
+            // aucun evenement et le filet se refermait sur une lecture SAINE.
+            override fun onVideoFrameProcessingOffset(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                totalProcessingOffsetUs: Long,
+                frameCount: Int,
+            ) {
+                if (frameCount > 0) framesSeenSinceEffects = true
             }
         })
         scope.launch(Dispatchers.Main) {
@@ -877,6 +902,7 @@ class EsPlayer(
                 effectsArmedAtMs = android.os.SystemClock.elapsedRealtime()
                 framesSeenSinceEffects = false
                 effectsFallbackDone = false
+                watchdogRetries = 0
                 effectsWatchdog.postDelayed({ checkEffectsProducedFrames() }, EFFECTS_WATCHDOG_MS + 250L)
             } else {
                 effectsArmedAtMs = 0L

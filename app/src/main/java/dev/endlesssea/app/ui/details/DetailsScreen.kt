@@ -317,7 +317,10 @@ fun DetailsScreen(
                                 DetailsExtrasTabContent(
                                     details = state.details,
                                     extras = extras,
-                                    deviceFiles = state.deviceFiles,
+                                    // Sur une fiche de dossier local, la liste
+                                    // des episodes EST deja celle des fichiers :
+                                    // la carte « Sur l'appareil » les repetait.
+                                    deviceFiles = if (viewModel.isLocal) emptyList() else state.deviceFiles,
                                     onPlayTrailer = { url, label -> inAppExtraPlay = url to label },
                                     onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
                                     onDownloadThemes = viewModel::enqueueThemeSongs,
