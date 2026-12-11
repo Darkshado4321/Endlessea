@@ -382,12 +382,12 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = renderMode == "surface",
-                onClick = { viewModel.setVideoRender("surface") },
+                onClick = { viewModel.setVideoRender("surface", retryEffects = true) },
                 label = { Text("HDR Natif (0 lag)", maxLines = 1, softWrap = false) },
             )
             FilterChip(
                 selected = renderMode != "surface",
-                onClick = { viewModel.setVideoRender("texture") },
+                onClick = { viewModel.setVideoRender("texture", retryEffects = true) },
                 label = { Text("Texture GPU (Shaders)", maxLines = 1, softWrap = false) },
             )
         }

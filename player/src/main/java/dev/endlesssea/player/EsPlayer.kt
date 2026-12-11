@@ -232,6 +232,16 @@ class EsPlayer(
     @Volatile
     private var effectsRefusedByDevice = false
 
+    /**
+     * Branche sur la preference persistante : une fois les effets refuses, ils
+     * ne doivent plus jamais etre rearmes, meme apres recreation du lecteur ou
+     * redemarrage de l'application.
+     */
+    fun blockVideoEffects() {
+        effectsRefusedByDevice = true
+        if (videoEffectsEnabled) dropVideoEffects("effets desactives pour cet appareil")
+    }
+
     /** Signale a l'interface que les effets sont hors service pour cette session. */
     val effectsUnavailable: Boolean get() = effectsRefusedByDevice
     private val effectsWatchdog = android.os.Handler(android.os.Looper.getMainLooper())
@@ -247,6 +257,12 @@ class EsPlayer(
     private fun isVideoEffectsError(code: Int): Boolean = code in setOf(
         androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
         androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+        // §12-12 : quand la chaine GL se bloque, ExoPlayer ne rend pas toujours
+        // une erreur d'effets mais un ERROR_CODE_TIMEOUT (detachement de
+        // surface qui n'aboutit pas). Tant que les effets sont actifs, ce
+        // timeout leur est imputable : le diagnostic du 12/12 montre quatre
+        // ERROR_CODE_TIMEOUT juste apres les deux replis.
+        androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT,
     )
 
     /** Retire la chaine GL et relance, en gardant la position. */

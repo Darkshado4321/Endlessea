@@ -484,6 +484,21 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("video_render", safe).apply(); _videoRender.value = safe
     }
 
+    /**
+     * §ecran-noir : cet appareil a-t-il deja refuse la chaine d'effets GPU ?
+     *
+     * Le drapeau vivait en memoire dans EsPlayer, mais le lecteur est recree a
+     * chaque ouverture : le refus etait oublie et la chaine GL defaillante
+     * reessayee, d'ou un nouvel ecran noir (diagnostic du 12/12 : deux
+     * VIDEO_EFFECTS_FALLBACK en neuf secondes, suivis de ERROR_CODE_TIMEOUT).
+     * Il est donc persiste ici.
+     */
+    private val _gpuEffectsBlocked = MutableStateFlow(p.getBoolean("gpu_effects_blocked", false))
+    val gpuEffectsBlocked: StateFlow<Boolean> = _gpuEffectsBlocked
+    fun setGpuEffectsBlocked(v: Boolean) {
+        p.edit().putBoolean("gpu_effects_blocked", v).apply(); _gpuEffectsBlocked.value = v
+    }
+
     /** §orientation-lecteur : "video" (adapte selon la vidéo), "auto" (capteur libre), "landscape" (paysage) ou "portrait". */
     private val _playerOrientation = MutableStateFlow(
         normalizePlayerOrientation(p.getString("player_orientation", "video") ?: "video"),

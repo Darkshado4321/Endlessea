@@ -316,6 +316,10 @@ class PlayerViewModel @Inject constructor(
         // media suivant et l'ecran redeviendrait noir.
         safeLaunch {
             engine.videoEffectsDropped.collect { reason ->
+                // §ecran-noir : le refus est desormais persiste. Le lecteur
+                // etant recree a chaque ouverture, un drapeau en memoire etait
+                // oublie et la chaine GL defaillante reessayee.
+                prefs.setGpuEffectsBlocked(true)
                 resetVideoEffectSettings()
                 // Le motif exact est porte a l'ecran : « refuses par l'appareil »
                 // (erreur du decodeur) et « aucune image rendue » (chaine GL
@@ -688,6 +692,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun syncRenderAndEffects() {
+        // §ecran-noir : si l'appareil a deja refuse la chaine GL, on verrouille
+        // le moteur avant toute tentative plutot que d'attendre un nouvel echec.
+        if (prefs.gpuEffectsBlocked.value) runCatching { engine.blockVideoEffects() }
         runCatching { engine.applyRenderConfig(prefs.buildPlayerRenderConfig()) }
         rebuildEffects()
     }
@@ -716,7 +723,10 @@ class PlayerViewModel @Inject constructor(
     private fun applyCurrentEffects(settings: List<Any>) {
         val effective = buildEffectiveVideoSettings()
         val embed = prefs.mediacodecEmbed.value
-        val shouldUseGpu = !embed && prefs.videoRender.value != "surface" && !effective.isIdentity()
+        val shouldUseGpu = !embed &&
+            !prefs.gpuEffectsBlocked.value &&
+            prefs.videoRender.value != "surface" &&
+            !effective.isIdentity()
         engine.configureVideoEffects(shouldUseGpu, effective)
         appliedEffectSettings = settings
     }
@@ -1255,10 +1265,21 @@ class PlayerViewModel @Inject constructor(
 
     /** §rendu-vidéo : "texture" (filtres/CAS) ou "surface" (perf/HDR natif). */
     val videoRender: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.videoRender
-    fun setVideoRender(v: String) {
+    /**
+     * @param retryEffects true uniquement quand l'utilisateur choisit lui-meme
+     * le pipeline dans la feuille de reglages. Activer un effet (deband, HDR,
+     * amelioration) bascule aussi en « texture », mais cet appel automatique ne
+     * doit PAS lever le verrou pose apres un echec : sinon l'ecran noir
+     * reviendrait des la premiere case cochee.
+     */
+    fun setVideoRender(v: String, retryEffects: Boolean = false) {
         val mode = if (v == "surface") "surface" else "texture"
         prefs.setVideoRender(mode)
         if (mode == "surface") prefs.setUpscaleTarget(0)
+        else if (retryEffects) {
+            // Porte de sortie : sans elle le verrou serait definitif.
+            prefs.setGpuEffectsBlocked(false)
+        }
         rebuildEffects()
     }
 
