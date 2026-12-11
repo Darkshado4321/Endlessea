@@ -22,6 +22,26 @@ jobs:
       # L'image ubuntu-latest des runners GitHub inclut déjà l'Android SDK
       # (ANDROID_HOME prédéfini, platform-35 + build-tools) : rien à installer.
 
+      # Un shader casse ne fait PAS echouer la compilation Gradle : il n'est
+      # compile qu'a l'execution, sur l'appareil. C'est ainsi qu'un
+      # « Undeclared variable 'source' » a pu survivre plusieurs versions et
+      # desactiver tous les effets video. On valide donc les .glsl ici.
+      - name: Validate GLSL shaders
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
+          fail=0
+          for f in app/src/main/assets/shaders/*.glsl; do
+            case "$(basename "$f")" in
+              vertex_*) stage=vert ;;
+              *)        stage=frag ;;
+            esac
+            if ! out=$(glslangValidator -S "$stage" "$f" 2>&1); then
+              echo "::error file=$f::$out"
+              fail=1
+            fi
+          done
+          exit $fail
+
       - name: Grant Gradle wrapper permission
         run: chmod +x gradlew
 

@@ -298,5 +298,5 @@ void main() {
     if (abs(uBrightness) > 0.0001) {
         c += uBrightness;
     }
-    gl_FragColor = vec4(clamp(c, 0.0, 1.0), source.a);
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
