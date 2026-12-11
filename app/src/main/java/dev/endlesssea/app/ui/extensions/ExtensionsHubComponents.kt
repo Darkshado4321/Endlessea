@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.extensions
 
 import android.content.ClipboardManager
@@ -409,38 +411,121 @@ internal fun ExtensionSettingsDialog(
     editing: dev.endlesssea.app.ui.settings.ExtSettingsUi,
     viewModel: ExtensionsViewModel,
 ) {
+    // Refonte. L'ancienne version avait trois defauts concrets :
+    //  - aucun defilement : au-dela de quelques reglages, les derniers
+    //    etaient hors de l'ecran et inatteignables ;
+    //  - les choix d'une liste etaient poses dans une Row sans defilement,
+    //    donc les options nombreuses sortaient de l'ecran ;
+    //  - chaque champ de texte exigeait son propre « Enregistrer », et
+    //    fermer la boite perdait les saisies sans prevenir.
+    val scroll = rememberScrollState()
+    var dirty by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val hasPending = dirty.any { (key, value) ->
+        editing.entries.firstOrNull { it.key == key }?.value != value
+    }
+
+    fun commitAll() {
+        dirty.forEach { (key, value) ->
+            if (editing.entries.firstOrNull { it.key == key }?.value != value) {
+                viewModel.saveExtSetting(editing.pkg, key, value)
+            }
+        }
+        dirty = emptyMap()
+    }
+
     AlertDialog(
         onDismissRequest = { viewModel.closeExtSettings() },
-        confirmButton = { TextButton(onClick = { viewModel.closeExtSettings() }) { Text(t("Fermer")) } },
-        title = { Text(t("Réglages") + " — " + editing.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = Modifier.testTag("ext_settings_dialog"),
+        confirmButton = {
+            TextButton(
+                onClick = { commitAll(); viewModel.closeExtSettings() },
+                modifier = Modifier.testTag("ext_settings_save"),
+            ) { Text(if (hasPending) t("Enregistrer et fermer") else t("Fermer")) }
+        },
+        dismissButton = if (hasPending) {
+            { TextButton(onClick = { viewModel.closeExtSettings() }) { Text(t("Abandonner")) } }
+        } else {
+            null
+        },
+        title = {
+            Column {
+                Text(editing.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    t("Réglages de l'extension"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (editing.entries.isEmpty()) {
+                Text(
+                    t("Cette extension ne propose aucun réglage."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return@AlertDialog
+            }
+            Column(
+                Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 editing.entries.forEach { entry ->
+                    val current = dirty[entry.key] ?: entry.value
                     when {
                         entry.type == ExtensionSetting.Type.SWITCH -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(t(entry.title), style = MaterialTheme.typography.bodyLarge)
-                                    entry.summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    entry.summary?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                Switch(checked = entry.value == "true", onCheckedChange = { viewModel.saveExtSetting(editing.pkg, entry.key, it.toString()) })
+                                Switch(
+                                    checked = current == "true",
+                                    onCheckedChange = {
+                                        viewModel.saveExtSetting(editing.pkg, entry.key, it.toString())
+                                    },
+                                )
                             }
                         }
+
                         entry.type == ExtensionSetting.Type.LIST && entry.options.isNotEmpty() -> {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(t(entry.title), style = MaterialTheme.typography.bodyLarge)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                entry.summary?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                // Les options passent a la ligne au lieu de
+                                // sortir de l'ecran.
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     entry.options.forEach { opt ->
-                                        StoreChip(opt, entry.value == opt) { viewModel.saveExtSetting(editing.pkg, entry.key, opt) }
+                                        StoreChip(opt, current == opt) {
+                                            viewModel.saveExtSetting(editing.pkg, entry.key, opt)
+                                        }
                                     }
                                 }
                             }
                         }
+
                         else -> {
-                            var text by remember(entry.key) { mutableStateOf(entry.value) }
                             OutlinedTextField(
-                                value = text,
-                                onValueChange = { text = it },
+                                value = current,
+                                onValueChange = { dirty = dirty + (entry.key to it) },
                                 label = { Text(t(entry.title), maxLines = 1, softWrap = false) },
                                 supportingText = entry.summary?.let { { Text(it) } },
                                 singleLine = true,
@@ -451,11 +536,6 @@ internal fun ExtensionSettingsDialog(
                                     VisualTransformation.None
                                 },
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { viewModel.saveExtSetting(editing.pkg, entry.key, text) }, enabled = text != entry.value) {
-                                    Text(t("Enregistrer"))
-                                }
-                            }
                         }
                     }
                 }
