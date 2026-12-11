@@ -36,4 +36,27 @@ class HlsSizeEstimator(client: OkHttpClient) {
         }
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { null }
+
+    /**
+     * Duree totale annoncee par la playlist, en secondes.
+     *
+     * [estimate] abandonne des qu'un seul segment echantillonne ne declare pas
+     * sa taille, ce que beaucoup de CDN font : l'appelant se retrouvait alors
+     * sans rien a afficher. La duree, elle, est toujours lisible dans la
+     * playlist, et suffit a produire une estimation a partir du debit.
+     * Renvoie null sur un direct (pas de fin de liste) ou en cas d'echec.
+     */
+    suspend fun playlistDurationSeconds(
+        url: String,
+        headers: Map<String, String>,
+        requestedHeight: Int,
+    ): Double? = try {
+        withTimeoutOrNull(12_000) {
+            val plan = gate.withPermit { engine.resolve(url, headers, requestedHeight) }
+            if (!plan.endList) return@withTimeoutOrNull null
+            val total = plan.segments.sumOf { it.durationSeconds ?: 0.0 }
+            total.takeIf { it > 1.0 }
+        }
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { null }
 }

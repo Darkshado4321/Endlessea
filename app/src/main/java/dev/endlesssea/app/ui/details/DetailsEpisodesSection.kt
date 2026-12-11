@@ -922,7 +922,15 @@ private fun roughSizeLabel(pixels: Int, durationMs: Long?): String? {
 private suspend fun probeLinkSize(link: VideoLink, durationMs: Long?): String? = sizeProbeGate.withPermit {
     when (downloadSourceKind(link.streamType.name, link.url)) {
         DownloadSourceKind.DIRECT -> EsNet.contentLength(link.url, link.headers)?.let { "${formatVideoSize(it)} annoncés" }
-        DownloadSourceKind.HLS -> hlsSizeEstimator.estimate(link.url, link.headers, link.quality.pixels)?.let { "≈ ${formatVideoSize(it.bytes)}" }
+        DownloadSourceKind.HLS ->
+            hlsSizeEstimator.estimate(link.url, link.headers, link.quality.pixels)
+                ?.let { "≈ ${formatVideoSize(it.bytes)}" }
+            // Beaucoup de CDN ne declarent pas la taille de leurs segments, et
+            // la mesure exacte abandonne alors completement. La duree reste
+            // lisible dans la playlist : on estime a partir d'elle plutot que
+            // de n'afficher aucune taille.
+                ?: hlsSizeEstimator.playlistDurationSeconds(link.url, link.headers, link.quality.pixels)
+                    ?.let { seconds -> roughSizeLabel(link.quality.pixels, (seconds * 1000).toLong()) }
         DownloadSourceKind.DASH -> {
             val xml = runCatching {
                 HttpClients.baseBuilder().build().newCall(Request.Builder().url(link.url).build())
