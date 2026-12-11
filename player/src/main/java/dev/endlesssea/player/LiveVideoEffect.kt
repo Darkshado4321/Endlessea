@@ -19,14 +19,37 @@ class LiveVideoEffect : GlEffect {
         return settings.getAndSet(bounded) != bounded
     }
     override fun toGlShaderProgram(context: Context, useHdr: Boolean) = object : BaseGlShaderProgram(useHdr, 1) {
-        private val program = GlProgram(context, "shaders/vertex_es2.glsl", "shaders/live_video_es2.glsl")
+        /**
+         * §12-12 : sur certains pilotes (realme / Android 12) le shader complet
+         * — 295 lignes, une trentaine d'uniformes — ne compile pas, et TOUS les
+         * effets tombaient d'un coup (ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED).
+         *
+         * On tente donc le shader complet, puis on se rabat sur une version
+         * minimale (couleur seule) qui compile partout. L'utilisateur garde
+         * luminosite, contraste, saturation, teinte et gamma au lieu de tout
+         * perdre. Le message d'erreur reel du pilote est journalise : sans lui,
+         * le diagnostic ne disait que « refuses par l'appareil ».
+         */
+        private var basicOnly = false
+        private val program = try {
+            GlProgram(context, "shaders/vertex_es2.glsl", "shaders/live_video_es2.glsl")
+        } catch (e: Throwable) {
+            dev.endlesssea.core.diag.EsLog.e(
+                "Player", "LiveVideoEffect", "shader complet refuse",
+                (e.message ?: e.javaClass.simpleName).take(400), recoverable = true,
+            )
+            basicOnly = true
+            GlProgram(context, "shaders/vertex_es2.glsl", "shaders/live_video_basic_es2.glsl")
+        }
         private var width = 1
         private var height = 1
         private var outWidth = 1
         private var outHeight = 1
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             width = inputWidth.coerceAtLeast(1); height = inputHeight.coerceAtLeast(1)
-            val out = upscaledOutputSize(width, height, settings.get().targetHeight)
+            // Le shader de repli ne sait pas agrandir : on garde la taille source.
+            val target = if (basicOnly) 0 else settings.get().targetHeight
+            val out = upscaledOutputSize(width, height, target)
             outWidth = out.width; outHeight = out.height
             return Size(outWidth, outHeight)
         }
@@ -36,6 +59,24 @@ class LiveVideoEffect : GlEffect {
                 val scaleRatio = (outHeight.toFloat() / height.toFloat()).coerceAtLeast(1f)
                 program.use()
                 program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+                if (basicOnly) {
+                    // Le shader de repli ne declare que ces six uniformes.
+                    program.setFloatUniform("uBrightness", s.brightness)
+                    program.setFloatUniform("uSaturation", s.saturation)
+                    program.setFloatUniform("uHue", s.hue * .017453292f)
+                    program.setFloatUniform("uContrast", s.contrast)
+                    program.setFloatUniform("uGamma", s.gamma)
+                    program.setFloatUniform("uTemperature", s.temperature)
+                    program.setBufferAttribute(
+                        "aFramePosition",
+                        GlUtil.getNormalizedCoordinateBounds(),
+                        GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,
+                    )
+                    program.bindAttributesAndUniforms()
+                    android.opengl.GLES20.glDrawArrays(android.opengl.GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    GlUtil.checkGlError()
+                    return
+                }
                 program.setFloatUniform("uTexelW", 1f / width)
                 program.setFloatUniform("uTexelH", 1f / height)
                 program.setFloatUniform("uInputW", width.toFloat())

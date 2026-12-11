@@ -1,5 +1,12 @@
 #version 100
+// La precision haute n'est pas garantie en fragment shader ES 2.0 : certains
+// pilotes refusent de compiler sur ce seul mot-cle. On la demande donc sous
+// condition, au lieu de l'imposer.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 uniform sampler2D uTexSampler;
 uniform float uTexelW, uTexelH, uInputW, uInputH, uOutputW, uOutputH, uScaleRatio;
 uniform float uBrightness, uSaturation, uHue;

@@ -493,10 +493,21 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * VIDEO_EFFECTS_FALLBACK en neuf secondes, suivis de ERROR_CODE_TIMEOUT).
      * Il est donc persiste ici.
      */
-    private val _gpuEffectsBlocked = MutableStateFlow(p.getBoolean("gpu_effects_blocked", false))
+    private val _gpuEffectsBlocked = MutableStateFlow(
+        // Le verrou n'est valable que pour la version qui l'a pose : chaque
+        // mise a jour peut apporter un shader ou un repli qui change la donne.
+        // Sans cette peremption, un appareil verrouille une fois ne reverrait
+        // plus jamais le moindre effet, meme corrige.
+        p.getBoolean("gpu_effects_blocked", false) &&
+            p.getInt("gpu_effects_blocked_build", -1) == dev.endlesssea.app.BuildConfig.VERSION_CODE,
+    )
     val gpuEffectsBlocked: StateFlow<Boolean> = _gpuEffectsBlocked
     fun setGpuEffectsBlocked(v: Boolean) {
-        p.edit().putBoolean("gpu_effects_blocked", v).apply(); _gpuEffectsBlocked.value = v
+        p.edit()
+            .putBoolean("gpu_effects_blocked", v)
+            .putInt("gpu_effects_blocked_build", dev.endlesssea.app.BuildConfig.VERSION_CODE)
+            .apply()
+        _gpuEffectsBlocked.value = v
     }
 
     /** §orientation-lecteur : "video" (adapte selon la vidéo), "auto" (capteur libre), "landscape" (paysage) ou "portrait". */
