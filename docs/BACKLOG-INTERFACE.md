@@ -15,6 +15,8 @@ qu'il soit directement actionnable.
 | 10 | Extension dans « Regarder » | — | le bandeau quitte l'onglet, où il repoussait la liste des épisodes |
 | 13 | Choisir la liste à l'ajout, façon Aniyomi | « Ajouter à ma liste » rangeait le titre d'office dans une catégorie déduite de son type, sans jamais demander | boîte **« Définir la catégorie »** : cases à cocher sur **vos propres catégories** (ANIME, MOVIES, Weekly, Completed…), plusieurs possibles pour un même titre, « Modifier » en crée une sans quitter la boîte. Commit `c0aa45a` |
 | 6 | Castings visibles mais non cliquables | — ; au passage `DetailsMetadataSections` s'est révélé être **du code mort**, le vrai affichage se faisait dans l'onglet extras | une tuile ouvre une feuille : photo, nom original, doubleur, description, et **« Apparaît dans »** — les autres œuvres du personnage, chacune renvoyant vers une recherche dans vos extensions. Données AniList, sans compte ni clé. Homonymes départagés par l'œuvre d'origine. Commit `19f83b7` |
+| 5 | L'estimation de taille échoue parfois | la mesure HLS échantillonne des segments et interroge leur taille ; **il suffisait d'un seul segment sans `Content-Length`** — courant chez les CDN — pour que tout le calcul renonce et affiche « Taille non annoncée » | la durée, elle, est toujours lisible dans la playlist : `playlistDurationSeconds()` sert de repli pour estimer à partir du débit. Commit `144d375` |
+| 12 | Réglages d'extension : interface rejetée + bugs | trois défauts réels trouvés : **aucun défilement** (au-delà de quelques réglages les derniers étaient inatteignables), **options de liste dans une `Row` sans défilement** (elles sortaient de l'écran), **une sauvegarde par champ** et fermeture silencieuse perdant les saisies | boîte qui défile, options qui passent à la ligne, suivi des saisies, « Enregistrer et fermer » / « Abandonner », en-tête sur deux lignes, cas « aucun réglage » explicite. Commit `1b83af9` |
 | 8 | Recherche sans « Trending now » | — | section **« Tendances »** (AniList) au-dessus de l'historique quand la recherche est vide ; échec silencieux. Commit `19f83b7` |
 | 7 | En-tête du parcours d'extension, façon AnymeX | barre de titre + grosse carte de recherche mangeaient la moitié de l'écran avant la première affiche | pastille de retour ronde + gélule de recherche au nom de l'extension. Les puces suivent **les vraies catégories de l'extension**, pas une liste figée. Filtres, actualiser et réglages rejoignent la rangée. Commit `c0aa45a` |
 
@@ -22,14 +24,11 @@ qu'il soit directement actionnable.
 
 | # | Demande | Fichiers | Difficulté | Note |
 |---|---------|----------|-----------|------|
-| 5 | L'estimation de taille échoue parfois | `details/DetailsEpisodesSection.kt`, `downloader/` | moyenne | vient sans doute d'un `Content-Length` absent sur HLS — à mesurer par segments |
-| 6 | Bugs dans les paramètres d'extension | `extensions/ExtensionsScreen.kt` (992 l.), `ExtensionsViewModel.kt` (852 l.) | moyenne | **à préciser** : lesquels ? |
 
 ## À faire — interface (priorité moyenne)
 
 | # | Demande | Fichiers | Difficulté |
 |---|---------|----------|-----------|
-| 9 | Refonte de l'écran des paramètres d'extension | `extensions/ExtensionsScreen.kt` | élevée |
 | 12 | Améliorer la feuille de paramètres de la fiche | `details/DetailsParamsSheet.kt` | moyenne |
 
 ## À faire — fonctionnalités
@@ -44,15 +43,14 @@ Relevées sur AnymeX, Dartotsu, Zangetsu et Aniyomi — à trier, pas à tout pr
 
 **Qui apporterait le plus ici :**
 
-- **AniSkip** — sauter générique de début, de fin et résumé, par horodatage
-  communautaire. C'est la fonction la plus citée par les utilisateurs d'AnymeX.
-- **Catégories de bibliothèque** (Aniyomi) — exactement la demande n° 14.
-- **Agenda des sorties + notification de nouvel épisode** (Dartotsu) — un
-  écran Agenda existe déjà (`explore/AgendaScreen.kt`), les notifications non.
+- ~~**AniSkip**~~ — **déjà présent** (`PlayerViewModel`, chaîne TheIntroDB →
+  IntroDB → AniSkip). Vérifié, rien à faire.
+- ~~**Agenda + notifications de sortie**~~ — **déjà présent** aussi
+  (`explore/AgendaScreen.kt` et `airing/AiringAlerts.kt`).
 - **Synchronisation multi-service** : AniList, MAL, Simkl, Kitsu. Un écran de
   suivi existe (`details/DetailsTrackerSheet.kt`) — à vérifier.
 - **Recommandations et « ordre de visionnage »** (Chiaki, dans AnymeX).
-- **Génériques AnimeThemes** — écouter l'opening depuis la fiche.
+- ~~**Génériques AnimeThemes**~~ — **déjà présent** (`downloads/ExtraFiles.kt`).
 - **Thèmes personnalisables, effet verre dépoli, styles de carte** (Dartotsu) —
   en partie déjà présent.
 - **Mode TV avec interface télécommande** (Zangetsu) — gros chantier.
@@ -68,7 +66,9 @@ le compteur d'usage par hôte, l'écran Diagnostics, le repli inter-extensions.
 1. ~~Défauts rapides~~ — **fait**, compilation CI validée sur `a7cab67`
 2. ~~Choix de la liste à l'ajout~~ et ~~en-tête d'extension~~ — **fait**, CI validée sur `c0aa45a`
 3. ~~Écran de casting~~ et ~~tendances dans la recherche~~ — **fait**, CI validée sur `19f83b7`
-4. Réglages d'extension (n° 9) et réglages de la fiche (n° 12)
+4. ~~Réglages d'extension~~ et ~~estimation de taille~~ — **fait**, CI validée
+   sur `144d375` et `1b83af9`
+5. Réglages de la fiche (n° 11) — **dernier point ouvert de la liste initiale**
 5. Estimation de taille (n° 5) et bugs des réglages d'extension (n° 6)
 6. AniSkip, notifications d'épisode
 7. En fond : le portage des extensions restantes
