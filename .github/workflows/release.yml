@@ -46,6 +46,7 @@ jobs:
           :extensions-loader:testDebugUnitTest
           :app:testDebugUnitTest
           :app:assembleDebug
+          :app:assembleRelease
           --no-daemon
 
       - name: Prepare release assets
@@ -55,7 +56,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           cp "$APK" "endless-sea-${VERSION}-debug.apk"
-          sha256sum "endless-sea-${VERSION}-debug.apk" > SHA256SUMS.txt
+          # L'APK de version est celui a installer : meme clef que la precedente
+          # et meme identifiant d'application, donc la mise a jour se pose par
+          # dessus. Le debug porte le suffixe .debug et s'installe a cote.
+          REL="app/build/outputs/apk/release/app-release.apk"
+          test -s "$REL"
+          cp "$REL" "endless-sea-${VERSION}.apk"
+          sha256sum "endless-sea-${VERSION}.apk" "endless-sea-${VERSION}-debug.apk" > SHA256SUMS.txt
 
       - name: Create GitHub release
         env:
@@ -71,5 +78,6 @@ jobs:
             --title "$TITLE" \
             --notes-file "$NOTES" \
             --verify-tag \
+            "endless-sea-${VERSION}.apk" \
             "endless-sea-${VERSION}-debug.apk" \
             SHA256SUMS.txt
