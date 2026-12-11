@@ -1,8 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.details
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +38,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.GlassCard
 
 /**
  * « Paramètres de la fiche » fusionné :
@@ -62,7 +63,15 @@ internal fun DetailsParamsSheet(
     var skipPref by remember { mutableStateOf(viewModel.titleChoice("skip").orEmpty()) }
     var megaPref by remember { mutableStateOf(viewModel.titleChoice("mega").orEmpty()) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // La feuille empruntait GlassCard et les couleurs par defaut de Material,
+    // alors que la fiche est batie sur FrostedDetailCard et DetailsGlassPalette :
+    // d'ou l'impression de deux applications differentes. On reprend ici la
+    // langue visuelle de la fiche.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DetailsGlassPalette.FloatingBarBg,
+        contentColor = DetailsGlassPalette.SoftText,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -76,28 +85,32 @@ internal fun DetailsParamsSheet(
                 t("Paramètres de la fiche"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = androidx.compose.ui.graphics.Color.White,
                 modifier = Modifier.testTag("details_params_sheet_title"),
             )
 
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(t("Lecture privée"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             t("Ne pas enregistrer la progression ni synchroniser les trackers"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = DetailsGlassPalette.MutedText,
                         )
                     }
                     Switch(checked = privateOn, onCheckedChange = { viewModel.setPrivatePlayback(it) })
                 }
             }
 
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(t("Lecture propre à ce titre"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(t("Langue audio favorite"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Les puces etaient dans un defilement horizontal : les
+                    // dernieres (« Multi », « 480p ») etaient coupees au bord de
+                    // l'ecran. Elles passent maintenant a la ligne.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("" to "Défaut", "vostfr" to "VOSTFR", "vf" to "VF", "multi" to "Multi", "vo" to "VO").forEach { (id, label) ->
                             FilterChip(
                                 selected = audioPref.equals(id, true),
@@ -107,7 +120,7 @@ internal fun DetailsParamsSheet(
                         }
                     }
                     Text(t("Qualité vidéo favorite"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("" to "Auto", "1080p" to "1080p", "720p" to "720p", "480p" to "480p").forEach { (id, label) ->
                             FilterChip(
                                 selected = qualityPref.equals(id, true),
@@ -124,7 +137,12 @@ internal fun DetailsParamsSheet(
                                 skipPref = clean
                                 viewModel.setTitleChoice("skip", clean.ifBlank { null })
                             },
-                            label = { Text(t("Saut (s)")) },
+                            // Libelles courts et places au-dessus : « MegaSkip (s) »
+                            // passait sur deux lignes et les deux champs
+                            // n'avaient plus la meme hauteur.
+                            label = { Text(t("Saut"), maxLines = 1, softWrap = false) },
+                            suffix = { Text("s") },
+                            placeholder = { Text(t("défaut")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -135,7 +153,9 @@ internal fun DetailsParamsSheet(
                                 megaPref = clean
                                 viewModel.setTitleChoice("mega", clean.ifBlank { null })
                             },
-                            label = { Text(t("MegaSkip (s)")) },
+                            label = { Text(t("Mégasaut"), maxLines = 1, softWrap = false) },
+                            suffix = { Text("s") },
+                            placeholder = { Text(t("défaut")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -143,7 +163,7 @@ internal fun DetailsParamsSheet(
                 }
             }
 
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t("Titre & affiche personnalisés"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
@@ -171,7 +191,7 @@ internal fun DetailsParamsSheet(
                 }
             }
 
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(t("Outils rapides"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

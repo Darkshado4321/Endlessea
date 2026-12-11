@@ -1,9 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.details
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +53,6 @@ import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.tracking.TrackerRegistry
 import dev.endlesssea.app.tracking.TrackerSearchHit
-import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.tracking.EpisodeMatchingControls
 import dev.endlesssea.app.ui.tracking.TrackerProgressEditor
 
@@ -154,7 +156,14 @@ internal fun DetailsTrackerSheet(
         )
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Meme remise au style que « Parametres de la fiche » : la feuille
+    // empruntait GlassCard et les couleurs par defaut, pas la langue visuelle
+    // de la fiche.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DetailsGlassPalette.FloatingBarBg,
+        contentColor = DetailsGlassPalette.SoftText,
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -164,10 +173,16 @@ internal fun DetailsTrackerSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(t("Suivi & Trackers"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                t("Suivi & Trackers"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = androidx.compose.ui.graphics.Color.White,
+            )
 
             if (state.inLibrary) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Les statuts etaient coupes au bord de l'ecran.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("WISHLIST", "WATCHING", "COMPLETED", "DROPPED").forEach { st ->
                         FilterChip(
                             selected = state.libraryStatus == st,
@@ -178,7 +193,7 @@ internal fun DetailsTrackerSheet(
                 }
             }
 
-            GlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (changeTracker) {
                         TextButton(onClick = { changeTracker = false }) { Text(t("Annuler le changement")) }
@@ -227,7 +242,7 @@ internal fun DetailsTrackerSheet(
                                 Text(
                                     t("Note") + if (currentScore > 0) " ($currentScore/10)" else "",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = DetailsGlassPalette.MutedText,
                                     modifier = Modifier.padding(end = 4.dp),
                                 )
                                 (1..10).forEach { score ->
@@ -270,7 +285,7 @@ internal fun DetailsTrackerSheet(
                             }
                             val remoteServices = services.filter { it != "LOCAL" }
                             if (remoteServices.isNotEmpty()) {
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     remoteServices.sortedBy { if (it == preferredTracker) 0 else 1 }.forEach { id ->
                                         FilterChip(
                                             selected = search.service == id,
@@ -305,7 +320,7 @@ internal fun DetailsTrackerSheet(
                                             Text(
                                                 listOfNotNull(hit.year?.toString(), hit.totalEpisodes?.takeIf { it > 0 }?.let { "Ép. $it" }).joinToString(" · "),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = DetailsGlassPalette.MutedText,
                                             )
                                         }
                                         IconButton(onClick = { seasonNumber = (matchSeason ?: 1).toString(); seasonLang = ""; seasonTarget = hit }) {
