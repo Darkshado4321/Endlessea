@@ -42,7 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.people.CharacterProfile
-import dev.endlesssea.app.ui.components.SafeAsyncImage
+import dev.endlesssea.app.SafeAsyncImage
 
 /**
  * Fiche d'un personnage, ouverte en touchant un casting.
