@@ -423,6 +423,7 @@ internal fun DetailsExtrasTabContent(
     onDownloadThemes: () -> Unit,
     onPlayDeviceFile: (DeviceFileUi) -> Unit,
     onDeleteDeviceFile: (DeviceFileUi) -> Unit,
+    onOpenCharacter: (CharacterCredit) -> Unit = {},
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -460,7 +461,9 @@ internal fun DetailsExtrasTabContent(
                 Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(characters) { credit -> FrostedCharacterTile(credit) }
+                    items(characters) { credit ->
+                        FrostedCharacterTile(credit, onClick = { onOpenCharacter(credit) })
+                    }
                 }
             }
         }
@@ -646,11 +649,14 @@ private fun WavyProgressLine(progress: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FrostedCharacterTile(credit: CharacterCredit) {
+private fun FrostedCharacterTile(credit: CharacterCredit, onClick: () -> Unit) {
+    // Les castings etaient inertes : ils ouvrent desormais une fiche.
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = DetailsGlassPalette.InnerCardBg,
         border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+        modifier = Modifier.testTag("character_tile"),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))) {

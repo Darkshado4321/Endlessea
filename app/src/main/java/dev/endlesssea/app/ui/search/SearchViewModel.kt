@@ -4,6 +4,8 @@ import dev.endlesssea.app.ui.common.safeLaunch
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.endlesssea.core.util.FileNames
 import dev.endlesssea.data.db.SearchHistoryDao
@@ -80,6 +82,50 @@ class SearchViewModel @Inject constructor(
     }
     fun setResultsOnly(v: Boolean) = prefs.setSearchResultsOnly(v)
 
+    // --- Tendances (modele AnymeX) ------------------------------------------
+    // L'ecran de recherche vide n'offrait que l'historique. AniList fournit les
+    // titres en vogue sans compte ni cle ; un echec reste silencieux, la
+    // section disparait simplement.
+    private val _trending = MutableStateFlow<List<String>>(emptyList())
+    val trending: StateFlow<List<String>> = _trending
+
+    private fun loadTrending() {
+        viewModelScope.launch {
+            val titles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val query = """
+                        query { Page(perPage: 12) { media(sort: TRENDING_DESC, type: ANIME) {
+                            title { romaji english }
+                        } } }
+                    """.trimIndent()
+                    val payload = org.json.JSONObject().put("query", query).toString()
+                    val request = okhttp3.Request.Builder()
+                        .url("https://graphql.anilist.co")
+                        .post(payload.toRequestBody("application/json".toMediaType()))
+                        .header("Accept", "application/json")
+                        .build()
+                    val body = http.newCall(request).execute().use { r ->
+                        if (!r.isSuccessful) error("AniList indisponible")
+                        r.body?.string().orEmpty()
+                    }
+                    val arr = org.json.JSONObject(body)
+                        .optJSONObject("data")?.optJSONObject("Page")?.optJSONArray("media")
+                    buildList {
+                        for (i in 0 until (arr?.length() ?: 0)) {
+                            val t = arr?.optJSONObject(i)?.optJSONObject("title")
+                            val label = listOfNotNull(
+                                t?.optString("english")?.takeIf { it.isNotBlank() && it != "null" },
+                                t?.optString("romaji")?.takeIf { it.isNotBlank() && it != "null" },
+                            ).firstOrNull()
+                            if (label != null) add(label)
+                        }
+                    }.distinct()
+                }.getOrDefault(emptyList())
+            }
+            _trending.value = titles
+        }
+    }
+
     private val queryFlow = MutableStateFlow("")
     /** Filtres actifs (type + langue) — transmis aux extensions via FilterSet. */
     private val filtersFlow = MutableStateFlow(dev.endlesssea.extensions.api.model.FilterSet())
@@ -87,6 +133,7 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> = _uiState
 
     init {
+        loadTrending()
         safeLaunch {
             val loaded = runCatching {
                 val extensions = registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)

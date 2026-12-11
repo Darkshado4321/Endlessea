@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.search
 
 import androidx.compose.foundation.clickable
@@ -325,6 +327,41 @@ fun SearchScreen(
         if (state.loading) {
             if (state.results.isEmpty()) dev.endlesssea.app.ui.components.CatalogLoadingSkeleton()
             else dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.padding(8.dp))
+        }
+
+        // Tendances : l'ecran vide n'offrait que l'historique.
+        val trending by viewModel.trending.collectAsState()
+        if (state.query.isBlank() && trending.isNotEmpty()) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+                    .testTag("search_trending_card"),
+                cornerRadius = 20.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    t("Tendances"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    trending.forEach { title ->
+                        androidx.compose.material3.SuggestionChip(
+                            onClick = {
+                                viewModel.onQueryChange(title)
+                                keyboard?.hide()
+                            },
+                            label = { Text(title, maxLines = 1) },
+                            modifier = Modifier.testTag("search_trending_chip"),
+                        )
+                    }
+                }
+            }
         }
 
         if (state.query.isBlank() && history.isNotEmpty()) {

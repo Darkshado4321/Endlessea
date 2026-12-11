@@ -323,6 +323,7 @@ fun DetailsScreen(
                                     onDownloadThemes = viewModel::enqueueThemeSongs,
                                     onPlayDeviceFile = { f -> viewModel.playDeviceFile(f, launchPlayer()) },
                                     onDeleteDeviceFile = { f -> deleteCandidate = f },
+                                    onOpenCharacter = viewModel::openCharacter,
                                 )
                             }
                         }
@@ -498,6 +499,18 @@ fun DetailsScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 88.dp),
+        )
+    }
+
+    val characterProfile by viewModel.characterProfile.collectAsState()
+    characterProfile?.let { profile ->
+        CharacterSheet(
+            profile = profile,
+            onDismiss = viewModel::closeCharacter,
+            onOpenTitle = { title ->
+                viewModel.closeCharacter()
+                onSearchRelated(title)
+            },
         )
     }
 

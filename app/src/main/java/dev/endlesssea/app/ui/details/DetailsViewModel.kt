@@ -640,6 +640,36 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(libraryStatus = status)
     }
 
+    // --- Fiche de personnage (modele AnymeX) --------------------------------
+
+    private val characterLookup = dev.endlesssea.app.people.CharacterLookup(http)
+    private val _characterProfile =
+        kotlinx.coroutines.flow.MutableStateFlow<dev.endlesssea.app.people.CharacterProfile?>(null)
+    val characterProfile: kotlinx.coroutines.flow.StateFlow<dev.endlesssea.app.people.CharacterProfile?> =
+        _characterProfile
+
+    /** Ouvre la fiche d'un personnage du casting et va chercher ses details. */
+    fun openCharacter(credit: dev.endlesssea.extensions.api.model.CharacterCredit) {
+        // On affiche tout de suite ce que la fiche connait deja, puis on
+        // complete : l'utilisateur ne reste pas devant une feuille vide.
+        _characterProfile.value = dev.endlesssea.app.people.CharacterProfile(
+            name = credit.name,
+            imageUrl = credit.imageUrl,
+            voiceActor = credit.voiceActor,
+            loading = true,
+        )
+        safeLaunch {
+            val full = characterLookup.profile(credit.name, _uiState.value.details?.title)
+            _characterProfile.value = full.copy(
+                imageUrl = full.imageUrl ?: credit.imageUrl,
+                voiceActor = credit.voiceActor ?: full.voiceActor,
+                loading = false,
+            )
+        }
+    }
+
+    fun closeCharacter() { _characterProfile.value = null }
+
     // --- Categories de bibliotheque (modele Aniyomi) ------------------------
 
     /** Categories personnelles disponibles pour ranger un titre. */
