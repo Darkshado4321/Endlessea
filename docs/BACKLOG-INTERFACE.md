@@ -13,6 +13,8 @@ qu'il soit directement actionnable.
 | 4 | L'animation d'actualisation de l'accueil est ratée | l'indicateur suivait `state.loading`, vrai aussi pour les chargements de fond et au premier affichage : il surgissait sans geste et se figeait sur la barre du haut | ne répond plus qu'à un tirage, et se place sous la barre d'état |
 | 9 | Onglet « Plus » sans intérêt | — | supprimé, son contenu passe à la suite d'Info |
 | 10 | Extension dans « Regarder » | — | le bandeau quitte l'onglet, où il repoussait la liste des épisodes |
+| 13 | Choisir la liste à l'ajout, façon Aniyomi | « Ajouter à ma liste » rangeait le titre d'office dans une catégorie déduite de son type, sans jamais demander | boîte **« Définir la catégorie »** : cases à cocher sur **vos propres catégories** (ANIME, MOVIES, Weekly, Completed…), plusieurs possibles pour un même titre, « Modifier » en crée une sans quitter la boîte. Commit `c0aa45a` |
+| 7 | En-tête du parcours d'extension, façon AnymeX | barre de titre + grosse carte de recherche mangeaient la moitié de l'écran avant la première affiche | pastille de retour ronde + gélule de recherche au nom de l'extension. Les puces suivent **les vraies catégories de l'extension**, pas une liste figée. Filtres, actualiser et réglages rejoignent la rangée. Commit `c0aa45a` |
 
 ## À faire — défauts (priorité haute)
 
@@ -25,7 +27,6 @@ qu'il soit directement actionnable.
 
 | # | Demande | Fichiers | Difficulté |
 |---|---------|----------|-----------|
-| 7 | Refonte du parcours d'une extension (grille, filtres, en-tête) | `explore/CalmExploreScreen.kt`, `ExploreHubContent.kt` | élevée |
 | 8 | Refonte de la recherche sur le modèle envoyé | `search/SearchScreen.kt`, `SearchDiscoverySection.kt` | élevée |
 | 9 | Refonte de l'écran des paramètres d'extension | `extensions/ExtensionsScreen.kt` | élevée |
 | 12 | Améliorer la feuille de paramètres de la fiche | `details/DetailsParamsSheet.kt` | moyenne |
@@ -35,7 +36,6 @@ qu'il soit directement actionnable.
 | # | Demande | Dépendance | Difficulté |
 |---|---------|-----------|-----------|
 | 13 | Écran de casting : voir les personnages, entrer dessus, filmographie | `CharacterCredit` existe déjà (AniList le remplit pour Anime-Sama) ; écran à créer | moyenne |
-| 14 | Choisir la liste à l'ajout, façon Aniyomi (catégories de bibliothèque) | `library/LibraryViewModel.kt`, base de données | moyenne |
 | 15 | Porter les 23 extensions restantes en script | `tools/extensions-js/` | longue haleine |
 
 ## Idées tirées des applications citées
@@ -68,9 +68,9 @@ le compteur d'usage par hôte, l'écran Diagnostics, le repli inter-extensions.
 ## Ordre proposé
 
 1. ~~Défauts rapides~~ — **fait**, compilation CI validée sur `a7cab67`
-2. Choix de la liste à l'ajout, façon Aniyomi (n° 14)
+2. ~~Choix de la liste à l'ajout~~ et ~~en-tête d'extension~~ — **fait**, CI validée sur `c0aa45a`
 3. Écran de casting cliquable, façon AnymeX (n° 13)
-4. Refontes d'interface sur le modèle AnymeX (n° 7, 8, 9) — une par une
+4. Recherche (n° 8) et réglages d'extension (n° 9) sur le modèle AnymeX
 5. Estimation de taille (n° 5) et bugs des réglages d'extension (n° 6)
 6. AniSkip, notifications d'épisode
 7. En fond : le portage des extensions restantes
