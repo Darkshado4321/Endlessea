@@ -217,6 +217,23 @@ class EsPlayer(
     private var effectsArmedAtMs = 0L
     private var framesSeenSinceEffects = false
     private var effectsFallbackDone = false
+
+    /**
+     * §ecran-noir : vrai des que CET appareil a prouve qu'il ne sait pas faire
+     * tourner la chaine d'effets (ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED, ou
+     * aucune image produite). Tant que ce drapeau est leve, toute demande
+     * d'activation est ignoree.
+     *
+     * Sans lui, le moindre changement de reglage rappelait
+     * `configureVideoEffects(true, ...)`, qui remettait `effectsFallbackDone`
+     * a false et rearmait la chaine GL defaillante : l'image repassait au noir
+     * et il fallait remettre le reglage d'origine pour retrouver la lecture.
+     */
+    @Volatile
+    private var effectsRefusedByDevice = false
+
+    /** Signale a l'interface que les effets sont hors service pour cette session. */
+    val effectsUnavailable: Boolean get() = effectsRefusedByDevice
     private val effectsWatchdog = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Delai laisse a la chaine GL pour produire sa premiere image. */
@@ -236,13 +253,18 @@ class EsPlayer(
     private fun dropVideoEffects(reason: String) {
         if (!videoEffectsEnabled || effectsFallbackDone) return
         effectsFallbackDone = true
+        effectsRefusedByDevice = true
         videoEffectsEnabled = false
         val pos = player.currentPosition.coerceAtLeast(0L)
         runCatching { player.setVideoEffects(emptyList()) }
         _stats.value = _stats.value.copy(gpuEffectsActive = false)
         runCatching {
+            // On memorise l'intention de lecture : `prepare()` seul laissait
+            // parfois l'utilisateur devant une image figee.
+            val wasPlaying = player.playWhenReady
             player.prepare()
             if (player.isCurrentMediaItemSeekable) player.seekTo(pos)
+            player.playWhenReady = wasPlaying
         }
         dev.endlesssea.core.diag.EsLog.e(
             "Player", "EsPlayer", "VIDEO_EFFECTS_FALLBACK", reason, recoverable = true,
@@ -884,24 +906,28 @@ class EsPlayer(
 
     /** Atomically updates effect uniforms, target output resolution, and whether the GL chain is attached. */
     fun configureVideoEffects(enabled: Boolean, settings: LiveVideoSettings) {
+        // §ecran-noir : cet appareil a deja refuse la chaine GL. On applique
+        // les reglages sans elle plutot que de renvoyer l'image au noir.
+        val effectsOn = enabled && !effectsRefusedByDevice
         val bounded = settings.bounded()
         val target = bounded.targetHeight
         val targetChanged = target != appliedTargetHeight
-        val enabledChanged = videoEffectsEnabled != enabled
+        val enabledChanged = videoEffectsEnabled != effectsOn
         if (targetChanged) {
             appliedTargetHeight = target
             liveVideoEffect = LiveVideoEffect()
         }
         val uniformsChanged = liveVideoEffect.update(bounded)
-        if (enabledChanged || (enabled && targetChanged)) {
-            videoEffectsEnabled = enabled
-            runCatching { player.setVideoEffects(if (enabled) listOf(liveVideoEffect) else emptyList()) }
+        if (enabledChanged || (effectsOn && targetChanged)) {
+            videoEffectsEnabled = effectsOn
+            runCatching { player.setVideoEffects(if (effectsOn) listOf(liveVideoEffect) else emptyList()) }
             // Arme le filet : si aucune image n'arrive, on retirera les effets.
             effectsWatchdog.removeCallbacksAndMessages(null)
-            if (enabled) {
+            if (effectsOn) {
                 effectsArmedAtMs = android.os.SystemClock.elapsedRealtime()
                 framesSeenSinceEffects = false
-                effectsFallbackDone = false
+                // `effectsFallbackDone` n'est PAS remis a false ici : c'est ce
+                // qui rearmait une chaine GL deja reconnue defaillante.
                 watchdogRetries = 0
                 effectsWatchdog.postDelayed({ checkEffectsProducedFrames() }, EFFECTS_WATCHDOG_MS + 250L)
             } else {
@@ -917,7 +943,7 @@ class EsPlayer(
         }
         _stats.value = _stats.value.copy(
             upscaleHeight = target,
-            gpuEffectsActive = enabled,
+            gpuEffectsActive = effectsOn,
         )
     }
 

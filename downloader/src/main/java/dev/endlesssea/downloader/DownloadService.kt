@@ -36,6 +36,8 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceAlive = true
+        starting.set(false)
         attachEngineIfNeeded()
         createChannels()
         val foreground = runCatching {
@@ -49,9 +51,11 @@ class DownloadService : Service() {
             return
         }
         scope.launch {
-            engine?.progress?.collectLatest { p ->
-                if (p.status == DownloadStatus.DOWNLOADING && p.taskId.isNotBlank()) {
-                    notifyProgress(p)
+            runCatching {
+                engine?.progress?.collectLatest { p ->
+                    if (p.status == DownloadStatus.DOWNLOADING && p.taskId.isNotBlank()) {
+                        runCatching { notifyProgress(p) }
+                    }
                 }
             }
         }
@@ -76,8 +80,10 @@ class DownloadService : Service() {
         }
         scope.launch {
             engine?.notifications?.collectLatest { n ->
-                val nm = getSystemService(NotificationManager::class.java)
-                nm.notify(n.taskId.hashCode(), resultNotification(n))
+                runCatching {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(n.taskId.hashCode(), resultNotification(n))
+                }
             }
         }
     }
@@ -97,6 +103,8 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        serviceAlive = false
+        starting.set(false)
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
@@ -133,8 +141,20 @@ class DownloadService : Service() {
             .setOngoing(true)
             .build()
 
+    private var lastNotifyMs = 0L
+    private var lastNotifyPct = -1
+
     private fun notifyProgress(p: dev.endlesssea.core.model.DownloadProgress) {
         val pct = (p.fraction * 100).toInt()
+        // §plantage-2.0.9 : le moteur emet une progression par segment et par
+        // partie. Sans ce frein, `NotificationManager.notify` etait appele
+        // des centaines de fois par seconde, ce qui sature le system_server
+        // (meme cause racine que la DeadSystemException ci-dessus).
+        val now = System.currentTimeMillis()
+        if (pct == lastNotifyPct && now - lastNotifyMs < NOTIFY_MIN_INTERVAL_MS) return
+        if (now - lastNotifyMs < NOTIFY_FLOOR_MS) return
+        lastNotifyMs = now
+        lastNotifyPct = pct
         val n = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Téléchargement en cours")
@@ -144,7 +164,7 @@ class DownloadService : Service() {
             .addAction(0, "Pause", actionIntent(ACTION_PAUSE, p.taskId))
             .addAction(0, "Annuler", actionIntent(ACTION_CANCEL, p.taskId))
             .build()
-        getSystemService(NotificationManager::class.java).notify(ONGOING_ID, n)
+        runCatching { getSystemService(NotificationManager::class.java).notify(ONGOING_ID, n) }
     }
 
     private fun progressText(p: dev.endlesssea.core.model.DownloadProgress, pct: Int): String {
@@ -186,12 +206,65 @@ class DownloadService : Service() {
         /** §service : délai sans aucune tâche avant d'arrêter le service. */
         const val IDLE_STOP_MS = 45_000L
 
+        /** Progression : une notification au plus toutes les 900 ms a pourcentage egal. */
+        const val NOTIFY_MIN_INTERVAL_MS = 900L
+
+        /** Plancher absolu entre deux notifications, meme si le pourcentage change. */
+        const val NOTIFY_FLOOR_MS = 350L
+
+        /**
+         * §plantage-2.0.9 : `ensureService()` est appele a CHAQUE operation de
+         * file (ajout, pause, reprise, priorite...). Un telechargement groupe
+         * de 20 episodes declenchait donc 20 `startForegroundService` en
+         * rafale. Sur Android 12 (realme/ColorOS) cette rafale fait rendre au
+         * systeme une `DeadSystemException` dans `handleServiceArgs` : elle
+         * remonte depuis le framework, aucun `runCatching` applicatif ne peut
+         * l'attraper, et l'application se ferme seule.
+         *
+         * On ne demarre donc le service que s'il ne tourne pas deja, et jamais
+         * plus d'une fois par seconde.
+         */
+        private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        @Volatile
+        private var lastStartMs = 0L
+
+        @Volatile
+        internal var serviceAlive = false
+
         fun start(context: Context, engine: DownloadEngine) {
             // Attach before start so a restarted service can recover the queue.
             attachedEngine = engine
-            val intent = Intent(context, DownloadService::class.java)
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            if (serviceAlive) return
+            val now = System.currentTimeMillis()
+            if (now - lastStartMs < MIN_START_INTERVAL_MS) return
+            // Si un demarrage precedent n'a jamais abouti (systeme occupe,
+            // restriction d'arriere-plan), on relache le verrou au bout de
+            // STARTING_EXPIRY_MS : sans cela la file resterait bloquee.
+            if (!starting.compareAndSet(false, true)) {
+                if (now - lastStartMs < STARTING_EXPIRY_MS) return
+                starting.set(true)
+            }
+            lastStartMs = now
+            runCatching {
+                val intent = Intent(context, DownloadService::class.java)
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            }.onFailure {
+                // Demarrage refuse (restrictions d'arriere-plan) : la file
+                // continue en memoire, on ne tue pas l'application pour autant.
+                starting.set(false)
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Download", "service", "Service de telechargement non demarre",
+                    it.message ?: it.javaClass.simpleName,
+                )
+            }
         }
+
+        /** Intervalle minimal entre deux demandes de demarrage. */
+        const val MIN_START_INTERVAL_MS = 1_000L
+
+        /** Au-dela, un demarrage reste sans reponse est considere comme perdu. */
+        const val STARTING_EXPIRY_MS = 10_000L
 
         /** Process-wide engine reference (binder-free scaffold). */
         var attachedEngine: DownloadEngine? = null
