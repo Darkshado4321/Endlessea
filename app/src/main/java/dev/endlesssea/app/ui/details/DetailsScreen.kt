@@ -205,6 +205,7 @@ fun DetailsScreen(
     val posterGlow = posterGlowExtract ?: MaterialTheme.colorScheme.primary
 
     var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
+    var categoryPickerOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         DetailsHeroBackdrop(details = state.details, posterGlow = posterGlow)
@@ -263,7 +264,12 @@ fun DetailsScreen(
                             state = state,
                             isLocal = viewModel.isLocal,
                             playTargetAvailable = playTarget != null,
-                            onToggleLibrary = { viewModel.toggleLibrary(state.details?.type?.name ?: "ANIME") },
+                            onToggleLibrary = {
+                                // Deja range : un appui le retire, comme avant.
+                                // Sinon on demande d'abord la liste de destination.
+                                if (state.inLibrary) viewModel.toggleLibrary(state.details?.type?.name ?: "ANIME")
+                                else categoryPickerOpen = true
+                            },
                             onShowMetadata = { showMetadata = true },
                             onShowTracking = { showTracking = true },
                             onToggleFavorite = viewModel::toggleFavorite,
@@ -492,6 +498,20 @@ fun DetailsScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 88.dp),
+        )
+    }
+
+    if (categoryPickerOpen) {
+        val cats by viewModel.customCategories.collectAsState()
+        CategoryPickerDialog(
+            categories = cats,
+            initiallySelected = remember(categoryPickerOpen) { viewModel.categoriesOfThisTitle() },
+            onDismiss = { categoryPickerOpen = false },
+            onCreateCategory = viewModel::createCategory,
+            onConfirm = { chosen ->
+                viewModel.applyCategories(chosen, state.details?.type?.name ?: "ANIME")
+                categoryPickerOpen = false
+            },
         )
     }
 

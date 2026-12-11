@@ -92,14 +92,24 @@ fun ExploreScreen(
                     onBack()
                 }
             }
-            EndlessSeaTopBar(
-                state.extensions.firstOrNull { it.first == source }?.second ?: t("Explorer"),
-                icon = Icons.Default.Explore,
-                onBack = leaveCatalog,
-                onSettings = onOpenSettings,
-                backDescription = t("Retour"),
-                settingsDescription = t("Parametres de l'extension"),
-            )
+            val extensionLabel = state.extensions.firstOrNull { it.first == source }?.second
+            if (singleExtensionMode) {
+                // Modele demande : pastille de retour + gelule de recherche.
+                ExtensionBrowseHeader(
+                    extensionName = extensionLabel ?: source,
+                    onBack = leaveCatalog,
+                    onOpenSearch = { onSearch("", source) },
+                )
+            } else {
+                EndlessSeaTopBar(
+                    extensionLabel ?: t("Explorer"),
+                    icon = Icons.Default.Explore,
+                    onBack = leaveCatalog,
+                    onSettings = onOpenSettings,
+                    backDescription = t("Retour"),
+                    settingsDescription = t("Parametres de l'extension"),
+                )
+            }
             // Le geste retour du systeme doit faire la meme chose.
             androidx.activity.compose.BackHandler(onBack = leaveCatalog)
         }
@@ -157,7 +167,9 @@ fun ExploreScreen(
                             }
                         }
                     }
-                    GlassCard(
+                    // En mode extension unique, l'en-tete porte deja la
+                    // recherche : cette carte ferait doublon.
+                    if (!singleExtensionMode) GlassCard(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         cornerRadius = 22.dp,
                         contentPadding = PaddingValues(12.dp),
@@ -241,6 +253,23 @@ fun ExploreScreen(
                                 { suggested = false; category = "${row.pkg}:${row.category}" },
                                 label = { Text(row.title.substringAfter(" — "), maxLines = 1, softWrap = false) },
                             )
+                        }
+                        if (singleExtensionMode) {
+                            // Les icones filtres/actualiser vivaient dans la
+                            // carte retiree ci-dessus : elles reviennent ici.
+                            IconButton(
+                                onClick = { filters = true },
+                                modifier = Modifier.testTag("explore_filters_button"),
+                            ) { Icon(Icons.Default.Tune, contentDescription = t("Filtres de découverte")) }
+                            IconButton(
+                                onClick = { viewModel.refresh() },
+                                enabled = !state.loading,
+                                modifier = Modifier.testTag("explore_refresh_button"),
+                            ) { Icon(Icons.Default.Refresh, contentDescription = t("Actualiser les catalogues")) }
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("explore_settings_button"),
+                            ) { Icon(Icons.Default.Settings, contentDescription = t("Paramètres de l'extension")) }
                         }
                     }
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))

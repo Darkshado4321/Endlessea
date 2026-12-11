@@ -640,6 +640,43 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(libraryStatus = status)
     }
 
+    // --- Categories de bibliotheque (modele Aniyomi) ------------------------
+
+    /** Categories personnelles disponibles pour ranger un titre. */
+    val customCategories: kotlinx.coroutines.flow.StateFlow<List<String>> get() = prefs.customCategories
+
+    /** Categories qui contiennent deja ce titre. */
+    fun categoriesOfThisTitle(): Set<String> =
+        prefs.customCategories.value.filterTo(mutableSetOf()) { mediaId in prefs.categoryItems(it) }
+
+    fun createCategory(name: String) = prefs.addCustomCategory(name)
+
+    /**
+     * Range le titre dans exactement les categories cochees, et l'ajoute a la
+     * bibliotheque s'il n'y etait pas. Decocher tout le retire des categories
+     * sans le sortir de la bibliotheque.
+     */
+    fun applyCategories(chosen: Set<String>, fallbackCategory: String) = safeLaunch {
+        prefs.customCategories.value.forEach { name ->
+            val items = prefs.categoryItems(name)
+            val has = mediaId in items
+            val want = name in chosen
+            if (want && !has) prefs.setCategoryItems(name, items + mediaId)
+            if (!want && has) prefs.setCategoryItems(name, items - mediaId)
+        }
+        if (!_uiState.value.inLibrary) {
+            libraryDao.upsert(LibraryEntity(mediaId = mediaId, category = fallbackCategory))
+        }
+        _uiState.value = _uiState.value.copy(
+            inLibrary = true,
+            message = when {
+                chosen.isEmpty() -> "Ajouté à la bibliothèque"
+                chosen.size == 1 -> "Ajouté à « ${chosen.first()} »"
+                else -> "Ajouté à ${chosen.size} catégories"
+            },
+        )
+    }
+
     fun toggleLibrary(category: String) = safeLaunch {
         if (_uiState.value.inLibrary) {
             libraryDao.remove(mediaId)
