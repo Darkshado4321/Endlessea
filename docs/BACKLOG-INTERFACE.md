@@ -14,6 +14,8 @@ qu'il soit directement actionnable.
 | 9 | Onglet « Plus » sans intérêt | — | supprimé, son contenu passe à la suite d'Info |
 | 10 | Extension dans « Regarder » | — | le bandeau quitte l'onglet, où il repoussait la liste des épisodes |
 | 13 | Choisir la liste à l'ajout, façon Aniyomi | « Ajouter à ma liste » rangeait le titre d'office dans une catégorie déduite de son type, sans jamais demander | boîte **« Définir la catégorie »** : cases à cocher sur **vos propres catégories** (ANIME, MOVIES, Weekly, Completed…), plusieurs possibles pour un même titre, « Modifier » en crée une sans quitter la boîte. Commit `c0aa45a` |
+| 6 | Castings visibles mais non cliquables | — ; au passage `DetailsMetadataSections` s'est révélé être **du code mort**, le vrai affichage se faisait dans l'onglet extras | une tuile ouvre une feuille : photo, nom original, doubleur, description, et **« Apparaît dans »** — les autres œuvres du personnage, chacune renvoyant vers une recherche dans vos extensions. Données AniList, sans compte ni clé. Homonymes départagés par l'œuvre d'origine. Commit `19f83b7` |
+| 8 | Recherche sans « Trending now » | — | section **« Tendances »** (AniList) au-dessus de l'historique quand la recherche est vide ; échec silencieux. Commit `19f83b7` |
 | 7 | En-tête du parcours d'extension, façon AnymeX | barre de titre + grosse carte de recherche mangeaient la moitié de l'écran avant la première affiche | pastille de retour ronde + gélule de recherche au nom de l'extension. Les puces suivent **les vraies catégories de l'extension**, pas une liste figée. Filtres, actualiser et réglages rejoignent la rangée. Commit `c0aa45a` |
 
 ## À faire — défauts (priorité haute)
@@ -27,7 +29,6 @@ qu'il soit directement actionnable.
 
 | # | Demande | Fichiers | Difficulté |
 |---|---------|----------|-----------|
-| 8 | Refonte de la recherche sur le modèle envoyé | `search/SearchScreen.kt`, `SearchDiscoverySection.kt` | élevée |
 | 9 | Refonte de l'écran des paramètres d'extension | `extensions/ExtensionsScreen.kt` | élevée |
 | 12 | Améliorer la feuille de paramètres de la fiche | `details/DetailsParamsSheet.kt` | moyenne |
 
@@ -35,7 +36,6 @@ qu'il soit directement actionnable.
 
 | # | Demande | Dépendance | Difficulté |
 |---|---------|-----------|-----------|
-| 13 | Écran de casting : voir les personnages, entrer dessus, filmographie | `CharacterCredit` existe déjà (AniList le remplit pour Anime-Sama) ; écran à créer | moyenne |
 | 15 | Porter les 23 extensions restantes en script | `tools/extensions-js/` | longue haleine |
 
 ## Idées tirées des applications citées
@@ -47,8 +47,6 @@ Relevées sur AnymeX, Dartotsu, Zangetsu et Aniyomi — à trier, pas à tout pr
 - **AniSkip** — sauter générique de début, de fin et résumé, par horodatage
   communautaire. C'est la fonction la plus citée par les utilisateurs d'AnymeX.
 - **Catégories de bibliothèque** (Aniyomi) — exactement la demande n° 14.
-- **Page de personnage et de doubleur** (AnymeX, Dartotsu) — demande n° 13 ;
-  AniList fournit déjà les données.
 - **Agenda des sorties + notification de nouvel épisode** (Dartotsu) — un
   écran Agenda existe déjà (`explore/AgendaScreen.kt`), les notifications non.
 - **Synchronisation multi-service** : AniList, MAL, Simkl, Kitsu. Un écran de
@@ -69,8 +67,8 @@ le compteur d'usage par hôte, l'écran Diagnostics, le repli inter-extensions.
 
 1. ~~Défauts rapides~~ — **fait**, compilation CI validée sur `a7cab67`
 2. ~~Choix de la liste à l'ajout~~ et ~~en-tête d'extension~~ — **fait**, CI validée sur `c0aa45a`
-3. Écran de casting cliquable, façon AnymeX (n° 13)
-4. Recherche (n° 8) et réglages d'extension (n° 9) sur le modèle AnymeX
+3. ~~Écran de casting~~ et ~~tendances dans la recherche~~ — **fait**, CI validée sur `19f83b7`
+4. Réglages d'extension (n° 9) et réglages de la fiche (n° 12)
 5. Estimation de taille (n° 5) et bugs des réglages d'extension (n° 6)
 6. AniSkip, notifications d'épisode
 7. En fond : le portage des extensions restantes
