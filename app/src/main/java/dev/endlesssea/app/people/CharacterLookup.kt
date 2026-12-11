@@ -38,12 +38,141 @@ data class CharacterProfile(
  */
 class CharacterLookup(private val http: OkHttpClient) {
 
-    suspend fun profile(name: String, fromTitle: String? = null): CharacterProfile =
-        withContext(Dispatchers.IO) {
-            runCatching { fetch(name, fromTitle) }.getOrElse {
-                CharacterProfile(name = name, error = "Fiche du personnage indisponible")
+    private companion object {
+        const val TMDB = "https://api.themoviedb.org/3"
+        const val TMDB_IMG = "https://image.tmdb.org/t/p/w500"
+        /** Meme clef publique que le moteur d'extensions (ES.tmdb). */
+        const val TMDB_PUBLIC_KEY = "f3d757824f08ea2cff45eb8f47ca3a1e"
+    }
+
+    /**
+     * AniList ne connait que l'animation japonaise : pour une serie ou un film
+     * en prises de vues reelles, la recherche y revient toujours vide. On
+     * bascule alors sur TMDB, qui indexe les castings de tout le reste.
+     *
+     * @param tmdbKey clef TMDB du compte de l'utilisateur, sinon celle du
+     *   moteur d'extensions.
+     */
+    suspend fun profile(
+        name: String,
+        fromTitle: String? = null,
+        tmdbKey: String? = null,
+    ): CharacterProfile = withContext(Dispatchers.IO) {
+        val fromAniList = runCatching { fetch(name, fromTitle) }.getOrNull()
+        if (fromAniList != null && fromAniList.error == null) return@withContext fromAniList
+        val fromTmdb = runCatching { fetchTmdb(name, fromTitle, tmdbKey) }.getOrNull()
+        fromTmdb
+            ?: fromAniList
+            ?: CharacterProfile(name = name, error = "Fiche du personnage indisponible")
+    }
+
+    // --- Repli TMDB --------------------------------------------------------
+
+    private fun fetchTmdb(name: String, fromTitle: String?, key: String?): CharacterProfile? {
+        val apiKey = key?.takeIf { it.isNotBlank() } ?: TMDB_PUBLIC_KEY
+        // 1. Le nom affiche est le plus souvent celui du PERSONNAGE. On part de
+        //    l'oeuvre d'origine pour retrouver qui l'interprete.
+        var personId: Int? = null
+        var playedBy: String? = null
+        var role: String? = null
+        if (!fromTitle.isNullOrBlank()) {
+            val q = enc(fromTitle)
+            for (kind in listOf("tv", "movie")) {
+                val found = getJson("$TMDB/search/$kind?api_key=$apiKey&query=$q&language=fr-FR")
+                    ?.optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+                    ?: continue
+                val cast = getJson("$TMDB/$kind/$found/credits?api_key=$apiKey&language=fr-FR")
+                    ?.optJSONArray("cast") ?: continue
+                for (i in 0 until cast.length()) {
+                    val c = cast.optJSONObject(i) ?: continue
+                    val character = c.optString("character").orEmpty()
+                    val actor = c.optString("name").orEmpty()
+                    if (character.equalsLoose(name) || actor.equalsLoose(name)) {
+                        personId = c.optInt("id").takeIf { it > 0 }
+                        playedBy = actor.takeIf { it.isNotBlank() }
+                        role = character.takeIf { it.isNotBlank() }
+                        break
+                    }
+                }
+                if (personId != null) break
             }
         }
+        // 2. Sinon le nom est peut-etre directement celui de l'interprete.
+        if (personId == null) {
+            val hit = getJson("$TMDB/search/person?api_key=$apiKey&query=${enc(name)}&language=fr-FR")
+                ?.optJSONArray("results")?.optJSONObject(0)
+            personId = hit?.optInt("id")?.takeIf { it > 0 }
+            playedBy = hit?.optString("name")?.takeIf { it.isNotBlank() }
+        }
+        val id = personId ?: return null
+
+        val person = getJson("$TMDB/person/$id?api_key=$apiKey&language=fr-FR") ?: return null
+        var bio = person.optString("biography").orEmpty()
+        if (bio.isBlank()) {
+            // Beaucoup de fiches n'ont pas de biographie traduite.
+            bio = getJson("$TMDB/person/$id?api_key=$apiKey&language=en-US")
+                ?.optString("biography").orEmpty()
+        }
+        val photo = person.optString("profile_path").takeIf { it.isNotBlank() && it != "null" }
+
+        // 3. « Apparait dans » : les roles les plus vus d'abord. Le tri par
+        //    popularite remontait les plateaux de television, pas les oeuvres.
+        val credits = getJson("$TMDB/person/$id/combined_credits?api_key=$apiKey&language=fr-FR")
+            ?.optJSONArray("cast")
+        val appearances = buildList {
+            for (i in 0 until (credits?.length() ?: 0)) {
+                val m = credits?.optJSONObject(i) ?: continue
+                val label = listOfNotNull(
+                    m.optString("title").takeIf { it.isNotBlank() && it != "null" },
+                    m.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                ).firstOrNull() ?: continue
+                val date = listOfNotNull(
+                    m.optString("release_date").takeIf { it.length >= 4 },
+                    m.optString("first_air_date").takeIf { it.length >= 4 },
+                ).firstOrNull()
+                add(
+                    Triple(
+                        m.optInt("vote_count"),
+                        CharacterAppearance(
+                            title = label,
+                            coverUrl = m.optString("poster_path")
+                                .takeIf { it.isNotBlank() && it != "null" }?.let { "$TMDB_IMG$it" },
+                            year = date?.take(4)?.toIntOrNull(),
+                            format = when (m.optString("media_type")) {
+                                "tv" -> "SERIE"
+                                "movie" -> "FILM"
+                                else -> null
+                            },
+                        ),
+                        m.optString("character").orEmpty(),
+                    ),
+                )
+            }
+        }.sortedByDescending { it.first }
+            .map { it.second }
+            .distinctBy { it.title }
+            .take(24)
+
+        val shown = role ?: name
+        return CharacterProfile(
+            name = shown,
+            nativeName = playedBy?.takeIf { !it.equalsLoose(shown) },
+            imageUrl = photo?.let { "$TMDB_IMG$it" },
+            description = bio.cleanAniListMarkup(),
+            appearances = appearances,
+            voiceActor = playedBy?.takeIf { !it.equalsLoose(shown) },
+        )
+    }
+
+    private fun enc(v: String) = java.net.URLEncoder.encode(v.trim(), "UTF-8")
+
+    private fun getJson(url: String): JSONObject? = runCatching {
+        val request = Request.Builder().url(url).header("Accept", "application/json").build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@runCatching null
+            response.body?.string()?.takeIf { it.isNotBlank() }?.let(::JSONObject)
+        }
+    }.getOrNull()
 
     private fun fetch(name: String, fromTitle: String?): CharacterProfile {
         val body = post(query(name))
@@ -136,6 +265,18 @@ class CharacterLookup(private val http: OkHttpClient) {
             response.body?.string().orEmpty()
         }
     }
+}
+
+/** Comparaison de noms tolerante aux accents, casse et ponctuation. */
+internal fun String.equalsLoose(other: String): Boolean {
+    fun norm(v: String) = java.text.Normalizer.normalize(v, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .lowercase()
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+    val a = norm(this)
+    val b = norm(other)
+    return a.isNotEmpty() && b.isNotEmpty() && (a == b || a.contains(b) || b.contains(a))
 }
 
 /** AniList renvoie du pseudo-markdown : on le ramene a du texte lisible. */

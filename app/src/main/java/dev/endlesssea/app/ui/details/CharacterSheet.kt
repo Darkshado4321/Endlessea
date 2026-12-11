@@ -104,7 +104,9 @@ internal fun CharacterSheet(
                     }
                     profile.voiceActor?.let {
                         Text(
-                            t("Voix : ") + it,
+                            // « Voix » n'a de sens qu'en animation : pour une
+                            // serie en prises de vues reelles c'est l'interprete.
+                            t(if (profile.appearances.any { a -> a.format == "FILM" || a.format == "SERIE" }) "Interprété par : " else "Voix : ") + it,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )

@@ -659,7 +659,16 @@ class DetailsViewModel @Inject constructor(
             loading = true,
         )
         safeLaunch {
-            val full = characterLookup.profile(credit.name, _uiState.value.details?.title)
+            // Clef TMDB du compte si l'utilisateur en a configure une : elle
+            // sert au repli pour les oeuvres absentes d'AniList.
+            val tmdbKey = runCatching { trackers.accounts.first() }.getOrNull()
+                ?.firstOrNull { it.service == "TMDB" && it.enabled && !it.apiKey.isNullOrBlank() }
+                ?.apiKey
+            val full = characterLookup.profile(
+                credit.name,
+                _uiState.value.details?.title,
+                tmdbKey,
+            )
             _characterProfile.value = full.copy(
                 imageUrl = full.imageUrl ?: credit.imageUrl,
                 voiceActor = credit.voiceActor ?: full.voiceActor,
