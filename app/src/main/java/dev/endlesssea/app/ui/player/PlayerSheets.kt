@@ -253,23 +253,23 @@ private fun VideoAndBatterySaverTab(
         ChipStrip(DoviProfile7Mode.entries.map { it.id to it.label }, dvP7, prefs::setDoviProfile7)
 
         HorizontalDivider()
-        SectionLabel("Anti-banding & HDR")
+        SectionLabel("Dégradés et plage de couleurs")
         ChipStrip(DebandMode.entries.map { it.id to it.label }, debandMode, prefs::setDebanding, enabled = !embedOn)
         if (debandMode == "gpu" && !embedOn) {
-            SliderRow("Seuil deband", debandThresh.toFloat(), 0f..200f, "$debandThresh") { prefs.setDebandThreshold(it.toInt()) }
-            SliderRow("Grain anti-banding", debandGrain.toFloat(), 0f..200f, "$debandGrain") { prefs.setDebandGrain(it.toInt()) }
+            SliderRow("Force du lissage des dégradés", debandThresh.toFloat(), 0f..200f, "$debandThresh") { prefs.setDebandThreshold(it.toInt()) }
+            SliderRow("Grain ajouté au lissage", debandGrain.toFloat(), 0f..200f, "$debandGrain") { prefs.setDebandGrain(it.toInt()) }
         }
-        ToggleRow("Sortie écran HDR", "Active les modes PQ / HLG / BT.2020", hdrScreenOut, onChange = prefs::setHdrScreenOutput)
+        ToggleRow("Sortie écran HDR", "Demande un signal HDR à l'écran (PQ / HLG / BT.2020)", hdrScreenOut, onChange = prefs::setHdrScreenOutput)
         if (hdrScreenOut) {
             ChipStrip(HdrScreenMode.entries.filter { it != HdrScreenMode.OFF }.map { it.id to it.label }, hdrMode, prefs::setHdrScreenMode)
-            ToggleRow("Boost SDR → HDR", "Étend la plage dynamique SDR", boostSdr, onChange = prefs::setBoostSdrToHdr)
+            ToggleRow("Étirer le SDR vers le HDR", "Éclaircit les hautes lumières d'une vidéo normale", boostSdr, onChange = prefs::setBoostSdrToHdr)
         }
-        ToggleRow("Tone Mapping hdr-toys", "ASTRA & Gamut Bottosson", enableHdrToys, enabled = !embedOn, onChange = prefs::setEnableHdrToys)
+        ToggleRow("Ramener le HDR sur écran normal", "Évite les images délavées ou trop sombres (ASTRA, Bottosson)", enableHdrToys, enabled = !embedOn, onChange = prefs::setEnableHdrToys)
         if (enableHdrToys && !embedOn) {
             ChipStrip(HdrToysToneMapper.entries.map { it.id to it.label }, hdrToysTm, prefs::setHdrToysToneMapping)
             ChipStrip(HdrToysGamutMapper.entries.map { it.id to it.label }, hdrToysGm, prefs::setHdrToysGamutMapping)
         }
-        ToggleRow("Inverse Tone Mapping", "Expansion SDR vers pic HDR", inverseTm, onChange = prefs::setInverseToneMapping)
+        ToggleRow("Simuler du HDR sur une source normale", "Pousse les blancs vers le pic HDR de l'écran", inverseTm, onChange = prefs::setInverseToneMapping)
     }
 }
 
@@ -394,7 +394,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
 
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel("Upscaling Anime4K & Résolution")
+            SectionLabel("Agrandissement de l'image (Anime4K)")
             if (thermal >= 2) {
                 Text("Thermique : ${effectiveTier.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
@@ -411,16 +411,16 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             { viewModel.setUpscaleTarget(it.toIntOrNull() ?: 0) },
             enabled = !shadersLocked,
         )
-        ToggleRow("Anime4K cible 4K", "Upscale GPU vers 2160p si compatible", a4k4k, enabled = !shadersLocked) {
+        ToggleRow("Agrandir jusqu'en 4K", "Recalcule l'image en 2160p si l'appareil suit", a4k4k, enabled = !shadersLocked) {
             extra.setAnime4k4k(it)
             if (it && renderMode == "surface") viewModel.setVideoRender("texture")
         }
-        SliderRow("Netteté CAS", state.videoSharpen, 0f..2f, "${(state.videoSharpen * 100).toInt()} %", enabled = !shadersLocked) {
+        SliderRow("Netteté de l'agrandissement", state.videoSharpen, 0f..2f, "${(state.videoSharpen * 100).toInt()} %", enabled = !shadersLocked) {
             viewModel.setVideoSharpen(it)
         }
 
         HorizontalDivider()
-        SectionLabel("Shaders & Couleurs")
+        SectionLabel("Couleurs de l'image")
         ChipStrip(ShaderPreset.entries.map { it.id to it.label }, shaderPreset, {
             extra.setShaderPreset(it)
             if (it != "none" && renderMode == "surface") viewModel.setVideoRender("texture")
@@ -443,14 +443,14 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         SliderRow("Contraste", cfContrast, 0.2f..2f, "%.2f".format(cfContrast), enabled = !shadersLocked) { extra.setColorContrast(it) }
         SliderRow("Saturation", cfSat, -1f..1f, "%+.0f %%".format(cfSat * 100), enabled = !shadersLocked) { extra.setColorSaturation(it) }
         SliderRow("Gamma", cfGamma, 0.3f..3f, "%.2f".format(cfGamma), enabled = !shadersLocked) { extra.setColorGamma(it) }
-        SliderRow("Netteté filtre", cfSharp, 0f..2f, "%.2f".format(cfSharp), enabled = !shadersLocked) { extra.setColorSharpness(it) }
+        SliderRow("Netteté des contours", cfSharp, 0f..2f, "%.2f".format(cfSharp), enabled = !shadersLocked) { extra.setColorSharpness(it) }
 
         ChipStrip(PostProcessingFx.entries.map { it.id to it.label }, postFx, {
             extra.setPostProcessingFx(it)
             if (it != "none" && renderMode == "surface") viewModel.setVideoRender("texture")
         }, enabled = !shadersLocked)
-        SliderRow("Bloom", fxBloom, 0f..1f, "${(fxBloom * 100).toInt()} %", enabled = !shadersLocked) { extra.setFxBloom(it) }
-        SliderRow("Vignette", fxVignette, 0f..1f, "${(fxVignette * 100).toInt()} %", enabled = !shadersLocked) { extra.setFxVignette(it) }
+        SliderRow("Halo lumineux (bloom)", fxBloom, 0f..1f, "${(fxBloom * 100).toInt()} %", enabled = !shadersLocked) { extra.setFxBloom(it) }
+        SliderRow("Coins assombris (vignette)", fxVignette, 0f..1f, "${(fxVignette * 100).toInt()} %", enabled = !shadersLocked) { extra.setFxVignette(it) }
 
         HorizontalDivider()
         SectionLabel("Fluidité (PlayerFlow) & Ambient")

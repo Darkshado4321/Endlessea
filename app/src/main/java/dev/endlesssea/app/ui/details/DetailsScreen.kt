@@ -306,7 +306,6 @@ fun DetailsScreen(
                                     onOpenParams = { showParams = true },
                                     onOpenTrailer = { url -> inAppExtraPlay = url to trailerLabel },
                                     onOpenExtras = { extrasOpen = true },
-                                    onOpenWatchTab = { selectedDetailTab = 1 },
                                     onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
                                 )
                             }

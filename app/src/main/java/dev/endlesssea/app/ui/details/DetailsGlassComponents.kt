@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -190,7 +191,6 @@ internal fun DetailsInfoTabContent(
     onOpenParams: () -> Unit,
     onOpenTrailer: (String) -> Unit,
     onOpenExtras: () -> Unit,
-    onOpenWatchTab: () -> Unit,
     onOpenExtension: () -> Unit,
 ) {
     val details = state.details
@@ -262,49 +262,81 @@ internal fun DetailsInfoTabContent(
             }
         }
 
-        // 2. Score & Format/Episodes grid card (matches screenshot ring + 2 inner tiles)
-        FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ScoreRing(score = details?.rating, modifier = Modifier.size(66.dp))
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t("Note"), style = MaterialTheme.typography.labelMedium, color = DetailsGlassPalette.MutedText)
-                    Text(
-                        text = details?.rating?.let { scoreDescriptor(it) } ?: t("Non noté"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    val sub = details?.studios?.filter { it.isNotBlank() }?.take(2)?.joinToString(" · ")
-                        ?: sourceName.takeIf { it.isNotBlank() }
-                    if (!sub.isNullOrBlank()) {
-                        Text(sub, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // 2. Note, format et nombre d'episodes — uniquement ce qui est connu.
+        //    Une note absente n'affiche plus « Non noté » : tant que la fiche
+        //    charge on anime un bloc d'attente, et si la donnee n'existe pas
+        //    la ligne disparait au lieu d'afficher un faux renseignement.
+        val ratingKnown = details?.rating != null
+        val formatKnown = details?.type != null
+        val episodesKnown = totalEpisodes > 0
+        val stillLoading = state.loading || details == null
+        if (ratingKnown || formatKnown || episodesKnown || stillLoading) {
+            FrostedDetailCard(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (ratingKnown) {
+                        ScoreRing(score = details?.rating, modifier = Modifier.size(66.dp))
+                        Spacer(Modifier.width(16.dp))
+                    } else if (stillLoading) {
+                        ShimmerBlock(Modifier.size(66.dp), cornerRadius = 33.dp)
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        if (ratingKnown) {
+                            Text(t("Note"), style = MaterialTheme.typography.labelMedium, color = DetailsGlassPalette.MutedText)
+                            Text(
+                                text = details?.rating?.let { scoreDescriptor(it) }.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                        } else if (stillLoading) {
+                            ShimmerBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), cornerRadius = 6.dp)
+                            Spacer(Modifier.height(7.dp))
+                            ShimmerBlock(Modifier.fillMaxWidth(0.75f).height(17.dp), cornerRadius = 6.dp)
+                        }
+                        val studios = details?.studios?.filter { it.isNotBlank() }?.take(2)?.joinToString(" · ")
+                        if (!studios.isNullOrBlank()) {
+                            Text(studios, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = t("Favori"),
+                            tint = if (state.favorite) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.MutedText,
+                        )
                     }
                 }
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = t("Favori"),
-                        tint = if (state.favorite) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.MutedText,
-                    )
+                if (formatKnown || episodesKnown) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (formatKnown) {
+                            FrostedStatSubCard(
+                                label = t("FORMAT"),
+                                value = details?.type?.name.orEmpty(),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (episodesKnown) {
+                            FrostedStatSubCard(
+                                label = t("ÉPISODES"),
+                                value = totalEpisodes.toString(),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FrostedStatSubCard(
-                    label = t("FORMAT"),
-                    value = details?.type?.name ?: "MEDIA",
-                    modifier = Modifier.weight(1f),
-                )
-                FrostedStatSubCard(
-                    label = t("ÉPISODES"),
-                    value = if (totalEpisodes > 0) totalEpisodes.toString() else "??",
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
 
-        // 3. Synopsis card
+        // 3. Synopsis — en attente, on anime des lignes plutot qu'un trou.
+        if (details?.synopsis.isNullOrBlank() && stillLoading) {
+            FrostedDetailCard(Modifier.fillMaxWidth()) {
+                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Spacer(Modifier.height(10.dp))
+                ShimmerTextLines(lines = 4, modifier = Modifier.fillMaxWidth())
+            }
+        }
         details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
             var expanded by remember { mutableStateOf(false) }
             FrostedDetailCard(Modifier.fillMaxWidth()) {
@@ -356,14 +388,18 @@ internal fun DetailsInfoTabContent(
             }
         }
 
-        // 5. Infos / Source card (matches Alternative titles & metadata block)
-        FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(Modifier.height(10.dp))
-            InfoKeyValueRow(t("Source"), if (isLocal) t("Bibliothèque locale") else sourceName.ifBlank { "Endless Sea" }, clickable = !isLocal && sourceName.isNotBlank(), onClick = onOpenExtension)
-            details?.year?.let { InfoKeyValueRow(t("Année"), it.toString()) }
-            details?.status?.takeIf { it.name != "UNKNOWN" }?.let { InfoKeyValueRow(t("Statut"), t(mediaStatusLabel(it.name))) }
-            if (state.inLibrary) InfoKeyValueRow(t("Suivi"), watchStatusLabel(state.libraryStatus))
+        // 5. Informations — la source est partie tout en bas ; la carte ne
+        //    s'affiche que si elle a vraiment quelque chose a dire.
+        val hasYear = details?.year != null
+        val hasStatus = details?.status?.takeIf { it.name != "UNKNOWN" } != null
+        if (hasYear || hasStatus || state.inLibrary) {
+            FrostedDetailCard(Modifier.fillMaxWidth()) {
+                Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Spacer(Modifier.height(10.dp))
+                details?.year?.let { InfoKeyValueRow(t("Année"), it.toString()) }
+                details?.status?.takeIf { it.name != "UNKNOWN" }?.let { InfoKeyValueRow(t("Statut"), t(mediaStatusLabel(it.name))) }
+                if (state.inLibrary) InfoKeyValueRow(t("Suivi"), watchStatusLabel(state.libraryStatus))
+            }
         }
 
         // 6. Extras card (matches screenshot 3 inner icon cards with chevron)
@@ -379,17 +415,22 @@ internal fun DetailsInfoTabContent(
                         subtitle = t("Lire dans l'application"),
                         onClick = { onOpenTrailer(trailer) },
                     )
+                } else if (extras.loading) {
+                    // La bande-annonce arrive souvent apres le reste : on montre
+                    // l'attente au lieu de laisser croire qu'il n'y en a pas.
+                    ShimmerBlock(Modifier.fillMaxWidth().height(58.dp), cornerRadius = 14.dp)
                 }
-                ExtraNavTile(
-                    icon = Icons.Filled.MusicNote,
-                    title = t("Openings & Endings"),
-                    subtitle = if (extras.openings.isNotEmpty() || extras.endings.isNotEmpty()) {
-                        "${extras.openings.size} OP · ${extras.endings.size} ED"
-                    } else {
-                        t("Génériques, thèmes & actualités")
-                    },
-                    onClick = onOpenExtras,
-                )
+                val hasThemes = extras.openings.isNotEmpty() || extras.endings.isNotEmpty()
+                if (hasThemes) {
+                    ExtraNavTile(
+                        icon = Icons.Filled.MusicNote,
+                        title = t("Openings & Endings"),
+                        subtitle = "${extras.openings.size} OP · ${extras.endings.size} ED",
+                        onClick = onOpenExtras,
+                    )
+                } else if (extras.loading) {
+                    ShimmerBlock(Modifier.fillMaxWidth().height(58.dp), cornerRadius = 14.dp)
+                }
                 ExtraNavTile(
                     icon = Icons.Filled.Bookmark,
                     title = t("Suivi & Tracker"),
@@ -405,11 +446,19 @@ internal fun DetailsInfoTabContent(
             }
         }
 
-        if (state.episodes.isNotEmpty()) {
-            TextButton(onClick = onOpenWatchTab, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("${t("Voir tous les épisodes")} (${state.episodes.size})", color = DetailsGlassPalette.SkyAccent)
-            }
-        }
+        // Tout en bas, discretement : d'ou vient cette fiche.
+        val originLabel = if (isLocal) t("Bibliothèque locale") else sourceName.ifBlank { "Endless Sea" }
+        Text(
+            text = originLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = DetailsGlassPalette.MutedText.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .then(if (!isLocal && sourceName.isNotBlank()) Modifier.clickable { onOpenExtension() } else Modifier)
+                .padding(top = 4.dp, bottom = 2.dp),
+        )
     }
 }
 
@@ -683,4 +732,59 @@ private fun scoreDescriptor(score: Double): String = when {
     score >= 6.0 -> t("Populaire")
     score > 0.0 -> t("Correct")
     else -> t("Non noté")
+}
+
+// ---------------------------------------------------------------------
+// Attente de metadonnees
+// ---------------------------------------------------------------------
+
+/**
+ * Bloc gris anime, en attendant une donnee qui arrive plus tard (bande-annonce,
+ * note, synopsis enrichi). Mieux qu'un vide : l'utilisateur voit qu'il se passe
+ * quelque chose, et mieux qu'un texte creux comme « Non noté », qui ressemble a
+ * une reponse definitive alors que la donnee est seulement en route.
+ */
+@Composable
+internal fun ShimmerBlock(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp,
+) {
+    val transition = rememberInfiniteTransition(label = "chargement-metadonnees")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "balayage",
+    )
+    val base = Color.White.copy(alpha = 0.07f)
+    val crest = Color.White.copy(alpha = 0.17f)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(base, crest, base),
+                    start = Offset(x = -600f + shift * 1800f, y = 0f),
+                    end = Offset(x = -200f + shift * 1800f, y = 220f),
+                ),
+            ),
+    )
+}
+
+/** Quelques lignes de texte en attente, de largeurs inegales comme un vrai paragraphe. */
+@Composable
+internal fun ShimmerTextLines(lines: Int = 3, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        repeat(lines) { index ->
+            val fraction = when (index) {
+                lines - 1 -> 0.55f
+                0 -> 1f
+                else -> 0.92f
+            }
+            ShimmerBlock(Modifier.fillMaxWidth(fraction).height(12.dp), cornerRadius = 6.dp)
+        }
+    }
 }
