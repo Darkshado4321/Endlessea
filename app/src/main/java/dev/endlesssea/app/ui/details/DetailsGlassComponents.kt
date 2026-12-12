@@ -461,7 +461,7 @@ internal fun DetailsInfoTabContent(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .align(Alignment.CenterHorizontally)
+                .align(Alignment.Start)
                 .then(if (!isLocal && sourceName.isNotBlank()) Modifier.clickable { onOpenExtension() } else Modifier)
                 .padding(top = 4.dp, bottom = 2.dp),
         )

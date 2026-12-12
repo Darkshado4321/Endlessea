@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -541,6 +542,48 @@ fun DetailsScreen(
     }
     if (showTracking) {
         DetailsTrackerSheet(viewModel = viewModel, onDismiss = { showTracking = false }, onOpenTrackers = onOpenTrackers)
+    }
+    // §serveur-principal : choix du serveur avant de lancer la lecture.
+    val serverChoice by viewModel.serverChoice.collectAsState()
+    serverChoice?.let { request ->
+        var rememberChoice by remember(request) { mutableStateOf(false) }
+        ModalBottomSheet(onDismissRequest = { viewModel.dismissServerChoice() }) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t("Classés selon votre priorité de serveurs."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                request.options.forEach { option ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(option.server) },
+                        supportingContent = {
+                            val detail = buildList {
+                                add("${option.links.size} ${if (option.links.size > 1) t("liens") else t("lien")}")
+                                option.qualities.filterNot { it == "UNKNOWN" }.take(3).forEach { add(it) }
+                            }.joinToString(" · ")
+                            Text(detail)
+                        },
+                        modifier = Modifier.clickable { viewModel.chooseServer(option, rememberChoice) },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { rememberChoice = !rememberChoice }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(checked = rememberChoice, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("Toujours utiliser ce serveur pour ce titre"))
+                }
+                TextButton(onClick = { serverOrderDialog = true; viewModel.dismissServerChoice() }) {
+                    Text(t("Modifier la priorité des serveurs"))
+                }
+            }
+        }
     }
     if (showMetadata) {
         ModalBottomSheet(onDismissRequest = { showMetadata = false }) {

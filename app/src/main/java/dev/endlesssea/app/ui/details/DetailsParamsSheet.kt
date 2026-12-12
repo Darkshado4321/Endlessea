@@ -208,6 +208,16 @@ internal fun DetailsParamsSheet(
                             }
                         }
                     }
+                    // §serveur-principal : sans cette sortie, un serveur confirme
+                    // par erreur ne pourrait plus jamais etre rechoisi.
+                    if (!viewModel.isLocal && viewModel.hasConfirmedServer()) {
+                        OutlinedButton(
+                            onClick = { viewModel.forgetConfirmedServer() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(t("Oublier le serveur principal de ce titre"), maxLines = 1)
+                        }
+                    }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { viewModel.markAllWatched(); onDismiss() }, modifier = Modifier.weight(1f)) {

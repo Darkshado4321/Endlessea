@@ -142,6 +142,16 @@ class DetailsViewModel @Inject constructor(
     val usePosterColor = prefs.usePosterColor
 
     val serverOrder = prefs.serverOrder
+
+    /** §serveur-principal : fenetre de selection en attente, null si aucune. */
+    data class ServerChoiceRequest(
+        val episode: Episode,
+        val links: List<VideoLink>,
+        val options: List<ServerOption>,
+        val onReady: () -> Unit,
+    )
+    private val _serverChoice = MutableStateFlow<ServerChoiceRequest?>(null)
+    val serverChoice: StateFlow<ServerChoiceRequest?> = _serverChoice
     val serverRanks = prefs.serverRanks
     val preferredAudioLanguage = prefs.preferredAudioLang
     val preferredPlaybackQuality = prefs.preferredPlaybackQuality
@@ -1030,7 +1040,18 @@ class DetailsViewModel @Inject constructor(
     }
 
     /** Explicit metadata import is independent from choosing a progress tracker. */
-    fun importTrackerMetadata(service: String, remoteId: String) = safeLaunch {
+    /**
+     * §import-selectif : importe seulement les champs coches par l'utilisateur.
+     *
+     * Un import global ecrasait l'affiche alors qu'on ne voulait que le
+     * synopsis. `fields` contient les cles de [MetadataField] ; par defaut
+     * tout est repris, comme avant.
+     */
+    fun importTrackerMetadata(
+        service: String,
+        remoteId: String,
+        fields: Set<String> = MetadataField.ALL,
+    ) = safeLaunch {
         try {
             val hasAccount = trackers.accounts.first().any {
                 it.service == service && it.enabled && it.userName.isNotBlank()
@@ -1043,15 +1064,23 @@ class DetailsViewModel @Inject constructor(
             if (metadata == null) error("Métadonnées non fournies par ce service")
             val old = mediaDao.byId(mediaId) ?: error("Fiche absente du cache")
             val ids = org.json.JSONObject(old.externalIdsJson)
-            val title = old.customTitle?.takeUnless { it == ids.optString("metadata_import_title") } ?: metadata.title ?: old.customTitle
-            val cover = old.customCoverUri?.takeUnless { it == ids.optString("metadata_import_cover") } ?: metadata.posterUrl ?: old.customCoverUri
+            val wantTitle = MetadataField.TITLE in fields
+            val wantCover = MetadataField.COVER in fields
+            val title = if (!wantTitle) old.customTitle else {
+                old.customTitle?.takeUnless { it == ids.optString("metadata_import_title") } ?: metadata.title ?: old.customTitle
+            }
+            val cover = if (!wantCover) old.customCoverUri else {
+                old.customCoverUri?.takeUnless { it == ids.optString("metadata_import_cover") } ?: metadata.posterUrl ?: old.customCoverUri
+            }
             val manual = ids.optBoolean("local_manual_meta")
             ids.put("metadata_provider",service).put("metadata_remote_id",remoteId)
-                .put("metadata_import_title",metadata.title).put("metadata_import_cover",metadata.posterUrl)
+            if (wantTitle) ids.put("metadata_import_title", metadata.title)
+            if (wantCover) ids.put("metadata_import_cover", metadata.posterUrl)
             val imported = old.copy(customTitle = title, customCoverUri = cover,
-                synopsis = if (manual) old.synopsis else metadata.synopsis ?: old.synopsis,
-                bannerUrl = metadata.bannerUrl ?: old.bannerUrl, year = metadata.year ?: old.year,
-                genresJson = if (manual || metadata.genres.isEmpty()) old.genresJson else org.json.JSONArray(metadata.genres).toString(),
+                synopsis = if (manual || MetadataField.SYNOPSIS !in fields) old.synopsis else metadata.synopsis ?: old.synopsis,
+                bannerUrl = if (MetadataField.BANNER in fields) metadata.bannerUrl ?: old.bannerUrl else old.bannerUrl,
+                year = if (MetadataField.YEAR in fields) metadata.year ?: old.year else old.year,
+                genresJson = if (manual || MetadataField.GENRES !in fields || metadata.genres.isEmpty()) old.genresJson else org.json.JSONArray(metadata.genres).toString(),
                 externalIdsJson = ids.toString())
             mediaDao.upsertAll(listOf(imported))
             val anilistId = remoteId.toIntOrNull()?.takeIf { service == "ANILIST" }
@@ -1751,8 +1780,56 @@ class DetailsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(message = "Aucun lien à ouvrir pour cet épisode")
             return
         }
+        // §serveur-principal : tant qu'aucun serveur n'a ete confirme pour ce
+        // titre, on laisse l'utilisateur choisir au lieu de partir sur le
+        // premier lien venu. Un serveur confirme court-circuite la fenetre.
+        if (pickBest && prefs.askServerBeforePlay.value) {
+            val confirmed = prefs.confirmedServer(mediaId)
+            val options = serverOptions(links, prefs.serverOrder.value)
+            val match = confirmed?.let { name ->
+                options.firstOrNull { it.server.equals(name, ignoreCase = true) }
+            }
+            if (match == null && options.size > 1) {
+                _serverChoice.value = ServerChoiceRequest(episode, links, options, onReady)
+                return
+            }
+            if (match != null) {
+                val target = links.indexOf(match.links.first())
+                if (target >= 0) {
+                    openAt(episode, links, target, onReady)
+                    return
+                }
+            }
+        }
         val preference = prefs.titleQuality(mediaId) ?: prefs.preferredPlaybackQuality.value
         val index = if (pickBest) preferredOpenIndex(links, preference) else startIndex.coerceIn(0, links.lastIndex)
+        openAt(episode, links, index, onReady)
+    }
+
+    /**
+     * §serveur-principal : repond a la fenetre de selection. [remember] a vrai
+     * enregistre ce serveur comme principal pour ce titre : les lectures
+     * suivantes ne reposeront plus la question.
+     */
+    fun chooseServer(option: ServerOption, remember: Boolean) {
+        val request = _serverChoice.value ?: return
+        _serverChoice.value = null
+        if (remember) prefs.setConfirmedServer(mediaId, option.server)
+        val index = request.links.indexOf(option.links.first()).coerceAtLeast(0)
+        openAt(request.episode, request.links, index, request.onReady)
+    }
+
+    fun dismissServerChoice() { _serverChoice.value = null }
+
+    fun hasConfirmedServer(): Boolean = prefs.confirmedServer(mediaId) != null
+
+    /** Oublie le serveur principal de ce titre : la question sera reposee. */
+    fun forgetConfirmedServer() {
+        prefs.setConfirmedServer(mediaId, null)
+        _uiState.value = _uiState.value.copy(message = "Serveur principal oublié pour ce titre")
+    }
+
+    private fun openAt(episode: Episode, links: List<VideoLink>, index: Int, onReady: () -> Unit) {
         val chosen = links[index]
         val title = episode.title.orEmpty().ifBlank { buildEpisodeTitle(episode) }
         when (openKind(chosen.url, chosen.streamType)) {

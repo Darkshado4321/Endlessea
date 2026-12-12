@@ -76,9 +76,53 @@ internal fun MetadataCard(viewModel: DetailsViewModel, onOpenAccounts: () -> Uni
             }
         } }, confirmButton = { TextButton(onClick = { open = false }) { Text(dev.endlesssea.app.i18n.t("Fermer")) } })
     selection?.let { (service, hit) ->
-        AlertDialog(onDismissRequest = { selection = null }, title = { Text("Importer depuis $service ?") },
-            text = { Text("${hit.title}\nVos corrections personnelles restent prioritaires. Le tracker, la progression et les fichiers ne changent pas.") },
-            confirmButton = { TextButton(onClick = { viewModel.importTrackerMetadata(service, hit.remoteId); selection = null; open = false }) { Text(dev.endlesssea.app.i18n.t("Importer")) } },
-            dismissButton = { TextButton(onClick = { selection = null }) { Text(dev.endlesssea.app.i18n.t("Annuler")) } })
+        // §import-selectif : on choisit ce qu'on remplace. Importer en bloc
+        // ecrasait l'affiche alors qu'on ne venait chercher que le synopsis.
+        var chosen by remember(hit.remoteId) { mutableStateOf(MetadataField.ALL) }
+        AlertDialog(
+            onDismissRequest = { selection = null },
+            title = { Text("Importer depuis $service ?") },
+            text = {
+                Column {
+                    Text(dev.endlesssea.app.i18n.t(hit.title), style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        dev.endlesssea.app.i18n.t("Cochez ce que vous voulez remplacer. Le reste est conservé tel quel."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    MetadataField.LABELS.forEach { (key, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    chosen = if (key in chosen) chosen - key else chosen + key
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = key in chosen, onCheckedChange = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(dev.endlesssea.app.i18n.t(label))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        dev.endlesssea.app.i18n.t("Le tracker, la progression et les fichiers ne changent pas."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = chosen.isNotEmpty(),
+                    onClick = {
+                        viewModel.importTrackerMetadata(service, hit.remoteId, chosen)
+                        selection = null; open = false
+                    },
+                ) { Text(dev.endlesssea.app.i18n.t("Importer")) }
+            },
+            dismissButton = { TextButton(onClick = { selection = null }) { Text(dev.endlesssea.app.i18n.t("Annuler")) } },
+        )
     }
 }

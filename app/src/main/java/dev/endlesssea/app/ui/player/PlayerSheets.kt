@@ -420,7 +420,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         }
 
         HorizontalDivider()
-        SectionLabel("Couleurs de l'image")
+        SectionLabel("Shaders (filtres d'image avancés)")
         ChipStrip(ShaderPreset.entries.map { it.id to it.label }, shaderPreset, {
             extra.setShaderPreset(it)
             if (it != "none" && renderMode == "surface") viewModel.setVideoRender("texture")
@@ -435,6 +435,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
                 }
             }
         }
+        SectionLabel("Couleurs de l'image")
         ChipStrip(ColorFilterPreset.entries.map { it.id to it.label }, cfPreset, {
             extra.setColorFilterPreset(it)
             if (it != ColorFilterPreset.NATURAL.id && renderMode == "surface") viewModel.setVideoRender("texture")
@@ -445,6 +446,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         SliderRow("Gamma", cfGamma, 0.3f..3f, "%.2f".format(cfGamma), enabled = !shadersLocked) { extra.setColorGamma(it) }
         SliderRow("Netteté des contours", cfSharp, 0f..2f, "%.2f".format(cfSharp), enabled = !shadersLocked) { extra.setColorSharpness(it) }
 
+        SectionLabel("Effets ajoutés par-dessus l'image")
         ChipStrip(PostProcessingFx.entries.map { it.id to it.label }, postFx, {
             extra.setPostProcessingFx(it)
             if (it != "none" && renderMode == "surface") viewModel.setVideoRender("texture")

@@ -389,6 +389,29 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         row.put("server", server).put("audio", audio)
         writePlayback(mediaId, row)
     }
+    /**
+     * §serveur-principal : serveur confirme par l'utilisateur pour ce titre.
+     *
+     * Tant qu'il n'y en a pas, on propose le choix avant de lancer la lecture.
+     * Une fois confirme, on part directement dessus — c'est la case
+     * « Toujours utiliser ce serveur » de la fenetre de selection.
+     */
+    fun confirmedServer(mediaId: String): String? =
+        playbackMemory(mediaId)?.optString("mainServer")?.takeIf { it.isNotBlank() }
+
+    fun setConfirmedServer(mediaId: String, server: String?) {
+        val row = playbackMemory(mediaId) ?: org.json.JSONObject()
+        if (server.isNullOrBlank()) row.remove("mainServer") else row.put("mainServer", server)
+        writePlayback(mediaId, row)
+    }
+
+    /** §serveur-principal : proposer le choix du serveur avant chaque lecture. */
+    private val _askServerBeforePlay = MutableStateFlow(p.getBoolean("ask_server_before_play", true))
+    val askServerBeforePlay: StateFlow<Boolean> = _askServerBeforePlay
+    fun setAskServerBeforePlay(v: Boolean) {
+        p.edit().putBoolean("ask_server_before_play", v).apply(); _askServerBeforePlay.value = v
+    }
+
     fun titleQuality(mediaId: String): String? = playbackMemory(mediaId)?.optString("quality")?.takeIf { it.isNotBlank() }
     fun titleAudio(mediaId: String): String? = playbackMemory(mediaId)?.optString("audioPref")?.takeIf { it.isNotBlank() }
     fun titleSkipSeconds(mediaId: String): Int? = playbackMemory(mediaId)?.optInt("skip", 0)?.takeIf { it > 0 }

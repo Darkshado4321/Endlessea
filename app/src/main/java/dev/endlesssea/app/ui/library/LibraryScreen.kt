@@ -105,6 +105,10 @@ fun LegacyLibraryScreen(
     var editMediaMeta by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<SearchItemUi?>(null)
     }
+    /** §suppression-bibliotheque : fiche dont on confirme le retrait. */
+    var confirmRemoval by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<SearchItemUi?>(null)
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
@@ -354,6 +358,41 @@ fun LegacyLibraryScreen(
             }
         }
 
+        // ---- §suppression-bibliotheque : confirmation avant retrait
+        confirmRemoval?.let { target ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmRemoval = null },
+                title = { Text(dev.endlesssea.app.i18n.t("Retirer de la bibliothèque ?")) },
+                text = {
+                    Text(
+                        dev.endlesssea.app.i18n.t(target.title) + "\n\n" +
+                            dev.endlesssea.app.i18n.t(
+                                "Le titre quitte votre bibliothèque. Vos épisodes téléchargés " +
+                                    "et votre progression de lecture sont conservés.",
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            viewModel.removeFromLibrary(target.id)
+                            confirmRemoval = null
+                            editMediaMeta = null
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) { Text(dev.endlesssea.app.i18n.t("Retirer")) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { confirmRemoval = null }) {
+                        Text(dev.endlesssea.app.i18n.t("Annuler"))
+                    }
+                },
+            )
+        }
+
         // ---- §métadonnées-éditées : appui long sur une carte de bibliothèque
         editMediaMeta?.let { mediaItem ->
             var editedTitle by androidx.compose.runtime.remember(mediaItem.id) {
@@ -375,6 +414,16 @@ fun LegacyLibraryScreen(
                     }) { Text(dev.endlesssea.app.i18n.t("Enregistrer")) }
                 },
                 dismissButton = {
+                    // §suppression-bibliotheque : le retrait vit a cote de
+                    // l'edition, la ou l'appui long amene deja l'utilisateur.
+                    androidx.compose.material3.TextButton(
+                        onClick = { confirmRemoval = mediaItem },
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text(dev.endlesssea.app.i18n.t("Retirer"))
+                    }
                     androidx.compose.material3.TextButton(onClick = { editMediaMeta = null }) {
                         Text(dev.endlesssea.app.i18n.t("Annuler"))
                     }

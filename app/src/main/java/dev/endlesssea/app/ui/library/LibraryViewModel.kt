@@ -1092,4 +1092,20 @@ class LibraryViewModel @Inject constructor(
             applyFilter()
         }
     }
+
+    /**
+     * §suppression-bibliotheque : retire un titre de la bibliotheque.
+     *
+     * Seule l'entree de bibliotheque part. L'historique de lecture, les
+     * episodes deja telecharges et les fichiers sur l'appareil ne sont pas
+     * touches : retirer une fiche d'une etagere ne doit pas effacer ce que
+     * l'utilisateur possede.
+     */
+    fun removeFromLibrary(mediaId: String) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            libraryDao.remove(mediaId)
+            rawItems = rawItems.filterNot { it.id == mediaId }
+            applyFilter()
+        }
+    }
 }
