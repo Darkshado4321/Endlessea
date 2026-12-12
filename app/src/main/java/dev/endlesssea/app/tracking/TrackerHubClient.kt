@@ -151,7 +151,7 @@ class TrackerHubClient(private val http: OkHttpClient) {
     }
 
     private companion object {
-        const val USER_AGENT = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+        const val USER_AGENT = "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)"
         val WEEK_QUERY = """
             query (${'$'}start: Int, ${'$'}end: Int, ${'$'}page: Int) {
               Page(page: ${'$'}page, perPage: 50) {

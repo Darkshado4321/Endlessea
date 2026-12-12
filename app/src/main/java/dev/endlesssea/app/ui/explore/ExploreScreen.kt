@@ -125,7 +125,7 @@ fun LegacyExploreScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { viewModel.refresh() }) { Icon(Icons.Filled.Refresh, "Rafraîchir") }
+            IconButton(onClick = { viewModel.refresh(force = true) }) { Icon(Icons.Filled.Refresh, "Rafraîchir") }
             FilterChip(
                 border = null,
                 selected = selectedPkg == null,

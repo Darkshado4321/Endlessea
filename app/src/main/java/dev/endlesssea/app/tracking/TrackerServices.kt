@@ -104,7 +104,7 @@ object TrackerTokenParser {
 }
 
 private val JSON = "application/json; charset=utf-8".toMediaType()
-private const val TRACKER_UA = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+private const val TRACKER_UA = "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)"
 
 private fun OkHttpClient.call(request: Request): String {
     var lastError: IOException? = null

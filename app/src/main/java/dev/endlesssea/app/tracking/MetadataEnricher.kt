@@ -35,7 +35,7 @@ data class PublicMediaMetadata(
  */
 object MetadataEnricher {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-    private const val UA = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+    private const val UA = "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)"
     private const val CACHE_TTL_MS = 15L * 60L * 1000L
 
     private data class CachedMeta(val meta: PublicMediaMetadata, val timestamp: Long)

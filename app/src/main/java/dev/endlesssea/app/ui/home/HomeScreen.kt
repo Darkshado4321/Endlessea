@@ -108,7 +108,7 @@ fun HomeScreen(
         onRefresh = {
             pullRequested = true
             viewModel.loadLocalRows()
-            viewModel.loadRemote()
+            viewModel.loadRemote(force = true)
             viewModel.publishSources()
         },
         indicator = {

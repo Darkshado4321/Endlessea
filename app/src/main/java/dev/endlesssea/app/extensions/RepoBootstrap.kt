@@ -11,7 +11,7 @@ import dev.endlesssea.app.di.AppPrefs
  */
 object RepoBootstrap {
     const val PLUGINS_FR =
-        "https://github.com/j97970293-lang/endlesssea-plugins-fr/releases/latest/download/index.json"
+        "https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/index.json"
 
     fun plan(saved: List<String>, inDatabase: List<String>): List<String> {
         val known = (saved + inDatabase).map { it.trim() }.filter { it.startsWith("http") }.distinct()

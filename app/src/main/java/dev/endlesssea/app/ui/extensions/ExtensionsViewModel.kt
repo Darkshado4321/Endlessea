@@ -89,7 +89,7 @@ class ExtensionsViewModel @Inject constructor(
     companion object {
         /** Dépôt de démonstration servi publiquement par le dépôt GitHub Endless Sea. */
         const val DEMO_REPO_URL =
-            "https://raw.githubusercontent.com/j97970293-lang/endlesssea/main/demo-repo/index.json"
+            "https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/index.json"
     }
 
     /** §langues-extensions : filtre de langue des sources (vide = toutes). */

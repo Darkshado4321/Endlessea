@@ -14,7 +14,7 @@ import java.net.URLEncoder
 
 private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 private val JSON_API_TYPE = "application/vnd.api+json".toMediaType()
-private const val UA = "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)"
+private const val UA = "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)"
 
 /**
  * LocalList — zero-account offline tracker storing user watch progress & library entries locally.

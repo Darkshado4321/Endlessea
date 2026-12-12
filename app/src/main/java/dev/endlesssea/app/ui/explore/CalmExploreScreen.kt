@@ -115,7 +115,7 @@ fun ExploreScreen(
         }
         PullToRefreshBox(
             isRefreshing = state.loading,
-            onRefresh = { viewModel.refresh() },
+            onRefresh = { viewModel.refresh(force = true) },
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("explore_pull_refresh"),
         ) {
             if (!discoveryCatalogMode && source == "ALL") {
@@ -224,7 +224,7 @@ fun ExploreScreen(
                                     Icon(Icons.Default.Tune, contentDescription = t("Filtres de découverte"))
                                 }
                                 IconButton(
-                                    onClick = { viewModel.refresh() },
+                                    onClick = { viewModel.refresh(force = true) },
                                     enabled = !state.loading,
                                     modifier = Modifier.testTag("explore_refresh_button"),
                                 ) {
@@ -262,7 +262,7 @@ fun ExploreScreen(
                                 modifier = Modifier.testTag("explore_filters_button"),
                             ) { Icon(Icons.Default.Tune, contentDescription = t("Filtres de découverte")) }
                             IconButton(
-                                onClick = { viewModel.refresh() },
+                                onClick = { viewModel.refresh(force = true) },
                                 enabled = !state.loading,
                                 modifier = Modifier.testTag("explore_refresh_button"),
                             ) { Icon(Icons.Default.Refresh, contentDescription = t("Actualiser les catalogues")) }

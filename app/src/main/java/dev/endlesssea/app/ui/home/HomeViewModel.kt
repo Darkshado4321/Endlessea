@@ -296,7 +296,12 @@ class HomeViewModel @Inject constructor(
      * au fil de l'eau. Au-delà de 6 sources, une seule catégorie pour ne pas
      * noyer le décodeur d'images.
      */
-    fun loadRemote() = safeLaunch {
+    /**
+     * [force] vide la memoire courte des catalogues : le geste « tirer pour
+     * rafraichir » doit vraiment aller rechercher, pas resservir le cache.
+     */
+    fun loadRemote(force: Boolean = false) = safeLaunch {
+        if (force) dev.endlesssea.app.ui.explore.CatalogPageCache.invalidate()
         val extensions = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
         _uiState.update { it.copy(extensionCount = extensions.size) }
@@ -343,11 +348,15 @@ class HomeViewModel @Inject constructor(
         for (cat in catList) {
             val key = if (declared.isEmpty()) "main" else cat.key
             val page = withTimeoutOrNull(10_000) {
-                runCatching {
+                // §double-chargement : meme memoire courte que l'explorateur.
+                dev.endlesssea.app.ui.explore.CatalogPageCache.get(
+                    extensionId = ext.info.id,
+                    request = MainPageRequest(category = key, page = 1),
+                ) {
                     dev.endlesssea.app.withCaptchaRetry {
                         ext.getMainPage(MainPageRequest(category = key, page = 1))
                     }
-                }.getOrNull()
+                }
             } ?: continue
             if (page.items.isEmpty()) continue
             val items = page.items.take(itemCap).map {

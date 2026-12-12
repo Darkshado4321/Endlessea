@@ -89,7 +89,12 @@ class ExploreViewModel @Inject constructor(
         const val MAX_CATEGORIES_PER_EXT = 6
     }
 
-    fun refresh() = safeLaunch {
+    /**
+     * [force] a vrai vide la memoire courte : c'est ce que fait le bouton
+     * « rafraichir », sinon il resservirait exactement la meme page.
+     */
+    fun refresh(force: Boolean = false) = safeLaunch {
+        if (force) CatalogPageCache.invalidate()
         val extensions = registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
         val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
         val extMetas = extensions.map { (_, ext) ->
@@ -136,9 +141,17 @@ class ExploreViewModel @Inject constructor(
                         val actualKey = if (declared.isEmpty()) "main" else cat.key
                         val startedAt = System.currentTimeMillis()
                         runCatching {
-                            dev.endlesssea.app.withCaptchaRetry {
-                                ext.getMainPage(MainPageRequest(category = actualKey, page = 1))
-                            }
+                            // §double-chargement : passe par la memoire courte
+                            // partagee avec l'accueil, qui demande les memes
+                            // rubriques aux memes extensions.
+                            CatalogPageCache.get(
+                                extensionId = ext.info.id,
+                                request = MainPageRequest(category = actualKey, page = 1),
+                            ) {
+                                dev.endlesssea.app.withCaptchaRetry {
+                                    ext.getMainPage(MainPageRequest(category = actualKey, page = 1))
+                                }
+                            } ?: error("catalogue indisponible")
                         }.onSuccess { page ->
                             analytics.recordUsage(
                                 extensionId = ext.info.id,

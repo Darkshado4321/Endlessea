@@ -33,8 +33,8 @@ class UpdateChecker @Inject constructor(
 
     companion object {
         const val RELEASES_API =
-            "https://api.github.com/repos/j97970293-lang/endlesssea/releases/latest"
-        const val RELEASES_PAGE = "https://github.com/j97970293-lang/endlesssea/releases/latest"
+            "https://api.github.com/repos/Darkshado4321/Endlessea/releases/latest"
+        const val RELEASES_PAGE = "https://github.com/Darkshado4321/Endlessea/releases/latest"
     }
 
     /** Dernière version publiée, ou null si la requête échoue (hors-ligne…). */
@@ -53,17 +53,26 @@ class UpdateChecker @Inject constructor(
                 val body = res.body?.string() ?: return@withContext null
                 val json = JSONObject(body)
                 val assets = json.optJSONArray("assets")
+                // On prend le premier .apk NON « debug » : la release publie les
+                // deux, et le debug fait 37 Mo contre 12 pour la version
+                // normale. Prendre le premier venu servait le mauvais fichier.
                 var apkUrl: String? = null
+                var fallbackApkUrl: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val name = asset.optString("name", "")
-                        if (name.endsWith(".apk") || name.contains(".apk")) {
-                            apkUrl = asset.optString("browser_download_url", null)
+                        if (!name.endsWith(".apk")) continue
+                        val url = asset.optString("browser_download_url", null) ?: continue
+                        if (name.contains("debug", ignoreCase = true)) {
+                            if (fallbackApkUrl == null) fallbackApkUrl = url
+                        } else {
+                            apkUrl = url
                             break
                         }
                     }
                 }
+                if (apkUrl == null) apkUrl = fallbackApkUrl
                 AppUpdateInfo(
                     tag = json.optString("tag_name", ""),
                     name = json.optString("name", ""),
