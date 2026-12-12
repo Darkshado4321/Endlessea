@@ -47,6 +47,7 @@ object UiTuning {
     private val _seasonPosterShape = MutableStateFlow("portrait")
     private val _localPosterShape = MutableStateFlow("portrait")
     private val _interfaceStyle = MutableStateFlow("endless_sea")
+    private val _showRowSourceIcons = MutableStateFlow(false)
     private val _glassSnapshot = MutableStateFlow(GlassSnapshot())
     val glassSnapshot: StateFlow<GlassSnapshot> = _glassSnapshot
 
@@ -130,6 +131,13 @@ object UiTuning {
     fun updateBloom(v: Boolean) { _bloom.value = v }
 
     fun updateAnimations(v: Boolean) { _animations.value = v }
+
+    /**
+     * §accueil : logo de l'extension devant le titre des rangees.
+     * Masque par defaut — voir AppPrefs.showRowSourceIcons.
+     */
+    val showRowSourceIcons: StateFlow<Boolean> = _showRowSourceIcons
+    fun updateShowRowSourceIcons(v: Boolean) { _showRowSourceIcons.value = v }
 
     fun update(overlay: Int, scrim: Int, style: String, tintArgb: Long? = null, liquid: Int = 40) {
         _glassOverlay.value = overlay.coerceIn(0, 30)

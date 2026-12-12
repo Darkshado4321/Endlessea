@@ -412,6 +412,21 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("ask_server_before_play", v).apply(); _askServerBeforePlay.value = v
     }
 
+    /**
+     * §accueil : afficher le logo de l'extension devant le titre de chaque
+     * rangee de l'accueil.
+     *
+     * Masque PAR DEFAUT : les rangees sont deja nommees, et la vignette
+     * repetee a chaque ligne alourdissait la lecture. Le reglage existe
+     * pour pouvoir les remettre — une preference imposee sans sortie
+     * n'en est pas une.
+     */
+    private val _showRowSourceIcons = MutableStateFlow(p.getBoolean("show_row_source_icons", false))
+    val showRowSourceIcons: StateFlow<Boolean> = _showRowSourceIcons
+    fun setShowRowSourceIcons(v: Boolean) {
+        p.edit().putBoolean("show_row_source_icons", v).apply(); _showRowSourceIcons.value = v
+    }
+
     fun titleQuality(mediaId: String): String? = playbackMemory(mediaId)?.optString("quality")?.takeIf { it.isNotBlank() }
     fun titleAudio(mediaId: String): String? = playbackMemory(mediaId)?.optString("audioPref")?.takeIf { it.isNotBlank() }
     fun titleSkipSeconds(mediaId: String): Int? = playbackMemory(mediaId)?.optInt("skip", 0)?.takeIf { it > 0 }

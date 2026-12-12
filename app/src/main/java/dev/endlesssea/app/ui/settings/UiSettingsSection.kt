@@ -69,6 +69,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     val blur by viewModel.blurMultiplier.collectAsState()
     val roundness by viewModel.cardRoundness.collectAsState()
     val cardAnimation by viewModel.cardAnimation.collectAsState()
+    val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsState()
 
     var dialog by remember { mutableStateOf<String?>(null) }
 
@@ -150,6 +151,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                 "", "Animation des cartes",
                 "Léger effet d'enfoncement à l'appui",
                 cardAnimation, viewModel::setCardAnimation,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            SwitchRow(
+                "", "Logos des extensions sur l'accueil",
+                "Affiche la vignette de la source devant le titre de chaque rangée. Masqué par défaut.",
+                showRowSourceIcons, viewModel::setShowRowSourceIcons,
             )
         }
 

@@ -324,8 +324,13 @@ fun MediaRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // §accueil : le logo de l'extension est MASQUE par defaut devant
+            // le titre des rangees. Les rangees portent deja le nom de leur
+            // categorie, et la meme vignette repetee a chaque ligne alourdit
+            // la lecture. Le reglage « Interface » permet de les remettre.
+            val showSourceIcons by UiTuning.showRowSourceIcons.collectAsState()
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                if (iconUrl != null) {
+                if (iconUrl != null && showSourceIcons) {
                     SafeAsyncImage(
                         url = iconUrl,
                         contentDescription = null,

@@ -175,6 +175,8 @@ class SettingsViewModel @Inject constructor(
     fun setCardRoundness(v: Float) = prefs.setCardRoundness(v)
     val cardAnimation: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.cardAnimation
     fun setCardAnimation(v: Boolean) = prefs.setCardAnimation(v)
+    val showRowSourceIcons: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.showRowSourceIcons
+    fun setShowRowSourceIcons(v: Boolean) = prefs.setShowRowSourceIcons(v)
     val enableAnimation: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.enableAnimation
     fun setEnableAnimation(v: Boolean) = prefs.setEnableAnimation(v)
     val translucentNav: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.translucentNav

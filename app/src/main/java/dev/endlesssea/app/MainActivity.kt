@@ -161,12 +161,14 @@ class MainActivity : ComponentActivity() {
             val logoScale by prefs.logoScale.collectAsState()
             val accentGlassLink by prefs.accentLinkedToGlass.collectAsState()
             val interfaceStyle by prefs.interfaceStyle.collectAsState()
+            val showRowSourceIcons by prefs.showRowSourceIcons.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
+                showRowSourceIcons,
             ) {
                 val tint: Long? = if (accentGlassLink) effectiveAccentArgb else null
                 dev.endlesssea.app.ui.components.UiTuning.update(
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateBorders(borderStrength)
                 dev.endlesssea.app.ui.components.UiTuning.updateLayout(glassEnabled, cardScale, cardGap, logoScale)
                 dev.endlesssea.app.ui.components.UiTuning.updatePosterShape(posterShape, seasonPosterShape, localPosterShape)
+                dev.endlesssea.app.ui.components.UiTuning.updateShowRowSourceIcons(showRowSourceIcons)
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
                 dev.endlesssea.app.ui.player.PlayConfirm.enabled = playConfirm
                 dev.endlesssea.extensions.loader.AppEnv.preferredAudioLang =
