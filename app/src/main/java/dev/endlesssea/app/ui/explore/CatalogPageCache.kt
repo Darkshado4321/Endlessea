@@ -2,6 +2,7 @@ package dev.endlesssea.app.ui.explore
 
 import dev.endlesssea.extensions.api.model.MainPageRequest
 import dev.endlesssea.extensions.api.model.PagedResult
+import dev.endlesssea.extensions.api.model.SearchItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 object CatalogPageCache {
     private const val TTL_MS = 90_000L
 
-    private data class Entry(val at: Long, val job: Deferred<PagedResult?>)
+    private data class Entry(val at: Long, val job: Deferred<PagedResult<SearchItem>?>)
 
     private val mutex = Mutex()
     private val entries = HashMap<String, Entry>()
@@ -48,8 +49,8 @@ object CatalogPageCache {
     suspend fun get(
         extensionId: String,
         request: MainPageRequest,
-        fetch: suspend () -> PagedResult?,
-    ): PagedResult? {
+        fetch: suspend () -> PagedResult<SearchItem>?,
+    ): PagedResult<SearchItem>? {
         val key = "$extensionId|${request.category}|${request.page}"
         val now = System.currentTimeMillis()
         val job = mutex.withLock {
