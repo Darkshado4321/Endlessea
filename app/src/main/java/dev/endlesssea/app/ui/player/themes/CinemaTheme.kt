@@ -170,6 +170,7 @@ object CinemaTheme : PlayerTheme {
         }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun CenterControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
@@ -179,20 +180,49 @@ object CinemaTheme : PlayerTheme {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
+            // §saut-chapitre : quand la video porte des chapitres, l'appui
+            // COURT saute de chapitre en chapitre et l'appui LONG change
+            // d'episode. Sans chapitre, le comportement est inchange : appui
+            // court = episode. On reste dans le theme et on se sert de
+            // onJumpRelative, deja cable : aucune nouvelle action a plomber
+            // jusqu'au moteur.
+            val chapterStarts = remember(state.chapters) {
+                state.chapters.map { it.startMs }.filter { it >= 0L }.distinct().sorted()
+            }
+            val hasChapters = chapterStarts.size >= 2
+            val jumpToMs: (Long) -> Unit = { target ->
+                actions.onJumpRelative(((target - state.positionMs) / 1000L).toInt())
+            }
+
             if ("prev_ep" !in hidden) {
+                // Au-dela de 3 s dans le chapitre, un appui revient a son
+                // debut plutot que de sauter au precedent — la convention de
+                // tous les lecteurs audio, et elle evite de rater sa cible.
+                val prevTarget = chapterStarts.lastOrNull { it < state.positionMs - 3_000L }
+                    ?: chapterStarts.firstOrNull { it <= state.positionMs }
+                val prevEnabled = state.hasPrev || (hasChapters && prevTarget != null)
                 Surface(
-                    onClick = actions.onPrev,
-                    enabled = state.hasPrev,
                     shape = RoundedCornerShape(16.dp),
                     color = PlayerPillBg,
                     border = BorderStroke(1.dp, PlayerPillBorder),
-                    modifier = Modifier.size(52.dp).testTag("player_prev_ep_btn"),
+                    modifier = Modifier
+                        .size(52.dp)
+                        .testTag("player_prev_ep_btn")
+                        .combinedClickable(
+                            enabled = prevEnabled,
+                            onClick = {
+                                if (hasChapters && prevTarget != null) jumpToMs(prevTarget)
+                                else if (state.hasPrev) actions.onPrev()
+                            },
+                            onLongClick = { if (state.hasPrev) actions.onPrev() },
+                        ),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.SkipPrevious,
-                            contentDescription = "Épisode précédent",
-                            tint = if (state.hasPrev) Color.White else Color.White.copy(alpha = 0.3f),
+                            contentDescription = if (hasChapters) "Chapitre précédent (appui long : épisode précédent)"
+                            else "Épisode précédent",
+                            tint = if (prevEnabled) Color.White else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(26.dp),
                         )
                     }
@@ -226,19 +256,32 @@ object CinemaTheme : PlayerTheme {
                 PillIconButton(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 48)
             }
             if ("next_ep" !in hidden) {
+                val nextTarget = chapterStarts.firstOrNull { it > state.positionMs + 1_000L }
+                val nextEnabled = state.hasNext || (hasChapters && nextTarget != null)
                 Surface(
-                    onClick = actions.onNext,
-                    enabled = state.hasNext,
                     shape = RoundedCornerShape(16.dp),
                     color = PlayerPillBg,
                     border = BorderStroke(1.dp, PlayerPillBorder),
-                    modifier = Modifier.size(52.dp).testTag("player_next_ep_btn"),
+                    modifier = Modifier
+                        .size(52.dp)
+                        .testTag("player_next_ep_btn")
+                        .combinedClickable(
+                            enabled = nextEnabled,
+                            onClick = {
+                                // Au dernier chapitre il n'y a plus de cible :
+                                // on retombe sur l'episode suivant.
+                                if (hasChapters && nextTarget != null) jumpToMs(nextTarget)
+                                else if (state.hasNext) actions.onNext()
+                            },
+                            onLongClick = { if (state.hasNext) actions.onNext() },
+                        ),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.SkipNext,
-                            contentDescription = "Épisode suivant",
-                            tint = if (state.hasNext) Color.White else Color.White.copy(alpha = 0.3f),
+                            contentDescription = if (hasChapters) "Chapitre suivant (appui long : épisode suivant)"
+                            else "Épisode suivant",
+                            tint = if (nextEnabled) Color.White else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(26.dp),
                         )
                     }

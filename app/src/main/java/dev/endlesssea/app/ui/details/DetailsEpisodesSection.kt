@@ -503,6 +503,7 @@ internal fun EpisodeRowCard(
     onLongSelect: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     sectionLabel: String? = null,
+    langBadge: String? = null,
 ) {
     val rowClick: () -> Unit = { if (selectionMode) onSelectionToggle?.invoke() else onPlay() }
     val rowLongClick: (() -> Unit)? = onLongSelect ?: onEdit
@@ -573,6 +574,29 @@ internal fun EpisodeRowCard(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // §badge-langue : VF / VOSTFR / VO directement sur la carte.
+                // La langue est deja deduite par detectDub() au moment de
+                // construire le catalogue ; elle n'etait affichee que dans la
+                // ligne de metadonnees grise, noyee entre la saison et la
+                // duree. Sur une liste d'episodes melant doublage et
+                // sous-titres, c'est l'information qu'on cherche en premier.
+                if (!langBadge.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = DetailsGlassPalette.PillBg,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f),
+                        ),
+                    ) {
+                        Text(
+                            langBadge,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = DetailsGlassPalette.SkyAccent,
+                        )
+                    }
+                }
                 ExpandableText(
                     text = when {
                         isMovie -> episode.title?.takeIf { it.isNotBlank() } ?: mediaTitle ?: t("Film")

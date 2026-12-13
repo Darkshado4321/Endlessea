@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -345,11 +346,31 @@ internal fun DetailsInfoTabContent(
         }
         details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
             var expanded by remember { mutableStateOf(false) }
+            // §traduction : beaucoup d'extensions ne publient leur synopsis
+            // qu'en anglais. On le bascule vers la langue choisie dans
+            // l'application — quelle qu'elle soit, pas seulement le francais.
+            // Le reglage est desactive par defaut et l'original reste a un
+            // appui : une traduction automatique se trompe, elle ne doit
+            // jamais effacer le texte de la source.
+            val autoTranslate by dev.endlesssea.app.ui.components.UiTuning.autoTranslate.collectAsState()
+            var showOriginal by remember(synopsis) { mutableStateOf(false) }
+            val translation = dev.endlesssea.app.i18n.rememberAutoTranslated(synopsis, autoTranslate)
+            val body = if (showOriginal) translation.original else translation.shown
             FrostedDetailCard(Modifier.fillMaxWidth()) {
                 Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(8.dp))
+                if (translation.translated) {
+                    Text(
+                        text = if (showOriginal) t("Original") else t("Traduit automatiquement · voir l'original"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DetailsGlassPalette.SkyAccent,
+                        modifier = Modifier
+                            .clickable { showOriginal = !showOriginal }
+                            .padding(bottom = 6.dp),
+                    )
+                }
                 Text(
-                    text = synopsis,
+                    text = body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DetailsGlassPalette.SoftText.copy(alpha = 0.90f),
                     maxLines = if (expanded) 40 else 4,

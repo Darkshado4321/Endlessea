@@ -427,6 +427,17 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("show_row_source_icons", v).apply(); _showRowSourceIcons.value = v
     }
 
+    /**
+     * §traduction : traduire les synopsis des extensions vers la langue de
+     * l'application. Desactive par defaut — c'est un appel reseau vers un
+     * service tiers, personne ne doit le subir sans l'avoir demande.
+     */
+    private val _autoTranslate = MutableStateFlow(p.getBoolean("auto_translate_descriptions", false))
+    val autoTranslate: StateFlow<Boolean> = _autoTranslate
+    fun setAutoTranslate(v: Boolean) {
+        p.edit().putBoolean("auto_translate_descriptions", v).apply(); _autoTranslate.value = v
+    }
+
     fun titleQuality(mediaId: String): String? = playbackMemory(mediaId)?.optString("quality")?.takeIf { it.isNotBlank() }
     fun titleAudio(mediaId: String): String? = playbackMemory(mediaId)?.optString("audioPref")?.takeIf { it.isNotBlank() }
     fun titleSkipSeconds(mediaId: String): Int? = playbackMemory(mediaId)?.optInt("skip", 0)?.takeIf { it > 0 }

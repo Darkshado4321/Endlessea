@@ -416,6 +416,7 @@ fun DetailsScreen(
                                                 if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
                                             },
                                             isMovie = true,
+                                            langBadge = episodeLangBadge(ep),
                                             mediaTitle = state.details?.title,
                                             selectionMode = episodeSelectionMode,
                                             selected = ep.id in selectedEpisodeIds,
@@ -441,6 +442,7 @@ fun DetailsScreen(
                                         onDownload = {
                                             if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
                                         },
+                                        langBadge = episodeLangBadge(ep),
                                         selectionMode = episodeSelectionMode,
                                         selected = ep.id in selectedEpisodeIds,
                                         onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },

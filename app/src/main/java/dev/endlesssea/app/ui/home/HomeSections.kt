@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -318,6 +321,14 @@ fun MediaRow(
     iconUrl: String? = null,
     onSeeAll: (() -> Unit)? = null,
 ) {
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val shown = remember(items, query) {
+        val q = query.trim()
+        if (q.isEmpty()) items
+        else items.filter { it.title.contains(q, ignoreCase = true) }
+    }
+
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
@@ -343,7 +354,56 @@ fun MediaRow(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                // Compteur de titres, comme dans Dantotsu. Quand un filtre
+                // est actif on montre « visibles / total ».
+                if (items.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    ) {
+                        Text(
+                            if (shown.size != items.size) "${shown.size}/${items.size}" else "${items.size}",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            // §accueil-outils : au hasard + filtre, directement dans la
+            // rangee. Sans eux il fallait ouvrir « Tout voir » puis revenir.
+            if (items.isNotEmpty()) {
+                IconButton(
+                    onClick = { items.randomOrNull()?.let { onMediaClick(it.id) } },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Shuffle,
+                        contentDescription = t("Au hasard"),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) query = ""
+                    },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = t("Filtrer cette rangée"),
+                        modifier = Modifier.size(18.dp),
+                        tint = if (searchOpen) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (onSeeAll != null) {
                 TextButton(onClick = onSeeAll) {
@@ -351,12 +411,36 @@ fun MediaRow(
                 }
             }
         }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(UiTuning.cardGap.collectAsState().value.dp),
-        ) {
-            items(items, key = { it.id }) { item ->
-                MediaCard(item = item, onClick = { onMediaClick(item.id) })
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                singleLine = true,
+                placeholder = { Text(t("Filtrer cette rangée")) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            )
+        }
+
+        if (shown.isEmpty()) {
+            // Ne jamais laisser une rangee vide et muette : sans ce texte,
+            // un filtre trop etroit ressemble a un bogue de chargement.
+            Text(
+                t("Aucun titre ne correspond dans cette rangée."),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(UiTuning.cardGap.collectAsState().value.dp),
+            ) {
+                items(shown, key = { it.id }) { item ->
+                    MediaCard(item = item, onClick = { onMediaClick(item.id) })
+                }
             }
         }
     }

@@ -48,6 +48,7 @@ object UiTuning {
     private val _localPosterShape = MutableStateFlow("portrait")
     private val _interfaceStyle = MutableStateFlow("endless_sea")
     private val _showRowSourceIcons = MutableStateFlow(false)
+    private val _autoTranslate = MutableStateFlow(false)
     private val _glassSnapshot = MutableStateFlow(GlassSnapshot())
     val glassSnapshot: StateFlow<GlassSnapshot> = _glassSnapshot
 
@@ -138,6 +139,10 @@ object UiTuning {
      */
     val showRowSourceIcons: StateFlow<Boolean> = _showRowSourceIcons
     fun updateShowRowSourceIcons(v: Boolean) { _showRowSourceIcons.value = v }
+
+    /** §traduction : voir AppPrefs.autoTranslate. Desactive par defaut. */
+    val autoTranslate: StateFlow<Boolean> = _autoTranslate
+    fun updateAutoTranslate(v: Boolean) { _autoTranslate.value = v }
 
     fun update(overlay: Int, scrim: Int, style: String, tintArgb: Long? = null, liquid: Int = 40) {
         _glassOverlay.value = overlay.coerceIn(0, 30)

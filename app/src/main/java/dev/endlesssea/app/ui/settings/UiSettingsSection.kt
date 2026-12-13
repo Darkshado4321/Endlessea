@@ -70,6 +70,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     val roundness by viewModel.cardRoundness.collectAsState()
     val cardAnimation by viewModel.cardAnimation.collectAsState()
     val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsState()
+    val autoTranslate by viewModel.autoTranslate.collectAsState()
 
     var dialog by remember { mutableStateOf<String?>(null) }
 
@@ -157,6 +158,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                 "", "Logos des extensions sur l'accueil",
                 "Affiche la vignette de la source devant le titre de chaque rangée. Masqué par défaut.",
                 showRowSourceIcons, viewModel::setShowRowSourceIcons,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            SwitchRow(
+                "", "Traduire les descriptions",
+                "Traduit les synopsis des extensions vers la langue de l'application. Un appui sur « Original » rend le texte d'origine.",
+                autoTranslate, viewModel::setAutoTranslate,
             )
         }
 

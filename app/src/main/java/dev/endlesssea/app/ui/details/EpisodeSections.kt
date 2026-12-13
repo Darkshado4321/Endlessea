@@ -126,6 +126,15 @@ internal fun seasonHeader(season: Int?) = when (season) {
     else -> "Saison $season"
 }
 
+/**
+ * Pastille de langue d'un episode (VF, VOSTFR, VO...), deduite exactement
+ * comme dans buildEpisodeCatalog : titre + identifiant + charge utile.
+ * Rend null quand rien n'est reconnu — mieux vaut pas de pastille qu'une
+ * pastille fausse.
+ */
+internal fun episodeLangBadge(episode: Episode): String? =
+    detectDub("${episode.title.orEmpty()} ${episode.id} ${episode.data}")?.label
+
 internal fun buildEpisodeCatalog(
     episodes: List<Episode>,
     seasonNames: Map<Int, String?> = emptyMap(),

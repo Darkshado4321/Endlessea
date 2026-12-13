@@ -69,8 +69,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -120,6 +122,23 @@ fun InAppTrailerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // ÉCRAN NOIR AVEC LE SON : un Dialog Compose n'ouvre pas dans la
+        // fenêtre de l'Activity, il en crée une SECONDE, avec son propre
+        // jeton de fenêtre. L'accélération matérielle déclarée au niveau de
+        // l'application ne la suit pas toujours, et la vidéo HTML5 d'un
+        // WebView (comme la surface d'ExoPlayer) exige ce chemin matériel :
+        // sans lui, le décodage continue — donc on entend la bande-annonce —
+        // mais l'image n'est jamais composée, d'où le rectangle noir.
+        // On repose donc le drapeau explicitement sur la fenêtre du dialogue.
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            dialogWindow?.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            )
+            onDispose { }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -296,7 +315,13 @@ fun InAppTrailerDialog(
                                 else Modifier.aspectRatio(16f / 9f),
                             )
                             .padding(horizontal = if (expanded) 8.dp else 12.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            // Pas de .clip() ici : découper en coins arrondis
+                            // force Compose à composer ce sous-arbre dans un
+                            // tampon hors écran, ce qu'une surface vidéo
+                            // (WebView HTML5 ou SurfaceView d'ExoPlayer) ne
+                            // traverse pas — elle ressort noire alors que le
+                            // son continue. L'arrondi reste porté par la carte
+                            // Surface qui entoure le lecteur.
                             .background(Color.Black),
                         contentAlignment = Alignment.Center,
                     ) {

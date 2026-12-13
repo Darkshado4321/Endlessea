@@ -177,6 +177,8 @@ class SettingsViewModel @Inject constructor(
     fun setCardAnimation(v: Boolean) = prefs.setCardAnimation(v)
     val showRowSourceIcons: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.showRowSourceIcons
     fun setShowRowSourceIcons(v: Boolean) = prefs.setShowRowSourceIcons(v)
+    val autoTranslate: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.autoTranslate
+    fun setAutoTranslate(v: Boolean) = prefs.setAutoTranslate(v)
     val enableAnimation: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.enableAnimation
     fun setEnableAnimation(v: Boolean) = prefs.setEnableAnimation(v)
     val translucentNav: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.translucentNav
