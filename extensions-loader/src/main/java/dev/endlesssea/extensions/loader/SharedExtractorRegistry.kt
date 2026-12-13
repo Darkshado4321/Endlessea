@@ -246,7 +246,7 @@ class SharedExtractorRegistry(
                 val named = resolved.distinctBy { Triple(it.url, it.quality, it.audioLang) }
                 // Des extracteurs correspondaient mais aucun n'a rendu de lien
                 // (hébergeur qui a changé son code) : on tente quand même le renifleur.
-                named.ifEmpty { resolveWithLastResort(url, referer) }
+                named.ifEmpty { resolveWithLastResort(url, referer, matchedButSilent = true) }
             }
             if (result.isNotEmpty()) {
                 synchronized(cacheLock) {
@@ -267,7 +267,19 @@ class SharedExtractorRegistry(
      * Invoque le dernier recours universel. Jamais d'exception vers l'appelant :
      * un échec du renifleur doit rester une absence de lien, pas une erreur de lecture.
      */
-    private suspend fun resolveWithLastResort(url: String, referer: String?): List<VideoLink> {
+    private suspend fun resolveWithLastResort(
+        url: String,
+        referer: String?,
+        /**
+         * Vrai quand des extracteurs nommes correspondaient mais n'ont rien
+         * rendu. L'etiquette du journal doit distinguer les deux cas : on a
+         * failli conclure qu'il manquait un extracteur pour bysebuho.com
+         * alors qu'il en existe un (famille Filemoon) et qu'il est seulement
+         * devenu muet. Chercher un extracteur deja present fait perdre
+         * l'essentiel du temps de diagnostic.
+         */
+        matchedButSilent: Boolean = false,
+    ): List<VideoLink> {
         val resolver = lastResortResolver ?: return emptyList()
         val host = hostOf(url)
         val startedAt = clockMs()
@@ -278,7 +290,12 @@ class SharedExtractorRegistry(
         } catch (_: Throwable) {
             emptyList()
         }
-        recordLastResortUse(host, succeeded = links.isNotEmpty(), elapsedMs = clockMs() - startedAt)
+        recordLastResortUse(
+            host,
+            succeeded = links.isNotEmpty(),
+            elapsedMs = clockMs() - startedAt,
+            matchedButSilent = matchedButSilent,
+        )
         return links
     }
 
@@ -290,7 +307,12 @@ class SharedExtractorRegistry(
      * et sans sous-titres. Ces compteurs disent donc quoi ajouter en priorité,
      * au lieu de le deviner.
      */
-    private fun recordLastResortUse(host: String, succeeded: Boolean, elapsedMs: Long) {
+    private fun recordLastResortUse(
+        host: String,
+        succeeded: Boolean,
+        elapsedMs: Long,
+        matchedButSilent: Boolean = false,
+    ) {
         if (host.isBlank()) return
         val stat = synchronized(lastResortLock) {
             val st = lastResortStats.getOrPut(host) { MutableLastResortStat() }
@@ -302,7 +324,7 @@ class SharedExtractorRegistry(
         }
         runCatching {
             dev.endlesssea.core.diag.PerformanceTracker.record(
-                operation = "extracteur-absent:$host",
+                operation = if (matchedButSilent) "extracteur-muet:$host" else "extracteur-absent:$host",
                 component = "SharedExtractorRegistry",
                 elapsedMs = elapsedMs,
                 detail = if (succeeded) "flux detecte" else "aucun flux",

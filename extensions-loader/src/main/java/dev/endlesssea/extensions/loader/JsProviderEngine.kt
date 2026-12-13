@@ -722,6 +722,26 @@ class JsProviderEngine(
                         "globalThis.__esErr === null ? '' : String(globalThis.__esErr)",
                     )
                     if (!scriptErr.isNullOrBlank()) {
+                        // ★ LE TYPE DE L'EXCEPTION SE PERD ICI, ET C'EST
+                        // CE QUI CASSAIT TOUTE LA CHAINE ANTI-CLOUDFLARE.
+                        //
+                        // Le `catch (e)` cote JavaScript ci-dessus ne peut
+                        // remonter qu'une CHAINE : SourceException.CaptchaRequired,
+                        // levee par le pont http.get, arrivait ici sous forme de
+                        // texte, puis `error(...)` la transformait en
+                        // IllegalStateException. withCaptchaRetry n'attrape que
+                        // SourceException.CaptchaRequired : il ne voyait donc
+                        // JAMAIS le defi, le WebView de verification ne s'ouvrait
+                        // jamais, et l'utilisateur recevait un catalogue vide.
+                        // Observe sur l'appareil : coflix -> « erreur de script :
+                        // verification required: https://coflix.hair/series/action ».
+                        //
+                        // On reconstruit donc l'exception typee a partir du
+                        // message avant de la relancer.
+                        val challengeUrl = CAPTCHA_MESSAGE.find(scriptErr)?.groupValues?.getOrNull(1)
+                        if (challengeUrl != null) {
+                            throw SourceException.CaptchaRequired(challengeUrl)
+                        }
                         error("erreur de script : ${scriptErr.take(300)}")
                     }
                     val out = qjs.evaluate<String?>(
@@ -797,6 +817,9 @@ class JsProviderEngine(
         private val blockManifestRegex = Regex("""/\*\s*@manifest\s+(\{[\s\S]*?\})\s*\*/""")
         private val extractorsLineRegex = Regex("""^\s*//\s*@extractors\s+(\[.+\])\s*$""", RegexOption.MULTILINE)
         private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
+
+        /** Message de SourceException.CaptchaRequired : « verification required: <url> ». */
+        private val CAPTCHA_MESSAGE = Regex("""verification required:\s*(\S+)""")
 
         fun parseManifest(jsSource: String): ExtensionManifest? {
             val raw = manifestLineRegex.find(jsSource)?.groupValues?.getOrNull(1)

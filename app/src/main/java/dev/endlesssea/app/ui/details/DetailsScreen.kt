@@ -730,15 +730,19 @@ fun DetailsScreen(
                 }
             }
         }
-    }
-    inAppExtraPlay?.let { (url, label) ->
-        InAppTrailerDialog(
-            url = url,
-            title = label,
-            subtitle = state.details?.title,
-            badge = label,
-            backdropUrl = state.details?.bannerUrl ?: state.details?.posterUrl,
-            onDismiss = { inAppExtraPlay = null },
-        )
+        // Le lecteur de bande-annonce doit etre le DERNIER enfant du Box racine :
+        // il se superpose a la fiche. Place a la racine de la fonction, il
+        // dependait du conteneur de l'appelant pour se superposer — ce qui n'est
+        // plus garanti depuis qu'il n'ouvre plus sa propre fenetre.
+        inAppExtraPlay?.let { (url, label) ->
+            InAppTrailerDialog(
+                url = url,
+                title = label,
+                subtitle = state.details?.title,
+                badge = label,
+                backdropUrl = state.details?.bannerUrl ?: state.details?.posterUrl,
+                onDismiss = { inAppExtraPlay = null },
+            )
+        }
     }
 }

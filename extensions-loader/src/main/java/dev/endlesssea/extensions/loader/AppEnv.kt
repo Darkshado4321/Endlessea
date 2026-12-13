@@ -10,4 +10,15 @@ object AppEnv {
     @JvmField
     @Volatile
     var showNsfw: Boolean = false
+
+    /**
+     * Identifiants d'extensions que l'utilisateur a choisi de ne pas voir dans
+     * le catalogue (accueil, Explorer, recherche). Elles restent installees et
+     * actives : leurs extracteurs continuent de servir les autres sources, et
+     * une fiche deja en bibliotheque continue de se lire. C'est un filtre
+     * d'affichage, pas une desactivation.
+     */
+    @JvmField
+    @Volatile
+    var hiddenCatalogSources: Set<String> = emptySet()
 }

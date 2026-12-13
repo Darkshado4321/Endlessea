@@ -78,6 +78,8 @@ data class SettingsUiState(
     val updateChecking: Boolean = false,
     /** Extensions activées (pkg → nom) proposées pour les réglages par extension. */
     val extWithSettings: List<Pair<String, String>> = emptyList(),
+    /** §filtre-catalogue : (pkg → nom) de chaque extension active, pour la liste a cocher. */
+    val installedSources: List<Pair<String, String>> = emptyList(),
     /** Dépôts configurés pour les modules d'extension (.esx / .json). */
     val repos: List<SettingsRepoUi> = emptyList(),
     val reposSyncing: Boolean = false,
@@ -228,7 +230,11 @@ class SettingsViewModel @Inject constructor(
         safeLaunch {
             extensionDao.observeInstalled().collect { list ->
                 set {
-                    copy(extWithSettings = list.filter { it.status == "ENABLED" }.map { it.pkg to it.name })
+                    val active = list.filter { it.status == "ENABLED" }
+                    copy(
+                        extWithSettings = active.map { it.pkg to it.name },
+                        installedSources = active.map { it.pkg to it.name }.sortedBy { it.second.lowercase() },
+                    )
                 }
             }
         }
@@ -603,6 +609,9 @@ class SettingsViewModel @Inject constructor(
     val playConfirm: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.playConfirm
     fun setPlayConfirm(v: Boolean) = prefs.setPlayConfirm(v)
     val showNsfw = prefs.showNsfw
+    val hiddenSources = prefs.hiddenSources
+    fun setSourceHidden(id: String, hidden: Boolean) = prefs.setSourceHidden(id, hidden)
+    fun showAllSources() = prefs.showAllSources()
     fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)
     val hideFloatingBar = prefs.hideFloatingBar
     fun setHideFloatingBar(v: Boolean) = prefs.setHideFloatingBar(v)

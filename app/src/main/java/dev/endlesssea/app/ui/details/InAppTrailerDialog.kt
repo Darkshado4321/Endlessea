@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.details
 
 import android.view.View
+import androidx.activity.compose.BackHandler
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -69,10 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -115,30 +112,28 @@ fun InAppTrailerDialog(
         } else embed
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        // ÉCRAN NOIR AVEC LE SON : un Dialog Compose n'ouvre pas dans la
-        // fenêtre de l'Activity, il en crée une SECONDE, avec son propre
-        // jeton de fenêtre. L'accélération matérielle déclarée au niveau de
-        // l'application ne la suit pas toujours, et la vidéo HTML5 d'un
-        // WebView (comme la surface d'ExoPlayer) exige ce chemin matériel :
-        // sans lui, le décodage continue — donc on entend la bande-annonce —
-        // mais l'image n'est jamais composée, d'où le rectangle noir.
-        // On repose donc le drapeau explicitement sur la fenêtre du dialogue.
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow) {
-            dialogWindow?.setFlags(
-                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            )
-            onDispose { }
-        }
+    // ÉCRAN NOIR AVEC LE SON — DEUXIÈME TENTATIVE, par élimination.
+    //
+    // La bande-annonce s'affichait dans un Dialog Compose, c'est-à-dire dans
+    // une SECONDE fenêtre Android, distincte de celle de l'Activity. En 2.0.17
+    // j'ai reposé le drapeau FLAG_HARDWARE_ACCELERATED sur cette fenêtre :
+    // ça n'a rien changé, le son continuait sans image.
+    //
+    // La fenêtre du dialogue est translucide (il faut voir la fiche derrière),
+    // et une surface vidéo — celle d'un WebView HTML5 comme celle d'ExoPlayer —
+    // est composée par le système SOUS la fenêtre qui la contient. Dans une
+    // fenêtre translucide, elle n'est donc jamais visible : le décodage tourne,
+    // on entend, mais l'image est recouverte.
+    //
+    // Preuve qu'il ne s'agit pas du code vidéo : le lecteur principal, lui,
+    // affiche parfaitement, et il vit dans la fenêtre de l'Activity.
+    //
+    // On supprime donc la fenêtre séparée. Le lecteur devient un calque de la
+    // composition courante, dans la fenêtre de l'Activity. Le geste « retour »
+    // est repris explicitement, puisqu'il n'y a plus de Dialog pour le faire.
+    BackHandler(enabled = true, onBack = onDismiss)
 
+    run {
         Box(
             modifier = Modifier
                 .fillMaxSize()

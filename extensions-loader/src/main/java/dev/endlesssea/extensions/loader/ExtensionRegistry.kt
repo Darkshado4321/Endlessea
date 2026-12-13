@@ -89,6 +89,13 @@ class ExtensionRegistry(
     suspend fun enabledCatalogExtensions(): List<Pair<String, EsExtension>> =
         enabledExtensions().filterNot { (_, ext) ->
             runCatching { ext.info.types.isEmpty() }.getOrDefault(false)
+        }.filterNot { (_, ext) ->
+            // §filtre-catalogue : un seul point de passage, pour que l'accueil,
+            // Explorer et la recherche soient d'accord entre eux. Un filtre
+            // pose dans chaque ecran finit toujours par diverger.
+            runCatching {
+                (ext.info.nsfw && !AppEnv.showNsfw) || ext.info.id in AppEnv.hiddenCatalogSources
+            }.getOrDefault(false)
         }
 
     /** All [ExtractorApi] resolvers contributed by currently enabled extensions. */

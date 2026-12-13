@@ -16,9 +16,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +30,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -58,6 +64,16 @@ fun SeeAllScreen(
         if (shouldLoadMore && state.hasNextPage && !state.loadingMore) viewModel.loadNext()
     }
 
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    // Le filtre ne porte que sur les pages deja chargees : il ne relance pas
+    // de recherche serveur, et le dire evite de le prendre pour une recherche
+    // globale muette.
+    val shownItems = remember(state.items, query) {
+        val q = query.trim()
+        if (q.isEmpty()) state.items else state.items.filter { it.title.contains(q, ignoreCase = true) }
+    }
+
     Column(Modifier.fillMaxSize()) {
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -79,7 +95,44 @@ fun SeeAllScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // §outils-catalogue : filtrer et tirer au hasard appartiennent
+                // a cet ecran, pas aux rangees de l'accueil. Ici l'utilisateur
+                // est deja venu chercher un titre dans une liste longue.
+                if (state.items.isNotEmpty()) {
+                    Text(
+                        "${state.items.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                    IconButton(onClick = { state.items.randomOrNull()?.let { onMediaClick(it.id) } }) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = t("Au hasard"))
+                    }
+                    IconButton(
+                        onClick = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) query = ""
+                        },
+                    ) {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = t("Filtrer"),
+                            tint = if (searchOpen) MaterialTheme.colorScheme.primary
+                            else LocalContentColor.current,
+                        )
+                    }
+                }
             }
+        }
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                singleLine = true,
+                placeholder = { Text(t("Filtrer ce catalogue")) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            )
         }
         when {
             state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -113,7 +166,7 @@ fun SeeAllScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(state.items, key = { it.id }) { item ->
+                items(shownItems, key = { it.id }) { item ->
                     dev.endlesssea.app.ui.components.CatalogPoster(item = item, onClick = { onMediaClick(item.id) })
                 }
                 if (state.loadingMore) {

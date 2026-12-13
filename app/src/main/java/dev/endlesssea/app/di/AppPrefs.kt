@@ -292,6 +292,23 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val showNsfw: StateFlow<Boolean> = _showNsfw
     fun setShowNsfw(v: Boolean) { p.edit().putBoolean("show_nsfw", v).apply(); _showNsfw.value = v }
 
+    /**
+     * §filtre-catalogue : identifiants d'extensions masquees du catalogue.
+     * On stocke les MASQUEES et non les visibles : une extension fraichement
+     * installee est alors visible par defaut, sans avoir a toucher au reglage.
+     */
+    private val _hiddenSources = MutableStateFlow(p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet())
+    val hiddenSources: StateFlow<Set<String>> = _hiddenSources
+    fun setSourceHidden(id: String, hidden: Boolean) {
+        val next = if (hidden) _hiddenSources.value + id else _hiddenSources.value - id
+        p.edit().putStringSet("hidden_catalog_sources", next).apply()
+        _hiddenSources.value = next
+    }
+    fun showAllSources() {
+        p.edit().putStringSet("hidden_catalog_sources", emptySet()).apply()
+        _hiddenSources.value = emptySet()
+    }
+
     private val _autoUpdateExtensions = MutableStateFlow(p.getBoolean("ext_auto_update", true))
     val autoUpdateExtensions: StateFlow<Boolean> = _autoUpdateExtensions
     fun setAutoUpdateExtensions(v: Boolean) { p.edit().putBoolean("ext_auto_update", v).apply(); _autoUpdateExtensions.value = v }
@@ -1826,6 +1843,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
+        _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"
         _preferredPlaybackQuality.value = p.getString("playback_quality", "auto")?.takeIf { it in PLAYBACK_QUALITY_OPTIONS } ?: "auto"

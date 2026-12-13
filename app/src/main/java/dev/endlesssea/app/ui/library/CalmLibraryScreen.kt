@@ -447,6 +447,23 @@ fun LibraryScreen(
                 TextButton(onClick={viewModel.saveCustomMediaMeta(item.id,editedTitle,editedPoster);editing=null}) {Text(dev.endlesssea.app.i18n.t("Enregistrer"))}
             }
             TextButton(onClick={editing=null; val key = downloadedKey(item); if (key != null) onDownloadedFolderClick(key) else open(item)}) {Text(dev.endlesssea.app.i18n.t("Ouvrir la liste"))}
+            // §retrait : l'onglet « Par défaut » n'offrait aucun moyen de
+            // retirer une fiche. viewModel.removeFromLibrary() existait deja
+            // mais n'etait appele que par l'ancien ecran LibraryScreen, qui
+            // n'est plus affiche — la fonction etait donc injoignable.
+            // Reserve aux fiches de bibliotheque : un dossier local se retire
+            // par « Gérer », un telechargement par l'ecran Téléchargements.
+            if (folder == null && !item.id.startsWith("downloaded:")) {
+                TextButton(
+                    onClick = { viewModel.removeFromLibrary(item.id); editing = null },
+                    modifier = Modifier.testTag("library_remove_item"),
+                ) {
+                    Text(
+                        dev.endlesssea.app.i18n.t("Retirer de la bibliothèque"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             if(folder!=null) categories.forEach { name ->
                 val members=viewModel.categoryItems(name)
                 val included="folder:$folder" in members

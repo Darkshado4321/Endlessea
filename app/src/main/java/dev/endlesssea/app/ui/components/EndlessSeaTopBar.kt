@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -99,7 +100,10 @@ fun EndlessSeaTopBar(
                     BarIcon(Icons.Filled.Settings, settingsDescription, "top_bar_settings", onSettings)
                 }
                 if (onMenu != null) {
-                    BarIcon(Icons.Filled.Menu, menuDescription, "top_bar_menu", onMenu)
+                    // Trois points plutot que trois barres : le menu ouvre une
+                    // liste d'actions, pas un tiroir de navigation. C'est la
+                    // convention Android (overflow) et c'est ce qui a ete demande.
+                    BarIcon(Icons.Filled.MoreVert, menuDescription, "top_bar_menu", onMenu)
                 }
             }
         }

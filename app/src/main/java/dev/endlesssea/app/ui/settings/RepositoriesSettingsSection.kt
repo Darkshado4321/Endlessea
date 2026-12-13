@@ -61,6 +61,7 @@ internal fun RepositoriesSettingsContent(
     val context = LocalContext.current
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
+    val hiddenSources by viewModel.hiddenSources.collectAsState()
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
@@ -186,6 +187,34 @@ internal fun RepositoriesSettingsContent(
                 tag = "settings_ext_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
             )
+        }
+
+        // §filtre-catalogue : choisir quelles extensions apparaissent.
+        // Decoche = masquee du catalogue, mais toujours installee : ses
+        // extracteurs continuent de servir les autres sources.
+        if (state.installedSources.isNotEmpty()) {
+            SettingsSectionTitle("Sources visibles dans le catalogue")
+            SettingsGlassCard {
+                state.installedSources.forEachIndexed { index, (pkg, name) ->
+                    if (index > 0) SettingsDivider()
+                    SettingsSwitchRow(
+                        title = name,
+                        subtitle = if (pkg in hiddenSources) "Masquée de l'accueil, d'Explorer et de la recherche" else "Visible",
+                        checked = pkg !in hiddenSources,
+                        tag = "settings_source_visible_$pkg",
+                        onCheckedChange = { visible -> viewModel.setSourceHidden(pkg, !visible) },
+                    )
+                }
+                if (hiddenSources.isNotEmpty()) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = "Tout réafficher",
+                        subtitle = "${hiddenSources.size} source(s) masquée(s)",
+                        tag = "settings_sources_show_all",
+                        onClick = viewModel::showAllSources,
+                    )
+                }
+            }
         }
 
         if (state.extWithSettings.isNotEmpty()) {

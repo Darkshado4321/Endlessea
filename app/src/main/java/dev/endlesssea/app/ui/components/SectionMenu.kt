@@ -47,7 +47,7 @@ fun SectionMenuButton(icon: ImageVector? = null, home: Boolean = false) {
                     Modifier.size(40.dp),
                 )
             }
-            else Icon(icon ?: Icons.Default.Menu, "Menu : calendrier, paramètres, extensions et comptes", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            else Icon(icon ?: Icons.Default.MoreVert, "Menu : calendrier, paramètres, extensions et comptes", tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         DropdownMenu(expanded, { expanded = false }) {
             DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Pour vous"), maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) }, onClick = { expanded = false; actions.suggestions() })

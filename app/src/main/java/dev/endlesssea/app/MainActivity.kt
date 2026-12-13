@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
             val seasonPosterShape by prefs.seasonPosterShape.collectAsState()
             val localPosterShape by prefs.localPosterShape.collectAsState()
             val showNsfw by prefs.showNsfw.collectAsState()
+            val hiddenSources by prefs.hiddenSources.collectAsState()
             val playConfirm by prefs.playConfirm.collectAsState()
             val cardGap by prefs.cardGap.collectAsState()
             val logoScale by prefs.logoScale.collectAsState()
@@ -164,7 +165,7 @@ class MainActivity : ComponentActivity() {
             val showRowSourceIcons by prefs.showRowSourceIcons.collectAsState()
             val autoTranslate by prefs.autoTranslate.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
-                glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw,
+                glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw, hiddenSources,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateShowRowSourceIcons(showRowSourceIcons)
                 dev.endlesssea.app.ui.components.UiTuning.updateAutoTranslate(autoTranslate)
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
+                dev.endlesssea.extensions.loader.AppEnv.hiddenCatalogSources = hiddenSources
                 dev.endlesssea.app.ui.player.PlayConfirm.enabled = playConfirm
                 dev.endlesssea.extensions.loader.AppEnv.preferredAudioLang =
                     dev.endlesssea.app.ui.details.AudioLanguageChoices.forExtensions(preferredAudioLang)
