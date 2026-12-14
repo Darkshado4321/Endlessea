@@ -319,8 +319,8 @@ class SharedExtractorRegistry(
         } ?: return null
         if (body.length > MAX_JS_HOP_PAGE_CHARS) return null
         val target = JS_REDIRECT_REGEX.find(body)?.groupValues?.getOrNull(1) ?: return null
-        val fromHost = normalizeHost(startUrl)
-        val toHost = normalizeHost(target) ?: return null
+        val fromHost = BuiltInExtractors.normalizeHost(startUrl)
+        val toHost = BuiltInExtractors.normalizeHost(target) ?: return null
         if (toHost == fromHost) return null
 
         val next = collectMatchingExtractors(target, allowNsfw = allowNsfw)
