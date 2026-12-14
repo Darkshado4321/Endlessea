@@ -67,6 +67,22 @@ class SharedExtractorRegistry(
     @Volatile
     var lastResortResolver: (suspend (url: String, referer: String?) -> List<VideoLink>)? = null
 
+    /**
+     * Recupere le corps d'une page d'embed, pour y detecter une redirection
+     * JavaScript. Pose par l'app, qui possede le client HTTP partage.
+     *
+     * Pourquoi : des hebergeurs comme VOE ne servent plus la page du lecteur
+     * sur un domaine stable. Ils servent 700 octets de JavaScript qui renvoie
+     * vers un domaine jetable, renouvele au fil des semaines. L'extracteur VOE
+     * sait traiter la page d'arrivee, mais `matchesUrl` le rejette parce que le
+     * domaine de depart lui est inconnu : on tombe alors sur le renifleur, bien
+     * plus lent et moins fiable. Suivre le saut AVANT d'abandonner remet
+     * l'extracteur nomme dans le jeu, pour ces domaines-la comme pour ceux qui
+     * n'existent pas encore.
+     */
+    @Volatile
+    var pageFetcher: (suspend (url: String, referer: String?) -> String?)? = null
+
     /** Relevé d'usage du filet universel pour un hôte donné. */
     data class UnknownHostUsage(
         val host: String,
@@ -97,6 +113,11 @@ class SharedExtractorRegistry(
         val list = BuiltInExtractors.all(http) { url, referer -> resolveEmbed(url, referer) }
             .map { BuiltInExtractors.FALLBACK_OWNER_NAME to it }
         dynamicFallbacksProvider = { list }
+        // Le meme client sert a lire les pages de renvoi (§saut-js) : il porte
+        // deja le bon agent et le pot a cookies partage.
+        pageFetcher = { url, referer ->
+            BuiltInExtractors.getWithHeaders(http, url, referer)?.body
+        }
         invalidateCache()
     }
 
@@ -204,7 +225,10 @@ class SharedExtractorRegistry(
         return try {
             val result = withContext(Dispatchers.IO) {
                 val extractors = collectMatchingExtractors(url, allowNsfw = allowNsfw)
-                if (extractors.isEmpty()) return@withContext resolveWithLastResort(url, referer)
+                if (extractors.isEmpty()) {
+                    val hopped = followJsRedirect(url, referer, allowNsfw, collectSubtitles)
+                    return@withContext hopped ?: resolveWithLastResort(url, referer)
+                }
                 val discoveredSubs = mutableListOf<SubtitleTrack>()
                 val resolved = mutableListOf<VideoLink>()
                 for ((ownerName, extractor) in extractors) {
@@ -246,7 +270,10 @@ class SharedExtractorRegistry(
                 val named = resolved.distinctBy { Triple(it.url, it.quality, it.audioLang) }
                 // Des extracteurs correspondaient mais aucun n'a rendu de lien
                 // (hébergeur qui a changé son code) : on tente quand même le renifleur.
-                named.ifEmpty { resolveWithLastResort(url, referer, matchedButSilent = true) }
+                named.ifEmpty {
+                    followJsRedirect(url, referer, allowNsfw, collectSubtitles)
+                        ?: resolveWithLastResort(url, referer, matchedButSilent = true)
+                }
             }
             if (result.isNotEmpty()) {
                 synchronized(cacheLock) {
@@ -261,6 +288,50 @@ class SharedExtractorRegistry(
         } finally {
             inFlight.remove(key, mine)
         }
+    }
+
+    /**
+     * Suit une redirection JavaScript entre pages d'embed et re-resout la
+     * cible, pour rendre la main aux extracteurs nommes.
+     *
+     * Rend `null` quand il n'y a pas de saut a suivre ou qu'il n'a rien donne,
+     * ce que l'appelant distingue d'une liste vide : seul `null` autorise le
+     * repli sur le renifleur.
+     *
+     * Garde-fous : au plus [MAX_JS_HOPS] sauts, jamais deux fois le meme hote
+     * (une paire de domaines qui se renvoient l'un a l'autre boucle sinon a
+     * l'infini), et la page doit etre courte — une vraie page de lecteur fait
+     * des dizaines de kilo-octets, une page de renvoi en fait moins de deux
+     * mille. Sans ce plafond, un `window.location.href` cite n'importe ou dans
+     * un vrai lecteur nous ferait quitter une page parfaitement exploitable.
+     */
+    private suspend fun followJsRedirect(
+        startUrl: String,
+        referer: String?,
+        allowNsfw: Boolean,
+        collectSubtitles: MutableList<SubtitleTrack>?,
+        depth: Int = 0,
+    ): List<VideoLink>? {
+        val fetch = pageFetcher ?: return null
+        if (depth >= MAX_JS_HOPS) return null
+        val body = withTimeoutOrNull(JS_HOP_TIMEOUT_MS) {
+            runCatching { fetch(startUrl, referer) }.getOrNull()
+        } ?: return null
+        if (body.length > MAX_JS_HOP_PAGE_CHARS) return null
+        val target = JS_REDIRECT_REGEX.find(body)?.groupValues?.getOrNull(1) ?: return null
+        val fromHost = normalizeHost(startUrl)
+        val toHost = normalizeHost(target) ?: return null
+        if (toHost == fromHost) return null
+
+        val next = collectMatchingExtractors(target, allowNsfw = allowNsfw)
+        if (next.isEmpty()) {
+            // Le saut mene encore a un domaine inconnu : on continue la chaine
+            // plutot que d'abandonner, certains hebergeurs en enchainent deux.
+            return followJsRedirect(target, startUrl, allowNsfw, collectSubtitles, depth + 1)
+        }
+        // Le referer attendu par l'hebergeur est la page qui a fait le renvoi.
+        val links = resolveEmbed(target, startUrl, collectSubtitles, allowNsfw)
+        return links.ifEmpty { null }
     }
 
     /**
@@ -582,6 +653,12 @@ class SharedExtractorRegistry(
          * pour ne jamais bloquer la lecture indéfiniment.
          */
         const val LAST_RESORT_TIMEOUT_MS = 20_000L
+
+        /** §saut-js : plafonds de la chaine de redirections entre pages d'embed. */
+        const val MAX_JS_HOPS = 3
+        const val JS_HOP_TIMEOUT_MS = 8_000L
+        const val MAX_JS_HOP_PAGE_CHARS = 2_000
+        val JS_REDIRECT_REGEX = Regex("""window\.location\.href\s*=\s*['"](https?://[^'"]+)['"]""")
         const val DEFAULT_EXPAND_TIMEOUT_MS = 15_000L
         const val DEFAULT_MISSING_TIMEOUT_MS = 8_000L
     }

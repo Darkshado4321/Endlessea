@@ -21,6 +21,7 @@ internal fun extraBuiltInExtractors(http: ExtensionHttpClient): List<ExtractorAp
     UpstreamExtractor(http),
     YourUploadExtractor(http),
     PixeldrainExtractor(http),
+    AnsEmbedExtractor(http),
 )
 
 internal class MixdropExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
@@ -113,6 +114,43 @@ internal class StreamWishExtractor(private val http: ExtensionHttpClient) : Extr
         val res = BuiltInExtractors.getWithHeaders(http, url, referer ?: url) ?: return emptyList()
         val pageUrl = res.finalUrl.ifBlank { url }
         val links = BuiltInExtractors.extractMediaLinks(res.body, pageUrl, name, mapOf("Referer" to pageUrl, "User-Agent" to http.userAgent))
+        links.flatMap { it.subtitles }.distinctBy { it.url }.forEach(subtitleCallback)
+        links.forEach(callback)
+        return links
+    }
+}
+
+/**
+ * Famille XFileSharing a lecteur jwplayer : la page d'embed porte le flux dans
+ * un `sources: [{ file: '...' }]`, parfois derriere un bloc `eval(p,a,c,k,e,d)`
+ * que [BuiltInExtractors.extractMediaLinks] depaquette deja.
+ *
+ * Utilise par Anime-Sama, dont certains episodes ne passent que par la.
+ */
+internal class AnsEmbedExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
+    override val name = "AnsEmbed"
+    override val mainUrl = "https://ansembed.net"
+    override val hosts = listOf("ansembed.net", "ansembed.com", "anscdn.net")
+    override val priority = BuiltInExtractors.FALLBACK_PRIORITY
+    override val requiresReferer = true
+
+    override fun matchesUrl(url: String): Boolean {
+        val h = BuiltInExtractors.normalizeHost(url) ?: return false
+        return h.startsWith("ansembed.") || super.matchesUrl(url)
+    }
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleTrack) -> Unit,
+        callback: (VideoLink) -> Unit,
+    ): List<VideoLink> {
+        val res = BuiltInExtractors.getWithHeaders(http, url, referer ?: url) ?: return emptyList()
+        val pageUrl = res.finalUrl.ifBlank { url }
+        // Le CDN refuse le flux sans Referer ET sans User-Agent identiques a
+        // ceux de la page : les deux voyagent donc avec le lien.
+        val headers = mapOf("Referer" to pageUrl, "User-Agent" to http.userAgent)
+        val links = BuiltInExtractors.extractMediaLinks(res.body, pageUrl, name, headers)
         links.flatMap { it.subtitles }.distinctBy { it.url }.forEach(subtitleCallback)
         links.forEach(callback)
         return links

@@ -12,6 +12,8 @@ import dev.endlesssea.extensions.loader.ExtensionRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -135,6 +137,22 @@ class HomeViewModel @Inject constructor(
         loadLocalRows()
         loadRemote()
         publishSources()
+
+        // §filtre-catalogue : masquer une source doit se voir tout de suite.
+        // Les rangees deja publiees viennent du cache et survivraient sinon au
+        // changement de reglage, donnant l'impression qu'il n'a rien fait.
+        // `drop(1)` ignore la valeur courante emise a l'abonnement : sans lui,
+        // on relancerait un chargement complet a chaque ouverture de l'accueil.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(prefs.hiddenSources, prefs.showNsfw) { hidden, nsfw ->
+                hidden to nsfw
+            }.drop(1).distinctUntilChanged().collect {
+                _uiState.update { st -> st.copy(remoteRows = emptyList()) }
+                HomeCatalogCache.write(context, emptyList())
+                publishSources()
+                loadRemote(force = true)
+            }
+        }
     }
 
     // ---------- Sources locales (fonctionnent hors-ligne dès le premier usage)

@@ -328,6 +328,11 @@ object BuiltInExtractors {
         override val hosts = listOf(
             "voe.sx", "voe.to", "voe.bar", "voe-unblock.net",
             "audinifer.com", "alejandro.com", "lauradaydo.com", "dianaavoidthey.com",
+            // Domaines jetables releves sur Anime-Sama. Cette liste ne peut pas
+            // suivre : VOE en change au fil des semaines. C'est le suivi de
+            // redirection du registre (§saut-js) qui rattrape les suivants ;
+            // ces entrees evitent juste un aller-retour reseau pour ceux-la.
+            "jeremyparticipantanything.com", "juliaeachsomeone.com", "allisonargueworker.com",
         )
         override val priority = FALLBACK_PRIORITY
         override val requiresReferer = true
