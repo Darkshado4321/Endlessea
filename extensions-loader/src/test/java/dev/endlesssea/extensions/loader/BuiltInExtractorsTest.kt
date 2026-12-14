@@ -149,7 +149,7 @@ class BuiltInExtractorsTest {
     }
 
     @Test
-    fun allNineteenBuiltInExtractors_registerAndResolveMixdropStreamWishPixeldrain(): Unit = runBlocking {
+    fun allBuiltInExtractors_registerAndResolveMixdropStreamWishPixeldrain(): Unit = runBlocking {
         val http = fakeHttp { req ->
             when {
                 "mixdrop.ag" in req.url -> EsResponse(
@@ -168,7 +168,7 @@ class BuiltInExtractorsTest {
             }
         }
         val all = BuiltInExtractors.all(http)
-        assertThat(all).hasSize(30)
+        assertThat(all).hasSize(31)
 
         val registry = SharedExtractorRegistry(
             extensionsProvider = { emptyList() },
