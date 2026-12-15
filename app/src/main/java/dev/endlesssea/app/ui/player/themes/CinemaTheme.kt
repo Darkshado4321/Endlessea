@@ -1,12 +1,14 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
 
 package dev.endlesssea.app.ui.player.themes
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -32,12 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private val PlayerPillBg = Color(0xCC111823)
-private val PlayerPillBorder = Color(0x26FFFFFF)
-private val PlayerSubtitlePillBg = Color(0xC0122A3A)
+private val PlayerGlassBg = Color(0xCC0D131E)
+private val PlayerGlassDeepBg = Color(0xE0090E17)
+private val PlayerGlassBorder = Color(0x2BFFFFFF)
+private val PlayerAccentPillBg = Color(0xC8102638)
 private val PlayerAccentBlue = Color(0xFF8CD3FA)
 
-/** Unique disposition moderne du lecteur (capsules verre sombre + accent bleu glacé). */
+/** Redesigned Essentiel cinema HUD: layered obsidian glass capsules, adaptive accent glow, and live status pills. */
 object CinemaTheme : PlayerTheme {
     override val id = "cinema"
     override val label = "Essentiel"
@@ -48,9 +52,10 @@ object CinemaTheme : PlayerTheme {
     @Composable
     override fun TopControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
-        val padH = if (state.hudCompactMode) 10.dp else 14.dp
-        val padV = if (state.hudCompactMode) 6.dp else 10.dp
+        val padH = if (state.hudCompactMode) 10.dp else 16.dp
+        val padV = if (state.hudCompactMode) 6.dp else 12.dp
         val accentColor = liveAccent()
+
         HudSurfaceContainer(
             top = true,
             opacity = state.hudOpacity,
@@ -67,8 +72,8 @@ object CinemaTheme : PlayerTheme {
                     Surface(
                         onClick = actions.onBack,
                         shape = RoundedCornerShape(16.dp),
-                        color = PlayerPillBg,
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                        color = PlayerGlassBg,
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
                         modifier = Modifier.size(48.dp).testTag("player_back_btn"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -81,89 +86,167 @@ object CinemaTheme : PlayerTheme {
                         }
                     }
                 }
+
                 if ("title_meta" !in hidden) {
                     Column(
                         Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             dev.endlesssea.app.i18n.t(state.title),
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val meta = buildList {
-                            if (state.subtitle.isNotBlank()) add(dev.endlesssea.app.i18n.t(state.subtitle))
-                            if (state.upscaleLabel.isNotBlank()) add(state.upscaleLabel)
-                            if ("ambient_badge" !in hidden && state.ambientEnabled) add("Ambient")
-                            if ("flow_badge" !in hidden && state.flowActiveFps > 0) add("Flow ${state.flowActiveFps}Hz")
-                            if (state.abLoop.first != null) {
-                                val a = fmtTime(state.abLoop.first ?: 0L)
-                                val b = state.abLoop.second?.let { fmtTime(it) } ?: "…"
-                                add("A–B $a→$b")
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val meta = buildList {
+                                if (state.subtitle.isNotBlank()) add(dev.endlesssea.app.i18n.t(state.subtitle))
+                                if (state.upscaleLabel.isNotBlank()) add(state.upscaleLabel)
+                                if ("ambient_badge" !in hidden && state.ambientEnabled) add("Ambient")
+                                if ("flow_badge" !in hidden && state.flowActiveFps > 0) add("Flow ${state.flowActiveFps}Hz")
+                                if (state.abLoop.first != null) {
+                                    val a = fmtTime(state.abLoop.first ?: 0L)
+                                    val b = state.abLoop.second?.let { fmtTime(it) } ?: "…"
+                                    add("A–B $a→$b")
+                                }
+                            }.joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PlayerAccentPillBg,
+                                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.3f)),
+                                ) {
+                                    Text(
+                                        meta,
+                                        color = accentColor,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
-                        }.joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = PlayerSubtitlePillBg,
-                                border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.25f)),
-                            ) {
-                                Text(
-                                    meta,
-                                    color = accentColor,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
+                            if (state.audioBoostPercent > 100 || state.eqEnabled) {
+                                Surface(
+                                    onClick = actions.onOpenAudio,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PlayerGlassBg,
+                                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.35f)),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.GraphicEq,
+                                            contentDescription = null,
+                                            tint = accentColor,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            buildList {
+                                                if (state.audioBoostPercent > 100) add("${state.audioBoostPercent}%")
+                                                if (state.eqEnabled) add("EQ")
+                                            }.joinToString(" · "),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.sleepTimerActive && state.sleepTimerLabel.isNotBlank()) {
+                                Surface(
+                                    onClick = actions.onOpenSleepTimer,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PlayerAccentPillBg,
+                                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f)),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Bedtime,
+                                            contentDescription = "Minuterie active",
+                                            tint = accentColor,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            state.sleepTimerLabel,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+
+                // Right top action capsule cluster
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PlayerGlassBg,
+                    border = BorderStroke(1.dp, PlayerGlassBorder),
                 ) {
-                    if ("decoder_pill" !in hidden) {
-                        Surface(
-                            onClick = actions.onOpenDecoder,
-                            shape = RoundedCornerShape(12.dp),
-                            color = PlayerPillBg,
-                            border = BorderStroke(1.dp, PlayerPillBorder),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    state.effectiveDecoderLabel.uppercase(),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if ("decoder_pill" !in hidden) {
+                            Surface(
+                                onClick = actions.onOpenDecoder,
+                                shape = RoundedCornerShape(12.dp),
+                                color = accentColor.copy(alpha = 0.14f),
+                                border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .defaultMinSize(minHeight = 40.dp),
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        state.effectiveDecoderLabel.uppercase(),
+                                        color = accentColor,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
-                    }
-                    if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
-                        PillIconButton(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
-                    }
-                    if ("stats" !in hidden && state.statsVisible) {
-                        PillIconButton(Icons.Default.QueryStats, "Statistiques", actions.onToggleStats, tint = accentColor)
-                    }
-                    if ("lock" !in hidden) {
-                        PillIconButton(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock)
-                    }
-                    if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
-                        PillIconButton(Icons.Default.PictureInPictureAlt, "Image dans l'image", actions.onEnterPip)
-                    }
-                    if ("more_settings" !in hidden) {
-                        PillIconButton(Icons.Default.Settings, "Paramètres complets du lecteur", actions.onOpenMore, tag = "player_more_btn")
+                        if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
+                            ToolbarIcon(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
+                        }
+                        if ("stats" !in hidden && state.statsVisible) {
+                            ToolbarIcon(Icons.Default.QueryStats, "Statistiques", actions.onToggleStats, tint = accentColor)
+                        }
+                        if ("battery_saver" !in hidden && state.batterySaverActive) {
+                            ToolbarIcon(Icons.Default.BatterySaver, "Économie d'énergie", actions.onToggleBatterySaver, tint = Color(0xFF4ADE80))
+                        }
+                        if ("lock" !in hidden) {
+                            ToolbarIcon(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock, tag = "player_lock_btn")
+                        }
+                        if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
+                            ToolbarIcon(Icons.Default.PictureInPictureAlt, "Image dans l'image (PiP)", actions.onEnterPip, tag = "player_pip_btn")
+                        }
+                        if ("more_settings" !in hidden) {
+                            ToolbarIcon(Icons.Default.Settings, "Paramètres du lecteur", actions.onOpenMore, tag = "player_more_btn")
+                        }
                     }
                 }
             }
@@ -175,17 +258,13 @@ object CinemaTheme : PlayerTheme {
     override fun CenterControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
         val hidden = state.hiddenButtons
         val accentColor = liveAccent()
+        val spacing = if (state.hudCompactMode) 20.dp else 22.dp
+
         Row(
             modifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            // §saut-chapitre : quand la video porte des chapitres, l'appui
-            // COURT saute de chapitre en chapitre et l'appui LONG change
-            // d'episode. Sans chapitre, le comportement est inchange : appui
-            // court = episode. On reste dans le theme et on se sert de
-            // onJumpRelative, deja cable : aucune nouvelle action a plomber
-            // jusqu'au moteur.
             val chapterStarts = remember(state.chapters) {
                 state.chapters.map { it.startMs }.filter { it >= 0L }.distinct().sorted()
             }
@@ -195,18 +274,16 @@ object CinemaTheme : PlayerTheme {
             }
 
             if ("prev_ep" !in hidden) {
-                // Au-dela de 3 s dans le chapitre, un appui revient a son
-                // debut plutot que de sauter au precedent — la convention de
-                // tous les lecteurs audio, et elle evite de rater sa cible.
                 val prevTarget = chapterStarts.lastOrNull { it < state.positionMs - 3_000L }
                     ?: chapterStarts.firstOrNull { it <= state.positionMs }
                 val prevEnabled = state.hasPrev || (hasChapters && prevTarget != null)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = PlayerPillBg,
-                    border = BorderStroke(1.dp, PlayerPillBorder),
+                    shape = CircleShape,
+                    color = PlayerGlassBg,
+                    border = BorderStroke(1.dp, PlayerGlassBorder),
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(50.dp)
+                        .clip(CircleShape)
                         .testTag("player_prev_ep_btn")
                         .combinedClickable(
                             enabled = prevEnabled,
@@ -228,48 +305,79 @@ object CinemaTheme : PlayerTheme {
                     }
                 }
             }
+
+            if (!state.hudCompactMode && "skip_back" !in hidden) {
+                CenterJumpCircle(
+                    seconds = state.skipSeconds,
+                    forward = false,
+                    onClick = { actions.onJumpRelative(-state.skipSeconds) },
+                )
+            }
+
             if ("step_back" !in hidden && !state.playing) {
                 PillIconButton(Icons.Default.ChevronLeft, "Image précédente", { actions.onStepFrame(false) }, size = 48)
             }
+
             if ("play_pause" !in hidden) {
-                val centerSize = if (state.hudCompactMode) 64.dp else 72.dp
-                Surface(
-                    onClick = actions.onTogglePlay,
-                    color = accentColor,
-                    contentColor = Color(0xFF061B29),
-                    shape = RoundedCornerShape(22.dp),
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                    modifier = Modifier.size(centerSize).testTag("player_play_pause_btn"),
+                val centerSize = if (state.hudCompactMode) 66.dp else 76.dp
+                Box(
+                    modifier = Modifier
+                        .size(centerSize + 14.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accentColor.copy(alpha = 0.34f), Color.Transparent),
+                            ),
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (state.playing) "Mettre en pause" else "Lire",
-                            tint = Color(0xFF061B29),
-                            modifier = Modifier.size(if (state.hudCompactMode) 30.dp else 34.dp),
-                        )
+                    Surface(
+                        onClick = actions.onTogglePlay,
+                        color = accentColor,
+                        contentColor = dev.endlesssea.app.ui.theme.contrastForeground(accentColor),
+                        shape = CircleShape,
+                        shadowElevation = 12.dp,
+                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.38f)),
+                        modifier = Modifier.size(centerSize).testTag("player_play_pause_btn"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (state.playing) "Mettre en pause" else "Lire",
+                                tint = dev.endlesssea.app.ui.theme.contrastForeground(accentColor),
+                                modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
+                            )
+                        }
                     }
                 }
             }
+
             if ("step_fwd" !in hidden && !state.playing) {
                 PillIconButton(Icons.Default.ChevronRight, "Image suivante", { actions.onStepFrame(true) }, size = 48)
             }
+
+            if (!state.hudCompactMode && "skip_fwd" !in hidden) {
+                CenterJumpCircle(
+                    seconds = state.skipSeconds,
+                    forward = true,
+                    onClick = { actions.onJumpRelative(state.skipSeconds) },
+                )
+            }
+
             if ("next_ep" !in hidden) {
                 val nextTarget = chapterStarts.firstOrNull { it > state.positionMs + 1_000L }
                 val nextEnabled = state.hasNext || (hasChapters && nextTarget != null)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = PlayerPillBg,
-                    border = BorderStroke(1.dp, PlayerPillBorder),
+                    shape = CircleShape,
+                    color = PlayerGlassBg,
+                    border = BorderStroke(1.dp, PlayerGlassBorder),
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(50.dp)
+                        .clip(CircleShape)
                         .testTag("player_next_ep_btn")
                         .combinedClickable(
                             enabled = nextEnabled,
                             onClick = {
-                                // Au dernier chapitre il n'y a plus de cible :
-                                // on retombe sur l'episode suivant.
                                 if (hasChapters && nextTarget != null) jumpToMs(nextTarget)
                                 else if (state.hasNext) actions.onNext()
                             },
@@ -292,7 +400,7 @@ object CinemaTheme : PlayerTheme {
 
     @Composable
     override fun BottomControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
-        val padH = if (state.hudCompactMode) 10.dp else 14.dp
+        val padH = if (state.hudCompactMode) 10.dp else 16.dp
         val padV = if (state.hudCompactMode) 6.dp else 10.dp
         HudSurfaceContainer(
             top = false,
@@ -350,48 +458,70 @@ object CinemaTheme : PlayerTheme {
             }
         }
 
-        // Sleek full-width seekbar with vertical bar thumb
-        PlayerSeekBar(
-            state = state,
-            actions = actions,
-            accent = accentColor,
-            inlineTimes = false,
-        )
-
-        // Bottom control row: [Time pill] [Playlist]  [Unified frosted action capsule]  [Remaining/Total pill]
-        val orderedTools = buildList {
-            addAll(LocalPlayerToolOrder.current)
-            listOf(
-                "ab_loop", "bookmark", "screenshot", "mirror_h", "flip_v", "danmaku",
-                "skip_editor", "customize",
-            ).forEach { if (it !in this) add(it) }
+        // Seekbar + clean time metadata row underneath
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            PlayerSeekBar(
+                state = state,
+                actions = actions,
+                accent = accentColor,
+                inlineTimes = false,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = fmtTime(previewPosMs),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                if ("time_remaining" !in hidden) {
+                    val eta = if (state.durationMs > 0L && remainingMs > 0L) {
+                        formatEstimatedFinishTime(remainingMs, state.speed)
+                    } else ""
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { if (state.durationMs > 0L) showRemaining = !showRemaining }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        if (eta.isNotEmpty()) {
+                            Text(
+                                text = eta,
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = if (showRemaining && state.durationMs > 0L) "-${fmtTime(remainingMs)}" else fmtTime(state.durationMs),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
+
+        // Bottom frosted glass tool dock
+        val orderedTools = LocalPlayerToolOrder.current
 
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = PlayerPillBg,
-                border = BorderStroke(1.dp, PlayerPillBorder),
-            ) {
-                Text(
-                    fmtTime(previewPosMs),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
-
             if ("playlist" !in hidden) {
                 PillIconButton(
                     Icons.Default.PlaylistPlay,
-                    "Liste des épisodes",
+                    "Épisodes",
                     actions.onOpenPlaylist,
                     size = 48,
                     tag = "player_playlist_btn",
@@ -400,9 +530,9 @@ object CinemaTheme : PlayerTheme {
 
             Surface(
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(22.dp),
-                color = PlayerPillBg,
-                border = BorderStroke(1.dp, PlayerPillBorder),
+                shape = RoundedCornerShape(24.dp),
+                color = PlayerGlassDeepBg,
+                border = BorderStroke(1.dp, PlayerGlassBorder),
             ) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -411,66 +541,105 @@ object CinemaTheme : PlayerTheme {
                 ) {
                     orderedTools.forEach { id ->
                         when (id) {
-                            "filters" -> if ("filters" !in hidden) {
+                            "quality" -> if ("quality" !in hidden) {
                                 ToolbarIcon(
-                                    Icons.Default.Tune,
-                                    "Upscale & Shaders",
-                                    actions.onOpenFilters,
-                                    tint = if (state.filterActive) accentColor else Color.White,
+                                    Icons.Default.HighQuality,
+                                    "Qualité vidéo",
+                                    actions.onOpenQuality,
+                                    enabled = state.hasLinks,
+                                    tag = "player_quality_btn",
                                 )
                             }
-                            "quality" -> if ("quality" !in hidden) {
-                                ToolbarIcon(Icons.Default.HighQuality, "Qualité vidéo", actions.onOpenQuality, enabled = state.hasLinks)
-                            }
                             "subtitles" -> if ("subtitles" !in hidden) {
-                                ToolbarIcon(Icons.Default.Subtitles, "Sous-titres & Synchro", actions.onOpenSubtitles, tag = "player_subtitles_btn")
+                                ToolbarIcon(
+                                    Icons.Default.Subtitles,
+                                    "Sous-titres",
+                                    actions.onOpenSubtitles,
+                                    tag = "player_subtitles_btn",
+                                )
+                            }
+                            "subtitle_style" -> if ("subtitle_style" !in hidden) {
+                                ToolbarIcon(
+                                    Icons.Default.FormatSize,
+                                    "Style des sous-titres",
+                                    actions.onOpenSubtitleStyle,
+                                    tag = "player_sub_style_btn",
+                                )
                             }
                             "audio" -> if ("audio" !in hidden) {
-                                ToolbarIcon(Icons.AutoMirrored.Filled.ArrowBack.let { Icons.Default.VolumeUp }, "Audio, EQ & Paroles", actions.onOpenAudio, tag = "player_audio_btn")
+                                val audioActive = state.audioBoostPercent > 100 || state.eqEnabled
+                                ToolbarPillButton(
+                                    icon = Icons.Default.GraphicEq,
+                                    label = when {
+                                        state.audioBoostPercent > 100 -> "${state.audioBoostPercent}%"
+                                        state.eqEnabled -> "EQ"
+                                        else -> null
+                                    },
+                                    description = "Audio & Égaliseur",
+                                    active = audioActive,
+                                    accentColor = accentColor,
+                                    onClick = actions.onOpenAudio,
+                                    tag = "player_audio_btn",
+                                )
                             }
                             "speed" -> if ("speed" !in hidden) {
                                 val speedActive = kotlin.math.abs(state.speed - 1f) > 0.02f
-                                Surface(
+                                val speedLabel = formatSpeedCompact(state.speed)
+                                ToolbarPillButton(
+                                    icon = Icons.Default.Speed,
+                                    label = speedLabel,
+                                    description = "Vitesse $speedLabel",
+                                    active = speedActive,
+                                    accentColor = accentColor,
                                     onClick = actions.onOpenSpeed,
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (speedActive) accentColor.copy(alpha = 0.22f) else Color.Transparent,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_speed_btn"),
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Speed,
-                                            contentDescription = "Vitesse ${state.speed}×",
-                                            tint = if (speedActive) accentColor else Color.White,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                        if (speedActive) {
-                                            Text(
-                                                "%.2f×".format(state.speed).replace(".00×", "×").replace("0×", "×"),
-                                                color = accentColor,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
+                                    tag = "player_speed_btn",
+                                )
+                            }
+                            "framing" -> if ("framing" !in hidden) {
+                                val framingActive = state.zoomMode != 0 || state.manualZoom
+                                val framingBadge = when (state.zoomMode) {
+                                    1 -> "Recadrer"
+                                    2 -> "Étirer"
+                                    3 -> "Fond flou"
+                                    4 -> "16:9"
+                                    5 -> "4:3"
+                                    6 -> "21:9"
+                                    7 -> "18:9"
+                                    8 -> "2.35:1"
+                                    else -> if (state.manualZoom) "Zoom" else null
                                 }
+                                ToolbarPillButton(
+                                    icon = Icons.Default.AspectRatio,
+                                    label = framingBadge,
+                                    description = "Cadrage & Format",
+                                    active = framingActive,
+                                    accentColor = accentColor,
+                                    onClick = actions.onOpenFraming,
+                                    tag = "player_framing_btn",
+                                )
+                            }
+                            "sleep_shortcut" -> if ("sleep_shortcut" !in hidden) {
+                                ToolbarPillButton(
+                                    icon = Icons.Default.Bedtime,
+                                    label = if (state.sleepTimerActive && state.sleepTimerLabel.isNotBlank()) state.sleepTimerLabel else null,
+                                    description = "Minuterie de veille",
+                                    active = state.sleepTimerActive,
+                                    accentColor = accentColor,
+                                    onClick = actions.onOpenSleepTimer,
+                                    tag = "player_sleep_btn",
+                                )
+                            }
+                            "filters" -> if ("filters" !in hidden) {
+                                ToolbarIcon(
+                                    Icons.Default.Tune,
+                                    "Image & Upscale",
+                                    actions.onOpenFilters,
+                                    tint = if (state.filterActive) accentColor else Color.White,
+                                    tag = "player_filters_btn",
+                                )
                             }
                             "orientation" -> if ("orientation" !in hidden) {
-                                ToolbarIcon(Icons.Default.ScreenRotation, "Changer l'orientation", actions.onToggleOrientation)
-                            }
-                            "back" -> if ("skip_back" !in hidden) {
-                                JumpButton(Icons.Default.FastRewind, "Reculer de ${state.skipSeconds} secondes", state.skipSeconds) {
-                                    actions.onJumpRelative(-state.skipSeconds)
-                                }
-                            }
-                            "forward" -> if ("skip_fwd" !in hidden) {
-                                JumpButton(Icons.Default.FastForward, "Avancer de ${state.skipSeconds} secondes", state.skipSeconds) {
-                                    actions.onJumpRelative(state.skipSeconds)
-                                }
+                                ToolbarIcon(Icons.Default.ScreenRotation, "Rotation de l'écran", actions.onToggleOrientation)
                             }
                             "cast" -> if ("cast" !in hidden) {
                                 ToolbarIcon(
@@ -506,32 +675,116 @@ object CinemaTheme : PlayerTheme {
                                 ToolbarIcon(Icons.Default.Comment, "Danmaku", actions.onToggleDanmaku, tint = if (state.danmakuEnabled) accentColor else Color.White)
                             }
                             "skip_editor" -> if ("skip_editor" !in hidden) {
-                                ToolbarIcon(Icons.Default.FastForward, "Sauts personnalisés", actions.onOpenSkipEditor)
+                                ToolbarIcon(Icons.Default.DoubleArrow, "Raccourcis de saut", actions.onOpenSkipEditor)
                             }
                             "customize" -> if ("customize" !in hidden) {
-                                ToolbarIcon(Icons.Default.DashboardCustomize, "Personnaliser les boutons", actions.onOpenButtonCustomizer)
+                                ToolbarIcon(Icons.Default.DashboardCustomize, "Personnaliser le HUD", actions.onOpenButtonCustomizer)
                             }
                         }
                     }
                 }
             }
+        }
+    }
 
-            if ("time_remaining" !in hidden) {
-                Surface(
-                    onClick = { if (state.durationMs > 0L) showRemaining = !showRemaining },
-                    shape = RoundedCornerShape(20.dp),
-                    color = PlayerPillBg,
-                    border = BorderStroke(1.dp, PlayerPillBorder),
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                ) {
+    private fun formatSpeedCompact(speed: Float): String {
+        val rounded = "%.2f".format(java.util.Locale.US, speed)
+            .trimEnd('0')
+            .trimEnd('.')
+        return "${rounded}×"
+    }
+
+    @Composable
+    private fun CenterJumpCircle(
+        seconds: Int,
+        forward: Boolean,
+        onClick: () -> Unit,
+    ) {
+        val exactVector = when {
+            !forward && seconds == 5 -> Icons.Default.Replay5
+            !forward && seconds == 10 -> Icons.Default.Replay10
+            !forward && seconds == 30 -> Icons.Default.Replay30
+            forward && seconds == 5 -> Icons.Default.Forward5
+            forward && seconds == 10 -> Icons.Default.Forward10
+            forward && seconds == 30 -> Icons.Default.Forward30
+            else -> null
+        }
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = PlayerGlassBg,
+            border = BorderStroke(1.dp, PlayerGlassBorder),
+            modifier = Modifier.size(48.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (exactVector != null) {
+                    Icon(
+                        imageVector = exactVector,
+                        contentDescription = if (forward) "Avancer de $seconds s" else "Reculer de $seconds s",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (forward) Icons.Default.FastForward else Icons.Default.FastRewind,
+                            contentDescription = if (forward) "Avancer de $seconds s" else "Reculer de $seconds s",
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = "${seconds}s",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ToolbarPillButton(
+        icon: ImageVector,
+        label: String?,
+        description: String,
+        active: Boolean,
+        accentColor: Color,
+        onClick: () -> Unit,
+        tag: String = "",
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = if (active) accentColor.copy(alpha = 0.22f) else Color.Transparent,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+        ) {
+            Row(
+                Modifier.padding(horizontal = if (label != null) 10.dp else 13.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = description,
+                    tint = if (active) accentColor else Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+                if (!label.isNullOrBlank()) {
                     Text(
-                        if (showRemaining && state.durationMs > 0L) "-${fmtTime(remainingMs)}" else fmtTime(state.durationMs),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
+                        text = label,
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -542,10 +795,10 @@ object CinemaTheme : PlayerTheme {
     private fun SkipPill(label: String, action: () -> Unit, accentColor: Color) {
         Surface(
             onClick = action,
-            color = accentColor.copy(alpha = 0.22f),
+            color = accentColor.copy(alpha = 0.24f),
             shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+            modifier = Modifier.defaultMinSize(minHeight = 46.dp),
         ) {
             Text(
                 label,
@@ -554,7 +807,7 @@ object CinemaTheme : PlayerTheme {
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
     }
@@ -563,11 +816,11 @@ object CinemaTheme : PlayerTheme {
     @Composable
     private fun MegaSkipChip(state: PlayerControlsState, actions: PlayerControlsActions, accentColor: Color) {
         Surface(
-            color = PlayerPillBg,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, PlayerPillBorder),
+            color = PlayerGlassDeepBg,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
             modifier = Modifier
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .defaultMinSize(minHeight = 46.dp)
                 .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold)
                 .testTag("player_megaskip_pill"),
@@ -577,8 +830,14 @@ object CinemaTheme : PlayerTheme {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Default.FastForward,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp),
+                )
                 Text(
-                    if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}" else "0s",
+                    if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}s" else "0s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelLarge,
@@ -599,34 +858,12 @@ object CinemaTheme : PlayerTheme {
         Surface(
             onClick = action,
             shape = RoundedCornerShape(16.dp),
-            color = PlayerPillBg,
-            border = BorderStroke(1.dp, PlayerPillBorder),
+            color = PlayerGlassBg,
+            border = BorderStroke(1.dp, PlayerGlassBorder),
             modifier = Modifier.size(size.coerceAtLeast(48).dp).then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, description, tint = tint, modifier = Modifier.size(21.dp))
-            }
-        }
-    }
-
-    @Composable
-    private fun JumpButton(icon: ImageVector, description: String, seconds: Int, action: () -> Unit) {
-        Surface(
-            onClick = action,
-            shape = CircleShape,
-            color = Color.Transparent,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, description, tint = Color.White, modifier = Modifier.size(21.dp))
-                Text(
-                    "${seconds}s",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
-                )
+                Icon(icon, description, tint = tint, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -645,7 +882,7 @@ object CinemaTheme : PlayerTheme {
             enabled = enabled,
             shape = CircleShape,
             color = Color.Transparent,
-            modifier = Modifier.size(46.dp).minimumInteractiveComponentSize().then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

@@ -8,10 +8,11 @@ import org.junit.Test
 class PlayerFeaturesTest {
 
     @Test
-    fun `playback speed is clamped to 0_5x through 2_0x`() {
+    fun `playback speed is clamped to 0_5x through 3_0x`() {
         assertEquals(0.5f, clampUserPlaybackSpeed(0.1f), 0.001f)
         assertEquals(1.25f, clampUserPlaybackSpeed(1.25f), 0.001f)
-        assertEquals(2.0f, clampUserPlaybackSpeed(3.5f), 0.001f)
+        assertEquals(2.5f, clampUserPlaybackSpeed(2.5f), 0.001f)
+        assertEquals(3.0f, clampUserPlaybackSpeed(3.5f), 0.001f)
     }
 
     @Test

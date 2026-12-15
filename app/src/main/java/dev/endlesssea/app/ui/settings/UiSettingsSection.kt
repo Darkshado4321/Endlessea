@@ -91,8 +91,8 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(dev.endlesssea.app.i18n.t("Bouton image dans l'image"), maxLines = 1, softWrap = false)
-                    Text(dev.endlesssea.app.i18n.t("Manuel seulement. Quitter l'application ne l'ouvre pas."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(dev.endlesssea.app.i18n.t("Image dans l'image (PiP) auto"), maxLines = 1, softWrap = false)
+                    Text(dev.endlesssea.app.i18n.t("Poursuit la lecture en fenêtre flottante en quittant l'application."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(pipEnabled, viewModel::setPipEnabled)
             }

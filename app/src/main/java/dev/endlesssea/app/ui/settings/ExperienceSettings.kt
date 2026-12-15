@@ -40,6 +40,7 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
     val subScale by viewModel.subScale.collectAsState()
     val subBg by viewModel.subBgAlpha.collectAsState()
     val subBottom by viewModel.subBottom.collectAsState()
+    val subTextColor by viewModel.subTextColor.collectAsState()
     val nsfw by viewModel.showNsfw.collectAsState()
     // Le résolveur DNS se règle une seule fois, dans Téléchargement.
 
@@ -88,7 +89,7 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
         ) {
             Text(
                 dev.endlesssea.app.i18n.t("Les sous-titres restent lisibles"),
-                color = androidx.compose.ui.graphics.Color.White,
+                color = androidx.compose.ui.graphics.Color(subTextColor),
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .graphicsLayer { scaleX = subScale; scaleY = subScale }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +31,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PlayerSubtitlesSheet(
     viewModel: PlayerViewModel,
+    onOpenSubtitleStyle: () -> Unit,
     onExportSidecar: (SubtitleTrack, Map<String, String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -83,7 +85,7 @@ internal fun PlayerSubtitlesSheet(
                 .padding(bottom = 24.dp),
         ) {
             PrimaryTabRow(selectedTabIndex = selectedTab) {
-                listOf("Pistes & Synchro", "Recherche 7+ sources", "ASS & Traduction").forEachIndexed { i, title ->
+                listOf("Pistes & Synchro", "En ligne", "Style & Traduction").forEachIndexed { i, title ->
                     Tab(selected = selectedTab == i, onClick = { selectedTab = i }, text = { Text(title, maxLines = 1, softWrap = false) })
                 }
             }
@@ -96,6 +98,24 @@ internal fun PlayerSubtitlesSheet(
             ) {
                 when (selectedTab) {
                     0 -> {
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenSubtitleStyle()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("player_sub_customize_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.FormatSize,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Apparence : taille, couleur et fond")
+                        }
                         val clampedSyncMs = dev.endlesssea.player.clampManualSubtitleSyncMs(delayState)
                         var sliderSyncSec by remember(clampedSyncMs) {
                             mutableFloatStateOf(clampedSyncMs / 1000f)
@@ -199,7 +219,7 @@ internal fun PlayerSubtitlesSheet(
                         }
 
                         if (subtitleTracks.size > 1) {
-                            SectionLabel("Sous-titre secondaire (Double piste Media3)")
+                            SectionLabel("Sous-titre secondaire (double piste)")
                             ChipStrip(
                                 listOf("none" to "Aucun") + subtitleTracks.map { it.url to it.label.ifBlank { it.lang } },
                                 secondarySubTrack?.url ?: "none",
@@ -241,7 +261,7 @@ internal fun PlayerSubtitlesSheet(
                             },
                             enabled = !subLoading && subQuery.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                        ) { Text(if (subLoading) "Interrogation de 7+ fournisseurs…" else "Rechercher sur 7+ sources") }
+                        ) { Text(if (subLoading) "Recherche en cours…" else "Rechercher en ligne") }
 
                         outcome?.let { res ->
                             if (res.errorsByProvider.isNotEmpty()) {
@@ -317,9 +337,9 @@ internal fun PlayerSubtitlesSheet(
                     }
 
                     2 -> {
-                        SectionLabel("Mode ASS Override (5 options)")
+                        SectionLabel("Style ASS / SSA")
                         ChipStrip(AssOverrideMode.entries.map { it.id to it.label }, assOverride, extra::setAssOverrideMode)
-                        SectionLabel("Dossier de polices ASS / SSA personnalisé")
+                        SectionLabel("Dossier de polices personnalisé")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             FilledTonalButton(
                                 onClick = { fontTreePicker.launch(null) },
@@ -333,7 +353,7 @@ internal fun PlayerSubtitlesSheet(
                         }
 
                         HorizontalDivider()
-                        SectionLabel("Traduction des sous-titres (Google / Gemini / OpenAI / DeepL)")
+                        SectionLabel("Traduction automatique")
                         ChipStrip(
                             SubtitleTranslationProvider.entries.map { it.id to it.label },
                             translateProvider,

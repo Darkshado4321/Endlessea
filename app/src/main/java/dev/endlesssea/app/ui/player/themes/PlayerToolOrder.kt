@@ -4,29 +4,29 @@ import androidx.compose.runtime.compositionLocalOf
 
 object PlayerToolOrder {
     val DEFAULT = listOf(
-        "playlist", "filters", "quality", "subtitles", "audio",
-        "speed", "cast", "orientation", "back", "forward",
-        "ab_loop", "bookmark", "screenshot", "mirror_h", "flip_v",
-        "danmaku", "skip_editor", "customize",
+        "quality", "subtitles", "subtitle_style", "audio",
+        "speed", "framing", "sleep_shortcut", "filters", "orientation", "cast",
+        "ab_loop", "bookmark", "screenshot",
+        "mirror_h", "flip_v", "danmaku", "skip_editor", "customize",
     )
     val LABELS = mapOf(
-        "playlist" to "Liste",
-        "filters" to "Filtres",
         "quality" to "Qualité",
         "subtitles" to "Sous-titres",
-        "audio" to "Audio",
+        "subtitle_style" to "Style sous-titres",
+        "audio" to "Audio & EQ",
         "speed" to "Vitesse",
+        "framing" to "Cadrage / Format",
+        "sleep_shortcut" to "Minuterie",
+        "filters" to "Image & Upscale",
+        "orientation" to "Rotation écran",
         "cast" to "Diffuser (TV)",
-        "orientation" to "Orientation",
-        "back" to "Reculer",
-        "forward" to "Avancer",
         "ab_loop" to "Boucle A–B",
         "bookmark" to "Signet",
         "screenshot" to "Capture",
         "mirror_h" to "Miroir H",
         "flip_v" to "Miroir V",
         "danmaku" to "Danmaku",
-        "skip_editor" to "Sauts perso",
+        "skip_editor" to "Raccourcis de saut",
         "customize" to "Personnaliser HUD",
     )
 

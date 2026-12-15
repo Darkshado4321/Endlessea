@@ -371,15 +371,26 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     private val _subScale = MutableStateFlow(p.getFloat("sub_scale", 1f))
     val subScale: StateFlow<Float> = _subScale
-    fun setSubScale(v: Float) { val c = v.coerceIn(0.7f, 2.2f); p.edit().putFloat("sub_scale", c).apply(); _subScale.value = c }
+    fun setSubScale(v: Float) { val c = dev.endlesssea.player.clampSubtitleScale(v); p.edit().putFloat("sub_scale", c).apply(); _subScale.value = c }
 
     private val _subBgAlpha = MutableStateFlow(p.getInt("sub_bg_alpha", 50))
     val subBgAlpha: StateFlow<Int> = _subBgAlpha
-    fun setSubBgAlpha(v: Int) { val c = v.coerceIn(0, 100); p.edit().putInt("sub_bg_alpha", c).apply(); _subBgAlpha.value = c }
+    fun setSubBgAlpha(v: Int) { val c = dev.endlesssea.player.clampSubtitleBgAlpha(v); p.edit().putInt("sub_bg_alpha", c).apply(); _subBgAlpha.value = c }
 
     private val _subBottom = MutableStateFlow(p.getInt("sub_bottom", 10))
     val subBottom: StateFlow<Int> = _subBottom
-    fun setSubBottom(v: Int) { val c = v.coerceIn(2, 40); p.edit().putInt("sub_bottom", c).apply(); _subBottom.value = c }
+    fun setSubBottom(v: Int) { val c = dev.endlesssea.player.clampSubtitleBottomPercent(v); p.edit().putInt("sub_bottom", c).apply(); _subBottom.value = c }
+
+    private val _subTextColor = MutableStateFlow(p.getInt("sub_text_color", dev.endlesssea.player.DEFAULT_SUBTITLE_TEXT_COLOR))
+    val subTextColor: StateFlow<Int> = _subTextColor
+    fun setSubTextColor(argb: Int) { p.edit().putInt("sub_text_color", argb).apply(); _subTextColor.value = argb }
+
+    fun resetSubtitleAppearance() {
+        setSubScale(1f)
+        setSubBgAlpha(50)
+        setSubBottom(10)
+        setSubTextColor(dev.endlesssea.player.DEFAULT_SUBTITLE_TEXT_COLOR)
+    }
 
     fun setCardGap(v: Int) { val c = v.coerceIn(4, 28); p.edit().putInt("card_gap", c).apply(); _cardGap.value = c }
 
@@ -391,7 +402,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val wifiPrefetch: StateFlow<Boolean> = _wifiPrefetch
     fun setWifiPrefetch(v: Boolean) { p.edit().putBoolean("wifi_prefetch", v).apply(); _wifiPrefetch.value = v }
 
-    private val _pipEnabled = MutableStateFlow(p.getBoolean("pip_enabled", false))
+    private val _pipEnabled = MutableStateFlow(p.getBoolean("pip_enabled", true))
     val pipEnabled: StateFlow<Boolean> = _pipEnabled
     fun setPipEnabled(v: Boolean) { p.edit().putBoolean("pip_enabled", v).apply(); _pipEnabled.value = v }
 

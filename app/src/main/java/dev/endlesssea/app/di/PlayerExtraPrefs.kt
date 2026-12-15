@@ -345,12 +345,23 @@ class PlayerExtraPrefs(private val p: SharedPreferences) {
         _hiddenPlayerButtons.value = hidden.toSet()
     }
 
-    private fun loadHiddenPlayerButtons(): Set<String> =
-        if (p.contains("hidden_player_buttons")) {
-            loadStringSet("hidden_player_buttons")
-        } else {
-            dev.endlesssea.app.ui.player.themes.PlayerButtonPresets.ESSENTIEL_HIDDEN
+    private fun loadHiddenPlayerButtons(): Set<String> {
+        val ess = dev.endlesssea.app.ui.player.themes.PlayerButtonPresets.ESSENTIEL_HIDDEN
+        if (!p.contains("hidden_player_buttons")) return ess
+        val loaded = loadStringSet("hidden_player_buttons")
+        if (!p.getBoolean("player_hud_defaults_v2", false)) {
+            p.edit().putBoolean("player_hud_defaults_v2", true).apply()
+            val legacyEssentiel = setOf(
+                "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
+                "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge", "skip_editor",
+            )
+            if (loaded == legacyEssentiel) {
+                p.edit().putStringSet("hidden_player_buttons", ess).apply()
+                return ess
+            }
         }
+        return loaded
+    }
 
     private val _danmakuEnabled = MutableStateFlow(p.getBoolean("danmaku_enabled", false))
     val danmakuEnabled: StateFlow<Boolean> = _danmakuEnabled

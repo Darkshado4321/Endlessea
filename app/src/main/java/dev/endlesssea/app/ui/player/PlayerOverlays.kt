@@ -12,8 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.BrightnessLow
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Speed
@@ -33,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -290,39 +295,55 @@ internal fun PlayerGestureHud(
 ) {
     val label = speedBoostText ?: gesture?.overlayText ?: return
     val mode = gesture?.mode
+    if (speedBoostText == null &&
+        (mode == dev.endlesssea.player.PlayerDragMode.BRIGHTNESS ||
+            mode == dev.endlesssea.player.PlayerDragMode.VOLUME)
+    ) {
+        return
+    }
     val fraction = gesture?.progressFraction
     val icon = when {
         speedBoostText != null -> Icons.Filled.Speed
-        mode == dev.endlesssea.player.PlayerDragMode.BRIGHTNESS -> Icons.Filled.BrightnessHigh
-        mode == dev.endlesssea.player.PlayerDragMode.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
         mode == dev.endlesssea.player.PlayerDragMode.SEEK -> {
             if (label.contains("(−")) Icons.Filled.FastRewind else Icons.Filled.FastForward
         }
         else -> Icons.Filled.Tune
     }
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xD40A0E17),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = modifier.let {
+            if (mode == dev.endlesssea.player.PlayerDragMode.SEEK) {
+                it.testTag("player_seek_gesture_hud")
+            } else {
+                it
+            }
+        },
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xDC080C15),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+        shadowElevation = 10.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(min = 152.dp, max = 248.dp),
+            modifier = Modifier
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .widthIn(min = 164.dp, max = 272.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
                 Text(
                     label,
                     color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
             }
@@ -330,8 +351,104 @@ internal fun PlayerGestureHud(
                 LinearProgressIndicator(
                     progress = { fraction.coerceIn(0f, 1f) },
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.White.copy(alpha = 0.18f),
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                    trackColor = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerSideSwipeHud(
+    gesture: dev.endlesssea.player.DragGestureUpdate?,
+    brightnessOnLeft: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val g = gesture ?: return
+    val isBrightness = g.mode == dev.endlesssea.player.PlayerDragMode.BRIGHTNESS
+    val isVolume = g.mode == dev.endlesssea.player.PlayerDragMode.VOLUME
+    if (!isBrightness && !isVolume) return
+
+    val fraction = (g.progressFraction ?: 0f).coerceIn(0f, 1f)
+    val percent = kotlin.math.round(fraction * 100f).toInt().coerceIn(0, 100)
+    val alignLeft = if (isBrightness) brightnessOnLeft else !brightnessOnLeft
+
+    val icon = if (isBrightness) {
+        when {
+            percent < 33 -> androidx.compose.material.icons.Icons.Filled.BrightnessLow
+            percent < 67 -> androidx.compose.material.icons.Icons.Filled.BrightnessMedium
+            else -> Icons.Filled.BrightnessHigh
+        }
+    } else {
+        when {
+            percent == 0 -> androidx.compose.material.icons.Icons.AutoMirrored.Filled.VolumeOff
+            percent < 50 -> androidx.compose.material.icons.Icons.AutoMirrored.Filled.VolumeDown
+            else -> Icons.AutoMirrored.Filled.VolumeUp
+        }
+    }
+
+    val accent = if (isBrightness) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val tag = if (isBrightness) "player_brightness_gesture_hud" else "player_volume_gesture_hud"
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        contentAlignment = if (alignLeft) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        Surface(
+            modifier = Modifier.testTag(tag),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xDC080C15),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+            shadowElevation = 12.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(56.dp)
+                    .padding(vertical = 14.dp, horizontal = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = g.overlayText ?: "",
+                    tint = accent,
+                    modifier = Modifier.size(22.dp),
+                )
+                Canvas(
+                    modifier = Modifier
+                        .width(10.dp)
+                        .height(132.dp),
+                ) {
+                    val corner = CornerRadius(size.width / 2f, size.width / 2f)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.16f),
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = corner,
+                    )
+                    val fillH = (size.height * fraction).coerceAtLeast(if (fraction > 0f) size.width else 0f)
+                    if (fillH > 0f) {
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(accent, accent.copy(alpha = 0.65f)),
+                                startY = size.height - fillH,
+                                endY = size.height,
+                            ),
+                            topLeft = Offset(0f, size.height - fillH),
+                            size = Size(size.width, fillH),
+                            cornerRadius = corner,
+                        )
+                    }
+                }
+                Text(
+                    text = "$percent%",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                 )
             }
         }

@@ -631,6 +631,8 @@ class SettingsViewModel @Inject constructor(
     fun setSubBgAlpha(v: Int) = prefs.setSubBgAlpha(v)
     val subBottom = prefs.subBottom
     fun setSubBottom(v: Int) = prefs.setSubBottom(v)
+    val subTextColor = prefs.subTextColor
+    fun setSubTextColor(v: Int) = prefs.setSubTextColor(v)
     val customDohUrl = prefs.customDohUrl
     fun setCustomDohUrl(v: String) = prefs.setCustomDohUrl(v)
     val posterShape: kotlinx.coroutines.flow.StateFlow<String> = prefs.posterShape

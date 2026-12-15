@@ -6,7 +6,8 @@ import dev.endlesssea.extensions.api.model.VideoLink
 import kotlinx.coroutines.flow.StateFlow
 
 const val MIN_USER_PLAYBACK_SPEED = 0.5f
-const val MAX_USER_PLAYBACK_SPEED = 2.0f
+const val MAX_USER_PLAYBACK_SPEED = 3.0f
+val USER_PLAYBACK_SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
 const val MIN_MANUAL_SUB_SYNC_MS = -5_000L
 const val MAX_MANUAL_SUB_SYNC_MS = 5_000L
 const val DEFAULT_ABR_LOCKED_MAX_BITRATE = 4_000_000

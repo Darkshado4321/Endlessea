@@ -47,7 +47,7 @@ data class PlayerControlsState(
     val bufferThickness: Int = 3,
     val autoHideThumb: Boolean = false,
     val chapters: List<dev.endlesssea.player.Media3ChapterSegment> = emptyList(),
-    val activeEngineLabel: String = "Lecteur avancé",
+    val activeEngineLabel: String = "Media3",
     val effectiveDecoderLabel: String = "Auto",
     val hudOpacity: Float = 0.85f,
     val hudCompactMode: Boolean = false,
@@ -66,6 +66,10 @@ data class PlayerControlsState(
     val abrEnabled: Boolean = true,
     val batterySaverActive: Boolean = false,
     val upscaleLabel: String = "",
+    val sleepTimerActive: Boolean = false,
+    val sleepTimerLabel: String = "",
+    val audioBoostPercent: Int = 100,
+    val eqEnabled: Boolean = false,
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -79,10 +83,12 @@ class PlayerControlsActions(
     val onJumpRelative: (Int) -> Unit = {},
     val onOpenQuality: () -> Unit = {},
     val onOpenSubtitles: () -> Unit = {},
+    val onOpenSubtitleStyle: () -> Unit = {},
     val onOpenAudio: () -> Unit = {},
     val onToggleLock: () -> Unit = {},
     val onToggleOrientation: () -> Unit = {},
     val onCycleZoom: () -> Unit = {},
+    val onOpenFraming: () -> Unit = {},
     val onCycleSpeed: () -> Unit = {},
     val onOpenSpeed: () -> Unit = {},
     val onOpenCast: () -> Unit = {},
@@ -110,6 +116,7 @@ class PlayerControlsActions(
     val onOpenButtonCustomizer: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
     val onToggleBatterySaver: () -> Unit = {},
+    val onOpenSleepTimer: () -> Unit = {},
 )
 
 /** Un habillage complet du lecteur. */

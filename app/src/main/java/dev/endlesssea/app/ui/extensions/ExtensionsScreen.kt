@@ -6,6 +6,13 @@ import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,31 +20,41 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +68,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,11 +83,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.extensions.api.manifest.RepoExtensionEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,7 +134,7 @@ private const val EXTENSION_PAGE_STEP = 40
 
 /**
  * Hub des extensions : dépôts parallélisés, mises à jour en un clic,
- * filtres rapides, tri avancé, chargement progressif et installation directe .js/.esx/.json.
+ * barre de contrôle structurée (catégories, tri, format, langue) et installation directe .js/.esx/.json.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +162,9 @@ fun ExtensionsScreen(
     var analyticsOpen by remember { mutableStateOf(false) }
     var extractorsOpen by remember { mutableStateOf(false) }
     var topOverflowOpen by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var formatMenuOpen by remember { mutableStateOf(false) }
+    var langMenuOpen by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
@@ -329,119 +355,182 @@ fun ExtensionsScreen(
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // En-tête verre dépoli : titre + KPI + actions rapides
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                cornerRadius = 22.dp,
+                contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(t("Extensions"), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                    if (installedList.isNotEmpty()) {
-                        val summaryParts = buildList {
-                            add("$activeCount/${installedList.size} " + t("actives"))
-                            if (updatesCount > 0) add("$updatesCount MAJ")
-                            if (errorCount > 0) add("$errorCount " + t("erreur(s)"))
-                        }
-                        Text(
-                            summaryParts.joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (errorCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                IconButton(onClick = { searchOpen = !searchOpen }, modifier = Modifier.testTag("ext_search_button")) {
-                    Icon(Icons.Filled.Search, t("Rechercher"))
-                }
-                IconButton(onClick = { priorityOpen = true }, modifier = Modifier.testTag("ext_priority_button")) {
-                    Icon(Icons.Filled.Sort, t("Priorité des sources"))
-                }
-                IconButton(onClick = { addDialog = true }, modifier = Modifier.testTag("ext_add_repo_button")) {
-                    Icon(Icons.Filled.Add, t("Ajouter un dépôt"))
-                }
-                Box {
-                    IconButton(onClick = { topOverflowOpen = true }, modifier = Modifier.testTag("ext_overflow_button")) {
-                        Icon(Icons.Filled.MoreVert, t("Plus d'actions"))
-                    }
-                    DropdownMenu(expanded = topOverflowOpen, onDismissRequest = { topOverflowOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(t("Tout synchroniser")) },
-                            leadingIcon = { Icon(Icons.Filled.Refresh, null) },
-                            onClick = { topOverflowOpen = false; viewModel.syncAll() },
-                            modifier = Modifier.testTag("ext_sync_all_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
-                            leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
-                            onClick = { topOverflowOpen = false; filePicker.launch(arrayOf("*/*")) },
-                            modifier = Modifier.testTag("ext_file_button"),
-                        )
-                        if (installedList.any { it.canMigrateToJs }) {
-                            DropdownMenuItem(
-                                text = { Text(t("Migrer .json → .js")) },
-                                leadingIcon = { Icon(Icons.Filled.Science, null) },
-                                onClick = { topOverflowOpen = false; viewModel.convertAllJsonToJs() },
-                                modifier = Modifier.testTag("ext_migrate_js_button"),
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t("Extensions"),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "${state.repos.size} " + t("dépôt(s)"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(t("Extracteurs partagés")) },
-                            leadingIcon = { Icon(Icons.Filled.Hub, null) },
-                            onClick = {
-                                topOverflowOpen = false
-                                viewModel.refreshContributedExtractors()
-                                extractorsOpen = true
-                            },
-                            modifier = Modifier.testTag("ext_extractors_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Diagnostics des extensions")) },
-                            leadingIcon = { Icon(Icons.Filled.Assessment, null) },
-                            onClick = { topOverflowOpen = false; analyticsOpen = true },
-                            modifier = Modifier.testTag("ext_analytics_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (healthChecking) t("Santé des sources (test…)") else t("Vérifier la santé des sources")) },
-                            leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
-                            enabled = !healthChecking,
-                            onClick = { topOverflowOpen = false; viewModel.checkAllSourcesHealth() },
-                            modifier = Modifier.testTag("ext_health_check_button"),
-                        )
-                        if (installedList.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text(t("Tout activer")) },
-                                leadingIcon = { Icon(Icons.Filled.Check, null) },
-                                onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(true) },
-                                modifier = Modifier.testTag("ext_enable_all_button"),
+                        IconButton(
+                            onClick = { searchOpen = !searchOpen },
+                            modifier = Modifier.size(48.dp).testTag("ext_search_button"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Search,
+                                t("Rechercher"),
+                                tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
-                            DropdownMenuItem(
-                                text = { Text(t("Tout désactiver")) },
-                                leadingIcon = { Icon(Icons.Filled.Close, null) },
-                                onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(false) },
-                                modifier = Modifier.testTag("ext_disable_all_button"),
+                        }
+                        IconButton(
+                            onClick = { priorityOpen = true },
+                            modifier = Modifier.size(48.dp).testTag("ext_priority_button"),
+                        ) {
+                            Icon(Icons.Filled.Sort, t("Priorité des sources"))
+                        }
+                        IconButton(
+                            onClick = { addDialog = true },
+                            modifier = Modifier.size(48.dp).testTag("ext_add_repo_button"),
+                        ) {
+                            Icon(Icons.Filled.Add, t("Ajouter un dépôt"))
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { topOverflowOpen = true },
+                                modifier = Modifier.size(48.dp).testTag("ext_overflow_button"),
+                            ) {
+                                Icon(Icons.Filled.MoreVert, t("Plus d'actions"))
+                            }
+                            DropdownMenu(expanded = topOverflowOpen, onDismissRequest = { topOverflowOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(t("Tout synchroniser")) },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                    onClick = { topOverflowOpen = false; viewModel.syncAll() },
+                                    modifier = Modifier.testTag("ext_sync_all_button"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
+                                    leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
+                                    onClick = { topOverflowOpen = false; filePicker.launch(arrayOf("*/*")) },
+                                    modifier = Modifier.testTag("ext_file_button"),
+                                )
+                                if (installedList.any { it.canMigrateToJs }) {
+                                    DropdownMenuItem(
+                                        text = { Text(t("Migrer .json → .js")) },
+                                        leadingIcon = { Icon(Icons.Filled.Science, null) },
+                                        onClick = { topOverflowOpen = false; viewModel.convertAllJsonToJs() },
+                                        modifier = Modifier.testTag("ext_migrate_js_button"),
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(t("Extracteurs partagés")) },
+                                    leadingIcon = { Icon(Icons.Filled.Hub, null) },
+                                    onClick = {
+                                        topOverflowOpen = false
+                                        viewModel.refreshContributedExtractors()
+                                        extractorsOpen = true
+                                    },
+                                    modifier = Modifier.testTag("ext_extractors_button"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(t("Diagnostics des extensions")) },
+                                    leadingIcon = { Icon(Icons.Filled.Assessment, null) },
+                                    onClick = { topOverflowOpen = false; analyticsOpen = true },
+                                    modifier = Modifier.testTag("ext_analytics_button"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (healthChecking) t("Santé des sources (test…)") else t("Vérifier la santé des sources")) },
+                                    leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                                    enabled = !healthChecking,
+                                    onClick = { topOverflowOpen = false; viewModel.checkAllSourcesHealth() },
+                                    modifier = Modifier.testTag("ext_health_check_button"),
+                                )
+                                if (installedList.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(t("Tout activer")) },
+                                        leadingIcon = { Icon(Icons.Filled.Check, null) },
+                                        onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(true) },
+                                        modifier = Modifier.testTag("ext_enable_all_button"),
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(t("Tout désactiver")) },
+                                        leadingIcon = { Icon(Icons.Filled.Close, null) },
+                                        onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(false) },
+                                        modifier = Modifier.testTag("ext_disable_all_button"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (installedList.isNotEmpty() || updatesCount > 0 || errorCount > 0) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ExtensionKpiPill(
+                                label = "$activeCount/${installedList.size} " + t("actives"),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
+                            if (updatesCount > 0) {
+                                ExtensionKpiPill(
+                                    label = "$updatesCount MAJ",
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            if (errorCount > 0) {
+                                ExtensionKpiPill(
+                                    label = "$errorCount " + t("erreur(s)"),
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
                         }
                     }
                 }
             }
+
             if (state.busy && state.batchProgress == null) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                     dev.endlesssea.app.ui.components.EsLoadingIndicator()
                 }
             }
-            if (searchOpen) {
+
+            AnimatedVisibility(
+                visible = searchOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(t("Filtrer par nom, description ou ID"), maxLines = 1) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("ext_search_input"),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("ext_search_input"),
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     trailingIcon = {
-                        if (query.isNotBlank()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, t("Effacer")) }
+                        if (query.isNotBlank()) {
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, t("Effacer")) }
+                        }
                     },
                 )
             }
+
             if (updatesCount > 0 || state.batchProgress != null) {
                 UpdateHubBanner(
                     updatesCount = updatesCount,
@@ -449,14 +538,20 @@ fun ExtensionsScreen(
                     onUpdateAll = { viewModel.updateAllInstalled() },
                 )
             }
+
+            // Étagère horizontale des vues & dépôts
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ShelfCard(
                     title = t("Installées"),
                     count = installedList.size,
                     selected = shelf == SHELF_INSTALLED,
+                    fallbackIcon = Icons.Filled.Extension,
                     badge = updatesCount,
                     hasError = errorCount > 0,
                     tag = "ext_shelf_installed",
@@ -471,6 +566,7 @@ fun ExtensionsScreen(
                         title = t("Tous les dépôts"),
                         count = uniqueAllCount,
                         selected = shelf == SHELF_ALL_REPOS,
+                        fallbackIcon = Icons.Filled.Public,
                         badge = updatesCount,
                         hasError = state.repos.any { !it.error.isNullOrBlank() },
                         tag = "ext_shelf_all_repos",
@@ -490,6 +586,7 @@ fun ExtensionsScreen(
                         title = repo.name,
                         count = repoEntries.size,
                         iconUrl = repo.iconUrl,
+                        fallbackIcon = Icons.Filled.Dns,
                         selected = shelf == repo.url,
                         badge = repoUpdates,
                         dimmed = !repo.enabled,
@@ -499,22 +596,33 @@ fun ExtensionsScreen(
                     )
                 }
             }
+
+            // Carte contextuelle de l'étagère sélectionnée
             if (shelf == SHELF_INSTALLED) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Text(t("Installées"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                    Text(
-                        if (autoUpdate) t("Mises à jour auto") else t("Mises à jour manuelles"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 6.dp),
-                    )
-                    Switch(checked = autoUpdate, onCheckedChange = { viewModel.setAutoUpdateExtensions(it) })
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Installées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (autoUpdate) t("Mises à jour auto") else t("Mises à jour manuelles"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = autoUpdate, onCheckedChange = { viewModel.setAutoUpdateExtensions(it) })
+                    }
                 }
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     InstalledFilter.entries.forEach { f ->
@@ -528,57 +636,97 @@ fun ExtensionsScreen(
                 }
             } else {
                 if (shelf == SHELF_ALL_REPOS) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(t("Catalogue des dépôts (.js / .esx / .json)"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        IconButton(onClick = { viewModel.syncAll() }, modifier = Modifier.testTag("ext_header_sync_all_btn")) {
-                            Icon(Icons.Filled.Refresh, t("Tout synchroniser"))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    t("Catalogue des dépôts (.js / .esx / .json)"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.syncAll() },
+                                modifier = Modifier.size(48.dp).testTag("ext_header_sync_all_btn"),
+                            ) {
+                                Icon(Icons.Filled.Refresh, t("Tout synchroniser"))
+                            }
                         }
                     }
                 } else if (openRepo != null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(openRepo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val syncText = when {
-                                !openRepo.error.isNullOrBlank() -> openRepo.error
-                                openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
-                                else -> openRepo.url
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    openRepo.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val syncText = when {
+                                    !openRepo.error.isNullOrBlank() -> openRepo.error
+                                    openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
+                                    else -> openRepo.url
+                                }
+                                Text(
+                                    syncText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Text(
-                                syncText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = { viewModel.syncRepo(openRepo.url) }) {
-                            Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
-                        }
-                        val repoCopiedMsg = t("Adresse du dépôt copiée")
-                        IconButton(onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
-                            scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
-                        }) {
-                            Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
-                        }
-                        Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
-                        IconButton(onClick = { confirmRemove = openRepo }) {
-                            Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
+                            IconButton(
+                                onClick = { viewModel.syncRepo(openRepo.url) },
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
+                            }
+                            val repoCopiedMsg = t("Adresse du dépôt copiée")
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
+                                    scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
+                                },
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
+                            }
+                            Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
+                            IconButton(
+                                onClick = { confirmRemove = openRepo },
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                     openRepo.error?.takeIf { it.isNotBlank() }?.let { repoErr ->
@@ -599,7 +747,7 @@ fun ExtensionsScreen(
                         )
                     }
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         RepoCatalogFilter.entries.forEach { f ->
@@ -613,22 +761,97 @@ fun ExtensionsScreen(
                     }
                 }
             }
+
+            // Barre compacte de tri, format, langue & 18+
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                StoreChip(if (showNsfw) "18+ ON" else "18+ OFF", showNsfw) { viewModel.setShowNsfw(!showNsfw) }
-                PackageFormatFilter.entries.forEach { pf ->
-                    StoreChip(t(pf.label), formatFilter == pf) { formatFilter = pf }
+                Box {
+                    CompactUtilityButton(
+                        label = t(sortMode.label),
+                        icon = Icons.Filled.SwapVert,
+                        active = sortMode != ExtensionSort.NAME,
+                        hasDropdown = true,
+                        onClick = { sortMenuOpen = true },
+                    )
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        ExtensionSort.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(t(mode.label)) },
+                                trailingIcon = if (sortMode == mode) {
+                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = { sortMode = mode; sortMenuOpen = false },
+                            )
+                        }
+                    }
                 }
-                ExtensionSort.entries.forEach { mode ->
-                    StoreChip(t(mode.label), sortMode == mode) { sortMode = mode }
+
+                Box {
+                    CompactUtilityButton(
+                        label = t(formatFilter.label),
+                        icon = Icons.Filled.FilterList,
+                        active = formatFilter != PackageFormatFilter.ALL,
+                        hasDropdown = true,
+                        onClick = { formatMenuOpen = true },
+                    )
+                    DropdownMenu(expanded = formatMenuOpen, onDismissRequest = { formatMenuOpen = false }) {
+                        PackageFormatFilter.entries.forEach { pf ->
+                            DropdownMenuItem(
+                                text = { Text(t(pf.label)) },
+                                trailingIcon = if (formatFilter == pf) {
+                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = { formatFilter = pf; formatMenuOpen = false },
+                            )
+                        }
+                    }
                 }
+
                 if (langs.size > 1) {
-                    StoreChip(t("Toutes langues"), lang == null) { lang = null }
-                    langs.forEach { code -> StoreChip(code.uppercase(), lang == code) { lang = code } }
+                    Box {
+                        CompactUtilityButton(
+                            label = lang?.uppercase() ?: t("Toutes langues"),
+                            icon = Icons.Filled.Language,
+                            active = lang != null,
+                            hasDropdown = true,
+                            onClick = { langMenuOpen = true },
+                        )
+                        DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(t("Toutes langues")) },
+                                trailingIcon = if (lang == null) {
+                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = { lang = null; langMenuOpen = false },
+                            )
+                            langs.forEach { code ->
+                                DropdownMenuItem(
+                                    text = { Text(code.uppercase()) },
+                                    trailingIcon = if (lang == code) {
+                                        { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    onClick = { lang = code; langMenuOpen = false },
+                                )
+                            }
+                        }
+                    }
                 }
+
+                CompactUtilityButton(
+                    label = if (showNsfw) "18+ ON" else "18+ OFF",
+                    icon = null,
+                    active = showNsfw,
+                    hasDropdown = false,
+                    onClick = { viewModel.setShowNsfw(!showNsfw) },
+                )
             }
+
             PullToRefreshBox(
                 isRefreshing = state.busy && state.batchProgress == null,
                 onRefresh = {
@@ -639,184 +862,201 @@ fun ExtensionsScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp, top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp, top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                if (shelf == null && state.repos.isNotEmpty()) {
-                    item { Spacer(Modifier.size(1.dp)) }
-                } else if (shelf == SHELF_INSTALLED) {
-                    if (shownInstalled.isEmpty()) {
-                        item {
-                            dev.endlesssea.app.ui.components.EsEmptyState(
-                                title = t("Aucune extension"),
-                                message = if (installedList.isEmpty()) t("Ouvrez un dépôt ou importez un fichier (.esx / .json).")
+                    if (shelf == null && state.repos.isNotEmpty()) {
+                        item { Spacer(Modifier.size(1.dp)) }
+                    } else if (shelf == SHELF_INSTALLED) {
+                        if (shownInstalled.isEmpty()) {
+                            item {
+                                dev.endlesssea.app.ui.components.EsEmptyState(
+                                    title = t("Aucune extension"),
+                                    message = if (installedList.isEmpty()) t("Ouvrez un dépôt ou importez un fichier (.esx / .json).")
                                     else t("Aucune extension ne correspond aux filtres."),
-                                icon = Icons.Default.Extension,
+                                    icon = Icons.Default.Extension,
+                                )
+                            }
+                        }
+                        items(pagedInstalled, key = { it.pkg }) { ext ->
+                            val meta = entryByPkg[ext.pkg]?.entry
+                            val update = ext.pkg in updatePkgs
+                            val isInstalling = ext.pkg in state.installingIds
+                            val health = healthReports[ext.pkg]
+                            val healthBadge = when (health?.status) {
+                                dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health.latencyMs}ms"
+                                dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Lent") + " · ${health.latencyMs}ms"
+                                dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("En panne")
+                                dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Test…")
+                                else -> null
+                            }
+                            val healthErrorLine = if (health?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                                health.detail.takeIf { it.isNotBlank() }
+                            } else null
+                            val classifiedLastError = ext.lastError?.let { raw ->
+                                val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
+                                if (cat == dev.endlesssea.core.analytics.ExtensionErrorCategory.UNKNOWN) raw
+                                else "${cat.label} — ${cat.advice}"
+                            }
+                            StoreRow(
+                                name = ext.name,
+                                line = meta?.let { descriptionOf(it) } ?: ext.description,
+                                meta = listOfNotNull(
+                                    ext.versionName.takeIf { it.isNotBlank() }?.let { "v$it" },
+                                    ext.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
+                                    if (update) healthBadge else null,
+                                ).joinToString(" · "),
+                                badge = if (update) t("Mise à jour") else healthBadge,
+                                formatTag = ext.format,
+                                enabledDot = ext.enabled,
+                                iconUrl = ext.iconUrl ?: meta?.iconUrl,
+                                error = classifiedLastError ?: healthErrorLine,
+                                onClick = { detail = ext },
+                                trailing = {
+                                    if (isInstalling) {
+                                        CircularProgressIndicator(Modifier.size(22.dp).padding(2.dp), strokeWidth = 2.dp)
+                                    } else if (update) {
+                                        IconButton(
+                                            onClick = {
+                                                entryByPkg[ext.pkg]?.let { viewModel.installEntry(it.entry) }
+                                            },
+                                            modifier = Modifier.size(44.dp),
+                                        ) {
+                                            Icon(Icons.Filled.Download, t("Mettre à jour"), tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    if (ext.enabled) {
+                                        IconButton(
+                                            onClick = { onOpenExtension(ext.pkg) },
+                                            modifier = Modifier.size(44.dp),
+                                        ) {
+                                            Icon(Icons.Filled.OpenInNew, t("Explorer"))
+                                        }
+                                    }
+                                    Switch(checked = ext.enabled, onCheckedChange = { viewModel.setExtensionEnabled(ext.pkg, it) })
+                                    Box {
+                                        IconButton(
+                                            onClick = { menuFor = ext.pkg },
+                                            modifier = Modifier.size(44.dp),
+                                        ) {
+                                            Icon(Icons.Filled.MoreVert, t("Actions"))
+                                        }
+                                        DropdownMenu(expanded = menuFor == ext.pkg, onDismissRequest = { menuFor = null }) {
+                                            DropdownMenuItem(text = { Text(t("Explorer")) }, onClick = { menuFor = null; onOpenExtension(ext.pkg) }, enabled = ext.enabled)
+                                            DropdownMenuItem(text = { Text(t("Réglages")) }, onClick = { menuFor = null; viewModel.openExtSettings(ext.pkg, ext.name) }, enabled = ext.enabled)
+                                            DropdownMenuItem(text = { Text(t("Tester")) }, leadingIcon = { Icon(Icons.Filled.Science, null) }, onClick = { menuFor = null; onTestExtension(ext.pkg) })
+                                            DropdownMenuItem(
+                                                text = { Text(t("Vérifier la santé")) },
+                                                leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                                                onClick = { menuFor = null; viewModel.checkSingleSourceHealth(ext.pkg) },
+                                            )
+                                            if (ext.canMigrateToJs) {
+                                                DropdownMenuItem(text = { Text(t("Convertir en .js")) }, onClick = { menuFor = null; viewModel.convertExtensionToJs(ext.pkg) })
+                                            }
+                                            if (!ext.lastError.isNullOrBlank()) {
+                                                DropdownMenuItem(text = { Text(t("Effacer l'erreur")) }, onClick = { menuFor = null; viewModel.clearExtensionError(ext.pkg) })
+                                            }
+                                            DropdownMenuItem(text = { Text(t("Détails")) }, onClick = { menuFor = null; detail = ext })
+                                            DropdownMenuItem(text = { Text(t("Désinstaller"), color = MaterialTheme.colorScheme.error) }, onClick = { menuFor = null; viewModel.uninstall(ext.pkg) })
+                                        }
+                                    }
+                                },
                             )
                         }
-                    }
-                    items(pagedInstalled, key = { it.pkg }) { ext ->
-                        val meta = entryByPkg[ext.pkg]?.entry
-                        val update = ext.pkg in updatePkgs
-                        val isInstalling = ext.pkg in state.installingIds
-                        val health = healthReports[ext.pkg]
-                        val healthBadge = when (health?.status) {
-                            dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health.latencyMs}ms"
-                            dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Lent") + " · ${health.latencyMs}ms"
-                            dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("En panne")
-                            dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Test…")
-                            else -> null
-                        }
-                        val healthErrorLine = if (health?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
-                            health.detail.takeIf { it.isNotBlank() }
-                        } else null
-                        val classifiedLastError = ext.lastError?.let { raw ->
-                            val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
-                            if (cat == dev.endlesssea.core.analytics.ExtensionErrorCategory.UNKNOWN) raw
-                            else "${cat.label} — ${cat.advice}"
-                        }
-                        StoreRow(
-                            name = ext.name,
-                            line = meta?.let { descriptionOf(it) } ?: ext.description,
-                            meta = listOfNotNull(
-                                ext.versionName.takeIf { it.isNotBlank() }?.let { "v$it" },
-                                ext.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
-                                if (update) healthBadge else null,
-                            ).joinToString(" · "),
-                            badge = if (update) t("Mise à jour") else healthBadge,
-                            formatTag = ext.format,
-                            iconUrl = ext.iconUrl ?: meta?.iconUrl,
-                            error = classifiedLastError ?: healthErrorLine,
-                            onClick = { detail = ext },
-                            trailing = {
-                                if (isInstalling) {
-                                    CircularProgressIndicator(Modifier.size(22.dp).padding(2.dp), strokeWidth = 2.dp)
-                                } else if (update) {
-                                    IconButton(onClick = {
-                                        entryByPkg[ext.pkg]?.let { viewModel.installEntry(it.entry) }
-                                    }) { Icon(Icons.Filled.Download, t("Mettre à jour"), tint = MaterialTheme.colorScheme.primary) }
-                                }
-                                if (ext.enabled) {
-                                    IconButton(onClick = { onOpenExtension(ext.pkg) }) { Icon(Icons.Filled.OpenInNew, t("Explorer")) }
-                                }
-                                Switch(checked = ext.enabled, onCheckedChange = { viewModel.setExtensionEnabled(ext.pkg, it) })
-                                Box {
-                                    IconButton(onClick = { menuFor = ext.pkg }) { Icon(Icons.Filled.MoreVert, t("Actions")) }
-                                    DropdownMenu(expanded = menuFor == ext.pkg, onDismissRequest = { menuFor = null }) {
-                                        DropdownMenuItem(text = { Text(t("Explorer")) }, onClick = { menuFor = null; onOpenExtension(ext.pkg) }, enabled = ext.enabled)
-                                        DropdownMenuItem(text = { Text(t("Réglages")) }, onClick = { menuFor = null; viewModel.openExtSettings(ext.pkg, ext.name) }, enabled = ext.enabled)
-                                        DropdownMenuItem(text = { Text(t("Tester")) }, leadingIcon = { Icon(Icons.Filled.Science, null) }, onClick = { menuFor = null; onTestExtension(ext.pkg) })
-                                        DropdownMenuItem(
-                                            text = { Text(t("Vérifier la santé")) },
-                                            leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
-                                            onClick = { menuFor = null; viewModel.checkSingleSourceHealth(ext.pkg) },
-                                        )
-                                        if (ext.canMigrateToJs) {
-                                            DropdownMenuItem(text = { Text(t("Convertir en .js")) }, onClick = { menuFor = null; viewModel.convertExtensionToJs(ext.pkg) })
-                                        }
-                                        if (!ext.lastError.isNullOrBlank()) {
-                                            DropdownMenuItem(text = { Text(t("Effacer l'erreur")) }, onClick = { menuFor = null; viewModel.clearExtensionError(ext.pkg) })
-                                        }
-                                        DropdownMenuItem(text = { Text(t("Détails")) }, onClick = { menuFor = null; detail = ext })
-                                        DropdownMenuItem(text = { Text(t("Désinstaller"), color = MaterialTheme.colorScheme.error) }, onClick = { menuFor = null; viewModel.uninstall(ext.pkg) })
+                        if (shownInstalled.size > pagedInstalled.size) {
+                            item(key = "ext_installed_more") {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    TextButton(onClick = { visibleLimit += EXTENSION_PAGE_STEP }) {
+                                        Text("+${(shownInstalled.size - pagedInstalled.size).coerceAtMost(EXTENSION_PAGE_STEP)}")
                                     }
-                                }
-                            },
-                        )
-                    }
-                    if (shownInstalled.size > pagedInstalled.size) {
-                        item(key = "ext_installed_more") {
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            ) {
-                                TextButton(onClick = { visibleLimit += EXTENSION_PAGE_STEP }) {
-                                    Text("+${(shownInstalled.size - pagedInstalled.size).coerceAtMost(EXTENSION_PAGE_STEP)}")
-                                }
-                                TextButton(onClick = { visibleLimit = shownInstalled.size }) {
-                                    Text(t("Tout afficher") + " (${shownInstalled.size})")
+                                    TextButton(onClick = { visibleLimit = shownInstalled.size }) {
+                                        Text(t("Tout afficher") + " (${shownInstalled.size})")
+                                    }
                                 }
                             }
                         }
-                    }
-                } else if (shelf != SHELF_ALL_REPOS && openRepo == null) {
-                    item { EmptyStore(onAdd = { addDialog = true }) }
-                } else if (catalog.isEmpty()) {
-                    item {
-                        val isEmptySource = if (shelf == SHELF_ALL_REPOS) state.repoEntries.isEmpty() else openRepo != null && entriesByRepo[openRepo.url].isNullOrEmpty()
-                        dev.endlesssea.app.ui.components.EsEmptyState(
-                            title = t("Catalogue vide"),
-                            message = if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
+                    } else if (shelf != SHELF_ALL_REPOS && openRepo == null) {
+                        item { EmptyStore(onAdd = { addDialog = true }) }
+                    } else if (catalog.isEmpty()) {
+                        item {
+                            val isEmptySource = if (shelf == SHELF_ALL_REPOS) state.repoEntries.isEmpty() else openRepo != null && entriesByRepo[openRepo.url].isNullOrEmpty()
+                            dev.endlesssea.app.ui.components.EsEmptyState(
+                                title = t("Catalogue vide"),
+                                message = if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
                                 else t("Aucune extension ne correspond aux filtres."),
-                            icon = Icons.Default.Extension,
-                        )
-                    }
-                } else {
-                    items(pagedCatalog, key = { "${it.repoUrl}|${it.entry.id}" }) { row ->
-                        val installed = installedByPkg.containsKey(row.entry.id)
-                        val isInstalling = row.entry.id in state.installingIds
-                        val update = row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
-                            row.installedVersion, row.installedVersionName, row.entry.version, row.entry.versionName, row.installedSha, row.entry.sha256,
-                        )
-                        val formatBadge = packageFormatLabel(row.entry)
-                        val versionDisplay = if (update && row.installedVersionName.isNotBlank()) {
-                            "v${row.installedVersionName} → v${row.entry.versionName}"
-                        } else {
-                            "v${row.entry.versionName}"
+                                icon = Icons.Default.Extension,
+                            )
                         }
-                        StoreRow(
-                            name = row.entry.name,
-                            line = descriptionOf(row.entry),
-                            meta = listOfNotNull(
-                                if (shelf == SHELF_ALL_REPOS) row.repoName.takeIf { it.isNotBlank() } else null,
-                                row.entry.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
-                                versionDisplay,
-                                formatByteSize(row.entry.size),
-                            ).joinToString(" · "),
-                            badge = if (update) t("Mise à jour") else null,
-                            formatTag = formatBadge,
-                            tag = "ext_row_${row.entry.id}",
-                            iconUrl = row.entry.iconUrl,
-                            onClick = { repoDetail = row },
-                            trailing = {
-                                when {
-                                    isInstalling -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                    update -> FilledTonalButton(
-                                        onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.testTag("ext_install_${row.entry.id}"),
-                                    ) {
-                                        Text(t("MàJ"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    } else {
+                        items(pagedCatalog, key = { "${it.repoUrl}|${it.entry.id}" }) { row ->
+                            val installed = installedByPkg.containsKey(row.entry.id)
+                            val isInstalling = row.entry.id in state.installingIds
+                            val update = row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+                                row.installedVersion, row.installedVersionName, row.entry.version, row.entry.versionName, row.installedSha, row.entry.sha256,
+                            )
+                            val formatBadge = packageFormatLabel(row.entry)
+                            val versionDisplay = if (update && row.installedVersionName.isNotBlank()) {
+                                "v${row.installedVersionName} → v${row.entry.versionName}"
+                            } else {
+                                "v${row.entry.versionName}"
+                            }
+                            StoreRow(
+                                name = row.entry.name,
+                                line = descriptionOf(row.entry),
+                                meta = listOfNotNull(
+                                    if (shelf == SHELF_ALL_REPOS) row.repoName.takeIf { it.isNotBlank() } else null,
+                                    row.entry.languages.take(2).joinToString(" · ") { it.uppercase() }.takeIf { it.isNotBlank() },
+                                    versionDisplay,
+                                    formatByteSize(row.entry.size),
+                                ).joinToString(" · "),
+                                badge = if (update) t("Mise à jour") else null,
+                                formatTag = formatBadge,
+                                enabledDot = if (installed) installedByPkg[row.entry.id]?.enabled else null,
+                                tag = "ext_row_${row.entry.id}",
+                                iconUrl = row.entry.iconUrl,
+                                onClick = { repoDetail = row },
+                                trailing = {
+                                    when {
+                                        isInstalling -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                        update -> FilledTonalButton(
+                                            onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("ext_install_${row.entry.id}"),
+                                        ) {
+                                            Text(t("MàJ"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                        }
+                                        !installed -> FilledTonalButton(
+                                            onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("ext_install_${row.entry.id}"),
+                                        ) {
+                                            Text(t("Installer"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                        }
+                                        else -> Icon(Icons.Filled.Check, t("Installée"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
                                     }
-                                    !installed -> FilledTonalButton(
-                                        onClick = { viewModel.installEntry(row.entry, row.repoUrl) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.testTag("ext_install_${row.entry.id}"),
-                                    ) {
-                                        Text(t("Installer"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                },
+                            )
+                        }
+                        if (catalog.size > pagedCatalog.size) {
+                            item(key = "ext_catalog_more") {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    TextButton(onClick = { visibleLimit += EXTENSION_PAGE_STEP }) {
+                                        Text("+${(catalog.size - pagedCatalog.size).coerceAtMost(EXTENSION_PAGE_STEP)}")
                                     }
-                                    else -> Icon(Icons.Filled.Check, t("Installée"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
-                                }
-                            },
-                        )
-                    }
-                    if (catalog.size > pagedCatalog.size) {
-                        item(key = "ext_catalog_more") {
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            ) {
-                                TextButton(onClick = { visibleLimit += EXTENSION_PAGE_STEP }) {
-                                    Text("+${(catalog.size - pagedCatalog.size).coerceAtMost(EXTENSION_PAGE_STEP)}")
-                                }
-                                TextButton(onClick = { visibleLimit = catalog.size }) {
-                                    Text(t("Tout afficher") + " (${catalog.size})")
+                                    TextButton(onClick = { visibleLimit = catalog.size }) {
+                                        Text(t("Tout afficher") + " (${catalog.size})")
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -885,6 +1125,7 @@ fun ExtensionsScreen(
     confirmRemove?.let { repo ->
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
+            shape = RoundedCornerShape(24.dp),
             title = { Text(t("Retirer ce dépôt ?")) },
             text = { Text(repo.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
@@ -949,6 +1190,80 @@ fun ExtensionsScreen(
                 extractorsOpen = false
             },
         )
+    }
+}
+
+@Composable
+private fun ExtensionKpiPill(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompactUtilityButton(
+    label: String,
+    icon: ImageVector?,
+    active: Boolean,
+    hasDropdown: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = shape,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            if (hasDropdown) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 

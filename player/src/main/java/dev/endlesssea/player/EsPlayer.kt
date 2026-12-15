@@ -165,6 +165,17 @@ class EsPlayer(
 
     private val audioEffectsController = PlayerAudioEffectsController()
     private var audioConfig = AudioProcessingConfig()
+    private val _audioConfigState = MutableStateFlow(audioConfig)
+    val audioConfigState: StateFlow<AudioProcessingConfig> = _audioConfigState
+
+    private val _sleepTimerTriggered = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sleepTimerTriggered: SharedFlow<Unit> = _sleepTimerTriggered.asSharedFlow()
+    private val sleepTimer = PlayerSleepTimer(scope) {
+        pause()
+        _sleepTimerTriggered.tryEmit(Unit)
+    }
+    val sleepTimerState: StateFlow<SleepTimerState> = sleepTimer.state
+
     private val _abLoop = MutableStateFlow<Pair<Long?, Long?>>(null to null)
     val abLoop: StateFlow<Pair<Long?, Long?>> = _abLoop
     private val _mirrorHorizontal = MutableStateFlow(false)
@@ -329,6 +340,7 @@ class EsPlayer(
                     player.playbackState == Player.STATE_ENDED &&
                     player.mediaItemCount > 0
                 ) {
+                    if (sleepTimer.notifyItemEnded()) return
                     _playbackEnded.tryEmit(playbackGeneration)
                 }
             }
@@ -759,18 +771,29 @@ class EsPlayer(
         val next = percent.coerceIn(100, 200)
         _audioBoostPercent.value = next
         audioConfig = audioConfig.copy(boostPercent = next)
+        _audioConfigState.value = audioConfig
         applyAudioBoost()
     }
 
     fun applyAudioConfig(config: AudioProcessingConfig) {
         val prevPitch = audioConfig.pitchCorrection
         audioConfig = config
+        _audioConfigState.value = config
         _audioBoostPercent.value = config.boostPercent.coerceIn(100, 200)
         applyAudioBoost()
         if (prevPitch != config.pitchCorrection) {
             setSpeed(player.playbackParameters.speed)
         }
     }
+
+    fun resetAudioConfig() {
+        applyAudioConfig(AudioProcessingConfig())
+    }
+
+    fun scheduleSleepTimer(minutes: Int) = sleepTimer.schedule(minutes)
+    fun extendSleepTimer(extraMinutes: Int) = sleepTimer.extend(extraMinutes)
+    fun scheduleSleepEndOfEpisode() = sleepTimer.scheduleEndOfItem()
+    fun cancelSleepTimer() = sleepTimer.cancel()
 
     private fun applyAudioBoost() {
         val session = runCatching { player.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET)
@@ -1142,6 +1165,7 @@ class EsPlayer(
     )
 
     override fun release() {
+        sleepTimer.cancel()
         effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
         audioEffectsController.release()

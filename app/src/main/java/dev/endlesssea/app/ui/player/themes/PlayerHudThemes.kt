@@ -23,31 +23,33 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 
-/** 36+ customizable button definitions for HUD top & bottom toolbars. */
+/** Customizable button definitions for HUD top & bottom toolbars. */
 val ALL_PLAYER_BUTTONS: List<Pair<String, String>> = listOf(
-    "back" to "Retour arrière (tap)",
+    "back" to "Bouton Retour",
     "title_meta" to "Titre et source",
-    "decoder_pill" to "Badge Décodeur / Moteur",
+    "decoder_pill" to "Indicateur décodeur",
     "chapters" to "Chapitres & Segments",
     "stats" to "Statistiques techniques",
-    "framing" to "Cadrage / Format",
     "lock" to "Verrouiller écran",
     "pip" to "Mode PiP",
-    "more_settings" to "Menu complet (5 onglets)",
-    "prev_ep" to "Épisode précédent",
+    "more_settings" to "Menu complet (4 onglets)",
+    "prev_ep" to "Épisode / Chapitre précédent",
     "play_pause" to "Lecture / Pause central",
-    "next_ep" to "Épisode suivant",
+    "next_ep" to "Épisode / Chapitre suivant",
     "megaskip" to "Pastille Méga-Saut",
     "skip_back" to "Recul rapide (−s)",
     "skip_fwd" to "Avance rapide (+s)",
-    "playlist" to "Playlist des épisodes",
-    "filters" to "Upscale / Shaders / Filtres",
+    "playlist" to "Épisodes",
     "quality" to "Qualité / Serveurs",
-    "subtitles" to "Sous-titres & Traduction",
-    "audio" to "Audio / EQ / Paroles",
+    "subtitles" to "Sous-titres",
+    "subtitle_style" to "Style des sous-titres",
+    "audio" to "Audio & Égaliseur",
     "speed" to "Vitesse de lecture",
+    "framing" to "Cadrage / Format",
+    "sleep_shortcut" to "Minuterie",
+    "filters" to "Image & Upscale",
     "cast" to "Diffuser sur TV (Cast)",
-    "orientation" to "Rotation portrait/paysage",
+    "orientation" to "Rotation de l'écran",
     "step_back" to "Image par image (−1f)",
     "step_fwd" to "Image par image (+1f)",
     "ab_loop" to "Boucle A–B",
@@ -58,8 +60,7 @@ val ALL_PLAYER_BUTTONS: List<Pair<String, String>> = listOf(
     "danmaku" to "Danmaku temps réel",
     "ambient_badge" to "Indicateur Ambient",
     "flow_badge" to "Indicateur PlayerFlow",
-    "sleep_shortcut" to "Minuterie veille rapide",
-    "skip_editor" to "Boutons de saut perso",
+    "skip_editor" to "Raccourcis de saut",
     "time_remaining" to "Temps restant / total",
     "battery_saver" to "Mode Économie d'énergie",
     "customize" to "Personnaliser le HUD",
@@ -67,14 +68,14 @@ val ALL_PLAYER_BUTTONS: List<Pair<String, String>> = listOf(
 
 object PlayerButtonPresets {
     val ESSENTIEL_HIDDEN = setOf(
-        "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
+        "decoder_pill", "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
         "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
-        "sleep_shortcut", "skip_editor",
+        "skip_editor", "customize",
     )
     val COMPLET_HIDDEN = emptySet<String>()
     val MINIMALISTE_HIDDEN = setOf(
         "decoder_pill", "chapters", "stats", "framing", "pip",
-        "playlist", "filters", "quality", "audio", "speed", "cast", "orientation",
+        "playlist", "filters", "quality", "subtitle_style", "audio", "speed", "cast", "orientation",
         "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
         "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
         "sleep_shortcut", "skip_editor", "customize",
@@ -82,10 +83,10 @@ object PlayerButtonPresets {
     val EPURE_HIDDEN = setOf(
         "decoder_pill", "chapters", "stats", "framing", "pip", "battery_saver",
         "prev_ep", "next_ep", "skip_back", "skip_fwd",
-        "playlist", "filters", "audio", "speed", "cast", "orientation",
+        "playlist", "filters", "subtitle_style", "audio", "speed", "cast", "orientation",
         "step_back", "step_fwd", "ab_loop", "bookmark", "screenshot",
         "mirror_h", "flip_v", "danmaku", "ambient_badge", "flow_badge",
-        "sleep_shortcut", "skip_editor",
+        "sleep_shortcut", "skip_editor", "customize",
     )
 }
 
@@ -176,7 +177,7 @@ fun PlayerSeekBar(
             Modifier
                 .weight(1f)
                 .padding(horizontal = if (inlineTimes) 8.dp else 2.dp)
-                .height(34.dp)
+                .height(36.dp)
                 .pointerInput(state.durationMs) {
                     if (state.durationMs <= 0L) return@pointerInput
                     awaitEachGesture {
@@ -198,6 +199,23 @@ fun PlayerSeekBar(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
+            if (dragging && state.durationMs > 0L) {
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                    color = Color(0xE0090E18),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-34).dp),
+                ) {
+                    Text(
+                        text = fmtTime(positionMs),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Canvas(Modifier.fillMaxWidth().height(maxOf(trackHeight, 22.dp))) {
                 val h = trackHeight.toPx() * if (dragging) 1.25f else 1f
                 val cy = size.height / 2f

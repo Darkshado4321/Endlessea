@@ -122,6 +122,8 @@ class PlayerViewModel @Inject constructor(
     val abLoop = engine.abLoop
     val mirrorHorizontal = engine.mirrorHorizontal
     val flipVertical = engine.flipVertical
+    val sleepTimerState: StateFlow<dev.endlesssea.player.SleepTimerState> = engine.sleepTimerState
+    val audioProcessingConfig: StateFlow<dev.endlesssea.player.AudioProcessingConfig> = engine.audioConfigState
 
     private val batteryMonitor = dev.endlesssea.player.PlayerBatteryMonitor(appContext) { pct ->
         engine.pause()
@@ -406,6 +408,16 @@ class PlayerViewModel @Inject constructor(
             kotlinx.coroutines.flow.combine(
                 prefs.extra.autoEqCustomRaw, prefs.extra.audioDrcEnabled, prefs.extra.audioSpatialEnabled,
             ) { a, b, c -> listOf<Any>(a, b, c) }.collect { pushAudioConfig() }
+        }
+        safeLaunch {
+            engine.sleepTimerState.collect { st ->
+                _uiState.value = _uiState.value.copy(sleepEndAt = st.endAtMs)
+            }
+        }
+        safeLaunch {
+            engine.sleepTimerTriggered.collect {
+                showBriefToast("Minuterie — lecture mise en pause")
+            }
         }
         // §sous-titres / §audio : décalage des pistes externes
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
@@ -734,27 +746,32 @@ class PlayerViewModel @Inject constructor(
     fun applyPreset(preset: VideoFilterPreset) =
         applyFilter(preset.brightness, preset.saturation, preset.hue, preset.name)
 
-    // ---- §minuterie (mpv-infinity) : 0/off ou 15/30/45/60 min puis pause automatique
-    private var sleepJob: kotlinx.coroutines.Job? = null
-
+    // ---- §minuterie (player module PlayerSleepTimer) : arrêt ou fin d'épisode
     fun scheduleSleep(minutes: Int) {
-        sleepJob?.cancel()
-        sleepJob = null
         if (minutes <= 0) {
-            _uiState.value = _uiState.value.copy(sleepEndAt = null)
+            engine.cancelSleepTimer()
             showBriefToast("Minuterie désactivée")
             return
         }
-        val endAt = System.currentTimeMillis() + minutes * 60_000L
-        _uiState.value = _uiState.value.copy(sleepEndAt = endAt)
+        engine.scheduleSleepTimer(minutes)
         showBriefToast("Pause dans $minutes min")
-        sleepJob = safeLaunch {
-            kotlinx.coroutines.delay(minutes * 60_000L)
-            engine.pause()
-            _uiState.value = _uiState.value.copy(sleepEndAt = null)
-            showBriefToast("Minuterie — lecture mise en pause")
+    }
+
+    fun extendSleep(extraMinutes: Int) {
+        engine.extendSleepTimer(extraMinutes)
+        val st = engine.sleepTimerState.value
+        if (st.active && !st.stopAtEndOfItem) {
+            val mins = ((st.remainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+            showBriefToast("Minuterie : $mins min restantes")
         }
     }
+
+    fun scheduleSleepEndOfEpisode() {
+        engine.scheduleSleepEndOfEpisode()
+        showBriefToast("Pause en fin d'épisode")
+    }
+
+    fun cancelSleep() = scheduleSleep(0)
 
     fun clearToast() {
         toastJob?.cancel()
@@ -1328,6 +1345,19 @@ class PlayerViewModel @Inject constructor(
     fun setAudioBoost(percent: Int) {
         engine.setAudioBoost(percent)
         prefs.setAudioBoostPercent(percent)
+    }
+
+    fun resetAudioEffects() {
+        prefs.setAudioBoostPercent(100)
+        prefs.extra.setEqEnabled(false)
+        prefs.extra.setEqPreset(dev.endlesssea.player.EqPreset.FLAT.id)
+        prefs.extra.setTonePadEnabled(false)
+        prefs.extra.setAudioDrcEnabled(false)
+        prefs.extra.setAudioSpatialEnabled(false)
+        prefs.extra.setAutoEqId("off")
+        prefs.extra.setAudioPitchCorrection(true)
+        engine.resetAudioConfig()
+        showBriefToast("Réglages audio réinitialisés", 1_600L)
     }
 
     val engineStats: kotlinx.coroutines.flow.StateFlow<dev.endlesssea.player.PlayerStats>

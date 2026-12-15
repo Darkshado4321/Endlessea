@@ -65,6 +65,7 @@ internal fun PlayerSettingsHubSheet(
     onOpenButtonCustomizer: () -> Unit,
     onCaptureScreenshot: () -> Unit,
     onOpenFraming: () -> Unit,
+    onOpenSubtitleStyle: () -> Unit,
     onOpenPlaylist: () -> Unit,
     onOpenSkipEditor: () -> Unit,
     onOpenMegaPicker: () -> Unit = {},
@@ -111,6 +112,7 @@ internal fun PlayerSettingsHubSheet(
                         onOpenButtonCustomizer = { onDismiss(); onOpenButtonCustomizer() },
                         onCaptureScreenshot = onCaptureScreenshot,
                         onOpenFraming = { onDismiss(); onOpenFraming() },
+                        onOpenSubtitleStyle = { onDismiss(); onOpenSubtitleStyle() },
                         onOpenPlaylist = { onDismiss(); onOpenPlaylist() },
                         onOpenSkipEditor = { onDismiss(); onOpenSkipEditor() },
                         onOpenMegaPicker = { onDismiss(); onOpenMegaPicker() },
@@ -220,7 +222,7 @@ private fun VideoAndBatterySaverTab(
         SectionLabel("Moteur & Décodeur")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                PlaybackEngineChoice.PLAYER to "Lecteur avancé",
+                PlaybackEngineChoice.PLAYER to "Media3 GPU",
                 PlaybackEngineChoice.NATIVE to "Media3 natif",
             ).forEach { (choice, label) ->
                 FilterChip(
@@ -367,7 +369,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Image noire ou figee ? Tout remettre d'origine.",
+                "Image noire ou figée ? Tout remettre d'origine.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -375,7 +377,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             TextButton(
                 onClick = { viewModel.resetVideoEffectSettings() },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Reinitialiser") }
+            ) { Text("Réinitialiser") }
         }
 
         SectionLabel("Pipeline de rendu")
@@ -642,6 +644,7 @@ private fun HudToolsAndSleepTab(
     onOpenButtonCustomizer: () -> Unit,
     onCaptureScreenshot: () -> Unit,
     onOpenFraming: () -> Unit,
+    onOpenSubtitleStyle: () -> Unit,
     onOpenPlaylist: () -> Unit,
     onOpenSkipEditor: () -> Unit,
     onOpenMegaPicker: () -> Unit = {},
@@ -669,23 +672,57 @@ private fun HudToolsAndSleepTab(
         if (uri != null) viewModel.loadDanmakuFromUri(uri)
     }
 
+    val sleepState by viewModel.sleepTimerState.collectAsState()
     var noteText by remember { mutableStateOf("") }
     var bookmarkLabel by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("Minuterie de veille (Sleep Timer)")
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SectionLabel("Minuterie de veille")
+            if (sleepState.active) {
+                Text(
+                    text = if (sleepState.stopAtEndOfItem) {
+                        "Fin d'épisode"
+                    } else {
+                        dev.endlesssea.player.formatSleepRemaining(sleepState.remainingMs)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(0 to "Arrêt", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min").forEach { (min, lbl) ->
-                val sel = if (min == 0) state.sleepEndAt == null else state.sleepEndAt != null
+            listOf(0 to "Arrêt", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min", 90 to "90 min").forEach { (min, lbl) ->
+                val sel = if (min == 0) {
+                    !sleepState.active
+                } else {
+                    sleepState.active && !sleepState.stopAtEndOfItem && sleepState.durationMinutes == min
+                }
                 FilterChip(
                     selected = sel,
                     onClick = { viewModel.scheduleSleep(min) },
                     label = { Text(lbl, maxLines = 1, softWrap = false) },
                     modifier = Modifier.testTag("player_sleep_chip_$min"),
                 )
+            }
+            FilterChip(
+                selected = sleepState.stopAtEndOfItem,
+                onClick = { viewModel.scheduleSleepEndOfEpisode() },
+                label = { Text("Fin d'épisode", maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("player_sleep_chip_eoe"),
+            )
+            if (sleepState.active && !sleepState.stopAtEndOfItem) {
+                FilledTonalButton(
+                    onClick = { viewModel.extendSleep(5) },
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                ) { Text("+5 min") }
             }
         }
 
@@ -701,19 +738,22 @@ private fun HudToolsAndSleepTab(
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onOpenButtonCustomizer, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Boutons HUD (${ALL_PLAYER_BUTTONS.size})")
+                Text("Boutons du HUD")
             }
             FilledTonalButton(onClick = onOpenFraming, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Cadrage & Rotation")
+                Text("Cadrage & Format")
+            }
+            FilledTonalButton(onClick = onOpenSubtitleStyle, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Style des sous-titres")
             }
             FilledTonalButton(onClick = onOpenPlaylist, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Playlist (${state.playlist.size})")
+                Text("Épisodes (${state.playlist.size})")
             }
             FilledTonalButton(onClick = onOpenMegaPicker, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Text("Mégasaut (+${state.megaSkipSeconds}s)")
             }
             FilledTonalButton(onClick = onOpenSkipEditor, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Sauts personnalisés")
+                Text("Raccourcis de saut")
             }
             TextButton(onClick = onOpenExternalPlayer, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Text("Lecteur externe")
@@ -881,7 +921,7 @@ internal fun ButtonCustomizerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Terminer") } },
-        title = { Text("Boutons du HUD (${ALL_PLAYER_BUTTONS.size})") },
+        title = { Text("Boutons du HUD") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
                 Row(
@@ -1311,63 +1351,6 @@ internal fun MegaSkipPickerDialog(
         },
         confirmButton = { TextButton(onClick = { onConfirm(picked) }) { Text("Enregistrer") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
-    )
-}
-
-@Composable
-internal fun PlayerSpeedDialog(
-    currentSpeed: Float,
-    onSelectSpeed: (Float) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val presets = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f) }
-    val clamped = clampUserPlaybackSpeed(currentSpeed)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Vitesse de lecture") },
-        text = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Vitesse actuelle : %.2f×".format(clamped),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Slider(
-                    value = clamped,
-                    onValueChange = { raw ->
-                        val snapped = ((raw * 20f).roundToInt() / 20f)
-                        onSelectSpeed(clampUserPlaybackSpeed(snapped))
-                    },
-                    valueRange = 0.5f..2.0f,
-                    modifier = Modifier.testTag("player_speed_slider"),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    presets.forEach { preset ->
-                        FilterChip(
-                            selected = kotlin.math.abs(clamped - preset) < 0.03f,
-                            onClick = { onSelectSpeed(preset) },
-                            label = { Text("${preset}×") },
-                            modifier = Modifier.testTag("player_speed_chip_${preset}"),
-                        )
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { onSelectSpeed(1.0f) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Normal (1,0×)") }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) { Text("Fermer") }
-        },
     )
 }
 

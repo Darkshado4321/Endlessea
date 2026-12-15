@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,13 +30,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,8 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,79 +77,145 @@ internal fun ShelfCard(
     selected: Boolean,
     onClick: () -> Unit,
     iconUrl: String? = null,
+    fallbackIcon: ImageVector? = Icons.Filled.Dns,
     badge: Int = 0,
     dimmed: Boolean = false,
     hasError: Boolean = false,
     tag: String? = null,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
+    val borderColor = when {
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        hasError -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+        else -> Color.Transparent
+    }
     GlassCard(
         modifier = Modifier
-            .width(142.dp)
+            .width(148.dp)
+            .alpha(if (dimmed && !selected) 0.65f else 1f)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .then(
-                if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), shape)
-                else Modifier,
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.5.dp, borderColor, shape)
+                } else {
+                    Modifier
+                },
             )
             .clickable(onClick = onClick),
-        cornerRadius = 18.dp,
+        cornerRadius = 20.dp,
         contentPadding = PaddingValues(12.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SafeAsyncImage(
-                    url = iconUrl,
-                    contentDescription = title,
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (!iconUrl.isNullOrBlank()) {
+                            SafeAsyncImage(
+                                url = iconUrl,
+                                contentDescription = title,
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)),
+                            )
+                        } else if (fallbackIcon != null) {
+                            Icon(
+                                imageVector = fallbackIcon,
+                                contentDescription = title,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 when {
                     badge > 0 -> Surface(
                         color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
                         Text(
                             "$badge",
                             color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
-                    hasError -> Icon(
-                        Icons.Filled.Warning,
-                        contentDescription = t("Erreur"),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    selected -> Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    hasError -> Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(22.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Warning,
+                                contentDescription = t("Erreur"),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                    selected -> Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(22.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                "$count",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "$count",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                if (dimmed) {
+                    Text(
+                        t("Inactif"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Box(
                 Modifier
-                    .padding(top = 6.dp)
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .height(2.5.dp)
-                    .clip(shape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                    ),
             )
         }
     }
@@ -158,50 +231,83 @@ internal fun UpdateHubBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                RoundedCornerShape(18.dp),
+            )
             .testTag("update_all_extensions_banner")
             .clickable(enabled = batchProgress == null, onClick = onUpdateAll),
-        cornerRadius = 16.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (batchProgress != null) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.5.dp,
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (batchProgress != null) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (batchProgress != null) {
+                            t("Mise à jour en cours") + " (${batchProgress.first}/${batchProgress.second})"
+                        } else {
+                            t("Tout mettre à jour")
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "$updatesCount " + t("extension(s) avec nouvelle version disponible"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
                     color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Icon(Icons.Filled.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        "$updatesCount",
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    )
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (batchProgress != null) {
-                        t("Mise à jour en cours") + " (${batchProgress.first}/${batchProgress.second})"
-                    } else {
-                        t("Tout mettre à jour")
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    "$updatesCount " + t("extension(s) avec nouvelle version disponible"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape,
-            ) {
-                Text(
-                    "$updatesCount",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            if (batchProgress != null && batchProgress.second > 0) {
+                val frac = (batchProgress.first.toFloat() / batchProgress.second.toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { frac },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50)),
                 )
             }
         }
@@ -219,116 +325,228 @@ internal fun StoreRow(
     error: String? = null,
     badge: String? = null,
     formatTag: String? = null,
+    enabledDot: Boolean? = null,
     tag: String? = null,
 ) {
+    val hasError = !error.isNullOrBlank()
+    val cardShape = RoundedCornerShape(18.dp)
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickable(onClick = onClick),
-        cornerRadius = 16.dp,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SafeAsyncImage(
-                url = iconUrl,
-                contentDescription = name,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)),
+            .then(
+                if (hasError) {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f), cardShape)
+                } else {
+                    Modifier
+                },
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (!formatTag.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                formatTag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            )
-                        }
+            .clickable(onClick = onClick),
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(52.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(52.dp),
+                    ) {
+                        SafeAsyncImage(
+                            url = iconUrl,
+                            contentDescription = name,
+                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+                        )
                     }
-                    if (!badge.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                    if (enabledDot != null) {
+                        val dotColor = when {
+                            hasError -> MaterialTheme.colorScheme.error
+                            enabledDot -> Color(0xFF34D399)
+                            else -> MaterialTheme.colorScheme.outlineVariant
                         }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
                     }
                 }
-                if (line.isNotBlank()) {
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!formatTag.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(6.dp),
+                            ) {
+                                Text(
+                                    formatTag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (line.isNotBlank()) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (meta.isNotBlank()) {
+                            Text(
+                                meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (!badge.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(6.dp),
+                            ) {
+                                Text(
+                                    badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!error.isNullOrBlank()) {
-                    Text(
-                        error,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Spacer(Modifier.width(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    trailing()
                 }
             }
-            trailing()
+            if (hasError && error != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            error,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun StoreChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun StoreChip(
+    label: String,
+    selected: Boolean,
+    leadingIcon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(20.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        shape = shape,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+            },
+        ),
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(shape)
             .clickable(onClick = onClick),
     ) {
-        Text(
-            label,
-            maxLines = 1,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                label,
+                maxLines = 1,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
 internal fun EmptyStore(onAdd: () -> Unit) {
-    GlassCard(contentPadding = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    GlassCard(
+        cornerRadius = 22.dp,
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 t("Collez l'adresse d'un dépôt d'extensions ou installez un fichier local (.js / .esx / .json)."),
                 style = MaterialTheme.typography.bodyLarge,
@@ -352,14 +570,16 @@ internal fun AddRepoDialog(
     var repoUrl by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Ajouter un dépôt")) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(t("Ajouter un dépôt"), fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = repoUrl,
                     onValueChange = { repoUrl = it },
                     placeholder = { Text(t("index.json, URL GitHub, ou .js / .esx")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag("repo_url_input"),
                     trailingIcon = {
                         IconButton(
@@ -385,6 +605,7 @@ internal fun AddRepoDialog(
                             onAdd(ExtensionsViewModel.DEMO_REPO_URL)
                             onDismiss()
                         },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().testTag("add_demo_repo_button"),
                     ) {
                         Text(t("Ajouter le catalogue de démonstration"))
@@ -411,13 +632,6 @@ internal fun ExtensionSettingsDialog(
     editing: dev.endlesssea.app.ui.settings.ExtSettingsUi,
     viewModel: ExtensionsViewModel,
 ) {
-    // Refonte. L'ancienne version avait trois defauts concrets :
-    //  - aucun defilement : au-dela de quelques reglages, les derniers
-    //    etaient hors de l'ecran et inatteignables ;
-    //  - les choix d'une liste etaient poses dans une Row sans defilement,
-    //    donc les options nombreuses sortaient de l'ecran ;
-    //  - chaque champ de texte exigeait son propre « Enregistrer », et
-    //    fermer la boite perdait les saisies sans prevenir.
     val scroll = rememberScrollState()
     var dirty by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val hasPending = dirty.any { (key, value) ->
@@ -435,6 +649,7 @@ internal fun ExtensionSettingsDialog(
 
     AlertDialog(
         onDismissRequest = { viewModel.closeExtSettings() },
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.testTag("ext_settings_dialog"),
         confirmButton = {
             TextButton(
@@ -448,8 +663,8 @@ internal fun ExtensionSettingsDialog(
             null
         },
         title = {
-            Column {
-                Text(editing.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(editing.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                 Text(
                     t("Réglages de l'extension"),
                     style = MaterialTheme.typography.labelMedium,
@@ -470,35 +685,44 @@ internal fun ExtensionSettingsDialog(
                 Modifier
                     .heightIn(max = 460.dp)
                     .verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 editing.entries.forEach { entry ->
                     val current = dirty[entry.key] ?: entry.value
                     when {
                         entry.type == ExtensionSetting.Type.SWITCH -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(t(entry.title), style = MaterialTheme.typography.bodyLarge)
-                                    entry.summary?.let {
-                                        Text(
-                                            it,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t(entry.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                        entry.summary?.let {
+                                            Text(
+                                                it,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
+                                    Spacer(Modifier.width(8.dp))
+                                    Switch(
+                                        checked = current == "true",
+                                        onCheckedChange = {
+                                            viewModel.saveExtSetting(editing.pkg, entry.key, it.toString())
+                                        },
+                                    )
                                 }
-                                Switch(
-                                    checked = current == "true",
-                                    onCheckedChange = {
-                                        viewModel.saveExtSetting(editing.pkg, entry.key, it.toString())
-                                    },
-                                )
                             }
                         }
 
                         entry.type == ExtensionSetting.Type.LIST && entry.options.isNotEmpty() -> {
                             Column(Modifier.fillMaxWidth()) {
-                                Text(t(entry.title), style = MaterialTheme.typography.bodyLarge)
+                                Text(t(entry.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 entry.summary?.let {
                                     Text(
                                         it,
@@ -506,12 +730,10 @@ internal fun ExtensionSettingsDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                // Les options passent a la ligne au lieu de
-                                // sortir de l'ecran.
+                                Spacer(Modifier.height(8.dp))
                                 androidx.compose.foundation.layout.FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     entry.options.forEach { opt ->
                                         StoreChip(opt, current == opt) {
@@ -529,6 +751,7 @@ internal fun ExtensionSettingsDialog(
                                 label = { Text(t(entry.title), maxLines = 1, softWrap = false) },
                                 supportingText = entry.summary?.let { { Text(it) } },
                                 singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                                 visualTransformation = if (entry.type == ExtensionSetting.Type.PASSWORD) {
                                     PasswordVisualTransformation()
@@ -564,6 +787,7 @@ internal fun ExtensionDetailDialog(
     val github = dev.endlesssea.app.extensions.ExtensionOrigin.githubPage(sourceUrl)
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (secondaryActionLabel != null && onSecondaryAction != null) {
@@ -609,22 +833,68 @@ internal fun ExtensionDetailDialog(
                 }
             }
         },
-        title = { Text(t(title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(t(title), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val versionLine = listOfNotNull(
-                    "v$version",
-                    formatTag,
-                    sizeLabel,
-                ).joinToString(" · ")
-                Text(versionLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                if (origin.isNotBlank()) Text(origin, style = MaterialTheme.typography.bodyMedium)
-                if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall)
-                Text(
-                    t("Permissions") + " : " + permissions.ifEmpty { listOf(t("aucune")) }.joinToString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text(
+                            "v$version",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (!formatTag.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                formatTag,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (!sizeLabel.isNullOrBlank()) {
+                        Text(
+                            sizeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (origin.isNotBlank()) {
+                    Text(origin, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                }
+                if (description.isNotBlank()) {
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        t("Permissions") + " : " + permissions.ifEmpty { listOf(t("aucune")) }.joinToString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
             }
         },
     )
@@ -641,26 +911,37 @@ internal fun ExtensionAnalyticsDialog(
     val hasData = summary.totalAttempts > 0 || summary.usageStats.totalUsageCalls > 0
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Statistiques des extensions")) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(t("Statistiques des extensions"), fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
+            Column(
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t("Diagnostics anonymisés (Opt-In)"), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            t("Désactivé par défaut · aucune URL, requête, titre, AdID ni donnée personnelle collectée."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Diagnostics anonymisés (Opt-In)"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                t("Désactivé par défaut · aucune URL, requête, titre, AdID ni donnée personnelle collectée."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = summary.optInEnabled,
+                            onCheckedChange = onToggleOptIn,
+                            modifier = Modifier.testTag("ext_analytics_opt_in_switch"),
                         )
                     }
-                    Switch(
-                        checked = summary.optInEnabled,
-                        onCheckedChange = onToggleOptIn,
-                        modifier = Modifier.testTag("ext_analytics_opt_in_switch"),
-                    )
                 }
                 if (!summary.optInEnabled && !hasData) {
                     Text(
@@ -768,9 +1049,9 @@ internal fun ExtensionAnalyticsDialog(
                         Text(t("Purger"), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                    TextButton(onClick = onDismiss) { Text(t("Fermer")) }
-                }
-            },
+                TextButton(onClick = onDismiss) { Text(t("Fermer")) }
+            }
+        },
     )
 }
 
@@ -786,7 +1067,8 @@ internal fun SharedExtractorsDialog(
     var testUrl by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Extracteurs transmis à l'app")) },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(t("Extracteurs transmis à l'app"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -810,6 +1092,7 @@ internal fun SharedExtractorsDialog(
                         onValueChange = { testUrl = it },
                         placeholder = { Text(t("Tester une URL embed…")) },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("shared_extractor_test_input"),
