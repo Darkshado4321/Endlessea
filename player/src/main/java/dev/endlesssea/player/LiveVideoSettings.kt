@@ -108,3 +108,114 @@ fun upscaledOutputSize(inputWidth: Int, inputHeight: Int, targetHeight: Int): Vi
     val outH = (h * (outW.toFloat() / w)).toInt().coerceIn(1, targetHeight)
     return VideoOutputSize(outW, outH)
 }
+
+// §player-cinema : prereglages d'image appliques en un tap (paquet Cinema v3.2).
+// Additif : n'enleve rien aux fonctions de geometrie existantes.
+
+enum class CinemaPicturePreset(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val settings: LiveVideoSettings,
+) {
+    ORIGINAL(
+        id = "original",
+        label = "Original",
+        subtitle = "Aucun traitement GPU",
+        settings = LiveVideoSettings(),
+    ),
+    CINEMA(
+        id = "cinema",
+        label = "Cinéma",
+        subtitle = "Noirs profonds, ACES filmique & deband doux",
+        settings = LiveVideoSettings(
+            contrast = 1.08f,
+            saturation = 0.06f,
+            gamma = 0.98f,
+            temperature = 0.04f,
+            sharpness = 0.32f,
+            debandMode = 1,
+            debandThreshold = 52f,
+            debandGrain = 24f,
+            hdrToneMapMode = 2,
+            hdrBoost = 0.08f,
+            vignette = 0.14f,
+        ),
+    ),
+    CINEMA_SHARP(
+        id = "cinema_sharp",
+        label = "Cinéma Net+",
+        subtitle = "Détails fins RCAS & upscale 1080p sans halo",
+        settings = LiveVideoSettings(
+            contrast = 1.11f,
+            saturation = 0.09f,
+            gamma = 0.97f,
+            sharpness = 0.72f,
+            targetHeight = 1080,
+            debandMode = 1,
+            debandThreshold = 56f,
+            debandGrain = 18f,
+            hdrToneMapMode = 4,
+            hdrBoost = 0.12f,
+            astraShadowWeight = 0.38f,
+            gamutMode = 1,
+            vignette = 0.08f,
+        ),
+    ),
+    ANIME(
+        id = "anime",
+        label = "Anime HD",
+        subtitle = "Lignes nettes Anime4K, dégradés propres",
+        settings = LiveVideoSettings(
+            contrast = 1.06f,
+            saturation = 0.14f,
+            sharpness = 0.48f,
+            targetHeight = 1080,
+            debandMode = 2,
+            debandThreshold = 68f,
+            debandGrain = 16f,
+            anime4kMode = 3,
+            anime4kStrength = 0.85f,
+            gamutMode = 1,
+        ),
+    ),
+    VIVID(
+        id = "vivid",
+        label = "Éclatant",
+        subtitle = "Couleurs riches & contraste dynamique",
+        settings = LiveVideoSettings(
+            contrast = 1.14f,
+            saturation = 0.22f,
+            sharpness = 0.45f,
+            hdrToneMapMode = 1,
+            hdrBoost = 0.18f,
+            gamutMode = 2,
+        ),
+    ),
+    NIGHT(
+        id = "night",
+        label = "Nuit",
+        subtitle = "Tons chauds, éblouissement réduit",
+        settings = LiveVideoSettings(
+            brightness = -0.06f,
+            contrast = 0.96f,
+            gamma = 1.12f,
+            temperature = 0.22f,
+            saturation = -0.08f,
+            sharpness = 0.20f,
+            debandMode = 1,
+        ),
+    ),
+    NATURAL(
+        id = "natural",
+        label = "Naturel",
+        subtitle = "Netteté subtile, fidélité colorimétrique",
+        settings = LiveVideoSettings(
+            contrast = 1.03f,
+            sharpness = 0.28f,
+            debandMode = 1,
+            debandThreshold = 42f,
+            debandGrain = 12f,
+        ),
+    ),
+}
