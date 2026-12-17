@@ -107,7 +107,59 @@ class SettingsViewModel @Inject constructor(
     private val repoManager: dev.endlesssea.extensions.loader.RepoManager,
     private val backupCoordinator: dev.endlesssea.app.data.AppBackupCoordinator,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val okHttp: okhttp3.OkHttpClient,
 ) : ViewModel() {
+
+    // ----------------------------------------------- lecteur avance (libmpv)
+
+    /**
+     * §mpv-a-la-demande : etat du telechargement des bibliotheques natives.
+     * `progress` vaut -1 quand aucun telechargement n'est en cours.
+     */
+    data class MpvState(
+        val installed: Boolean = false,
+        val supported: Boolean = false,
+        val sizeBytes: Long = 0L,
+        val progress: Float = -1f,
+        val error: String? = null,
+    )
+
+    private val _mpv = MutableStateFlow(MpvState())
+    val mpv: StateFlow<MpvState> = _mpv
+
+    fun refreshMpvState() {
+        _mpv.value = _mpv.value.copy(
+            installed = dev.endlesssea.player.MpvNativeInstaller.isInstalled(context),
+            supported = dev.endlesssea.player.MpvNativeInstaller.isSupported(),
+            sizeBytes = dev.endlesssea.player.MpvNativeInstaller.downloadSizeBytes(),
+        )
+    }
+
+    fun installMpv() {
+        if (_mpv.value.progress >= 0f) return
+        _mpv.value = _mpv.value.copy(progress = 0f, error = null)
+        viewModelScope.launch {
+            val res = dev.endlesssea.player.MpvNativeInstaller.install(context, okHttp) { p ->
+                _mpv.value = _mpv.value.copy(progress = p.coerceIn(0f, 1f))
+            }
+            _mpv.value = _mpv.value.copy(
+                progress = -1f,
+                installed = dev.endlesssea.player.MpvNativeInstaller.isInstalled(context),
+                error = res.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName },
+            )
+            if (res.isSuccess) {
+                toastState("Lecteur avance installe. Il servira a la prochaine lecture.")
+            } else {
+                toastState("Telechargement du lecteur avance impossible")
+            }
+        }
+    }
+
+    fun removeMpv() {
+        dev.endlesssea.player.MpvNativeInstaller.uninstall(context)
+        refreshMpvState()
+        toastState("Lecteur avance supprime")
+    }
 
     val extra = prefs.extra
     val net = prefs.net

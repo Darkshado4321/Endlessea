@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -187,6 +190,62 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         SettingsSwitchRow(title = "Spatialiseur audio / Virtualizer", subtitle = "Élargit la scène stéréo au casque", checked = spatial, onCheckedChange = extra::setAudioSpatialEnabled)
         SettingsDivider()
         SettingsSwitchRow(title = "Correction de hauteur (Pitch)", subtitle = "Préserve la tonalité naturelle lors du changement de vitesse", checked = pitch, onCheckedChange = extra::setAudioPitchCorrection)
+    }
+
+    // §mpv-a-la-demande : les bibliotheques natives du lecteur avance ne sont
+    // plus embarquees (88,9 Mo pour quatre architectures). On ne telecharge que
+    // celle de l'appareil, et seulement si l'utilisateur la demande.
+    val mpv by viewModel.mpv.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshMpvState() }
+
+    SettingsSectionTitle(t("Lecteur avancé (libmpv)"))
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                t(
+                    "Décodage natif et sous-titres ASS/SSA stylés. Facultatif : " +
+                        "sans lui la lecture passe par Media3, qui convient à la plupart des vidéos.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                !mpv.supported -> Text(
+                    t("Architecture non prise en charge par ce composant."),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                mpv.progress >= 0f -> {
+                    Text(
+                        t("Téléchargement") + " ${(mpv.progress * 100).toInt()} %",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        progress = { mpv.progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                mpv.installed -> {
+                    Text(t("Installé"), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(
+                        onClick = viewModel::removeMpv,
+                        modifier = Modifier.testTag("settings_mpv_remove"),
+                    ) { Text(t("Supprimer et libérer de la place")) }
+                }
+                else -> TextButton(
+                    onClick = viewModel::installMpv,
+                    modifier = Modifier.testTag("settings_mpv_install"),
+                ) {
+                    Text(t("Télécharger") + " (${mpv.sizeBytes / 1_000_000} Mo)")
+                }
+            }
+            mpv.error?.let {
+                Text(
+                    t("Échec") + " : " + it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 
     SettingsSectionTitle("Sous-titres : ASS & fournisseurs")

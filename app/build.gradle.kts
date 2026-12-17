@@ -15,8 +15,8 @@ android {
         applicationId = "dev.endlesssea.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 120
-        versionName = "2.0.20"
+        versionCode = 121
+        versionName = "2.0.21"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -78,6 +78,27 @@ android {
 
     packaging {
         resources { excludes += "META-INF/{AL2.0,LGPL2.1}" }
+        // §mpv-a-la-demande : libmpv et FFmpeg pesent 88,9 Mo a eux seuls
+        // (20,7 Mo x 4 architectures) et faisaient passer l'APK de 11,7 a
+        // 105 Mo. Ils sortent du paquet et sont telecharges au besoin, pour
+        // la seule architecture de l'appareil, par MpvNativeInstaller.
+        //
+        // Sans eux l'application reste complete : LibMpvPlayerBridge charge
+        // libmpv par reflexion et retombe sur Media3 quand il est absent.
+        // libc++_shared reste embarque : QuickJS en depend aussi.
+        jniLibs {
+            excludes += listOf(
+                "**/libmpv.so",
+                "**/libavcodec.so",
+                "**/libavdevice.so",
+                "**/libavfilter.so",
+                "**/libavformat.so",
+                "**/libavutil.so",
+                "**/libpostproc.so",
+                "**/libswresample.so",
+                "**/libswscale.so",
+            )
+        }
     }
 }
 

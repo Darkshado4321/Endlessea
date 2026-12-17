@@ -36,14 +36,19 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
             nativeReady = false
             return false
         }
+        // L'ancien code considerait MPV disponible des lors que la CLASSE
+        // existait, meme si la bibliotheque native n'avait pas pu etre
+        // chargee. Depuis que les .so sont telecharges a la demande, ce repli
+        // est faux : la classe est toujours la, les natifs pas forcement, et
+        // l'application aurait annonce un lecteur avance inexistant avant
+        // d'echouer a la lecture. La disponibilite exige desormais un
+        // chargement natif reussi.
         val ok = runCatching {
             System.loadLibrary("mpv")
             true
         }.getOrElse {
-            runCatching {
-                clazz.getMethod("create", Context::class.java)
-                true
-            }.getOrDefault(false)
+            // Absent de l'APK : tenter les bibliotheques installees a part.
+            MpvNativeInstaller.loadInstalled(appContext)
         }
         nativeReady = ok
         return ok
