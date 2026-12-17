@@ -144,8 +144,8 @@ class HomeViewModel @Inject constructor(
         // `drop(1)` ignore la valeur courante emise a l'abonnement : sans lui,
         // on relancerait un chargement complet a chaque ouverture de l'accueil.
         viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(prefs.hiddenSources, prefs.showNsfw) { hidden, nsfw ->
-                hidden to nsfw
+            kotlinx.coroutines.flow.combine(prefs.hiddenSources, prefs.hideNsfwCatalog) { hidden, hideNsfw ->
+                hidden to hideNsfw
             }.drop(1).distinctUntilChanged().collect {
                 _uiState.update { st -> st.copy(remoteRows = emptyList()) }
                 HomeCatalogCache.write(context, emptyList())

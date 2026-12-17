@@ -63,6 +63,7 @@ internal fun RepositoriesSettingsContent(
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
     val hiddenSources by viewModel.hiddenSources.collectAsState()
+    val hideNsfwCatalog by viewModel.hideNsfwCatalog.collectAsState()
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
@@ -206,6 +207,14 @@ internal fun RepositoriesSettingsContent(
         if (state.installedSources.isNotEmpty()) {
             SettingsSectionTitle("Sources visibles dans le catalogue")
             SettingsGlassCard {
+                SettingsSwitchRow(
+                    title = "Masquer les sources 18+",
+                    subtitle = "Les retire de l'accueil, d'Explorer et de la recherche. Elles restent installées.",
+                    checked = hideNsfwCatalog,
+                    tag = "settings_hide_nsfw_catalog",
+                    onCheckedChange = viewModel::setHideNsfwCatalog,
+                )
+                SettingsDivider()
                 state.installedSources.forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsSwitchRow(

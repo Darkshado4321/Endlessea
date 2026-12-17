@@ -21,4 +21,13 @@ object AppEnv {
     @JvmField
     @Volatile
     var hiddenCatalogSources: Set<String> = emptySet()
+
+    /**
+     * Masquer les sources adultes du catalogue. Distinct de [showNsfw], qui
+     * concerne la liste des depots : par defaut on ne masque rien, pour qu'une
+     * mise a jour ne fasse jamais disparaitre une source deja installee.
+     */
+    @JvmField
+    @Volatile
+    var hideNsfwCatalog: Boolean = false
 }

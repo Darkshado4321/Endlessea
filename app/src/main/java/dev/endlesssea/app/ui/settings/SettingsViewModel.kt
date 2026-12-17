@@ -680,6 +680,8 @@ class SettingsViewModel @Inject constructor(
     fun setPlayConfirm(v: Boolean) = prefs.setPlayConfirm(v)
     val showNsfw = prefs.showNsfw
     val hiddenSources = prefs.hiddenSources
+    val hideNsfwCatalog = prefs.hideNsfwCatalog
+    fun setHideNsfwCatalog(v: Boolean) = prefs.setHideNsfwCatalog(v)
     fun setSourceHidden(id: String, hidden: Boolean) = prefs.setSourceHidden(id, hidden)
     fun showAllSources() = prefs.showAllSources()
     fun setShowNsfw(v: Boolean) = prefs.setShowNsfw(v)

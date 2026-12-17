@@ -94,7 +94,7 @@ class ExtensionRegistry(
             // Explorer et la recherche soient d'accord entre eux. Un filtre
             // pose dans chaque ecran finit toujours par diverger.
             runCatching {
-                (ext.info.nsfw && !AppEnv.showNsfw) || ext.info.id in AppEnv.hiddenCatalogSources
+                (ext.info.nsfw && AppEnv.hideNsfwCatalog) || ext.info.id in AppEnv.hiddenCatalogSources
             }.getOrDefault(false)
         }
 

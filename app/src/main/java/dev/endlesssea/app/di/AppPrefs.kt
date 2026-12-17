@@ -293,6 +293,25 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     fun setShowNsfw(v: Boolean) { p.edit().putBoolean("show_nsfw", v).apply(); _showNsfw.value = v }
 
     /**
+     * §filtre-catalogue : masquer les sources adultes de l'accueil, d'Explorer
+     * et de la recherche.
+     *
+     * Reglage SEPARE de [showNsfw], qui gouverne la liste des depots. Les
+     * confondre avait un effet qu'aucun utilisateur n'aurait devine : comme
+     * `show_nsfw` vaut `false` par defaut et n'avait jusqu'ici aucune prise sur
+     * le catalogue, en faire un filtre faisait disparaitre d'un coup toutes les
+     * extensions adultes deja installees, sans message, pour un interrupteur
+     * jamais touche. Le defaut est donc ici « ne rien masquer » : la mise a
+     * jour ne change rien tant que l'utilisateur n'a pas choisi.
+     */
+    private val _hideNsfwCatalog = MutableStateFlow(p.getBoolean("hide_nsfw_catalog", false))
+    val hideNsfwCatalog: StateFlow<Boolean> = _hideNsfwCatalog
+    fun setHideNsfwCatalog(v: Boolean) {
+        p.edit().putBoolean("hide_nsfw_catalog", v).apply(); _hideNsfwCatalog.value = v
+    }
+
+
+    /**
      * §filtre-catalogue : identifiants d'extensions masquees du catalogue.
      * On stocke les MASQUEES et non les visibles : une extension fraichement
      * installee est alors visible par defaut, sans avoir a toucher au reglage.
@@ -1877,6 +1896,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
+        _hideNsfwCatalog.value = p.getBoolean("hide_nsfw_catalog", false)
         _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"
