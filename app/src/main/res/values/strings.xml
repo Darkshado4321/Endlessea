@@ -47,4 +47,22 @@
     <string name="settings_essential_extensions">Extensions &amp; Suivi</string>
     <string name="settings_essential_data">Données &amp; À propos</string>
     <string name="settings_search_placeholder">Rechercher un réglage (Vulkan, Anime4K, SMB, Wi-Fi…)</string>
+    <string name="player_audio_tracks">Pistes audio</string>
+    <string name="player_boost_eq">Égaliseur et amplification</string>
+    <string name="player_sync_audio">Synchroniser l’audio</string>
+    <string name="player_sync_subtitles">Synchroniser les sous-titres</string>
+    <string name="player_crop_fit">Ajuster</string>
+    <string name="player_crop_zoom">Zoom</string>
+    <string name="downloads_alt_server">Autre serveur</string>
+    <string name="downloads_pick_folder">Choisir un dossier</string>
+    <string name="downloads_options_filters">Options et filtres</string>
+    <string name="settings_door_playback">Lecture</string>
+    <string name="settings_door_downloads">Téléchargements</string>
+    <string name="settings_door_look">Apparence</string>
+    <string name="settings_door_extensions_tracking">Extensions et suivi</string>
+    <string name="settings_door_data_about">Données et à propos</string>
+    <string name="ext_manifest_invalid">Manifeste d’extension invalide</string>
+    <string name="ext_missing_function">Fonction manquante dans l’extension</string>
+    <string name="iptv_epg_guide">Guide des programmes</string>
+    <string name="iptv_xtream_login">Connexion Xtream</string>
 </resources>
