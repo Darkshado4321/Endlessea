@@ -9,7 +9,11 @@
 [![Android CI](https://github.com/Darkshado4321/Endlessea/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Darkshado4321/Endlessea/actions/workflows/android-ci.yml)
 [![Release](https://github.com/Darkshado4321/Endlessea/actions/workflows/release.yml/badge.svg)](https://github.com/Darkshado4321/Endlessea/actions/workflows/release.yml)
 
-Android 8.0+ (API 26, cible Android 15) • Kotlin 2.1 • Jetpack Compose • GPL-3.0 • version **2.0.21**
+[![Release](https://img.shields.io/github/v/release/Darkshado4321/Endlessea?label=derni%C3%A8re%20version)](https://github.com/Darkshado4321/Endlessea/releases/latest)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84)](#installer)
+
+Kotlin 2.1 • Jetpack Compose • 131 fichiers de tests • 3 workflows CI
 
 </div>
 
@@ -24,6 +28,12 @@ Android 8.0+ (API 26, cible Android 15) • Kotlin 2.1 • Jetpack Compose • G
 3. Ouvrez le fichier et autorisez l'installation depuis une source inconnue si Android le demande.
 
 Chaque version publie un `SHA256SUMS.txt` : vous pouvez vérifier l'empreinte de l'APK avant de l'installer.
+
+> **À savoir sur la signature.** Les APK sont signés avec la clé de débogage publique du dépôt
+> (`debug.keystore`), pour que les mises à jour s'installent par-dessus la version précédente sans
+> désinstallation. Cette clé n'est **pas** un secret : n'importe qui peut signer un paquet que votre
+> appareil acceptera comme une mise à jour d'Endless Sea. N'installez donc que des APK venant de la
+> page des versions officielle, et vérifiez l'empreinte.
 
 Au premier lancement, l'application ajoute automatiquement le dépôt d'extensions
 [`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions).
