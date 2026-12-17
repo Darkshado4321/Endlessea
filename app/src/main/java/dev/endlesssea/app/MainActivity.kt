@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
             val showNsfw by prefs.showNsfw.collectAsState()
             val hiddenSources by prefs.hiddenSources.collectAsState()
             val hideNsfwCatalog by prefs.hideNsfwCatalog.collectAsState()
+            val captchaAutoOpen by prefs.captchaAutoOpen.collectAsState()
             val playConfirm by prefs.playConfirm.collectAsState()
             val cardGap by prefs.cardGap.collectAsState()
             val logoScale by prefs.logoScale.collectAsState()
@@ -169,6 +170,7 @@ class MainActivity : ComponentActivity() {
             val autoTranslate by prefs.autoTranslate.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw, hiddenSources, hideNsfwCatalog,
+                captchaAutoOpen,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
@@ -196,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
                 dev.endlesssea.extensions.loader.AppEnv.hiddenCatalogSources = hiddenSources
                 dev.endlesssea.extensions.loader.AppEnv.hideNsfwCatalog = hideNsfwCatalog
+                CaptchaCoordinator.autoOpenEnabled = captchaAutoOpen
                 dev.endlesssea.app.ui.player.PlayConfirm.enabled = playConfirm
                 dev.endlesssea.extensions.loader.AppEnv.preferredAudioLang =
                     dev.endlesssea.app.ui.details.AudioLanguageChoices.forExtensions(preferredAudioLang)

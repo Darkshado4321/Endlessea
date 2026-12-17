@@ -304,6 +304,17 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * jamais touche. Le defaut est donc ici « ne rien masquer » : la mise a
      * jour ne change rien tant que l'utilisateur n'a pas choisi.
      */
+    /**
+     * §captcha-non-intrusif : ouverture automatique de la WebView anti-bot.
+     * Defaut true = comportement actuel inchange ; l'utilisateur peut couper
+     * les ouvertures surprises au premier plan.
+     */
+    private val _captchaAutoOpen = MutableStateFlow(p.getBoolean("captcha_auto_open", true))
+    val captchaAutoOpen: StateFlow<Boolean> = _captchaAutoOpen
+    fun setCaptchaAutoOpen(v: Boolean) {
+        p.edit().putBoolean("captcha_auto_open", v).apply(); _captchaAutoOpen.value = v
+    }
+
     private val _hideNsfwCatalog = MutableStateFlow(p.getBoolean("hide_nsfw_catalog", false))
     val hideNsfwCatalog: StateFlow<Boolean> = _hideNsfwCatalog
     fun setHideNsfwCatalog(v: Boolean) {
@@ -1897,6 +1908,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _autoResume.value = p.getBoolean("auto_resume", true)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
         _hideNsfwCatalog.value = p.getBoolean("hide_nsfw_catalog", false)
+        _captchaAutoOpen.value = p.getBoolean("captcha_auto_open", true)
         _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"

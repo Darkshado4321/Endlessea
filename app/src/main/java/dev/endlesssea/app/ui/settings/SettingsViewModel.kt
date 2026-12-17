@@ -732,6 +732,9 @@ class SettingsViewModel @Inject constructor(
     fun setPlayConfirm(v: Boolean) = prefs.setPlayConfirm(v)
     val showNsfw = prefs.showNsfw
     val hiddenSources = prefs.hiddenSources
+    // §captcha-non-intrusif
+    val captchaAutoOpen = prefs.captchaAutoOpen
+    fun setCaptchaAutoOpen(v: Boolean) = prefs.setCaptchaAutoOpen(v)
     val hideNsfwCatalog = prefs.hideNsfwCatalog
     fun setHideNsfwCatalog(v: Boolean) = prefs.setHideNsfwCatalog(v)
     fun setSourceHidden(id: String, hidden: Boolean) = prefs.setSourceHidden(id, hidden)

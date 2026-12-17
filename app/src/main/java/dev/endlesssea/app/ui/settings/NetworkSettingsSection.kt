@@ -41,6 +41,7 @@ import java.util.UUID
 @Composable
 internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
     val net = viewModel.net
+    val captchaAutoOpen by viewModel.captchaAutoOpen.collectAsState()
     val allowMobile by viewModel.allowMobileData.collectAsState()
     val torrentMobile by net.torrentMobileData.collectAsState()
     val minBattery by net.downloadMinBattery.collectAsState()
@@ -124,6 +125,18 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
                 }
             }
         }
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Ouvrir automatiquement les vérifications anti-robot",
+            subtitle = if (captchaAutoOpen) {
+                "Une page de vérification s'ouvre dès qu'un site la réclame"
+            } else {
+                "Les vérifications sont ignorées : la source échoue au lieu d'ouvrir une page"
+            },
+            checked = captchaAutoOpen,
+            tag = "net_captcha_auto_open_switch",
+            onCheckedChange = viewModel::setCaptchaAutoOpen,
+        )
         SettingsDivider()
         SettingsSwitchRow(
             title = "Autoriser les torrents sur données mobiles",

@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -681,9 +682,14 @@ internal fun ExtensionSettingsDialog(
                 )
                 return@AlertDialog
             }
+            // §defilement-reglages-extension : un plafond fixe (460.dp) depasse la
+            // hauteur utile en paysage, en multifenetre ou sur petit ecran : le
+            // contenu etait rogne et la fin de la liste inatteignable. On borne
+            // desormais a la moitie de la hauteur reelle de la fenetre.
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
             Column(
                 Modifier
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = maxSheetHeight)
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
