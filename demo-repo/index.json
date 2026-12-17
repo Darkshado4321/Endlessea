@@ -1,7 +1,7 @@
 {
   "name": "Endless Sea — Dépôt de démonstration",
   "description": "Extensions de démonstration utilisant exclusivement des sources légales et gratuites (domaine public / œuvres open content).",
-  "url": "https://raw.githubusercontent.com/j97970293-lang/endlesssea/main/demo-repo/index.json",
+  "url": "https://raw.githubusercontent.com/Darkshado4321/Endlessea/main/demo-repo/index.json",
   "extensions": [
     {
       "id": "dev.endlesssea.ext.archiveorg",
@@ -19,7 +19,7 @@
       "permissions": ["INTERNET"],
       "minAppVersion": 1,
       "size": 819398,
-      "apkUrl": "https://github.com/j97970293-lang/endlesssea/releases/download/v0.1.0/archiveorg-1.0.0.esx",
+      "apkUrl": "https://github.com/Darkshado4321/Endlessea/releases/download/v0.1.0/archiveorg-1.0.0.esx",
       "sha256": "ea59cdff7917e7df7a47157c054bdf2084d4942933c8fceac6029111e963568a",
       "kind": "COMPILED",
       "nsfw": false

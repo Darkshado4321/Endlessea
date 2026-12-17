@@ -623,7 +623,7 @@ internal fun AboutSettingsContent(
                         context.startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/j97970293-lang/endlesssea"),
+                                Uri.parse("https://github.com/Darkshado4321/Endlessea"),
                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
@@ -632,13 +632,13 @@ internal fun AboutSettingsContent(
             SettingsDivider()
             SettingsActionRow(
                 title = "Voir les extensions sur GitHub",
-                subtitle = "Dépôt de démonstration et spécifications des sources",
+                subtitle = "Catalogue officiel des extensions et guide de création",
                 onClick = {
                     runCatching {
                         context.startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/j97970293-lang/endlesssea/tree/main/demo-repo"),
+                                Uri.parse("https://github.com/Darkshado4321/endlesssea-extensions"),
                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }

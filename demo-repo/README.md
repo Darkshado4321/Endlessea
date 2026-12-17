@@ -4,7 +4,7 @@ Ce dossier constitue un **référentiel d'extensions autonome** (docs/en/04 §4)
 via l'URL brute GitHub :
 
 ```
-https://raw.githubusercontent.com/j97970293-lang/endlesssea/main/demo-repo/index.json
+https://raw.githubusercontent.com/Darkshado4321/Endlessea/main/demo-repo/index.json
 ```
 
 Copiez cette URL dans **Extensions → Ajouter un dépôt** pour l'essayer sur l'app.

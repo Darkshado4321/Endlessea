@@ -6,9 +6,10 @@
 
 *An open-source Android platform for anime, movies & series — streaming, advanced downloading and a local library, powered by extensions.*
 
-[![Android CI](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml/badge.svg)](https://github.com/j97970293-lang/endlesssea/actions/workflows/android-ci.yml)
+[![Android CI](https://github.com/Darkshado4321/Endlessea/actions/workflows/android-ci.yml/badge.svg)](https://github.com/Darkshado4321/Endlessea/actions/workflows/android-ci.yml)
+[![Release](https://github.com/Darkshado4321/Endlessea/actions/workflows/release.yml/badge.svg)](https://github.com/Darkshado4321/Endlessea/actions/workflows/release.yml)
 
-Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3.0 • version du code **2.0.2**
+Android 8.0+ (API 26, cible Android 15) • Kotlin 2.1 • Jetpack Compose • GPL-3.0 • version **2.0.21**
 
 </div>
 
@@ -16,188 +17,204 @@ Android 8.0+ (API 26, cible Android 15) • Kotlin • Jetpack Compose • GPL-3
 
 ## 🇫🇷 Français
 
+### Installer
+
+1. Ouvrez la [page des versions](https://github.com/Darkshado4321/Endlessea/releases/latest).
+2. Téléchargez `endless-sea-<version>.apk` (**≈ 16 Mo**, toutes architectures).
+3. Ouvrez le fichier et autorisez l'installation depuis une source inconnue si Android le demande.
+
+Chaque version publie un `SHA256SUMS.txt` : vous pouvez vérifier l'empreinte de l'APK avant de l'installer.
+
+Au premier lancement, l'application ajoute automatiquement le dépôt d'extensions
+[`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions).
+Aucune source n'est compilée dans l'application elle-même.
+
+### Lecteur avancé — téléchargé à la demande
+
+Les bibliothèques natives **libmpv + FFmpeg** pèsent 88,9 Mo pour les quatre architectures Android.
+Elles **ne sont pas** embarquées : l'application resterait à 105 Mo pour un code dont chaque appareil
+n'utilise qu'un quart.
+
+> **Réglages → Lecteur → Lecteur avancé (libmpv) → Télécharger** (~10 Mo, uniquement pour l'architecture de votre appareil)
+
+Sans ce téléchargement, l'application est **pleinement fonctionnelle** : la lecture passe par Media3,
+qui convient à la plupart des vidéos. Le lecteur avancé apporte le décodage natif et les sous-titres
+ASS/SSA stylés — c'est un supplément, jamais un prérequis.
+
+L'archive est vérifiée par **empreinte SHA-256 avant d'être utilisée** et rejetée au moindre écart :
+ce code natif s'exécute avec tous les droits de l'application. Seuls les neuf fichiers attendus sont
+extraits. Un bouton permet de tout supprimer et de récupérer la place.
+
 ### Qu'est-ce qu'Endless Sea ?
 
-Endless Sea est une application Android moderne et légère, conçue comme une **plateforme extensible** :
+> **L'application ne contient aucune source en dur.** L'utilisateur installe les extensions qu'il
+> souhaite depuis des dépôts. Le dépôt principal ne dépend d'aucune liste fixe de sites.
 
-> **L'application ne contient aucune source en dur.** L'utilisateur installe les extensions/providers qu'il souhaite depuis des dépôts. Le dépôt principal ne dépend d'aucune liste fixe de sites.
-
-- 🔌 **Système d'extensions** indépendant (plugins compilés `.esx`, scripts QuickJS `.js`, providers déclaratifs `.json`), dépôts multiples, vérification `GET_SIGNING_CERTIFICATES` et diagnostics clairs sans bridage créateur
-- ⬇️ **Gestionnaire de téléchargement performant** : multi-connexions segmentées, tableau de bord cumulatif, jauge de stockage SAF/SD, changement rapide de serveur alternatif, pause/reprise, HLS et DASH statique, sous-titres en fichiers séparés
-- 📺 **IPTV & Torrents intégrés** : M3U/M3U8, flux **UDP / RTP / RTSP**, logos (`tvg-logo`), guide EPG (**XMLTV**) et comptes **Xtream Codes** ; client torrent avec chiffrement de protocole (**MSE/PE**), **uTP** et **PEX**
-- 🔗 **Suivi des épisodes vus** : AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt (jetons OAuth2 chiffrés au repos via `AndroidKeyStore`) et TMDB pour les affiches et bandes-annonces manquantes
-- ▶️ **Lecteur moderne** (Media3/ExoPlayer + backend natif optionnel **libmpv** & **libass-android**) : mode plein écran bord-à-bord sans barre d'encoche, onglets séparés Pistes audio vs Boost/Égaliseur 7 bandes, barre flottante de synchronisation Audio/Sous-titres en direct, pilotage complet Clavier/D-Pad/Manette, **7 thèmes**, vitesse 0,25×–4×, upscaling par niveaux (OFF/AUTO/PERFORMANCE/QUALITY) avec deband GPU et garde thermique
-- ⏭️ **Megaskip** : saut d'intro/récap/générique/aperçu alimenté par **TheIntroDB**, **IntroDB** et **AniSkip**, cache hors-ligne et boutons personnalisés
-- 📚 **Bibliothèque locale hors-ligne & Design System M3 adaptatif** : NavigationBar (téléphone) ↔ NavigationRail (tablette/pliable), paramètres avec mode **Essentiel / Avancé**, i18n FR/EN
-- 📂 **Dossiers vidéo par série** : `Série/cover.jpg` + `details.json` + `episodes.json`, tri par numéro d'épisode
-- 💾 **Sauvegarde JSON v2 chiffrable & fusion cross-source** : toggles de périmètre (dépôts, extensions + réglages, Megaskip, préférences), chiffrement optionnel **PBKDF2 + AES-256-GCM** par mot de passe, rotation automatique `WorkManager` + SAF/Documents
-- 🛡️ **Zéro télémétrie propriétaire** : aucune dépendance Firebase, compatibilité F-Droid, gestion WebView CAPTCHA avec timeout et reprise après rotation/page blanche
-- 📱 Android 8.0+ (API 26 → 15), stockage interne ou carte SD (SAF)
-
-### Animations et chargements
-
-Les composants partagés proposent des chargements animés, des placeholders de catalogue, des entrées de cartes, des retours d’appui et des transitions courtes. Les nouveaux effets respectent la réduction du mouvement et arrêtent leurs boucles en arrière-plan. [Périmètre et checklist appareil](docs/maintenance/motion-and-loading.md).
-
-### État des lieux & audit
-
-Les travaux actuels et la checklist appareil sont décrits dans [Fiabilité et sauvegardes](docs/maintenance/reliability-and-backups.md). Les tests unitaires et la compilation en CI ne remplacent pas une validation sur téléphone.
-
-L’audit historique, par composant, est conservé dans [`docs/fr/AUDIT.md`](docs/fr/AUDIT.md) (compilation, mise à jour, WebView, images d'extensions, téléchargements, erreurs, Android 8, DNS — + fondations Phase 2).
+- 🔌 **Système d'extensions** : scripts **QuickJS `.js`** (format utilisé par le dépôt officiel), plugins compilés `.esx` et providers déclaratifs `.json` ; dépôts multiples, vérification SHA-256 et `GET_SIGNING_CERTIFICATES`, diagnostics par hôte
+- ⬇️ **Téléchargement segmenté** : multi-connexions, reprise, pause, priorités, HLS et DASH statique, sous-titres en fichiers séparés, stockage interne ou carte SD (SAF)
+- 📺 **IPTV & Torrents** : M3U/M3U8, flux UDP/RTP/RTSP, logos `tvg-logo`, EPG **XMLTV**, comptes **Xtream Codes** ; client torrent avec **MSE/PE**, **uTP** et **PEX**
+- 🔗 **Suivi des épisodes** : AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, MangaUpdates — jetons OAuth2 chiffrés au repos via `AndroidKeyStore` ; TMDB pour les affiches et bandes-annonces manquantes
+- ▶️ **Lecteur** Media3/ExoPlayer, backend natif **libmpv** optionnel : plein écran bord-à-bord, pistes audio et égaliseur 7 bandes séparés, synchronisation audio/sous-titres en direct, clavier/D-Pad/manette, vitesse 0,25×–4×, upscaling par niveaux avec deband GPU et garde thermique
+- ⏭️ **Megaskip** : saut d'intro/récap/générique via **TheIntroDB**, **IntroDB** et **AniSkip**, cache hors-ligne
+- 🎨 **12 ambiances de couleur** (Mer, Abysse, Sakura, Forêt, Brasier, Aurore, Encre, Lagon, Crépuscule, Sable, Néon, Vin) + mode clair/sombre, **AMOLED** et couleur dynamique Material You
+- 📚 **Bibliothèque locale hors-ligne**, interface adaptative `NavigationBar` ↔ `NavigationRail` sur tablette/pliable, i18n **FR/EN**
+- 📂 **Dossiers vidéo par série** : `Série/cover.jpg` + `details.json` + `episodes.json`
+- 💾 **Sauvegarde JSON v2** : périmètres sélectionnables, chiffrement optionnel **PBKDF2 + AES-256-GCM**, rotation automatique `WorkManager` (sous contrainte batterie/stockage) vers SAF
+- 🔞 **Filtre 18+** en deux réglages distincts : masquer les **dépôts** pour adultes, et masquer leur **contenu** dans l'accueil, l'Explorateur et la recherche — les deux désactivés par défaut
+- 🛡️ **Zéro télémétrie** : aucune dépendance Firebase, aucun identifiant publicitaire, compatible F-Droid
 
 ### Avertissement légal
 
-Endless Sea est un **logiciel neutre**, distribué sans aucune source de contenu pirate. Les extensions de démonstration fournies utilisent uniquement des sources légales et libres (Internet Archive — domaine public, films Blender Foundation — Creative Commons, fichiers d'exemple). **L'utilisateur est seul responsable des extensions tierces qu'il installe** et doit respecter les lois de son pays ainsi que les conditions d'utilisation des sources.
-
-### Arborescence complète du dépôt
-
-```
-endless-sea/
-├── README.md                        ← ce fichier (FR + EN)
-├── LICENSE                          ← GPL-3.0
-├── CONTRIBUTING.md                  ← guide de contribution
-├── settings.gradle.kts
-├── build.gradle.kts
-├── gradle.properties
-├── gradle/
-│   └── libs.versions.toml           ← catalogue de versions (source unique de vérité)
-├── .github/
-│   └── workflows/android-ci.yml     ← CI : build + tests unitaires
-│
-├── docs/                            ← documentation complète (EN, résumés FR)
-│   ├── en/
-│   │   ├── 02-architecture.md                  ← architecture générale
-│   │   ├── 03-technology-choices.md            ← technologies + justification
-│   │   ├── 04-extension-model.md               ← modèle des extensions
-│   │   ├── 05-extension-api.md                 ← API complète des extensions
-│   │   ├── 06-download-system.md               ← moteur de téléchargement
-│   │   ├── 07-player.md                        ← lecteur vidéo
-│   │   ├── 08-storage.md                       ← stockage & SAF
-│   │   ├── 09-database-model.md                ← schéma de base de données
-│   │   ├── 10-android-permissions.md           ← permissions Android
-│   │   ├── 11-android-8-compatibility.md       ← compatibilité Android 8→15
-│   │   └── 12-testing-strategy.md              ← stratégie de tests
-│   └── fr/
-│       ├── 00-resume.md                        ← résumé complet en français
-│       ├── AUDIT.md                            ← audit vivant par composant
-│       ├── conversations-0.22.md               ← suivi des 11 conversations (ligne par ligne)
-│       └── ETAT-0.25.md                        ← archive des exigences 0.25.0 (pas l’état actuel)
-│
-├── core/                            ← modèles partagés, erreurs, réseau commun
-│   └── src/main/java/dev/endlesssea/core/
-│       ├── model/Models.kt          ← catégories, statuts de téléchargement…
-│       ├── net/HttpClients.kt       ← OkHttp commun (UA, cookies, logs)
-│       └── util/FileNames.kt        ← sanitisation + templates de nommage
-│
-├── extensions-api/                  ← CONTRAT des extensions (publié pour les devs tiers)
-│   └── src/main/java/dev/endlesssea/extensions/api/
-│       ├── EsExtension.kt           ← interface principale d'un provider
-│       ├── ExtractorApi.kt          ← résolveurs d'hébergeurs vidéo
-│       ├── manifest/                ← ExtensionManifest + RepositoryIndex (JSON)
-│       └── captcha/                 ← CaptchaChallenge / extensionAuth
-│
-├── extensions-loader/               ← chargeur : dépôts, signature, isolation, WebView
-│   └── src/main/java/dev/endlesssea/extensions/loader/
-│       ├── ExtensionLoader.kt       ← chargement DEX + vérification SHA-256
-│       ├── RepoManager.kt           ← ajout/sync des dépôts JSON
-│       ├── JsonProviderEngine.kt    ← interpréteur des providers déclaratifs
-│       └── captcha/CaptchaActivity.kt
-│
-├── downloader/                      ← moteur de téléchargement segmenté
-│   └── src/main/java/dev/endlesssea/downloader/
-│       ├── segment/SegmentEngine.kt ← multi-connexions + reprise + HLS
-│       ├── DownloadManager.kt       ← file d'attente, pause/reprise, priorités
-│       └── DownloadService.kt       ← service de premier plan + notifications
-│
-├── player/                          ← lecteur vidéo (backend interchangeable)
-│   └── src/main/java/dev/endlesssea/player/
-│       └── EsPlayer.kt              ← wrapper Media3 (vitesse, pistes, sous-titres)
-│
-├── data/                            ← Room (bibliothèque, téléchargements, historique)
-│   └── src/main/java/dev/endlesssea/data/
-│       └── db/                      ← EsDatabase, Entities, DAOs
-│
-├── app/                             ← application Android (Compose, MVVM, Hilt)
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       └── java/dev/endlesssea/app/
-│           ├── EndlessSeaApp.kt
-│           ├── MainActivity.kt
-│           ├── navigation/NavGraph.kt
-│           ├── ui/ (home·explore·search·library·downloads·extensions·settings·theme)
-│           └── di/AppModule.kt
-│
-├── demo-extensions/                 ← extensions de démonstration LÉGALES
-│   ├── archive-org/                 ← provider Internet Archive (domaine public) — Kotlin
-│   └── static-json/                 ← provider déclaratif + JSON (Blender® open movies, CC)
-│
-└── repos/official/index.json        ← exemple de dépôt d'extensions officiel
-```
+Endless Sea est un **logiciel neutre**, distribué sans aucune source de contenu pirate. Les extensions
+de démonstration fournies utilisent uniquement des sources légales et libres (Internet Archive —
+domaine public, films Blender Foundation — Creative Commons). **L'utilisateur est seul responsable des
+extensions tierces qu'il installe** et doit respecter les lois de son pays ainsi que les conditions
+d'utilisation des sources.
 
 ### Compiler
 
 ```bash
-# Prérequis : JDK 17+, Android SDK 35
-git clone https://github.com/j97970293-lang/endlesssea.git
-cd endlesssea
-./gradlew :app:assembleDebug
+# Prérequis : JDK 17, Android SDK 35
+git clone https://github.com/Darkshado4321/Endlessea.git
+cd Endlessea
+./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
+./gradlew test                   # tests unitaires
+./gradlew :app:lintVitalRelease  # bloquant pour une publication
 ```
 
-Ouvrez ensuite le projet dans **Android Studio** (Hedgehog+) pour le développement.
+> **Piège connu** : toute clé présente dans `app/src/main/res/values-en/strings.xml` **doit** exister
+> dans `values/strings.xml` (la locale par défaut est le français), sinon `lintVitalRelease` échoue et
+> la publication est bloquée.
+
+Trois workflows GitHub Actions :
+
+| Workflow | Fichier | Rôle |
+|---|---|---|
+| Android CI | `.github/workflows/android-ci.yml` | compilation + tests unitaires + lint |
+| Android instrumented | `.github/workflows/android-instrumented.yml` | tests sur émulateur |
+| Release | `.github/workflows/release.yml` | APK signé + `SHA256SUMS.txt` sur un tag `v*` |
+
+### Écrire une extension
+
+Le format recommandé est le script **`.js`** exécuté par QuickJS :
+[`tools/extensions-js/GUIDE-EXTENSION-JS.md`](tools/extensions-js/GUIDE-EXTENSION-JS.md) (contrat complet,
+API `ES`, exemples) et [`docs/en/extension-dev-guide.md`](docs/en/extension-dev-guide.md).
+
+### Structure du dépôt
+
+```
+Endlessea/
+├── app/                   ← application Android (Compose, MVVM, Hilt)
+│   └── src/main/java/dev/endlesssea/app/
+│       ├── MainActivity.kt · EndlessSeaApp.kt · navigation/ · di/AppModule.kt
+│       ├── extensions/    ← dépôts, bootstrap, adressage
+│       ├── tracking/      ← 7 services de suivi + OAuth2
+│       └── ui/            ← home · explore · search · library · downloads · details
+│                            player · settings · history · statistics · diagnostics
+│                            tracking · local · lock · theme · components
+├── core/                  ← modèles partagés, OkHttp commun, utilitaires de nommage
+├── extensions-api/        ← CONTRAT des extensions (publié pour les devs tiers)
+├── extensions-loader/     ← chargement, signature, isolation, WebView CAPTCHA
+│                            ExtensionLoader · RepoManager · JsProviderEngine · JsonProviderEngine
+├── downloader/            ← moteur segmenté : SegmentEngine · DownloadManager · DownloadService
+├── player/                ← EsPlayer (Media3) · LibMpvPlayerBridge · MpvNativeInstaller
+│                            PlayerAudioEffects · PlayerSleepTimer · effets vidéo GPU
+├── data/                  ← Room : EsDatabase, entités, DAOs
+├── demo-extensions/       ← extensions de démonstration LÉGALES (archive-org, static-json)
+├── repos/                 ← index d'exemple (official/, fr/)
+├── tools/extensions-js/   ← guide et outillage des extensions JavaScript
+├── docs/                  ← documentation + notes de version
+└── gradle/libs.versions.toml  ← catalogue de versions (source unique de vérité)
+```
+
+### Documentation
+
+[Architecture](docs/en/02-architecture.md) · [Choix technologiques](docs/en/03-technology-choices.md) ·
+[Modèle d'extension](docs/en/04-extension-model.md) · [API d'extension](docs/en/05-extension-api.md) ·
+[Téléchargement](docs/en/06-download-system.md) · [Lecteur](docs/en/07-player.md) ·
+[Stockage](docs/en/08-storage.md) · [Base de données](docs/en/09-database-model.md) ·
+[Permissions](docs/en/10-android-permissions.md) · [Compatibilité Android 8→15](docs/en/11-android-8-compatibility.md) ·
+[Stratégie de tests](docs/en/12-testing-strategy.md)
+
+🇫🇷 [Résumé complet](docs/fr/00-resume.md) · [Audit par composant](docs/fr/AUDIT.md) ·
+[Fiabilité et sauvegardes](docs/maintenance/reliability-and-backups.md) ·
+[Animations et chargements](docs/maintenance/motion-and-loading.md) ·
+[Notes de version](docs/) · [Guide de contribution](CONTRIBUTING.md)
+
+### Ce qui est vérifié, et ce qui ne l'est pas
+
+La CI compile l'application, exécute **131 fichiers de tests** unitaires et le lint de publication.
+**Cela ne prouve pas** que la lecture fonctionne sur un vrai téléphone, ni que les extensions tierces
+résolvent encore leurs hébergeurs — ces sites changent sans préavis. La
+[checklist appareil](docs/maintenance/reliability-and-backups.md#vérifications-sur-appareil-à-effectuer)
+liste ce qui doit être validé à la main.
 
 ---
 
 ## 🇬🇧 English
 
+### Install
+
+Grab `endless-sea-<version>.apk` (**≈ 16 MB**) from the
+[latest release](https://github.com/Darkshado4321/Endlessea/releases/latest) and open it.
+Every release ships a `SHA256SUMS.txt` so you can verify the file first.
+
+On first launch the app adds the
+[`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions)
+repository automatically. **No source is compiled into the app itself.**
+
+### Advanced player — downloaded on demand
+
+The native **libmpv + FFmpeg** libraries weigh 88.9 MB across the four Android ABIs, so they are
+**not bundled** — that alone had pushed the APK to 105 MB for code each device only uses a quarter of.
+
+> **Settings → Player → Advanced player (libmpv) → Download** (~10 MB, your device's ABI only)
+
+Without it the app is **fully functional**: playback falls back to Media3. The advanced player adds
+native decoding and styled ASS/SSA subtitles — a supplement, never a requirement. The archive is
+**SHA-256 verified before use** and rejected on any mismatch, since this native code runs with the
+app's full privileges; only the nine expected files are extracted, and a button removes everything.
+
 ### What is Endless Sea?
 
-Endless Sea is a modern, lightweight Android app designed as an **extensible platform**:
+> **No hardcoded sources.** Users install the extensions they want from pluggable repositories.
 
-> **No hardcoded sources.** Users install the extensions/providers they want from pluggable repositories. The main repo has zero mandatory streaming sources.
-
-- 🔌 Independent **extension system** (compiled `.esx` plugins, QuickJS `.js` scripts, declarative `.json` providers), multiple repositories, modern `GET_SIGNING_CERTIFICATES` verification, and clear creator diagnostics
-- ⬇️ **Powerful download manager**: segmented multi-connection downloads, live queue dashboard, SD/SAF storage gauge, one-tap mirror switching, pause/resume, direct files, HLS and static DASH, sidecar subtitles
-- 📺 **IPTV & Torrent**: M3U/M3U8, **UDP / RTP / RTSP** streams, channel logos (`tvg-logo`), **XMLTV** EPG guide and **Xtream Codes** accounts; peer client with **MSE/PE** encryption, **uTP** and **PEX**
-- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt (OAuth2 tokens encrypted at rest via `AndroidKeyStore`) plus TMDB metadata — zero proprietary telemetry or Firebase
-- ▶️ **Modern player** (Media3/ExoPlayer + optional native **libmpv** & **libass-android** backend): edge-to-edge cutout `ALWAYS` rendering, separate Audio Tracks vs 7-band Boost/EQ tabs, live floating Audio/Subtitle sync bar, full Keyboard/D-Pad/Gamepad router, **7 themes**, GPU deband & tiered upscaling
-- ⏭️ **Megaskip**: intro/recap/credits/preview skipping powered by **TheIntroDB**, **IntroDB** and **AniSkip**, offline cache & custom skip buttons
-- 📚 **Offline local library & Adaptive M3 UI**: NavigationBar ↔ NavigationRail on tablets/foldables, **Essential / Advanced** Settings mode, FR/EN localization
-- 💾 **Encrypted JSON v2 backups & cross-source merge**: selectable scopes (repos, extensions & settings, Megaskip, preferences), optional **PBKDF2 + AES-256-GCM** passphrase encryption, `WorkManager` rotating snapshots
-- 📱 Android 8.0+, internal or SD-card storage (SAF)
-
-### Validation status
-
-CI runs unit tests and assembles a debug APK. This is not proof of real-device playback, launcher behavior or tracker-account interoperability; see the [device checklist](docs/maintenance/reliability-and-backups.md#vérifications-sur-appareil-à-effectuer).
+- 🔌 **Extension system**: QuickJS **`.js`** scripts (the format used by the official repo), compiled `.esx` plugins, declarative `.json` providers; multiple repositories, SHA-256 and signing-certificate verification, per-host diagnostics
+- ⬇️ **Segmented download manager**: multi-connection, resume, pause, priorities, HLS and static DASH, sidecar subtitles, internal or SD-card storage (SAF)
+- 📺 **IPTV & Torrents**: M3U/M3U8, UDP/RTP/RTSP, `tvg-logo`, **XMLTV** EPG, **Xtream Codes**; torrent client with **MSE/PE**, **uTP**, **PEX**
+- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, MangaUpdates — OAuth2 tokens encrypted at rest via `AndroidKeyStore`; TMDB for missing artwork and trailers
+- ▶️ **Player**: Media3/ExoPlayer with optional native **libmpv** backend, edge-to-edge playback, separate audio-track and 7-band EQ panels, live audio/subtitle sync, keyboard/D-Pad/gamepad router, 0.25×–4× speed, tiered upscaling with GPU deband and thermal guard
+- ⏭️ **Megaskip**: intro/recap/credits skipping via **TheIntroDB**, **IntroDB**, **AniSkip**, offline cache
+- 🎨 **12 colour moods** plus light/dark, **AMOLED** and Material You dynamic colour
+- 📚 Offline local library, adaptive `NavigationBar` ↔ `NavigationRail`, FR/EN localisation
+- 💾 **JSON v2 backups**: selectable scopes, optional **PBKDF2 + AES-256-GCM** encryption, `WorkManager` rotation under battery/storage constraints
+- 🔞 **Adult filter** as two independent settings (hide adult *repositories*, hide their *content* in Home/Explore/Search), both off by default
+- 🛡️ **Zero telemetry**: no Firebase, no advertising identifier, F-Droid friendly
 
 ### Legal notice
 
-Endless Sea is **neutral software**, shipped without any pirated content source. Demo extensions use only legal, freely redistributable sources (Internet Archive — public domain, Blender Foundation open movies — Creative Commons, sample files). **Users are solely responsible for third-party extensions they install** and must respect their local laws and each source's terms of use.
-
-### Documentation
-
-Full design docs live in [`docs/en`](docs/en) (a French summary is in [`docs/fr/00-resume.md`](docs/fr/00-resume.md)):
-
-2. [Architecture](docs/en/02-architecture.md) · 3. [Technology choices](docs/en/03-technology-choices.md)
-4. [Extension model](docs/en/04-extension-model.md) · 5. [Extension API](docs/en/05-extension-api.md)
-6. [Download system](docs/en/06-download-system.md) · 7. [Player](docs/en/07-player.md)
-8. [Storage](docs/en/08-storage.md) · 9. [Database model](docs/en/09-database-model.md)
-10. [Android permissions](docs/en/10-android-permissions.md) · 11. [Android 8+ compatibility](docs/en/11-android-8-compatibility.md)
-12. [Testing strategy](docs/en/12-testing-strategy.md)
-
-🇫🇷 Documentation complémentaire : [résumé complet](docs/fr/00-resume.md) ·
-[audit par composant](docs/fr/AUDIT.md) · [suivi des 11 conversations](docs/fr/conversations-0.22.md) ·
-[archive 0.25.0](docs/fr/ETAT-0.25.md) · [fiabilité et sauvegardes actuelles](docs/maintenance/reliability-and-backups.md).
+Endless Sea is **neutral software**, shipped without any pirated content source. Demo extensions use
+only legal, freely redistributable sources (Internet Archive — public domain, Blender Foundation open
+movies — Creative Commons). **Users are solely responsible for third-party extensions they install.**
 
 ### Build
 
 ```bash
-# Requires: JDK 17+, Android SDK 35
-git clone https://github.com/j97970293-lang/endlesssea.git
-cd endlesssea
+# Requires: JDK 17, Android SDK 35
+git clone https://github.com/Darkshado4321/Endlessea.git
+cd Endlessea
 ./gradlew :app:assembleDebug
 ```
 
-Version du code : **2.0.2** (versionCode 102) — APK de débogage :
-`app/build/outputs/apk/debug/app-debug.apk`.
+> Any key in `values-en/strings.xml` **must** also exist in `values/strings.xml` (French is the
+> default locale), otherwise `lintVitalRelease` fails and the release is blocked.
+
+### Validation status
+
+CI assembles the app, runs 131 unit test files and the release lint. That is **not** proof of
+real-device playback, nor that third-party extensions still resolve their hosts — those sites change
+without notice. See the
+[device checklist](docs/maintenance/reliability-and-backups.md#vérifications-sur-appareil-à-effectuer).
 
 ### License
 

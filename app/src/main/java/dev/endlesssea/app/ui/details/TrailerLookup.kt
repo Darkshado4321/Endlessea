@@ -90,7 +90,7 @@ internal object TrailerLookup {
 
     private fun get(http: OkHttpClient, url: String): String {
         val request = Request.Builder().url(url)
-            .header("User-Agent", "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)")
+            .header("User-Agent", "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)")
             .header("Accept", "application/vnd.api+json, application/json")
             .get().build()
         return execute(http, request)
@@ -98,7 +98,7 @@ internal object TrailerLookup {
 
     private fun post(http: OkHttpClient, url: String, json: String): String {
         val request = Request.Builder().url(url)
-            .header("User-Agent", "EndlessSea/2.0 (+https://github.com/j97970293-lang/endlesssea)")
+            .header("User-Agent", "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)")
             .header("Accept", "application/json")
             .post(json.toRequestBody(JSON))
             .build()

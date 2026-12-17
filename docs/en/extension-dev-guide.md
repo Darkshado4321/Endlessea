@@ -1,10 +1,12 @@
 # Extension developer guide
 
-> Step-by-step for a third-party `.esx` or a declarative JSON provider. The contract is API version **1** (`dev.endlesssea.extensions.api.EsExtension`). A shorter reference lives in [05-extension-api.md](05-extension-api.md).
+> Step-by-step for a third-party extension. The **recommended format is a QuickJS `.js` script** —
+> see [`tools/extensions-js/GUIDE-EXTENSION-JS.md`](../../tools/extensions-js/GUIDE-EXTENSION-JS.md); every
+> extension in the official catalog uses it. Compiled `.esx` and declarative JSON providers also work. The contract is API version **1** (`dev.endlesssea.extensions.api.EsExtension`). A shorter reference lives in [05-extension-api.md](05-extension-api.md).
 
 The app does not ship content sources. Users get extensions from a repository `index.json`. The French catalog is already known to the app:
 
-`https://github.com/j97970293-lang/endlesssea-plugins-fr/releases/latest/download/index.json`
+`https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/index.json`
 
 They should not have to paste that address again after the first install. Another repository can still be added from Extensions → Repositories.
 
