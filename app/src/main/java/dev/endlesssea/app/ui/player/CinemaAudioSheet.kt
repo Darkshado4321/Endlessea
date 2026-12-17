@@ -33,6 +33,7 @@ import dev.endlesssea.app.ui.player.themes.CinemaHudTokens
 import dev.endlesssea.player.AudioProcessingConfig
 import dev.endlesssea.player.EqPreset
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Panneau Audio & Égaliseur Cinéma v3 :
