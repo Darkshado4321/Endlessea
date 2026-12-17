@@ -87,15 +87,34 @@ import dev.endlesssea.extensions.api.model.MediaDetails
 import kotlin.math.PI
 import kotlin.math.sin
 
+/**
+ * §fiche-ignore-le-theme — Cette palette etait un bloc de couleurs ECRITES EN DUR
+ * (0x80101E29, 0xFF8CD3FA...). Toute la fiche s'en servait, donc ni la palette
+ * choisie par l'utilisateur ni le mode AMOLED n'avaient le moindre effet dessus :
+ * la fiche restait bleu ardoise en toutes circonstances.
+ *
+ * Chaque teinte derive desormais du ColorScheme courant, en conservant exactement
+ * les memes opacites qu'avant pour ne rien changer a l'aspect « verre ».
+ * Les proprietes sont des accesseurs @Composable : tous les points d'appel sont
+ * deja en contexte composable (y compris les lambdas `item { }` des LazyColumn).
+ */
 internal object DetailsGlassPalette {
-    val CardBg = Color(0x80101E29)
-    val InnerCardBg = Color(0x880B151D)
-    val PillBg = Color(0x9912202B)
-    val FloatingBarBg = Color(0xE00D1923)
-    val Border = Color.White.copy(alpha = 0.14f)
-    val SoftText = Color(0xFFEAF2F8)
-    val MutedText = Color(0xFFA7BCCB)
-    val SkyAccent = Color(0xFF8CD3FA)
+    val CardBg: Color
+        @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.50f)
+    val InnerCardBg: Color
+        @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.53f)
+    val PillBg: Color
+        @Composable get() = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.60f)
+    val FloatingBarBg: Color
+        @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+    val Border: Color
+        @Composable get() = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val SoftText: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurface
+    val MutedText: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+    val SkyAccent: Color
+        @Composable get() = MaterialTheme.colorScheme.primary
 }
 
 @Composable

@@ -61,6 +61,31 @@ object NavigationBranches {
         return destinationRoute == rootRoute(tab) || destinationRoute == tab
     }
 
+    /**
+     * §onglet-rend-le-mauvais-ecran — Écrans utilitaires GLOBAUX ouverts depuis le
+     * menu, et non contenus propres à un onglet.
+     *
+     * Ils sont pourtant routés dans la branche active (`accueil/settings`), donc la
+     * sauvegarde de pile par onglet les mémorisait : ouvrir Paramètres depuis
+     * l'accueil, passer à Bibliothèque puis revenir à Accueil réaffichait
+     * Paramètres au lieu de l'accueil. On considère ces destinations comme
+     * transitoires : quitter l'onglet les abandonne, tandis que le contenu réel
+     * (fiche, source, dossier…) reste bien restauré.
+     */
+    private val TRANSIENT_LEAVES = setOf(
+        "settings", "extensions", "trackers", "history",
+        "statistics", "forYou", "diagnostics", "agenda",
+    )
+
+    /** Vrai si [destinationRoute] est un écran utilitaire global, pas un contenu d'onglet. */
+    fun isTransientDestination(destinationRoute: String?): Boolean {
+        if (destinationRoute.isNullOrBlank()) return false
+        val tab = tabForDestination(destinationRoute) ?: return false
+        val rest = destinationRoute.removePrefix("$tab/")
+        if (rest == destinationRoute) return false
+        return rest.substringBefore('/') in TRANSIENT_LEAVES
+    }
+
     fun isImmersiveDestination(destinationRoute: String?): Boolean {
         if (destinationRoute.isNullOrBlank()) return false
         return destinationRoute.startsWith("details/") ||
@@ -87,6 +112,11 @@ object NavigationBranches {
                 nav.popBackStack(branchRoot, inclusive = false)
             }
             return
+        }
+        // On quitte un onglet dont le sommet est un écran utilitaire global : on le
+        // retire AVANT la sauvegarde de pile, sinon l'onglet le réaffichera au retour.
+        if (activeTab != null && isTransientDestination(currentRoute)) {
+            nav.popBackStack(rootRoute(activeTab), inclusive = false)
         }
         val targetBranch = branchRoute(safeTab)
         val startDestId = nav.graph.findStartDestination().id

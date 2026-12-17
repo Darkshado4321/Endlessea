@@ -94,9 +94,13 @@ internal fun DetailsHeroBackdrop(
     details: MediaDetails?,
     posterGlow: Color,
 ) {
-    val deepSlate = Color(0xFF0A1720)
+    // §fiche-ignore-le-theme — le fond de la fiche etait peint avec des couleurs
+    // ecrites en dur (0xFF0A1720, degrade 0x..0B1821) : ni le noir pur AMOLED ni
+    // la palette choisie ne s'y appliquaient. Tout derive desormais du theme.
+    val base = MaterialTheme.colorScheme.background
+    val accentHalo = MaterialTheme.colorScheme.primary
     val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    Box(Modifier.fillMaxSize().background(deepSlate)) {
+    Box(Modifier.fillMaxSize().background(base)) {
         (details?.bannerUrl ?: details?.posterUrl)?.let { img ->
             SafeAsyncImage(
                 url = img,
@@ -115,7 +119,7 @@ internal fun DetailsHeroBackdrop(
                 center = Offset(size.width * 0.25f, size.height * 0.16f),
             )
             drawCircle(
-                Color(0xFF1A4258).copy(alpha = 0.35f),
+                accentHalo.copy(alpha = 0.22f),
                 radius = size.width * 0.72f,
                 center = Offset(size.width * 0.88f, size.height * 0.58f),
             )
@@ -124,12 +128,14 @@ internal fun DetailsHeroBackdrop(
             Modifier
                 .fillMaxSize()
                 .background(
+                    // Le voile reprend la couleur de fond du theme : en AMOLED il
+                    // s'agit de noir pur, donc la fiche devient reellement noire.
                     Brush.verticalGradient(
                         listOf(
-                            Color(0x550B1821),
-                            Color(0xA60B1821),
-                            Color(0xDC0B1821),
-                            Color(0xEE09141C),
+                            base.copy(alpha = 0.33f),
+                            base.copy(alpha = 0.65f),
+                            base.copy(alpha = 0.86f),
+                            base.copy(alpha = 0.95f),
                         ),
                     ),
                 ),

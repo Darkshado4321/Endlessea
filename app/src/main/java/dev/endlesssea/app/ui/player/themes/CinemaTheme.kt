@@ -268,9 +268,8 @@ object CinemaTheme : PlayerTheme {
                         if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
                             ToolbarIcon(Icons.Default.PictureInPictureAlt, "Image dans l'image (PiP)", actions.onEnterPip, tag = "player_pip_btn")
                         }
-                        if ("more_settings" !in hidden) {
-                            ToolbarIcon(Icons.Default.Settings, "Paramètres du lecteur", actions.onOpenMore, tag = "player_more_btn")
-                        }
+                        // « Paramètres du lecteur » a rejoint la barre d'outils du bas,
+                        // entre « Minuterie » et « Cadrage ». Voir PlayerToolOrder.DEFAULT.
                     }
                 }
             }
@@ -542,22 +541,18 @@ object CinemaTheme : PlayerTheme {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if ("playlist" !in hidden) {
-                PillIconButton(
-                    Icons.Default.PlaylistPlay,
-                    "Épisodes",
-                    actions.onOpenPlaylist,
-                    size = 48,
-                    tag = "player_playlist_btn",
-                )
-            }
-
+            // « Épisodes » n'est plus un bouton isolé collé à gauche : il fait
+            // maintenant partie de la barre d'outils ordonnée, ce qui recentre le dock.
             Surface(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
                 color = PlayerGlassDeepBg,
                 border = BorderStroke(1.dp, PlayerGlassBorder),
             ) {
+                // Le defilement horizontal mesure la rangee sur son contenu : placee
+                // dans une Box centree, elle est donc CENTREE tant qu'elle tient a
+                // l'ecran, et defile seulement au-dela.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -565,6 +560,22 @@ object CinemaTheme : PlayerTheme {
                 ) {
                     orderedTools.forEach { id ->
                         when (id) {
+                            "more_settings" -> if ("more_settings" !in hidden) {
+                                ToolbarIcon(
+                                    Icons.Default.Settings,
+                                    "Paramètres du lecteur",
+                                    actions.onOpenMore,
+                                    tag = "player_more_btn",
+                                )
+                            }
+                            "playlist" -> if ("playlist" !in hidden) {
+                                ToolbarIcon(
+                                    Icons.Default.PlaylistPlay,
+                                    "Épisodes",
+                                    actions.onOpenPlaylist,
+                                    tag = "player_playlist_btn",
+                                )
+                            }
                             "quality" -> if ("quality" !in hidden) {
                                 ToolbarIcon(
                                     Icons.Default.HighQuality,
@@ -706,6 +717,7 @@ object CinemaTheme : PlayerTheme {
                             }
                         }
                     }
+                }
                 }
             }
         }
