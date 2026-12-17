@@ -234,8 +234,14 @@ internal fun DetailsInfoTabContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val resumeText = when {
-                    state.resumeHasProgress && !state.resumeLabel.isNullOrBlank() ->
-                        "${t("Continuer")} : ${state.resumeLabel}"
+                    state.resumeHasProgress && !state.resumeLabel.isNullOrBlank() -> {
+                        val cleaned = state.resumeLabel
+                            .removePrefix("▶ ")
+                            .removePrefix("Continuer — ")
+                            .removePrefix("Continuer : ")
+                            .trim()
+                        "${t("Continuer")} : $cleaned"
+                    }
                     state.episodes.isNotEmpty() ->
                         "${t("Prêt à regarder")} · ${totalEpisodes} ${t("épisodes")}"
                     else -> t("Aucun épisode prêt")

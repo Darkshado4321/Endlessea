@@ -1,0 +1,17 @@
+name: Extension issue / Problème d'extension
+description: Signaler une erreur d'extracteur, de captcha ou de source
+labels: ["extension"]
+body:
+  - type: input
+    id: extension_name
+    attributes:
+      label: Nom de l'extension
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Comportement observé
+      placeholder: Lien cassé, erreur 403/captcha, sous-titres absents, etc.
+    validations:
+      required: true

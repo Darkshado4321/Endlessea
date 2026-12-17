@@ -417,24 +417,7 @@ internal fun DetailsActionBar(
             }
         }
 
-        if (!isLocal && state.episodes.isNotEmpty()) {
-            Surface(
-                onClick = onBatchDownload,
-                shape = RoundedCornerShape(16.dp),
-                color = DetailsGlassPalette.PillBg,
-                contentColor = Color.White,
-                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-                modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_batch_download_button"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = t("Télécharger plusieurs épisodes"),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        } else {
+        run {
             Surface(
                 onClick = onSearchSources,
                 shape = RoundedCornerShape(16.dp),

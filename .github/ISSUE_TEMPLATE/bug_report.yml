@@ -1,0 +1,36 @@
+name: Bug report / Signaler un bug
+description: Signaler un dysfonctionnement dans Endless Sea
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version de l'app
+      placeholder: "2.0.21"
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Moteur de lecture concerné
+      options:
+        - "Media3 / ExoPlayer"
+        - "libmpv (optionnel)"
+        - "Hors lecteur (UI / extensions / téléchargements)"
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du bug
+      placeholder: Ce qui se passe vs ce qui devrait se passer.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: "1. Ouvrir...\n2. Cliquer sur..."
+  - type: input
+    id: device
+    attributes:
+      label: Appareil & version Android
+      placeholder: "Pixel 7 / Android 15"

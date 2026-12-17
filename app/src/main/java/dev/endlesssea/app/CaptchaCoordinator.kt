@@ -12,11 +12,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * Coordonne les défis anti-bot levés depuis n'importe quel ViewModel.
+ * Coordonne les défis anti-bot (WebView) levés depuis n'importe quel ViewModel.
  *
- * Un seul WebView est ouvert à la fois. Après RESULT_SOLVED, l'appelant rejoue
- * exactement l'opération qui avait échoué ; le CookieManager Android est déjà
- * partagé avec OkHttp et Coil par HttpClients.WebViewCookieJar.
+ * Amélioration Phase 1 :
+ * - L'ouverture automatique de la WebView au premier plan peut être bloquée ou soumise
+ *   à confirmation utilisateur via [autoOpenEnabled] et [confirmHandler].
+ * - Un seul WebView est ouvert à la fois. Après RESULT_SOLVED, l'appelant rejoue
+ *   l'opération qui avait échoué ; le CookieManager Android est partagé avec OkHttp/Coil.
  */
 object CaptchaCoordinator {
     private val gate = Mutex()
@@ -24,6 +26,17 @@ object CaptchaCoordinator {
     @Volatile
     private var starter: ((Intent) -> Unit)? = null
     private var pending: CompletableDeferred<Boolean>? = null
+
+    /** Permet à l'utilisateur de désactiver l'ouverture automatique intrusive de WebView. */
+    @Volatile
+    var autoOpenEnabled: Boolean = true
+
+    /**
+     * Callback optionnel appelé avant d'ouvrir la WebView lorsque l'utilisateur souhaite
+     * confirmer manuellement son ouverture. Retourne true pour ouvrir, false pour annuler.
+     */
+    @Volatile
+    var confirmHandler: (suspend (SourceException.CaptchaRequired) -> Boolean)? = null
 
     fun attach(start: (Intent) -> Unit) {
         starter = start
@@ -41,6 +54,14 @@ object CaptchaCoordinator {
 
     suspend fun solve(challenge: SourceException.CaptchaRequired): Boolean = gate.withLock {
         val launch = starter ?: return@withLock false
+        val confirm = confirmHandler
+        if (confirm != null) {
+            val allowed = runCatching { confirm(challenge) }.getOrDefault(false)
+            if (!allowed) return@withLock false
+        } else if (!autoOpenEnabled) {
+            return@withLock false
+        }
+
         val result = CompletableDeferred<Boolean>()
         pending = result
         withContext(Dispatchers.Main.immediate) {

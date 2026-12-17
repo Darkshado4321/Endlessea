@@ -1,0 +1,22 @@
+name: Feature request / Suggestion
+description: Proposer une nouvelle fonctionnalité ou amélioration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Idée / Besoin
+      placeholder: Décrivez clairement la fonctionnalité souhaitée.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Domaine
+      options:
+        - "Lecteur vidéo / audio / shaders"
+        - "Interface & thèmes"
+        - "Extensions & recherche"
+        - "Téléchargements"
+        - "Bibliothèque / profils"
+        - "Autre"
