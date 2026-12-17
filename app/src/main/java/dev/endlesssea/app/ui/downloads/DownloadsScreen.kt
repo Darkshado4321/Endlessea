@@ -67,15 +67,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.i18n.t
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -151,6 +159,18 @@ fun DownloadsScreen(
         }
     }
 
+    val sdFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { u ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    u,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.onStorageFolderAuthorized(u.toString())
+        }
+    }
+
     val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.extractZipUri(it.toString()) }
     }
@@ -169,15 +189,8 @@ fun DownloadsScreen(
     var serverFilter by remember { mutableStateOf<String?>(null) }
     var qualityFilter by remember { mutableStateOf<String?>(null) }
 
-    fun languageOf(row: DownloadRowUi): String {
-        val name = row.title.uppercase()
-        return when {
-            "VOSTFR" in name -> "VOSTFR"
-            "VF" in name -> "VF"
-            "MULTI" in name -> "MULTI"
-            "VO" in name -> "VO"
-            else -> "Autre"
-        }
+    fun languageOf(row: DownloadRowUi): String = row.language.ifBlank {
+        DownloadsViewModel.detectLanguageBadge(row.title, row.server)
     }
 
     fun serverOf(row: DownloadRowUi) = row.server.ifBlank { row.detail.substringBefore(" ·").ifBlank { "Source" } }
@@ -198,44 +211,160 @@ fun DownloadsScreen(
     Column(Modifier.fillMaxSize()) {
 
         if (moreOpen) {
-            AlertDialog(
+            val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
                 onDismissRequest = { moreOpen = false },
-                confirmButton = { TextButton(onClick = { moreOpen = false }) { Text(t("Fermer")) } },
-                title = { Text(t("Téléchargements"), maxLines = 1, softWrap = false) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                sheetState = filterSheetState,
+                modifier = Modifier.testTag("downloads_filter_sheet"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            t("Filtres, tri & outils"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (languageFilter != null || serverFilter != null || qualityFilter != null) {
+                            TextButton(
+                                onClick = { languageFilter = null; serverFilter = null; qualityFilter = null },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) { Text(t("Réinitialiser")) }
+                        }
+                    }
+
+                    Text(t("Trier par"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        DownloadSort.entries.forEach { s ->
+                            FilterChip(
+                                selected = state.sort == s,
+                                onClick = { viewModel.setSort(s) },
+                                label = { Text(t(s.label), maxLines = 1, softWrap = false) },
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = viewModel::toggleOrder,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (state.ascending) t("Croissant") else t("Récent d'abord"), maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    if (languages.isNotEmpty()) {
+                        Text(t("Langue"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            DownloadSort.entries.forEach { s ->
-                                FilterChip(selected = state.sort == s, onClick = { viewModel.setSort(s) }, label = { Text(t(s.label), maxLines = 1, softWrap = false) })
-                            }
-                        }
-                        Text(if (state.ascending) t("Ordre croissant") else t("Plus récent en haut"), modifier = Modifier.clickable { viewModel.toggleOrder() })
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            TextButton(onClick = { viewModel.verifyIntegrity() }) { Text(t("Intégrité")) }
-                            TextButton(onClick = { viewModel.tidy() }) { Text(t("Nettoyer")) }
-                            TextButton(onClick = {
-                                moreOpen = false
-                                zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-                            }) { Text(t("Extraire .zip")) }
-                            TextButton(onClick = { moreOpen = false; onOpenIptv() }) { Text(t("IPTV")) }
-                            TextButton(onClick = { moreOpen = false; onOpenTorrents() }) { Text(t("Torrents")) }
-                            TextButton(onClick = { moreOpen = false; onOpenLocalAnalytics() }) { Text(t("Stats")) }
-                        }
-                        if (languages.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                FilterChip(selected = languageFilter == null, onClick = { languageFilter = null }, label = { Text(t("Toutes"), maxLines = 1, softWrap = false) })
-                                languages.forEach { lang -> FilterChip(selected = languageFilter == lang, onClick = { languageFilter = lang }, label = { Text(lang, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
-                            }
-                        }
-                        if (servers.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                FilterChip(selected = serverFilter == null, onClick = { serverFilter = null }, label = { Text(t("Tous"), maxLines = 1, softWrap = false) })
-                                servers.forEach { server -> FilterChip(selected = serverFilter == server, onClick = { serverFilter = server }, modifier = Modifier.widthIn(max = 148.dp), label = { Text(server, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
+                            FilterChip(selected = languageFilter == null, onClick = { languageFilter = null }, label = { Text(t("Toutes"), maxLines = 1, softWrap = false) })
+                            languages.forEach { lang ->
+                                FilterChip(
+                                    selected = languageFilter == lang,
+                                    onClick = { languageFilter = if (languageFilter == lang) null else lang },
+                                    label = { Text(lang, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                )
                             }
                         }
                     }
-                },
-            )
+
+                    if (servers.isNotEmpty()) {
+                        Text(t("Serveur"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            FilterChip(selected = serverFilter == null, onClick = { serverFilter = null }, label = { Text(t("Tous"), maxLines = 1, softWrap = false) })
+                            servers.forEach { server ->
+                                FilterChip(
+                                    selected = serverFilter == server,
+                                    onClick = { serverFilter = if (serverFilter == server) null else server },
+                                    modifier = Modifier.widthIn(max = 160.dp),
+                                    label = { Text(server, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
+                        }
+                    }
+
+                    if (qualities.isNotEmpty()) {
+                        Text(t("Qualité"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            FilterChip(selected = qualityFilter == null, onClick = { qualityFilter = null }, label = { Text(t("Toutes"), maxLines = 1, softWrap = false) })
+                            qualities.forEach { q ->
+                                FilterChip(
+                                    selected = qualityFilter == q,
+                                    onClick = { qualityFilter = if (qualityFilter == q) null else q },
+                                    label = { Text(q, maxLines = 1, softWrap = false) },
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Text(t("Maintenance & modules"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        FilledTonalButton(
+                            onClick = { viewModel.verifyIntegrity(); moreOpen = false },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_verify_sha_btn"),
+                        ) {
+                            Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(t("Vérifier SHA-256"), maxLines = 1, softWrap = false)
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.tidyTempFiles(); moreOpen = false },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(t("Nettoyer temp."), maxLines = 1, softWrap = false)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                moreOpen = false
+                                zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_extract_zip_btn"),
+                        ) {
+                            Icon(Icons.Filled.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(t("Extraire .zip"), maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 18.dp).horizontalScroll(rememberScrollState()),
+                    ) {
+                        OutlinedButton(
+                            onClick = { moreOpen = false; onOpenTorrents() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) { Text(t("Torrents"), maxLines = 1, softWrap = false) }
+                        OutlinedButton(
+                            onClick = { moreOpen = false; onOpenIptv() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) { Text(t("IPTV"), maxLines = 1, softWrap = false) }
+                        OutlinedButton(
+                            onClick = { moreOpen = false; onOpenLocalAnalytics() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Filled.PieChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(t("Statistiques"), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
         }
 
         LazyColumn(
@@ -270,11 +399,14 @@ fun DownloadsScreen(
                                 )
                                 Text(
                                     buildString {
-                                        append("${state.totalCount} ${t("épisode(s)")}")
-                                        val active = state.rows.count { it.status == "DOWNLOADING" }
-                                        if (active > 0) append(" · $active ${t("en cours")}")
+                                        val taskActive = state.activeCount + state.queuedCount
+                                        append("${state.totalCount} ${t("élément(s)")}")
+                                        if (taskActive > 0) append(" · $taskActive ${t("actif(s)")}")
+                                        if (state.totalSpeedBytesPerSec > 0L) {
+                                            append(" · ${DownloadsViewModel.formatBytes(state.totalSpeedBytesPerSec)}/s")
+                                        }
                                         append(" · ")
-                                        append(if (strictWifiActive) t("Wi-Fi seul") else t("Wi-Fi + mobile"))
+                                        append(state.networkStateLabel)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -284,7 +416,7 @@ fun DownloadsScreen(
                             }
                             IconButton(
                                 onClick = { schedulerOpen = true },
-                                modifier = Modifier.size(40.dp).testTag("downloads_scheduler_button"),
+                                modifier = Modifier.size(48.dp).testTag("downloads_scheduler_button"),
                             ) {
                                 Icon(
                                     Icons.Filled.Schedule,
@@ -294,11 +426,101 @@ fun DownloadsScreen(
                             }
                             IconButton(
                                 onClick = { moreOpen = true },
-                                modifier = Modifier.size(40.dp).testTag("downloads_more_button"),
+                                modifier = Modifier.size(48.dp).testTag("downloads_more_button"),
                             ) {
                                 Icon(Icons.Filled.Tune, contentDescription = t("Options et filtres"))
                             }
                         }
+
+                        // Tableau de bord de file active + actions groupées
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                            modifier = Modifier.fillMaxWidth().testTag("downloads_queue_dashboard"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = when (state.networkStateLabel) {
+                                                "Wi-Fi" -> Icons.Filled.Wifi
+                                                "Hors ligne" -> Icons.Filled.WifiOff
+                                                else -> Icons.Filled.SignalCellularAlt
+                                            },
+                                            contentDescription = null,
+                                            tint = if (state.networkStateLabel == "Hors ligne") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "${state.networkStateLabel} (${if (strictWifiActive) t("Wi-Fi seul") else t("Wi-Fi + mobile")})",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (state.totalSpeedBytesPerSec > 0L) {
+                                            "${DownloadsViewModel.formatBytes(state.totalSpeedBytesPerSec)}/s"
+                                        } else {
+                                            "${state.activeCount + state.queuedCount} ${t("en file")}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                if (state.activeCount + state.queuedCount > 0 || state.pausedCount > 0 || state.failedCount > 0) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (state.activeCount + state.queuedCount > 0) {
+                                            FilledTonalButton(
+                                                onClick = viewModel::pauseAll,
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_pause_all_btn"),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text(t("Tout mettre en pause"), maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                        if (state.pausedCount > 0) {
+                                            FilledTonalButton(
+                                                onClick = viewModel::resumeAll,
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_resume_all_btn"),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text(t("Tout reprendre (${state.pausedCount})"), maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                        if (state.failedCount > 0) {
+                                            OutlinedButton(
+                                                onClick = viewModel::retryFailed,
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_retry_button"),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text(t("Relancer les échecs (${state.failedCount})"), maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,17 +542,6 @@ fun DownloadsScreen(
                                     },
                                 )
                             }
-                            if (state.failedCount > 0) {
-                                OutlinedButton(
-                                    onClick = viewModel::retryFailed,
-                                    modifier = Modifier.testTag("downloads_retry_button"),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text(t("Réessayer (${state.failedCount})"), maxLines = 1, softWrap = false)
-                                }
-                            }
                         }
                     }
                 }
@@ -338,6 +549,7 @@ fun DownloadsScreen(
             item(key = "downloads_storage_progress") {
                 DownloadsStorageProgressCard(
                     summary = state.storageSummary,
+                    onPickFolder = { sdFolderLauncher.launch(null) },
                     onOpenPermissions = { permissionsSheetOpen = true },
                     onCleanOld = { viewModel.tidy() },
                 )
@@ -400,6 +612,7 @@ fun DownloadsScreen(
                         onExtractArchive = { viewModel.extractArchive(task.id) },
                         onUpdateLink = { newUrl -> viewModel.updateTaskLink(task.id, newUrl) },
                         onRefreshLink = { viewModel.refreshTaskLink(task.id) },
+                        onSwitchAlternativeServer = { viewModel.switchToAlternativeServer(task.id) },
                         onLongPress = { deleteCandidate = task },
                     )
                 }
@@ -573,6 +786,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadsStorageProgressCard(
     summary: DownloadStorageSummaryUi,
+    onPickFolder: () -> Unit,
     onOpenPermissions: () -> Unit,
     onCleanOld: () -> Unit,
 ) {
@@ -631,7 +845,7 @@ private fun DownloadsStorageProgressCard(
                 }
                 FilledTonalButton(
                     onClick = onOpenPermissions,
-                    modifier = Modifier.testTag("downloads_permissions_button"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_permissions_button"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -692,15 +906,28 @@ private fun DownloadsStorageProgressCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (summary.completedDownloadsBytes > 0L) {
-                    TextButton(
-                        onClick = onCleanOld,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text(t("Nettoyer"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onPickFolder,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_pick_sd_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(t("Dossier SD / SAF"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onCleanOld,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("downloads_clean_temp_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(t("Nettoyer temp."), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 }
             }
             if (summary.hasMissingCriticalPermission) {
@@ -720,4 +947,5 @@ private fun DownloadsStorageProgressCard(
         }
     }
 }
+
 

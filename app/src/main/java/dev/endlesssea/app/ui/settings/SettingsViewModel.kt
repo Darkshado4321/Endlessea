@@ -121,10 +121,20 @@ class SettingsViewModel @Inject constructor(
         val rawContent: String,
         val preview: dev.endlesssea.data.backup.BackupPreview,
         val fromAutoSnapshot: Boolean = false,
+        val password: String? = null,
+    )
+
+    data class PendingBackupUnlock(
+        val rawContent: String,
+        val fromAutoSnapshot: Boolean = false,
+        val error: String? = null,
     )
 
     private val _pendingBackupImport = MutableStateFlow<PendingBackupImport?>(null)
     val pendingBackupImport: StateFlow<PendingBackupImport?> = _pendingBackupImport
+
+    private val _pendingBackupUnlock = MutableStateFlow<PendingBackupUnlock?>(null)
+    val pendingBackupUnlock: StateFlow<PendingBackupUnlock?> = _pendingBackupUnlock
 
     private val _backupBusy = MutableStateFlow(false)
     val backupBusy: StateFlow<Boolean> = _backupBusy
@@ -188,6 +198,9 @@ class SettingsViewModel @Inject constructor(
     val immersiveModeFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.immersiveMode
     val immersiveMode = prefs.immersiveMode
     fun setImmersiveMode(v: Boolean) = prefs.setImmersiveMode(v)
+
+    val settingsEssentialMode: StateFlow<Boolean> = prefs.settingsEssentialMode
+    fun setSettingsEssentialMode(v: Boolean) = prefs.setSettingsEssentialMode(v)
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState
@@ -382,7 +395,20 @@ class SettingsViewModel @Inject constructor(
         toastState(if (uri.isNullOrBlank()) "Dossier externe personnalisé retiré" else "Dossier de sauvegarde externe enregistré")
     }
 
-    suspend fun generateBackupJson(): Result<String> = backupCoordinator.exportJson(writeLocalSnapshot = true)
+    suspend fun generateBackupJson(
+        includeRepos: Boolean = true,
+        includeExtensions: Boolean = true,
+        includeSkipButtons: Boolean = true,
+        includePreferences: Boolean = true,
+        password: String? = null,
+    ): Result<String> = backupCoordinator.exportJson(
+        writeLocalSnapshot = password.isNullOrBlank(),
+        includeRepos = includeRepos,
+        includeExtensions = includeExtensions,
+        includeSkipButtons = includeSkipButtons,
+        includePreferences = includePreferences,
+        password = password,
+    )
 
     fun runAutoLocalBackupNow(silent: Boolean = false) = safeLaunch {
         _backupBusy.value = true
@@ -393,6 +419,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun inspectBackupRaw(raw: String, fromAutoSnapshot: Boolean = false) {
+        if (backupCoordinator.isEncryptedBackup(raw)) {
+            _pendingBackupUnlock.value = PendingBackupUnlock(
+                rawContent = raw,
+                fromAutoSnapshot = fromAutoSnapshot,
+            )
+            return
+        }
         backupCoordinator.inspect(raw)
             .onSuccess { preview ->
                 _pendingBackupImport.value = PendingBackupImport(
@@ -402,7 +435,14 @@ class SettingsViewModel @Inject constructor(
                 )
             }
             .onFailure { err ->
-                toastState("Sauvegarde invalide : ${err.message ?: "format non reconnu"}")
+                if (err is dev.endlesssea.data.backup.BackupPasswordRequiredException) {
+                    _pendingBackupUnlock.value = PendingBackupUnlock(
+                        rawContent = raw,
+                        fromAutoSnapshot = fromAutoSnapshot,
+                    )
+                } else {
+                    toastState("Sauvegarde invalide : ${err.message ?: "format non reconnu"}")
+                }
             }
     }
 
@@ -414,6 +454,36 @@ class SettingsViewModel @Inject constructor(
         _backupBusy.value = false
     }
 
+    fun dismissBackupUnlock() {
+        _pendingBackupUnlock.value = null
+    }
+
+    fun unlockEncryptedBackup(password: String) = safeLaunch {
+        val unlock = _pendingBackupUnlock.value ?: return@safeLaunch
+        val cleanPwd = password.trim()
+        if (cleanPwd.isEmpty()) {
+            _pendingBackupUnlock.value = unlock.copy(error = "Saisissez le mot de passe")
+            return@safeLaunch
+        }
+        _backupBusy.value = true
+        backupCoordinator.inspect(unlock.rawContent, password = cleanPwd)
+            .onSuccess { preview ->
+                _pendingBackupUnlock.value = null
+                _pendingBackupImport.value = PendingBackupImport(
+                    rawContent = unlock.rawContent,
+                    preview = preview,
+                    fromAutoSnapshot = unlock.fromAutoSnapshot,
+                    password = cleanPwd,
+                )
+            }
+            .onFailure { err ->
+                _pendingBackupUnlock.value = unlock.copy(
+                    error = err.message ?: "Mot de passe incorrect",
+                )
+            }
+        _backupBusy.value = false
+    }
+
     fun dismissBackupImport() {
         _pendingBackupImport.value = null
     }
@@ -421,7 +491,7 @@ class SettingsViewModel @Inject constructor(
     fun confirmBackupImport(merge: Boolean) = safeLaunch {
         val pending = _pendingBackupImport.value ?: return@safeLaunch
         _backupBusy.value = true
-        backupCoordinator.restore(pending.rawContent, merge)
+        backupCoordinator.restore(pending.rawContent, merge, password = pending.password)
             .onSuccess { restored ->
                 _pendingBackupImport.value = null
                 val summary = if (restored.sourceLinesOnly > 0) {

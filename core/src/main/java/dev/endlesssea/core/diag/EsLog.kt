@@ -58,6 +58,14 @@ object EsLog {
         _entriesFlow.value = snapshot
     }
 
+    /** Enregistre un avertissement récupérable (extension, parser, matériel). */
+    fun w(category: String, component: String, message: String, details: String = "") =
+        e(category = category, component = component, message = message, details = details, recoverable = true)
+
+    /** Enregistre un événement diagnostic informatif. */
+    fun i(category: String, component: String, message: String, details: String = "") =
+        e(category = category, component = component, message = message, details = details, recoverable = true)
+
     /** Instantané (le plus récent en premier). */
     fun entries(): List<Entry> = synchronized(lock) { entries.toList().asReversed() }
 

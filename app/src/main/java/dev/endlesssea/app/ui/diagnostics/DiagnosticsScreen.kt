@@ -412,7 +412,7 @@ fun DiagnosticsScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("${t("Journal en direct")} (${filteredEntries.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         if (entries.isNotEmpty()) {
-                            IconButton(onClick = { EsLog.clear() }, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = { EsLog.clear() }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Default.DeleteOutline, t("Effacer les logs"), tint = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -471,7 +471,7 @@ fun DiagnosticsScreen(
                                 )
                                 IconButton(
                                     onClick = { copyToClipboard(context, entry.format(), entryCopiedMsg) },
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(Icons.Default.ContentCopy, t("Copier"), Modifier.size(16.dp))
                                 }

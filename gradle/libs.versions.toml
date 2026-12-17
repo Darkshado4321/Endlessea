@@ -3,6 +3,7 @@
 [versions]
 quickjsKt = "1.0.0-alpha13"
 documentfile = "1.0.1"
+libmpv = "0.5.1"
 # --- Toolchain ---
 agp = "8.7.3"
 kotlin = "2.1.0"
@@ -32,7 +33,6 @@ coroutines = "1.9.0"
 serialization = "1.7.3"
 jsoup = "1.18.1"
 desugar = "2.1.4"
-firebase-analytics = "22.1.2"
 
 # --- Tests ---
 junit = "4.13.2"
@@ -59,6 +59,7 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-material3-window-size = { module = "androidx.compose.material3:material3-window-size-class" }
 compose-material-icons-core = { module = "androidx.compose.material:material-icons-core" }
 compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 
@@ -103,8 +104,8 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 # Desugaring (java.time on API 26+)
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 
-# Analytics (privacy-first, opt-in only)
-firebase-analytics = { module = "com.google.firebase:firebase-analytics", version.ref = "firebase-analytics" }
+# Native video & ASS subtitle rendering (libmpv + libass + FFmpeg)
+dev-jdtech-libmpv = { module = "dev.jdtech.mpv:libmpv", version.ref = "libmpv" }
 
 # Tests
 test-junit = { module = "junit:junit", version.ref = "junit" }

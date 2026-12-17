@@ -47,11 +47,12 @@ object TrackerOAuthCoordinator {
         "$REDIRECT_BASE/${serviceId.lowercase(Locale.ROOT)}"
 
     fun savePending(context: Context, pending: PendingTrackerOAuth) {
+        val vault = dev.endlesssea.app.security.SecureTokenVault(context)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString("service", pending.service.uppercase(Locale.ROOT))
             .putString("client_id", pending.clientId)
-            .putString("client_secret", pending.clientSecret)
-            .putString("code_verifier", pending.codeVerifier)
+            .putString("client_secret", vault.encrypt(pending.clientSecret).orEmpty())
+            .putString("code_verifier", vault.encrypt(pending.codeVerifier).orEmpty())
             .putString("redirect_uri", pending.redirectUri)
             .putLong("created_at", pending.createdAtMs)
             .apply()
@@ -65,11 +66,12 @@ object TrackerOAuthCoordinator {
             clearPending(context)
             return null
         }
+        val vault = dev.endlesssea.app.security.SecureTokenVault(context)
         return PendingTrackerOAuth(
             service = service,
             clientId = prefs.getString("client_id", "").orEmpty(),
-            clientSecret = prefs.getString("client_secret", "").orEmpty(),
-            codeVerifier = prefs.getString("code_verifier", "").orEmpty(),
+            clientSecret = vault.decrypt(prefs.getString("client_secret", "").orEmpty()).orEmpty(),
+            codeVerifier = vault.decrypt(prefs.getString("code_verifier", "").orEmpty()).orEmpty(),
             redirectUri = prefs.getString("redirect_uri", "").orEmpty(),
             createdAtMs = created,
         )

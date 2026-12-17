@@ -10,6 +10,8 @@ const val MAX_USER_PLAYBACK_SPEED = 3.0f
 val USER_PLAYBACK_SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
 const val MIN_MANUAL_SUB_SYNC_MS = -5_000L
 const val MAX_MANUAL_SUB_SYNC_MS = 5_000L
+const val MIN_MANUAL_AUDIO_SYNC_MS = -5_000L
+const val MAX_MANUAL_AUDIO_SYNC_MS = 5_000L
 const val DEFAULT_ABR_LOCKED_MAX_BITRATE = 4_000_000
 
 fun clampUserPlaybackSpeed(speed: Float): Float =
@@ -17,6 +19,9 @@ fun clampUserPlaybackSpeed(speed: Float): Float =
 
 fun clampManualSubtitleSyncMs(ms: Long): Long =
     ms.coerceIn(MIN_MANUAL_SUB_SYNC_MS, MAX_MANUAL_SUB_SYNC_MS)
+
+fun clampManualAudioSyncMs(ms: Long): Long =
+    ms.coerceIn(MIN_MANUAL_AUDIO_SYNC_MS, MAX_MANUAL_AUDIO_SYNC_MS)
 
 fun resolveAbrMaxVideoBitrate(
     adaptiveEnabled: Boolean,
@@ -52,7 +57,12 @@ interface PlayerEngine {
     fun release()
 }
 
-data class AudioTrackInfo(val id: String, val label: String, val language: String?)
+data class AudioTrackInfo(
+    val id: String,
+    val label: String,
+    val language: String?,
+    val selected: Boolean = false,
+)
 
 /** §stats — surimpression technique demandée par la conv. 1 (FPS, débit, résolution). */
 data class PlayerStats(

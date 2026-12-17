@@ -1,8 +1,10 @@
 package dev.endlesssea.app.downloads
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -17,6 +19,8 @@ import dev.endlesssea.core.net.HttpClients
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -45,6 +49,7 @@ object HeadlessStreamSniffer {
     private const val SNIFF_TIMEOUT_MS = 14_000L
     private const val HLS_UPGRADE_GRACE_MS = 450L
     private const val MAX_NESTED_IFRAME_HOPS = 2
+    private val webViewSemaphore = Semaphore(permits = 1)
 
     private val blockedAdHosts = setOf(
         "doubleclick.net",
@@ -99,6 +104,18 @@ object HeadlessStreamSniffer {
         timeoutMs: Long = SNIFF_TIMEOUT_MS,
     ): SniffedStream? {
         if (!isHttpUrl(pageUrl)) return null
+        return webViewSemaphore.withPermit {
+            sniffSingleInstance(context, pageUrl, initialHeaders, timeoutMs)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun sniffSingleInstance(
+        context: Context,
+        pageUrl: String,
+        initialHeaders: Map<String, String>,
+        timeoutMs: Long,
+    ): SniffedStream? {
 
         val deferred = CompletableDeferred<SniffedStream?>()
         var webView: WebView? = null
@@ -149,6 +166,8 @@ object HeadlessStreamSniffer {
             withContext(Dispatchers.Main) {
                 val view = WebView(context.applicationContext)
                 webView = view
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val isLowRamOrLegacy = (am?.isLowRamDevice == true) || Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1
                 val settings: WebSettings = view.settings
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
@@ -157,6 +176,9 @@ object HeadlessStreamSniffer {
                 settings.blockNetworkImage = true
                 settings.setSupportMultipleWindows(false)
                 settings.javaScriptCanOpenWindowsAutomatically = false
+                @Suppress("DEPRECATION")
+                settings.setGeolocationEnabled(false)
+                settings.cacheMode = if (isLowRamOrLegacy) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
                 val customUa = initialHeaders.entries
@@ -273,7 +295,11 @@ object HeadlessStreamSniffer {
 
                 view.loadUrl(pageUrl, initialHeaders)
             }
-            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: chooseBestStream(captured.toList())
+            val resolved = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: chooseBestStream(captured.toList())
+            if (resolved == null) {
+                EsLog.w("Sniffer", "HeadlessStreamSniffer", "Aucun flux détecté (timeout ou embed vide)", pageUrl.substringBefore('?'))
+            }
+            resolved
         } catch (t: Throwable) {
             EsLog.e("Sniffer", "HeadlessStreamSniffer", "Sniffing échoué", t.javaClass.simpleName, recoverable = true)
             chooseBestStream(captured.toList())
@@ -282,9 +308,12 @@ object HeadlessStreamSniffer {
                 scheduledRunnables.forEach { mainHandler.removeCallbacks(it) }
                 runCatching {
                     webView?.stopLoading()
+                    webView?.loadUrl("about:blank")
                     webView?.clearHistory()
+                    webView?.clearCache(true)
                     webView?.removeAllViews()
                     webView?.destroy()
+                    webView = null
                 }
             }
         }

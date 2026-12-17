@@ -237,7 +237,7 @@ internal fun DetailsInfoTabContent(
                     state.resumeHasProgress && !state.resumeLabel.isNullOrBlank() ->
                         "${t("Continuer")} : ${state.resumeLabel}"
                     state.episodes.isNotEmpty() ->
-                        "${t("Commencer")} : ${t("épisode")} 1"
+                        "${t("Prêt à regarder")} · ${totalEpisodes} ${t("épisodes")}"
                     else -> t("Aucun épisode prêt")
                 }
                 Text(
@@ -248,24 +248,6 @@ internal fun DetailsInfoTabContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val playEnabled = state.episodes.isNotEmpty() || state.deviceFiles.isNotEmpty()
-                Surface(
-                    onClick = onPlayMain,
-                    enabled = playEnabled,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (playEnabled) DetailsGlassPalette.SkyAccent else Color.White.copy(alpha = 0.14f),
-                    contentColor = Color(0xFF071E2C),
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("details_play_button"),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(playButtonLabel(state), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
             }
         }
 
@@ -305,13 +287,6 @@ internal fun DetailsInfoTabContent(
                         if (!studios.isNullOrBlank()) {
                             Text(studios, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = t("Favori"),
-                            tint = if (state.favorite) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.MutedText,
-                        )
                     }
                 }
                 if (formatKnown || episodesKnown) {
@@ -429,35 +404,10 @@ internal fun DetailsInfoTabContent(
             }
         }
 
-        // 6. Extras card (matches screenshot 3 inner icon cards with chevron)
-        val trailer = details?.trailerUrl ?: extras.trailerUrl
         FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Text(t("Extras"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(t("Gestion de la fiche"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!trailer.isNullOrBlank()) {
-                    ExtraNavTile(
-                        icon = Icons.Filled.Movie,
-                        title = t("Bande-annonce"),
-                        subtitle = t("Lire dans l'application"),
-                        onClick = { onOpenTrailer(trailer) },
-                    )
-                } else if (extras.loading) {
-                    // La bande-annonce arrive souvent apres le reste : on montre
-                    // l'attente au lieu de laisser croire qu'il n'y en a pas.
-                    ShimmerBlock(Modifier.fillMaxWidth().height(58.dp), cornerRadius = 14.dp)
-                }
-                val hasThemes = extras.openings.isNotEmpty() || extras.endings.isNotEmpty()
-                if (hasThemes) {
-                    ExtraNavTile(
-                        icon = Icons.Filled.MusicNote,
-                        title = t("Openings & Endings"),
-                        subtitle = "${extras.openings.size} OP · ${extras.endings.size} ED",
-                        onClick = onOpenExtras,
-                    )
-                } else if (extras.loading) {
-                    ShimmerBlock(Modifier.fillMaxWidth().height(58.dp), cornerRadius = 14.dp)
-                }
                 ExtraNavTile(
                     icon = Icons.Filled.Bookmark,
                     title = t("Suivi & Tracker"),

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Endless Sea</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_channel_desc">Background download progress</string>
+
+    <!-- Navigation & Core Tabs -->
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_favorites">Favorites</string>
+    <string name="nav_for_you">For You</string>
+    <string name="nav_agenda">Schedule</string>
+    <string name="nav_statistics">Statistics</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_search">Search</string>
+
+    <!-- Player & Sync -->
+    <string name="player_audio_tracks">Audio tracks</string>
+    <string name="player_boost_eq">Boost &amp; Equalizer</string>
+    <string name="player_sync_audio">Audio sync</string>
+    <string name="player_sync_subtitles">Subtitle sync</string>
+    <string name="player_crop_fit">Fit</string>
+    <string name="player_crop_zoom">Crop</string>
+
+    <!-- Downloads -->
+    <string name="downloads_pause_all">Pause all</string>
+    <string name="downloads_resume_all">Resume all</string>
+    <string name="downloads_retry_failed">Retry failed</string>
+    <string name="downloads_alt_server">Alternative server</string>
+    <string name="downloads_pick_folder">SD / SAF folder</string>
+    <string name="downloads_clean_temp">Clean temp</string>
+    <string name="downloads_options_filters">Options &amp; Filters</string>
+
+    <!-- Settings Essential / Advanced -->
+    <string name="settings_mode_essential">Essential</string>
+    <string name="settings_mode_advanced">Advanced</string>
+    <string name="settings_door_playback">Playback &amp; Subtitles</string>
+    <string name="settings_door_downloads">Downloads</string>
+    <string name="settings_door_look">Appearance</string>
+    <string name="settings_door_extensions_tracking">Extensions &amp; Tracking</string>
+    <string name="settings_door_data_about">Data &amp; About</string>
+
+    <!-- Extensions & Modules -->
+    <string name="ext_manifest_invalid">Invalid extension manifest</string>
+    <string name="ext_missing_function">Missing extension function</string>
+    <string name="iptv_epg_guide">TV Guide (EPG)</string>
+    <string name="iptv_xtream_login">Xtream Codes Login</string>
+</resources>

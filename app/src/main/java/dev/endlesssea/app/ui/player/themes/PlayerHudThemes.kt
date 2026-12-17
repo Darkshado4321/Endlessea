@@ -106,8 +106,8 @@ fun HudSurfaceContainer(
     val scrim = if (top) {
         Brush.verticalGradient(
             listOf(
-                Color.Black.copy(alpha = 0.78f * a),
-                Color.Black.copy(alpha = 0.34f * a),
+                Color.Black.copy(alpha = 0.56f * a),
+                Color.Black.copy(alpha = 0.18f * a),
                 Color.Transparent,
             ),
         )
@@ -115,8 +115,8 @@ fun HudSurfaceContainer(
         Brush.verticalGradient(
             listOf(
                 Color.Transparent,
-                Color.Black.copy(alpha = 0.40f * a),
-                Color.Black.copy(alpha = 0.86f * a),
+                Color.Black.copy(alpha = 0.22f * a),
+                Color.Black.copy(alpha = 0.66f * a),
             ),
         )
     }

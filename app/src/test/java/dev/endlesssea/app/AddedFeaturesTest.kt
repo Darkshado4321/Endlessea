@@ -60,20 +60,26 @@ class AddedFeaturesTest {
     }
 
     @Test
-    fun iptvIgnoresUdpAndKeepsHttp() {
-        val parsed = IptvPlaylist.parse(
-            """
-            #EXTM3U
-            #EXTINF:-1 group-title="News",Une
+    fun iptvSupportsHttpUdpRtpRtspAndMetadata() {
+        val raw = """
+            #EXTM3U url-tvg="https://example.com/epg.xml"
+            #EXTINF:-1 group-title="News" tvg-id="ch1.fr" tvg-logo="https://example.com/ch1.png",Une
             https://example.com/une.m3u8
             #EXTINF:-1,Deux
             udp://239.0.0.1:1234
-            http://example.com/deux.ts
-            """.trimIndent(),
-        )
-        assertThat(parsed.map { it.name }).containsExactly("Une", "Deux").inOrder()
+            #EXTINF:-1,IgnoreFtp
+            ftp://example.com/skip.ts
+            #EXTINF:-1,Trois
+            rtsp://example.com/live
+        """.trimIndent()
+        val parsed = IptvPlaylist.parse(raw)
+        assertThat(parsed.map { it.name }).containsExactly("Une", "Deux", "Trois").inOrder()
         assertThat(parsed[0].group).isEqualTo("News")
-        assertThat(IptvPlaylist.playable("rtp://example")).isFalse()
+        assertThat(parsed[0].tvgId).isEqualTo("ch1.fr")
+        assertThat(parsed[0].logoUrl).isEqualTo("https://example.com/ch1.png")
+        assertThat(IptvPlaylist.extractEpgUrl(raw)).isEqualTo("https://example.com/epg.xml")
+        assertThat(IptvPlaylist.playable("rtp://239.0.0.2:5000")).isTrue()
+        assertThat(IptvPlaylist.playable("ftp://example.com/skip.ts")).isFalse()
     }
 
     @Test

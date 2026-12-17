@@ -13,15 +13,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +47,16 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 /**
- * Dedicated Media3 Audio Boost (LoudnessEnhancer) & 7-Band Equalizer Settings Dialog.
+ * Audio Tracks vs Boost & Equalizer Settings Dialog cleanly separated into two Material 3 tabs:
+ *  - Tab 0: "Pistes audio" (active selected state chip + checkmark badge per track + quick sync)
+ *  - Tab 1: "Boost & Égaliseur" (LoudnessEnhancer + 7-Band EQ + DRC + Spatializer + Pitch correction)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerAudioEqualizerDialog(
     viewModel: PlayerViewModel,
     onOpenFullAudioSheet: () -> Unit,
+    initialTab: Int = 1,
     onDismiss: () -> Unit,
 ) {
     val extra = viewModel.extra
@@ -66,6 +69,9 @@ internal fun PlayerAudioEqualizerDialog(
     val spatialOn by extra.audioSpatialEnabled.collectAsState()
     val pitchCorr by extra.audioPitchCorrection.collectAsState()
     val audioConfig by viewModel.audioProcessingConfig.collectAsState()
+    val audioDelayMs by viewModel.audioDelayMs.collectAsState()
+
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
 
     val bandsToShow = if (eqPresetId == EqPreset.CUSTOM.id) {
         customBands
@@ -95,7 +101,7 @@ internal fun PlayerAudioEqualizerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
@@ -114,7 +120,7 @@ internal fun PlayerAudioEqualizerDialog(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "Audio Boost & Égaliseur",
+                            text = "Audio",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -124,6 +130,7 @@ internal fun PlayerAudioEqualizerDialog(
                             text = buildString {
                                 append("Boost $boostPercent %")
                                 if (eqEnabled) append(" · EQ ${EqPreset.of(eqPresetId).label}")
+                                if (audioDelayMs != 0L) append(" · Décalage ${if (audioDelayMs > 0) "+" else ""}$audioDelayMs ms")
                                 if (drcOn) append(" · DRC")
                                 if (spatialOn) append(" · 3D")
                             },
@@ -157,7 +164,27 @@ internal fun PlayerAudioEqualizerDialog(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                // Clean two-tab switcher: Pistes audio vs Boost & Égaliseur
+                PrimaryTabRow(selectedTabIndex = selectedTab) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = {
+                            Text(
+                                if (audioTracks.isNotEmpty()) "Pistes audio (${audioTracks.size})" else "Pistes audio",
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        modifier = Modifier.testTag("player_audio_tab_tracks"),
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("Boost & Égaliseur", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag("player_audio_tab_eq"),
+                    )
+                }
 
                 // Scrollable Body
                 Column(
@@ -167,264 +194,381 @@ internal fun PlayerAudioEqualizerDialog(
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 1. Audio Tracks if multiple/present
-                    if (audioTracks.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionLabel("Piste audio (${audioTracks.size})")
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    if (selectedTab == 0) {
+                        if (audioTracks.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
+                                Text(
+                                    text = "Aucune piste audio alternative détectée pour ce flux.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 audioTracks.forEach { track ->
                                     val label = listOfNotNull(
                                         track.label.ifBlank { null },
-                                        track.language,
+                                        track.language?.uppercase(),
                                     ).joinToString(" · ").ifBlank { track.id }
-                                    FilledTonalButton(
+                                    Surface(
                                         onClick = { viewModel.engine.selectAudio(track.id) },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (track.selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (track.selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                            },
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 52.dp)
+                                            .testTag("player_audio_track_${track.id}"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(label, maxLines = 1, softWrap = false)
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = null,
+                                                tint = if (track.selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = if (track.selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (track.selected) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                track.language?.takeIf { it.isNotBlank() }?.let { lang ->
+                                                    Text(
+                                                        text = "Langue : ${lang.uppercase()}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (track.selected) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                            if (track.selected) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                ) {
+                                                    Row(
+                                                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.CheckCircle,
+                                                            contentDescription = "Active",
+                                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                        Text(
+                                                            text = "Active",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // 2. LoudnessEnhancer Boost Card
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            1.dp,
-                            if (boostPercent > 100) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            },
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        // Quick live audio delay summary inside Tracks tab
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            Column(
+                                Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column {
-                                    Text(
-                                        text = "Amplification audio",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "LoudnessEnhancer Media3 (+0.0 à +6.0 dB)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (boostPercent > 100) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Text("Décalage audio en direct", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "$boostPercent % (+%.1f dB)".format(gainDb),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "${if (audioDelayMs > 0) "+" else ""}$audioDelayMs ms",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (boostPercent > 100) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
-                            }
-                            Slider(
-                                value = boostPercent.toFloat(),
-                                onValueChange = { viewModel.setAudioBoost(it.roundToInt()) },
-                                valueRange = 100f..200f,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("player_audio_boost_slider"),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf(100, 125, 150, 175, 200).forEach { pct ->
-                                    FilterChip(
-                                        selected = boostPercent == pct,
-                                        onClick = { viewModel.setAudioBoost(pct) },
-                                        label = { Text("$pct%", maxLines = 1, softWrap = false) },
-                                        modifier = Modifier.testTag("player_boost_chip_$pct"),
-                                    )
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    FilledTonalButton(onClick = { viewModel.shiftAudioDelay(-500L) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("−500 ms") }
+                                    FilledTonalButton(onClick = { viewModel.shiftAudioDelay(-100L) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("−100 ms") }
+                                    TextButton(onClick = viewModel::resetAudioDelay, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("0 ms") }
+                                    FilledTonalButton(onClick = { viewModel.shiftAudioDelay(100L) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("+100 ms") }
+                                    FilledTonalButton(onClick = { viewModel.shiftAudioDelay(500L) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("+500 ms") }
                                 }
                             }
                         }
-                    }
+                    } else {
+                        // Tab 1: LoudnessEnhancer Boost Card
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (boostPercent > 100) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Amplification audio",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "LoudnessEnhancer Media3 (+0.0 à +6.0 dB)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (boostPercent > 100) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                    ) {
+                                        Text(
+                                            text = "$boostPercent % (+%.1f dB)".format(gainDb),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (boostPercent > 100) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                                Slider(
+                                    value = boostPercent.toFloat(),
+                                    onValueChange = { viewModel.setAudioBoost(it.roundToInt()) },
+                                    valueRange = 100f..200f,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("player_audio_boost_slider"),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(100, 125, 150, 175, 200).forEach { pct ->
+                                        FilterChip(
+                                            selected = boostPercent == pct,
+                                            onClick = { viewModel.setAudioBoost(pct) },
+                                            label = { Text("$pct%", maxLines = 1, softWrap = false) },
+                                            modifier = Modifier.testTag("player_boost_chip_$pct"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
-                    // 3. 7-Band Equalizer Console
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            1.dp,
-                            if (eqEnabled) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        // 7-Band Equalizer Console
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (eqEnabled) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                },
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Equalizer,
+                                        contentDescription = null,
+                                        tint = if (eqEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Égaliseur 7 bandes",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = if (eqEnabled) "Profil : ${EqPreset.of(eqPresetId).label}" else "Désactivé (Direct)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = eqEnabled,
+                                        onCheckedChange = extra::setEqEnabled,
+                                        modifier = Modifier.testTag("player_eq_toggle"),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    EqPreset.entries.forEach { preset ->
+                                        FilterChip(
+                                            selected = eqPresetId == preset.id,
+                                            enabled = eqEnabled,
+                                            onClick = { extra.setEqPreset(preset.id) },
+                                            label = { Text(preset.label, maxLines = 1, softWrap = false) },
+                                            modifier = Modifier.testTag("player_eq_preset_${preset.id}"),
+                                        )
+                                    }
+                                }
+
+                                EqFrequencyCurvePreview(
+                                    bandsDb = if (eqEnabled) resolvedBands else List(7) { 0f },
+                                    enabled = eqEnabled,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(74.dp),
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    EqPreset.BAND_LABELS.forEachIndexed { idx, freqLabel ->
+                                        val db = bandsToShow.getOrElse(idx) { 0f }
+                                        EqVerticalBandFader(
+                                            freqLabel = freqLabel,
+                                            db = db,
+                                            enabled = eqEnabled,
+                                            onDbChange = { nextDb ->
+                                                if (!eqEnabled) extra.setEqEnabled(true)
+                                                extra.setEqCustomBand(idx, nextDb)
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Audio Processing Options
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                ToggleRow(
+                                    title = "Compression dynamique (DRC)",
+                                    subtitle = "Équilibre les dialogues et limite les pics sonores",
+                                    checked = drcOn,
+                                    onChange = extra::setAudioDrcEnabled,
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                ToggleRow(
+                                    title = "Spatialisation (Virtualizer)",
+                                    subtitle = "Élargit la scène stéréo au casque",
+                                    checked = spatialOn,
+                                    onChange = extra::setAudioSpatialEnabled,
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                ToggleRow(
+                                    title = "Correction du pitch",
+                                    subtitle = "Préserve la justesse des voix hors 1,0×",
+                                    checked = pitchCorr,
+                                    onChange = extra::setAudioPitchCorrection,
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenFullAudioSheet()
                             },
-                        ),
-                    ) {
-                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .defaultMinSize(minHeight = 48.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Equalizer,
-                                    contentDescription = null,
-                                    tint = if (eqEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Égaliseur 7 bandes",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = if (eqEnabled) "Profil : ${EqPreset.of(eqPresetId).label}" else "Désactivé (Direct)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = eqEnabled,
-                                    onCheckedChange = extra::setEqEnabled,
-                                    modifier = Modifier.testTag("player_eq_toggle"),
-                                )
-                            }
-
-                            // Presets strip
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                EqPreset.entries.forEach { preset ->
-                                    FilterChip(
-                                        selected = eqPresetId == preset.id,
-                                        enabled = eqEnabled,
-                                        onClick = { extra.setEqPreset(preset.id) },
-                                        label = { Text(preset.label, maxLines = 1, softWrap = false) },
-                                        modifier = Modifier.testTag("player_eq_preset_${preset.id}"),
-                                    )
-                                }
-                            }
-
-                            // Live Frequency Response Curve
-                            EqFrequencyCurvePreview(
-                                bandsDb = if (eqEnabled) resolvedBands else List(7) { 0f },
-                                enabled = eqEnabled,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(74.dp),
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
-
-                            // 7 Vertical Faders
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                EqPreset.BAND_LABELS.forEachIndexed { idx, freqLabel ->
-                                    val db = bandsToShow.getOrElse(idx) { 0f }
-                                    EqVerticalBandFader(
-                                        freqLabel = freqLabel,
-                                        db = db,
-                                        enabled = eqEnabled,
-                                        onDbChange = { nextDb ->
-                                            if (!eqEnabled) extra.setEqEnabled(true)
-                                            extra.setEqCustomBand(idx, nextDb)
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text("Tone Pad 2D, AutoEq & Paroles")
                         }
-                    }
-
-                    // 4. Audio Processing Options
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                            ToggleRow(
-                                title = "Compression dynamique (DRC)",
-                                subtitle = "Équilibre les dialogues et limite les pics sonores",
-                                checked = drcOn,
-                                onChange = extra::setAudioDrcEnabled,
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            ToggleRow(
-                                title = "Spatialisation (Virtualizer)",
-                                subtitle = "Élargit la scène stéréo au casque",
-                                checked = spatialOn,
-                                onChange = extra::setAudioSpatialEnabled,
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            ToggleRow(
-                                title = "Correction du pitch",
-                                subtitle = "Préserve la justesse des voix hors 1,0×",
-                                checked = pitchCorr,
-                                onChange = extra::setAudioPitchCorrection,
-                            )
-                        }
-                    }
-
-                    // Secondary link to TonePad 2D, AutoEq & LRCLIB Lyrics
-                    FilledTonalButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenFullAudioSheet()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Tone Pad 2D, AutoEq & Paroles")
                     }
                 }
             }
@@ -450,7 +594,6 @@ private fun EqFrequencyCurvePreview(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val midY = size.height / 2f
-            // Grid lines (-15, 0, +15 dB)
             drawLine(gridColor, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
             drawLine(gridColor.copy(alpha = 0.32f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.2.dp.toPx())
             drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())

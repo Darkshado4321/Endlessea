@@ -57,6 +57,7 @@ internal fun RepositoriesSettingsContent(
     viewModel: SettingsViewModel,
     state: SettingsUiState,
     onOpenExtensions: () -> Unit,
+    onOpenTrackers: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
@@ -89,6 +90,16 @@ internal fun RepositoriesSettingsContent(
                     Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(t("Ouvrir le navigateur d'extensions (.esx)"))
+                }
+                OutlinedButton(
+                    onClick = onOpenTrackers,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_open_trackers_btn"),
+                ) {
+                    Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(t("Ouvrir Comptes & suivi (Trackers)"))
                 }
             }
         }

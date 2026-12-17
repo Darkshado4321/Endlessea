@@ -8,8 +8,10 @@ package dev.endlesssea.app.ui.player.themes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -237,6 +241,26 @@ object CinemaTheme : PlayerTheme {
                         }
                         if ("battery_saver" !in hidden && state.batterySaverActive) {
                             ToolbarIcon(Icons.Default.BatterySaver, "Économie d'énergie", actions.onToggleBatterySaver, tint = Color(0xFF4ADE80))
+                        }
+                        if ("sync_bar" !in hidden) {
+                            val syncOffsetActive = state.audioDelayMs != 0L || state.subtitleDelayMs != 0L || state.syncBarVisible
+                            ToolbarIcon(
+                                Icons.Default.Sync,
+                                "Synchro live Audio / Sous-titres",
+                                actions.onToggleSyncBar,
+                                tint = if (syncOffsetActive) accentColor else Color.White,
+                                tag = "player_sync_bar_btn",
+                            )
+                        }
+                        if ("quick_fit" !in hidden) {
+                            val isCropped = state.zoomMode == 1
+                            ToolbarIcon(
+                                if (isCropped) Icons.Default.FitScreen else Icons.Default.Crop,
+                                if (isCropped) "Ajuster l'image" else "Recadrer plein écran",
+                                actions.onToggleQuickFitCrop,
+                                tint = if (isCropped) accentColor else Color.White,
+                                tag = "player_quick_fit_crop_btn",
+                            )
                         }
                         if ("lock" !in hidden) {
                             ToolbarIcon(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock, tag = "player_lock_btn")
@@ -847,6 +871,15 @@ object CinemaTheme : PlayerTheme {
     }
 
     @Composable
+    private fun Modifier.playerFocusRing(accentColor: Color, shape: Shape): Modifier {
+        var focused by remember { mutableStateOf(false) }
+        return this
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .then(if (focused) Modifier.border(2.dp, accentColor, shape) else Modifier)
+    }
+
+    @Composable
     private fun PillIconButton(
         icon: ImageVector,
         description: String,
@@ -855,12 +888,17 @@ object CinemaTheme : PlayerTheme {
         size: Int = 48,
         tag: String = "",
     ) {
+        val accent = liveAccent()
+        val shape = RoundedCornerShape(16.dp)
         Surface(
             onClick = action,
-            shape = RoundedCornerShape(16.dp),
+            shape = shape,
             color = PlayerGlassBg,
             border = BorderStroke(1.dp, PlayerGlassBorder),
-            modifier = Modifier.size(size.coerceAtLeast(48).dp).then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+            modifier = Modifier
+                .size(size.coerceAtLeast(48).dp)
+                .playerFocusRing(accent, shape)
+                .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, description, tint = tint, modifier = Modifier.size(22.dp))
@@ -877,12 +915,17 @@ object CinemaTheme : PlayerTheme {
         tint: Color = Color.White,
         tag: String = "",
     ) {
+        val accent = liveAccent()
         Surface(
             onClick = action,
             enabled = enabled,
             shape = CircleShape,
             color = Color.Transparent,
-            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+            modifier = Modifier
+                .size(48.dp)
+                .minimumInteractiveComponentSize()
+                .playerFocusRing(accent, CircleShape)
+                .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

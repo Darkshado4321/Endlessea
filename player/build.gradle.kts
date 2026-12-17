@@ -38,6 +38,7 @@ dependencies {
     api(project(":extensions-api"))
     implementation(project(":core"))
     implementation(libs.bundles.media3)
+    implementation(libs.dev.jdtech.libmpv)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.squareup.okhttp)
 

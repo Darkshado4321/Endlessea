@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -31,11 +32,15 @@ class TrackerRepository @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
 
+    private val tokenVault by lazy { dev.endlesssea.app.security.SecureTokenVault(context) }
+
     private val services: List<TrackerService> = TrackerRegistry.all(http, context)
 
     val defaultService get() = prefs.defaultTrackerService
 
-    val accounts: Flow<List<TrackerAccountEntity>> = dao.observeAccounts()
+    val accounts: Flow<List<TrackerAccountEntity>> = dao.observeAccounts().map { list ->
+        list.map { tokenVault.decryptAccount(it) }
+    }
     val links: Flow<List<TrackerLinkEntity>> = dao.observeLinks()
 
     private fun service(id: String): TrackerService? = services.firstOrNull { it.id == id }
@@ -104,20 +109,22 @@ class TrackerRepository @Inject constructor(
             TrackerRegistry.log("connect", "$id : $msg")
             return@withContext Result.failure(e)
         }
-        dao.upsertAccount(entity.copy(userName = name, expiresAt = expiresAt, lastError = null))
+        val finalEntity = entity.copy(userName = name, expiresAt = expiresAt, lastError = null)
+        dao.upsertAccount(tokenVault.encryptAccount(finalEntity))
         Result.success(name)
     }
 
     /** Vérifie un compte connecté et rafraîchit le jeton MAL/Simkl si nécessaire. */
     suspend fun verifyAccount(id: String): Result<String> = withContext(Dispatchers.IO) {
         val svc = service(id) ?: return@withContext Result.failure(TrackerError("Service inconnu"))
-        val account = dao.account(id) ?: return@withContext Result.failure(TrackerError("Compte non connecté"))
+        val rawAccount = dao.account(id) ?: return@withContext Result.failure(TrackerError("Compte non connecté"))
+        val account = decryptAndMigrateAccount(rawAccount)
         try {
             val name = withFreshAccount(account) { fresh ->
                 svc.whoAmI(fresh) ?: throw TrackerError("Profil illisible")
             }
-            val latest = dao.account(id) ?: account
-            dao.upsertAccount(latest.copy(userName = name, lastError = null))
+            val latest = dao.account(id)?.let { tokenVault.decryptAccount(it) } ?: account
+            dao.upsertAccount(tokenVault.encryptAccount(latest.copy(userName = name, lastError = null)))
             Result.success(name)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -271,11 +278,20 @@ class TrackerRepository @Inject constructor(
         dao.setEnabled(id, enabled)
     }
 
-    suspend fun account(id: String): TrackerAccountEntity? = withContext(Dispatchers.IO) { dao.account(id) }
+    suspend fun account(id: String): TrackerAccountEntity? = withContext(Dispatchers.IO) {
+        dao.account(id)?.let { decryptAndMigrateAccount(it) }
+    }
 
     /** Compte connecté ET actif (un compte désactivé n'envoie rien). */
     private suspend fun activeAccount(id: String): TrackerAccountEntity? =
-        dao.account(id)?.takeIf { it.enabled && it.userName.isNotBlank() }
+        dao.account(id)?.takeIf { it.enabled && it.userName.isNotBlank() }?.let { decryptAndMigrateAccount(it) }
+
+    private suspend fun decryptAndMigrateAccount(entity: TrackerAccountEntity): TrackerAccountEntity {
+        if (tokenVault.hasPlaintextSecrets(entity)) {
+            runCatching { dao.upsertAccount(tokenVault.encryptAccount(entity)) }
+        }
+        return tokenVault.decryptAccount(entity)
+    }
 
     suspend fun beginSimklPin(clientId: String): SimklPin =
         (service("SIMKL") as? SimklService)?.beginPin(clientId)
@@ -287,21 +303,36 @@ class TrackerRepository @Inject constructor(
     private suspend fun renewSimkl(account: TrackerAccountEntity): TrackerAccountEntity? {
         val simkl = service("SIMKL") as? SimklService ?: return null
         val token = simkl.refresh(account) ?: return null
-        dao.updateTokens("SIMKL", token.accessToken, token.refreshToken, token.expiresAt)
+        dao.updateTokens(
+            "SIMKL",
+            tokenVault.encrypt(token.accessToken) ?: token.accessToken,
+            tokenVault.encrypt(token.refreshToken),
+            token.expiresAt,
+        )
         return account.copy(accessToken = token.accessToken, refreshToken = token.refreshToken, expiresAt = token.expiresAt)
     }
 
     private suspend fun renewMal(account: TrackerAccountEntity): TrackerAccountEntity? {
         val mal = service("MAL") as? MalService ?: return null
         val token = mal.refresh(account) ?: return null
-        dao.updateTokens("MAL", token.accessToken, token.refreshToken, token.expiresAt)
+        dao.updateTokens(
+            "MAL",
+            tokenVault.encrypt(token.accessToken) ?: token.accessToken,
+            tokenVault.encrypt(token.refreshToken),
+            token.expiresAt,
+        )
         return account.copy(accessToken = token.accessToken, refreshToken = token.refreshToken, expiresAt = token.expiresAt)
     }
 
     private suspend fun renewKitsu(account: TrackerAccountEntity): TrackerAccountEntity? {
         val kitsu = service("KITSU") as? KitsuService ?: return null
         val token = kitsu.refresh(account) ?: return null
-        dao.updateTokens("KITSU", token.accessToken, token.refreshToken, token.expiresAt)
+        dao.updateTokens(
+            "KITSU",
+            tokenVault.encrypt(token.accessToken) ?: token.accessToken,
+            tokenVault.encrypt(token.refreshToken),
+            token.expiresAt,
+        )
         return account.copy(accessToken = token.accessToken, refreshToken = token.refreshToken, expiresAt = token.expiresAt)
     }
 
@@ -637,7 +668,7 @@ class TrackerRepository @Inject constructor(
 
     /** §tracker-choose : récupère tous les services activés pour permettre à l'utilisateur de choisir. */
     suspend fun getEnabledServices(): List<TrackerAccountEntity> = withContext(Dispatchers.IO) {
-        dao.observeAccounts().first().filter { it.enabled && it.userName.isNotBlank() }
+        dao.observeAccounts().first().filter { it.enabled && it.userName.isNotBlank() }.map { tokenVault.decryptAccount(it) }
     }
 
     /** §tracker-choose : définit le service par défaut pour le tracking automatique. */

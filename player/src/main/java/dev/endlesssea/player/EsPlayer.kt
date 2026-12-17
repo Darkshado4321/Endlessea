@@ -82,10 +82,24 @@ class EsPlayer(
     }
 
     private val bandwidthMeter = DefaultBandwidthMeter.Builder(appContext).build()
+    private val audioDelayProcessor = AudioDelayProcessor()
+    val libMpvBridge = LibMpvPlayerBridge(appContext)
 
     val player: ExoPlayer = ExoPlayer.Builder(
         appContext,
-        androidx.media3.exoplayer.DefaultRenderersFactory(appContext)
+        object : androidx.media3.exoplayer.DefaultRenderersFactory(appContext) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink {
+                return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(audioDelayProcessor))
+                    .build()
+            }
+        }
             .setMediaCodecSelector(dynamicCodecSelector)
             .setEnableDecoderFallback(true),
     )
@@ -139,6 +153,14 @@ class EsPlayer(
     /** §sous-titres : décalage courant (ms) de la piste externe active. */
     private val _subtitleDelayMs = MutableStateFlow(0L)
     val subtitleDelayMs: StateFlow<Long> = _subtitleDelayMs
+
+    /** §audio : décalage live (ms) appliqué via AudioDelayProcessor. */
+    private val _audioDelayMs = MutableStateFlow(0L)
+    val audioDelayMs: StateFlow<Long> = _audioDelayMs
+
+    private val _isMuted = MutableStateFlow(false)
+    val isMuted: StateFlow<Boolean> = _isMuted
+    private var volumeBeforeMute = 1f
 
     /** §audio : boost de 100 % (normal) à 200 % (×2, +6 dB). */
     private val _audioBoostPercent = MutableStateFlow(100)
@@ -204,6 +226,8 @@ class EsPlayer(
 
     private var activeAudioTrackId: String? = null
     private var activePrimarySubtitle: SubtitleTrack? = null
+    private val _activeSubtitle = MutableStateFlow<SubtitleTrack?>(null)
+    val activeSubtitle: StateFlow<SubtitleTrack?> = _activeSubtitle
 
     private var currentIndex = 0
     private var sourceLinks: List<VideoLink> = emptyList()
@@ -720,7 +744,30 @@ class EsPlayer(
     fun setManualSubtitleSyncMs(ms: Long): Long {
         val target = clampManualSubtitleSyncMs(ms)
         setSubtitleDelay(target)
+        libMpvBridge.setSubDelayMs(target)
         return target
+    }
+
+    /** Décalage audio live (±5 000 ms) appliqué instantanément par [AudioDelayProcessor]. */
+    fun setAudioDelay(ms: Long): Long {
+        val applied = audioDelayProcessor.setDelayMs(ms)
+        _audioDelayMs.value = applied
+        libMpvBridge.setAudioDelayMs(applied)
+        return applied
+    }
+
+    fun shiftAudioDelay(deltaMs: Long): Long = setAudioDelay(_audioDelayMs.value + deltaMs)
+
+    fun toggleMute(): Boolean {
+        val nextMuted = !_isMuted.value
+        if (nextMuted) {
+            volumeBeforeMute = player.volume.takeIf { it > 0.01f } ?: 1f
+            player.volume = 0f
+        } else {
+            player.volume = volumeBeforeMute
+        }
+        _isMuted.value = nextMuted
+        return nextMuted
     }
 
     /** Reconstruit les pistes externes (le fichier décalé remplace l'original). */
@@ -993,11 +1040,26 @@ class EsPlayer(
 
     override fun selectSubtitle(track: SubtitleTrack?) {
         activePrimarySubtitle = track
-        // Sidecar subtitles are attached as SubtitleConfigurations; toggling is a track override.
-        player.trackSelectionParameters = player.trackSelectionParameters
+        _activeSubtitle.value = track
+        val builder = player.trackSelectionParameters
             .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, track == null)
-            .build()
+        if (track != null) {
+            val match = player.currentTracks.groups
+                .filter { it.type == C.TRACK_TYPE_TEXT }
+                .firstNotNullOfOrNull { group ->
+                    val g = group.mediaTrackGroup
+                    val idx = (0 until g.length).firstOrNull { i ->
+                        val fmt = g.getFormat(i)
+                        (!track.label.isBlank() && fmt.label == track.label) ||
+                            (!track.lang.isBlank() && fmt.language == track.lang)
+                    }
+                    idx?.let { TrackSelectionOverride(g, it) }
+                }
+            if (match != null) builder.addOverride(match)
+        }
+        player.trackSelectionParameters = builder.build()
     }
 
     /** §sous-titres-doubles (Media3) : charge une seconde piste (signes/panneaux) superposée à la piste principale. */
@@ -1141,13 +1203,17 @@ class EsPlayer(
             .filter { it.type == C.TRACK_TYPE_AUDIO }
             .mapIndexedNotNull { _, group ->
                 group.mediaTrackGroup.takeIf { g ->
-                    (0 until g.length).any { i -> g.getFormat(i).id == trackId }
-                }?.let { TrackSelectionOverride(it, 0) }
+                    (0 until g.length).any { i -> (g.getFormat(i).id ?: "audio-$i") == trackId }
+                }?.let { groupMatch ->
+                    val idx = (0 until groupMatch.length).firstOrNull { (groupMatch.getFormat(it).id ?: "audio-$it") == trackId } ?: 0
+                    TrackSelectionOverride(groupMatch, idx)
+                }
             }.firstOrNull()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .apply { if (overrides != null) addOverride(overrides) }
             .build()
+        _availableAudio.value = _availableAudio.value.map { it.copy(selected = it.id == trackId) }
     }
 
     override fun setSubtitleStyle(style: SubtitleStyle) {
@@ -1169,23 +1235,39 @@ class EsPlayer(
         effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
         audioEffectsController.release()
+        libMpvBridge.release()
         player.release()
     }
 
     private fun publishTracks(tracks: Tracks) {
+        val sidecarActive = externalAudioUri != null && activeAudioTrackId?.startsWith("sidecar:") == true
         val embedded = tracks.groups
             .filter { it.type == C.TRACK_TYPE_AUDIO }
             .flatMap { group ->
                 (0 until group.mediaTrackGroup.length).map { i ->
                     val f = group.mediaTrackGroup.getFormat(i)
-                    AudioTrackInfo(f.id ?: "audio-$i", f.label ?: f.language ?: "Piste ${i + 1}", f.language)
+                    val id = f.id ?: "audio-$i"
+                    val isSelected = !sidecarActive && group.isTrackSelected(i)
+                    if (isSelected) activeAudioTrackId = id
+                    AudioTrackInfo(
+                        id = id,
+                        label = f.label ?: f.language ?: "Piste ${i + 1}",
+                        language = f.language,
+                        selected = isSelected,
+                    )
                 }
             }
         val local = runCatching {
             val url = sourceLinks.getOrNull(currentIndex)?.url ?: return@runCatching emptyList()
             if (url.startsWith("http://") || url.startsWith("https://")) emptyList()
             else discoverLocalSidecars(appContext, url).filter { it.role == "audio" }.map {
-                AudioTrackInfo("sidecar:${it.uri}", it.name.substringBeforeLast('.').substringAfterLast('.', "Audio"), null)
+                val sid = "sidecar:${it.uri}"
+                AudioTrackInfo(
+                    id = sid,
+                    label = it.name.substringBeforeLast('.').substringAfterLast('.', "Audio"),
+                    language = null,
+                    selected = sidecarActive && activeAudioTrackId == sid,
+                )
             }
         }.getOrDefault(emptyList())
         _availableAudio.value = embedded + local

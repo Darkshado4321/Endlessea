@@ -13,8 +13,7 @@ interface AnalyticsStorage {
 }
 
 /**
- * Optional external sink (e.g., Firebase Analytics configured in privacy-safe opt-in mode)
- * that receives only pre-sanitized, PII-free extension events when the user has opted in.
+ * Optional external sink interface for privacy-safe, strictly opt-in PII-free extension events.
  */
 interface ExternalAnalyticsSink {
     fun setConsent(enabled: Boolean)

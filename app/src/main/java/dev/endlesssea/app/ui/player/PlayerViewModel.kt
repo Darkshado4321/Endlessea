@@ -421,6 +421,7 @@ class PlayerViewModel @Inject constructor(
         }
         // §sous-titres / §audio : décalage des pistes externes
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
+        runCatching { engine.setAudioDelay(prefs.audioDelayMs.value.toLong()) }
         // §thermique & batterie : surveillance thermique, économie d'énergie et coupure préventive < 15 %
         thermal.start()
         batteryMonitor.start()
@@ -851,6 +852,9 @@ class PlayerViewModel @Inject constructor(
         val subtitleDelay = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titleSubtitleDelayMs(it) }
             ?: prefs.subtitleDelayMs.value
         runCatching { engine.setSubtitleDelay(subtitleDelay.toLong()) }
+        val audioDelay = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titleAudioDelayMs(it) }
+            ?: prefs.audioDelayMs.value
+        runCatching { engine.setAudioDelay(audioDelay.toLong()) }
         val speed = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titlePlaybackSpeed(it) } ?: 1f
         runCatching { engine.setSpeed(speed) }
         _uiState.value = _uiState.value.copy(speed = speed)
@@ -1310,6 +1314,11 @@ class PlayerViewModel @Inject constructor(
     /** §sous-titres : décalage affiché dans la boîte « Sous-titres ». */
     val subtitleDelayMs: kotlinx.coroutines.flow.StateFlow<Long> = engine.subtitleDelayMs
 
+    /** §audio : décalage live (AudioDelayProcessor) & mute. */
+    val audioDelayMs: kotlinx.coroutines.flow.StateFlow<Long> = engine.audioDelayMs
+    val isMuted: kotlinx.coroutines.flow.StateFlow<Boolean> = engine.isMuted
+    val activeSubtitle = engine.activeSubtitle
+
     /** §audio : boost courant (100–200 %). */
     val audioBoostPercent: kotlinx.coroutines.flow.StateFlow<Int> = engine.audioBoostPercent
 
@@ -1318,7 +1327,7 @@ class PlayerViewModel @Inject constructor(
         val value = engine.shiftSubtitle(deltaMs)
         rememberSubtitleDelay(value.toInt())
         showBriefToast(
-            "Sous-titres " + (if (value >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(value) / 1000.0),
+            "Sous-titres " + (if (value >= 0) "+" else "−") + "%.2f s".format(kotlin.math.abs(value) / 1000.0),
             1_500L,
         )
     }
@@ -1327,7 +1336,7 @@ class PlayerViewModel @Inject constructor(
     fun resetSubtitleDelay() {
         engine.setSubtitleDelay(0L)
         rememberSubtitleDelay(0)
-        showBriefToast("Sous-titres recalés", 1_500L)
+        showBriefToast("Sous-titres recalés (0 ms)", 1_500L)
     }
 
     /** §sous-titres : synchro manuelle directe dans la plage ±5 s. */
@@ -1339,6 +1348,69 @@ class PlayerViewModel @Inject constructor(
     private fun rememberSubtitleDelay(ms: Int) {
         val id = mediaId?.takeIf { it.isNotBlank() }
         if (id != null) prefs.setTitleSubtitleDelayMs(id, ms) else prefs.setSubtitleDelayMs(ms)
+    }
+
+    fun shiftAudioDelay(deltaMs: Long) {
+        val value = engine.shiftAudioDelay(deltaMs)
+        rememberAudioDelay(value.toInt())
+        showBriefToast(
+            "Audio " + (if (value >= 0) "+" else "−") + "${kotlin.math.abs(value)} ms",
+            1_500L,
+        )
+    }
+
+    fun setManualAudioDelayMs(ms: Long) {
+        val value = engine.setAudioDelay(ms)
+        rememberAudioDelay(value.toInt())
+    }
+
+    fun resetAudioDelay() {
+        engine.setAudioDelay(0L)
+        rememberAudioDelay(0)
+        showBriefToast("Audio recalé (0 ms)", 1_500L)
+    }
+
+    private fun rememberAudioDelay(ms: Int) {
+        val id = mediaId?.takeIf { it.isNotBlank() }
+        if (id != null) prefs.setTitleAudioDelayMs(id, ms) else prefs.setAudioDelayMs(ms)
+    }
+
+    fun toggleMute() {
+        val muted = engine.toggleMute()
+        showBriefToast(if (muted) "Son coupé" else "Son rétabli", 1_400L)
+    }
+
+    fun cycleSubtitleTrack() {
+        val subs = engine.availableSubtitles.value
+        if (subs.isEmpty()) {
+            showBriefToast("Aucun sous-titre disponible", 1_500L)
+            return
+        }
+        val current = engine.activeSubtitle.value
+        val curIdx = subs.indexOfFirst { it.url == current?.url && it.label == current.label }
+        val next = when {
+            curIdx < 0 -> subs.first()
+            curIdx == subs.lastIndex -> null
+            else -> subs[curIdx + 1]
+        }
+        engine.selectSubtitle(next)
+        showBriefToast(
+            if (next == null) "Sous-titres désactivés" else "Sous-titre : ${next.label.ifBlank { next.lang }}",
+            1_600L,
+        )
+    }
+
+    fun cycleAudioTrack() {
+        val tracks = engine.availableAudio.value
+        if (tracks.isEmpty()) {
+            showBriefToast("Aucune autre piste audio", 1_500L)
+            return
+        }
+        val curIdx = tracks.indexOfFirst { it.selected }
+        val next = tracks[((curIdx.coerceAtLeast(-1)) + 1) % tracks.size]
+        engine.selectAudio(next.id)
+        val lbl = listOfNotNull(next.label.ifBlank { null }, next.language).joinToString(" · ").ifBlank { next.id }
+        showBriefToast("Piste audio : $lbl", 1_600L)
     }
 
     /** §audio : applique le boost (100–200 %) et le retient. */

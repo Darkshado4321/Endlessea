@@ -40,6 +40,8 @@ class EndlessSeaApp : Application() {
 
     @Inject lateinit var sourceHealthMonitor: dagger.Lazy<dev.endlesssea.app.extensions.SourceHealthMonitor>
 
+    @Inject lateinit var backupCoordinator: dagger.Lazy<dev.endlesssea.app.data.AppBackupCoordinator>
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -67,6 +69,8 @@ class EndlessSeaApp : Application() {
         val healthMon = sourceHealthMonitor.get()
         dev.endlesssea.core.extensions.SourceHealthBridge.bind(healthMon)
         dev.endlesssea.core.extensions.SourceHealthScheduler.scheduleDaily(this)
+        dev.endlesssea.app.data.BackupWorkCoordinator.bind(backupCoordinator.get())
+        dev.endlesssea.app.data.BackupWorkCoordinator.schedulePeriodic(this, prefs.autoLocalBackup.value)
         appScope.launch {
             if (!prefs.batteryOptimization.value) {
                 runCatching { healthMon.checkIfDue() }

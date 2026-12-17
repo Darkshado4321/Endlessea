@@ -628,7 +628,7 @@ internal fun EpisodeRowCard(
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onEdit != null) {
-                        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.MoreVert, t("Modifier cet épisode"), tint = DetailsGlassPalette.MutedText)
                         }
                     }
@@ -636,7 +636,7 @@ internal fun EpisodeRowCard(
                         EsLoadingIndicator(Modifier.padding(10.dp).size(22.dp), strokeWidth = 2.dp)
                     } else {
                         if (downloaded || canDownload) {
-                            IconButton(onClick = onDownload, modifier = Modifier.size(44.dp)) {
+                            IconButton(onClick = onDownload, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     if (downloaded) Icons.Filled.Delete else Icons.Filled.Download,
                                     t(if (downloaded) "Supprimer le fichier hors ligne" else "Télécharger l'épisode"),

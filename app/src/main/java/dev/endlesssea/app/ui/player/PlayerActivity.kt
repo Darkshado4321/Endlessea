@@ -29,6 +29,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,8 +39,10 @@ import androidx.annotation.OptIn as AndroidOptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -50,15 +53,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -367,20 +378,26 @@ class PlayerActivity : ComponentActivity() {
         if (hasFocus && !isInPipMode) hideSystemBars()
     }
 
+    internal fun reapplyImmersiveBars() = hideSystemBars()
+
     @Suppress("DEPRECATION")
     private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN
-            )
         if (Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
             }
         }
     }
@@ -442,6 +459,8 @@ fun PlayerScreen(
     val megaSide by viewModel.megaSkipSide.collectAsState()
     val sleepTimerState by viewModel.sleepTimerState.collectAsState()
     val audioConfig by viewModel.audioProcessingConfig.collectAsState()
+    val audioDelayMs by viewModel.audioDelayMs.collectAsState()
+    val subtitleDelayMs by viewModel.subtitleDelayMs.collectAsState()
 
     var moreSheetTab by remember { mutableStateOf<Int?>(null) }
     var showCcSheet by remember { mutableStateOf(false) }
@@ -457,6 +476,7 @@ fun PlayerScreen(
     var showAudioEqDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showSubtitleStyleDialog by remember { mutableStateOf(false) }
+    var showLiveSyncBar by remember { mutableStateOf(false) }
     var interactionVersion by remember { mutableIntStateOf(0) }
     var slidingPos by remember { mutableStateOf<Float?>(null) }
     val configuration = LocalConfiguration.current
@@ -541,8 +561,19 @@ fun PlayerScreen(
         showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker ||
         showButtonCustomizer || showSpeedDialog || showCastDialog || showAudioEqDialog ||
         showSleepDialog || showSubtitleStyleDialog
-    LaunchedEffect(state.controlsVisible, isPlaying, state.locked, persistentHud, hudAutoHideSec, anyModalOpen, slidingPos, interactionVersion) {
-        if (!persistentHud && state.controlsVisible && isPlaying && !state.locked && !anyModalOpen && slidingPos == null) {
+    LaunchedEffect(anyModalOpen, isInPipMode) {
+        if (!anyModalOpen && !isInPipMode) {
+            (context as? PlayerActivity)?.reapplyImmersiveBars()
+        }
+    }
+    BackHandler(enabled = showLiveSyncBar || showSpeedDialog) {
+        when {
+            showSpeedDialog -> showSpeedDialog = false
+            showLiveSyncBar -> showLiveSyncBar = false
+        }
+    }
+    LaunchedEffect(state.controlsVisible, isPlaying, state.locked, persistentHud, hudAutoHideSec, anyModalOpen, slidingPos, interactionVersion, showLiveSyncBar) {
+        if (!persistentHud && state.controlsVisible && isPlaying && !state.locked && !anyModalOpen && !showLiveSyncBar && slidingPos == null) {
             delay(hudAutoHideSec.coerceIn(1, 15) * 1000L)
             viewModel.showControls(false)
         }
@@ -571,14 +602,76 @@ fun PlayerScreen(
     val gestures = GestureConfig(skipSeconds = state.skipSeconds, brightnessOnLeft = !swapVB, pinchZoomEnabled = pinchZoomOn)
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black).consumeWindowInsets(WindowInsets.systemBars).pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.pressed }) interactionVersion++
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .consumeWindowInsets(WindowInsets.systemBars)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val action = PlayerKeyboardRouter.resolve(
+                    keyCode = keyEvent.nativeKeyEvent.keyCode,
+                    isShiftPressed = keyEvent.isShiftPressed,
+                    isModalOpen = anyModalOpen,
+                ) ?: return@onPreviewKeyEvent false
+                interactionVersion++
+                when (action) {
+                    PlayerKeyAction.TOGGLE_PLAY_PAUSE -> viewModel.togglePlayPause()
+                    PlayerKeyAction.SEEK_BACK_SHORT -> viewModel.jumpBy(-state.skipSeconds.coerceAtLeast(5))
+                    PlayerKeyAction.SEEK_FORWARD_SHORT -> viewModel.jumpBy(state.skipSeconds.coerceAtLeast(5))
+                    PlayerKeyAction.SEEK_BACK_FINE -> viewModel.jumpBy(-2)
+                    PlayerKeyAction.SEEK_FORWARD_FINE -> viewModel.jumpBy(2)
+                    PlayerKeyAction.VOLUME_UP -> {
+                        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    }
+                    PlayerKeyAction.VOLUME_DOWN -> {
+                        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    }
+                    PlayerKeyAction.TOGGLE_FULLSCREEN_FIT -> {
+                        val next = if (zoomMode == 1) 0 else 1
+                        viewModel.setPlayerFramingMode(next)
+                        pinchScale = 1f; panX = 0f; panY = 0f
+                        viewModel.showBriefToast(if (next == 1) "Recadrer plein écran" else "Ajuster à l'écran")
+                    }
+                    PlayerKeyAction.CYCLE_SUBTITLE -> viewModel.cycleSubtitleTrack()
+                    PlayerKeyAction.CYCLE_AUDIO -> viewModel.cycleAudioTrack()
+                    PlayerKeyAction.TOGGLE_VIDEO_PANEL -> moreSheetTab = if (moreSheetTab == null) 1 else null
+                    PlayerKeyAction.TOGGLE_MUTE -> viewModel.toggleMute()
+                    PlayerKeyAction.TOGGLE_AB_LOOP -> {
+                        val (a, b) = abLoop
+                        when {
+                            a == null -> { viewModel.engine.setLoopA(); viewModel.showBriefToast("Point A défini") }
+                            b == null -> { viewModel.engine.setLoopB(); viewModel.showBriefToast("Boucle A–B active") }
+                            else -> { viewModel.engine.clearAbLoop(); viewModel.showBriefToast("Boucle A–B arrêtée") }
+                        }
+                    }
+                    PlayerKeyAction.TOGGLE_LIVE_SYNC_BAR -> showLiveSyncBar = !showLiveSyncBar
+                    PlayerKeyAction.TOGGLE_CONTROLS -> viewModel.toggleControls()
+                    PlayerKeyAction.DISMISS_OR_BACK -> when {
+                        showLiveSyncBar -> showLiveSyncBar = false
+                        showSpeedDialog -> showSpeedDialog = false
+                        anyModalOpen -> {
+                            moreSheetTab = null; showCcSheet = false; showPlaylist = false
+                            showQualityDialog = false; showChaptersDialog = false; showFramingDialog = false
+                            showSkipDialog = false; showMegaPicker = false; showButtonCustomizer = false
+                            showCastDialog = false; showAudioEqDialog = false; showSleepDialog = false
+                            showSubtitleStyleDialog = false
+                        }
+                        else -> onBack()
+                    }
                 }
+                true
             }
-        },
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) interactionVersion++
+                    }
+                }
+            },
     ) {
         Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.clipToBounds()) {
             if (ambientOn) {
@@ -970,6 +1063,9 @@ fun PlayerScreen(
             sleepTimerLabel = sleepBadgeText,
             audioBoostPercent = audioConfig.boostPercent,
             eqEnabled = audioConfig.eqEnabled,
+            syncBarVisible = showLiveSyncBar,
+            audioDelayMs = audioDelayMs,
+            subtitleDelayMs = subtitleDelayMs,
         )
         val controlsActions = PlayerControlsActions(
             onBack = onBack,
@@ -1028,6 +1124,13 @@ fun PlayerScreen(
             onEnterPip = { (context as? PlayerActivity)?.enterPip(force = true) },
             onToggleBatterySaver = viewModel::toggleBatterySaver,
             onOpenSleepTimer = { showSleepDialog = true },
+            onToggleQuickFitCrop = {
+                val next = if (zoomMode == 1) 0 else 1
+                viewModel.setPlayerFramingMode(next)
+                pinchScale = 1f; panX = 0f; panY = 0f
+                viewModel.showBriefToast(if (next == 1) "Recadrer plein écran" else "Ajuster à l'écran")
+            },
+            onToggleSyncBar = { showLiveSyncBar = !showLiveSyncBar },
         )
 
         AnimatedVisibility(
@@ -1105,6 +1208,26 @@ fun PlayerScreen(
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 96.dp),
             )
         }
+        AnimatedVisibility(
+            visible = !isInPipMode && showLiveSyncBar && !state.locked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = if (state.controlsVisible) 76.dp else 14.dp, start = 14.dp, end = 14.dp),
+        ) {
+            LiveSyncMiniBar(
+                audioDelayMs = audioDelayMs,
+                subtitleDelayMs = subtitleDelayMs,
+                onShiftAudio = viewModel::shiftAudioDelay,
+                onResetAudio = viewModel::resetAudioDelay,
+                onShiftSubtitle = viewModel::shiftSubtitle,
+                onResetSubtitle = viewModel::resetSubtitleDelay,
+                onClose = { showLiveSyncBar = false },
+            )
+        }
+
         if (!isInPipMode && showSpeedDialog) {
             PlayerSpeedOverlay(
                 viewModel = viewModel,
@@ -1271,4 +1394,122 @@ private fun resolveInitialBrightness(
     }
     return (fallbackPercent / 100f).coerceIn(0.01f, 1f)
 }
+
+@Composable
+private fun LiveSyncMiniBar(
+    audioDelayMs: Long,
+    subtitleDelayMs: Long,
+    onShiftAudio: (Long) -> Unit,
+    onResetAudio: () -> Unit,
+    onShiftSubtitle: (Long) -> Unit,
+    onResetSubtitle: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
+    val currentDelay = if (activeTab == 0) subtitleDelayMs else audioDelayMs
+    val shiftAction = if (activeTab == 0) onShiftSubtitle else onShiftAudio
+    val resetAction = if (activeTab == 0) onResetSubtitle else onResetAudio
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .testTag("player_live_sync_bar"),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xD90A101B),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        shadowElevation = 10.dp,
+    ) {
+        Box {
+            if (Build.VERSION.SDK_INT >= 31) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.14f))
+                        .blur(18.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Sync,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    FilterChip(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        label = {
+                            Text(
+                                "Sous-titres (%+d ms)".format(subtitleDelayMs),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sync_bar_tab_sub"),
+                    )
+                    FilterChip(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        label = {
+                            Text(
+                                "Audio (%+d ms)".format(audioDelayMs),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sync_bar_tab_audio"),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("sync_bar_close_btn"),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Fermer la barre de synchro",
+                            tint = Color.White,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(-500L to "−500", -100L to "−100").forEach { (delta, label) ->
+                        FilledTonalButton(
+                            onClick = { shiftAction(delta) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) { Text("$label ms") }
+                    }
+                    OutlinedButton(
+                        onClick = resetAction,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sync_bar_reset_btn"),
+                    ) {
+                        Text(if (currentDelay == 0L) "0 ms" else "%+d ms".format(currentDelay))
+                    }
+                    listOf(100L to "+100", 500L to "+500").forEach { (delta, label) ->
+                        FilledTonalButton(
+                            onClick = { shiftAction(delta) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) { Text("$label ms") }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

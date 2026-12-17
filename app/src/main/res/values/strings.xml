@@ -3,4 +3,48 @@
     <string name="app_name">Endless Sea</string>
     <string name="download_channel_name">Téléchargements</string>
     <string name="download_channel_desc">Progression des téléchargements en arrière-plan</string>
+
+    <!-- Navigation & Onglets -->
+    <string name="nav_home">Accueil</string>
+    <string name="nav_explore">Explorer</string>
+    <string name="nav_library">Bibliothèque</string>
+    <string name="nav_favorites">Favoris</string>
+    <string name="nav_for_you">Suggestions</string>
+    <string name="nav_agenda">Calendrier</string>
+    <string name="nav_downloads">Téléchargements</string>
+    <string name="nav_statistics">Statistiques</string>
+    <string name="nav_extensions">Extensions</string>
+    <string name="nav_settings">Réglages</string>
+    <string name="nav_search">Recherche</string>
+
+    <!-- Lecteur vidéo -->
+    <string name="player_fit_screen">Ajuster à l\'écran</string>
+    <string name="player_crop_fullscreen">Recadrer plein écran</string>
+    <string name="player_live_sync">Synchro live</string>
+    <string name="player_audio_tracks_tab">Pistes audio</string>
+    <string name="player_audio_eq_tab">Boost &amp; Égaliseur</string>
+    <string name="player_subtitles_label">Sous-titres</string>
+    <string name="player_audio_label">Audio</string>
+
+    <!-- Téléchargements -->
+    <string name="downloads_title">Téléchargements</string>
+    <string name="downloads_pause_all">Tout mettre en pause</string>
+    <string name="downloads_resume_all">Tout reprendre</string>
+    <string name="downloads_retry_failed">Relancer les échecs</string>
+    <string name="downloads_refresh_link">Rafraîchir le lien</string>
+    <string name="downloads_switch_server">Serveur alternatif</string>
+    <string name="downloads_edit_link">Mettre à jour le lien</string>
+    <string name="downloads_clean_temp">Nettoyer temp.</string>
+    <string name="downloads_pick_sd">Dossier SD / SAF</string>
+    <string name="downloads_filters_title">Filtres, tri &amp; outils</string>
+
+    <!-- Paramètres -->
+    <string name="settings_mode_essential">Essentiel</string>
+    <string name="settings_mode_advanced">Avancé</string>
+    <string name="settings_essential_playback">Lecture &amp; Sous-titres</string>
+    <string name="settings_essential_downloads">Téléchargements</string>
+    <string name="settings_essential_appearance">Apparence</string>
+    <string name="settings_essential_extensions">Extensions &amp; Suivi</string>
+    <string name="settings_essential_data">Données &amp; À propos</string>
+    <string name="settings_search_placeholder">Rechercher un réglage (Vulkan, Anime4K, SMB, Wi-Fi…)</string>
 </resources>

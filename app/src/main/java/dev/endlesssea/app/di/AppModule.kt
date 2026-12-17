@@ -137,7 +137,6 @@ object AppModule {
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
-            .fallbackToDestructiveMigration() // garde-fou uniquement (jamais emprunté pour 1→2)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()
@@ -353,7 +352,7 @@ object AppModule {
             storage = dev.endlesssea.core.analytics.FileAnalyticsStorage(
                 java.io.File(context.filesDir, "analytics/extension_analytics.json"),
             ),
-            externalSink = dev.endlesssea.app.analytics.PrivacySafeFirebaseAnalyticsSink(context),
+            externalSink = null,
         )
 
     @Provides @Singleton

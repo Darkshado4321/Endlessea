@@ -70,6 +70,9 @@ data class PlayerControlsState(
     val sleepTimerLabel: String = "",
     val audioBoostPercent: Int = 100,
     val eqEnabled: Boolean = false,
+    val syncBarVisible: Boolean = false,
+    val audioDelayMs: Long = 0L,
+    val subtitleDelayMs: Long = 0L,
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -117,6 +120,8 @@ class PlayerControlsActions(
     val onEnterPip: () -> Unit = {},
     val onToggleBatterySaver: () -> Unit = {},
     val onOpenSleepTimer: () -> Unit = {},
+    val onToggleQuickFitCrop: () -> Unit = {},
+    val onToggleSyncBar: () -> Unit = {},
 )
 
 /** Un habillage complet du lecteur. */

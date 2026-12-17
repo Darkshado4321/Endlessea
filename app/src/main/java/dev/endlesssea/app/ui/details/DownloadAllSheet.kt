@@ -19,8 +19,8 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.foundation.layout.Spacer
@@ -165,7 +165,7 @@ internal fun DownloadAllSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    "rank" to Icons.Filled.Sort,
+                    "rank" to Icons.AutoMirrored.Filled.Sort,
                     "servers" to Icons.Filled.Storage,
                     "episodes" to Icons.Filled.ViewList,
                 ).forEach { (id, icon) ->

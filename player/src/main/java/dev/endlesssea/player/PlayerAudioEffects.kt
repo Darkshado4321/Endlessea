@@ -5,6 +5,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.os.Build
+import dev.endlesssea.core.diag.EsLog
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -181,6 +182,8 @@ class PlayerAudioEffectsController {
             val totalMb = (boostGain + preampMb).toInt().coerceAtLeast(0)
             loudness?.setTargetGain(totalMb)
             loudness?.enabled = config.boostPercent > 100 || preamp > 0f
+        }.onFailure { err ->
+            EsLog.e("Player", "AudioEffects", "LoudnessEnhancer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
         // 2. 7-band EQ + Tone Pad + AutoEq curve
@@ -206,6 +209,8 @@ class PlayerAudioEffectsController {
                     }
                 }
             }
+        }.onFailure { err ->
+            EsLog.e("Player", "AudioEffects", "Equalizer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
         // 3. Spatial / Virtualizer
@@ -217,6 +222,8 @@ class PlayerAudioEffectsController {
                     virtualizer?.setStrength(config.spatialStrength.coerceIn(0, 1000).toShort())
                 }
             }
+        }.onFailure { err ->
+            EsLog.e("Player", "AudioEffects", "Virtualizer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
         // 4. DRC Limiter (API 28+)
@@ -236,6 +243,8 @@ class PlayerAudioEffectsController {
                     }
                     dynamics?.enabled = config.drcEnabled
                 }
+            }.onFailure { err ->
+                EsLog.e("Player", "AudioEffects", "DynamicsProcessing indisponible", err.message ?: err.javaClass.simpleName)
             }
         }
     }

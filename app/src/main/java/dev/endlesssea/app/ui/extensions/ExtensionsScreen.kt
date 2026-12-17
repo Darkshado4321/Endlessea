@@ -47,13 +47,13 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -396,7 +396,7 @@ fun ExtensionsScreen(
                             onClick = { priorityOpen = true },
                             modifier = Modifier.size(48.dp).testTag("ext_priority_button"),
                         ) {
-                            Icon(Icons.Filled.Sort, t("Priorité des sources"))
+                            Icon(Icons.AutoMirrored.Filled.Sort, t("Priorité des sources"))
                         }
                         IconButton(
                             onClick = { addDialog = true },
@@ -705,7 +705,7 @@ fun ExtensionsScreen(
                             }
                             IconButton(
                                 onClick = { viewModel.syncRepo(openRepo.url) },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
                             }
@@ -716,14 +716,14 @@ fun ExtensionsScreen(
                                     cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
                                     scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
                                 },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
                             }
                             Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
                             IconButton(
                                 onClick = { confirmRemove = openRepo },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
                             }
@@ -920,7 +920,7 @@ fun ExtensionsScreen(
                                             onClick = {
                                                 entryByPkg[ext.pkg]?.let { viewModel.installEntry(it.entry) }
                                             },
-                                            modifier = Modifier.size(44.dp),
+                                            modifier = Modifier.size(48.dp),
                                         ) {
                                             Icon(Icons.Filled.Download, t("Mettre à jour"), tint = MaterialTheme.colorScheme.primary)
                                         }
@@ -928,16 +928,16 @@ fun ExtensionsScreen(
                                     if (ext.enabled) {
                                         IconButton(
                                             onClick = { onOpenExtension(ext.pkg) },
-                                            modifier = Modifier.size(44.dp),
+                                            modifier = Modifier.size(48.dp),
                                         ) {
-                                            Icon(Icons.Filled.OpenInNew, t("Explorer"))
+                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, t("Explorer"))
                                         }
                                     }
                                     Switch(checked = ext.enabled, onCheckedChange = { viewModel.setExtensionEnabled(ext.pkg, it) })
                                     Box {
                                         IconButton(
                                             onClick = { menuFor = ext.pkg },
-                                            modifier = Modifier.size(44.dp),
+                                            modifier = Modifier.size(48.dp),
                                         ) {
                                             Icon(Icons.Filled.MoreVert, t("Actions"))
                                         }

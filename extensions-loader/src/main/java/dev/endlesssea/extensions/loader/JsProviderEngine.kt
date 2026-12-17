@@ -123,7 +123,11 @@ class JsProviderEngine(
 
     override suspend fun getMainPage(request: MainPageRequest): PagedResult<SearchItem> {
         val cat = jsonQuote(request.category)
-        val raw = evalAsyncJson("typeof getMainPage === 'function' ? await getMainPage(${request.page}, $cat) : {}", "{}")
+        val raw = evalAsyncJson(
+            awaitExpr = "await getMainPage(${request.page}, $cat)",
+            fallbackJson = "{}",
+            requiredFunction = "getMainPage",
+        )
         return parsePagedSearch(raw, request.page)
     }
 
@@ -142,13 +146,21 @@ class JsProviderEngine(
                 filters.status?.let { put("status", JsonPrimitive(it.name)) }
             },
         ).toString()
-        val raw = evalAsyncJson("typeof search === 'function' ? await search($q, $page, $filtersJson) : {}", "{}")
+        val raw = evalAsyncJson(
+            awaitExpr = "await search($q, $page, $filtersJson)",
+            fallbackJson = "{}",
+            requiredFunction = "search",
+        )
         return parsePagedSearch(raw, page)
     }
 
     override suspend fun load(url: String): MediaDetails {
         val u = jsonQuote(url)
-        val raw = evalAsyncJson("typeof load === 'function' ? await load($u) : {}", "{}")
+        val raw = evalAsyncJson(
+            awaitExpr = "await load($u)",
+            fallbackJson = "{}",
+            requiredFunction = "load",
+        )
         val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
         val explicitSeasons = obj["seasons"]?.let { sEl ->
             runCatching {
@@ -233,7 +245,11 @@ class JsProviderEngine(
                 "preferredServer" to JsonPrimitive(data.preferredServer?.id.orEmpty()),
             ),
         ).toString()
-        val raw = evalAsyncJson("typeof loadLinks === 'function' ? await loadLinks(${jsonQuote(payload)}) : []", "[]")
+        val raw = evalAsyncJson(
+            awaitExpr = "await loadLinks(${jsonQuote(payload)})",
+            fallbackJson = "[]",
+            requiredFunction = "loadLinks",
+        )
         return parseVideoLinks(raw)
     }
 
@@ -689,27 +705,26 @@ class JsProviderEngine(
      * un catalogue vide et aucun message. On journalise la cause avant de
      * relancer, pour que l'ecran Diagnostics la montre.
      */
-    private suspend fun evalAsyncJson(awaitExpr: String, fallbackJson: String): String = try {
+    private suspend fun evalAsyncJson(
+        awaitExpr: String,
+        fallbackJson: String,
+        requiredFunction: String? = null,
+    ): String = try {
         withTimeout(30_000L) {
             mutex.withLock {
                 withContext(Dispatchers.IO) {
                     val qjs = ensureEngine()
-                    // NE PAS rendre la promesse : quickjs-kt ne la deballe pas,
-                    // il la CONVERTIT EN TEXTE. `evaluate<String?>("(async…)()")`
-                    // rendait litteralement `Promise { <state>: "fulfilled" }`,
-                    // que parseToJsonElement rejetait en silence -> catalogue
-                    // vide, aucune erreur, pour TOUTE extension .js. Verifie
-                    // avec le moteur reel : 32 caracteres inutilisables contre
-                    // 5306 de JSON valide avec le protocole ci-dessous.
-                    //
-                    // evalAndAwait() vide la file des promesses avant de rendre
-                    // la main : le resultat depose dans une globale est donc
-                    // pret des le retour du premier evaluate.
+                    val fnGuard = if (!requiredFunction.isNullOrBlank()) {
+                        "if (typeof $requiredFunction !== 'function') throw new Error('__ES_MISSING_FN__:$requiredFunction');"
+                    } else {
+                        ""
+                    }
                     qjs.evaluate<Any?>(
                         """
                         globalThis.__esOut = null; globalThis.__esErr = null;
                         (async () => {
                           try {
+                            $fnGuard
                             const __r = ($awaitExpr);
                             globalThis.__esOut = JSON.stringify(__r ?? $fallbackJson);
                           } catch (e) {
@@ -722,22 +737,12 @@ class JsProviderEngine(
                         "globalThis.__esErr === null ? '' : String(globalThis.__esErr)",
                     )
                     if (!scriptErr.isNullOrBlank()) {
-                        // ★ LE TYPE DE L'EXCEPTION SE PERD ICI, ET C'EST
-                        // CE QUI CASSAIT TOUTE LA CHAINE ANTI-CLOUDFLARE.
-                        //
-                        // Le `catch (e)` cote JavaScript ci-dessus ne peut
-                        // remonter qu'une CHAINE : SourceException.CaptchaRequired,
-                        // levee par le pont http.get, arrivait ici sous forme de
-                        // texte, puis `error(...)` la transformait en
-                        // IllegalStateException. withCaptchaRetry n'attrape que
-                        // SourceException.CaptchaRequired : il ne voyait donc
-                        // JAMAIS le defi, le WebView de verification ne s'ouvrait
-                        // jamais, et l'utilisateur recevait un catalogue vide.
-                        // Observe sur l'appareil : coflix -> « erreur de script :
-                        // verification required: https://coflix.hair/series/action ».
-                        //
-                        // On reconstruit donc l'exception typee a partir du
-                        // message avant de la relancer.
+                        val missingFn = MISSING_FN_MESSAGE.find(scriptErr)?.groupValues?.getOrNull(1)
+                        if (missingFn != null) {
+                            val msg = "Fonction globale '$missingFn()' manquante dans l'extension ${manifest.name}"
+                            EsLog.e("JsExt", manifest.id, "Fonction globale manquante", msg, recoverable = true)
+                            throw SourceException.ParseError(msg)
+                        }
                         val challengeUrl = CAPTCHA_MESSAGE.find(scriptErr)?.groupValues?.getOrNull(1)
                         if (challengeUrl != null) {
                             throw SourceException.CaptchaRequired(challengeUrl)
@@ -814,18 +819,94 @@ class JsProviderEngine(
 
     companion object {
         private val manifestLineRegex = Regex("""^\s*//\s*@manifest\s+(\{.+\})\s*$""", RegexOption.MULTILINE)
-        private val blockManifestRegex = Regex("""/\*\s*@manifest\s+(\{[\s\S]*?\})\s*\*/""")
+        private val blockManifestRegex = Regex("""/\*\s*@manifest\s+""")
+        private val declManifestRegex = Regex("""(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+manifest\s*=\s*""")
         private val extractorsLineRegex = Regex("""^\s*//\s*@extractors\s+(\[.+\])\s*$""", RegexOption.MULTILINE)
         private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 
         /** Message de SourceException.CaptchaRequired : « verification required: <url> ». */
         private val CAPTCHA_MESSAGE = Regex("""verification required:\s*(\S+)""")
+        private val MISSING_FN_MESSAGE = Regex("""__ES_MISSING_FN__:([A-Za-z0-9_]+)""")
+
+        private fun extractRawManifestJson(jsSource: String): String? {
+            manifestLineRegex.find(jsSource)?.groupValues?.getOrNull(1)?.let { return it }
+            blockManifestRegex.find(jsSource)?.let { m ->
+                extractBalancedBraces(jsSource, m.range.last + 1)?.let { return it }
+            }
+            declManifestRegex.find(jsSource)?.let { m ->
+                extractBalancedBraces(jsSource, m.range.last + 1)?.let { return it }
+            }
+            return null
+        }
+
+        private fun extractBalancedBraces(source: String, startOffset: Int): String? {
+            var i = startOffset
+            while (i < source.length && source[i].isWhitespace()) i++
+            if (i >= source.length || source[i] != '{') return null
+            var depth = 0
+            var inString = false
+            var stringQuote = '"'
+            var escaped = false
+            val begin = i
+            while (i < source.length) {
+                val c = source[i]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (c == '\\') {
+                        escaped = true
+                    } else if (c == stringQuote) {
+                        inString = false
+                    }
+                } else {
+                    when (c) {
+                        '"', '\'' -> {
+                            inString = true
+                            stringQuote = c
+                        }
+                        '{' -> depth++
+                        '}' -> {
+                            depth--
+                            if (depth == 0) return source.substring(begin, i + 1)
+                        }
+                    }
+                }
+                i++
+            }
+            return null
+        }
+
+        private fun normalizeManifestJson(raw: String): String {
+            val obj = org.json.JSONObject(raw)
+            val version = obj.optInt("version", 0)
+            if (!obj.has("versionName") || obj.isNull("versionName") || obj.optString("versionName").isBlank()) {
+                obj.put("versionName", "${version.coerceAtLeast(1)}.0")
+            }
+            if (!obj.has("apiVersion") || obj.isNull("apiVersion")) {
+                obj.put("apiVersion", dev.endlesssea.extensions.api.model.API_VERSION)
+            }
+            return obj.toString()
+        }
+
+        fun validateManifestError(jsSource: String): String? {
+            val raw = extractRawManifestJson(jsSource)
+                ?: return "Manifeste .js manquant : ajoutez // @manifest { \"id\": \"...\", \"name\": \"...\", \"version\": 1 } en tête du script."
+            val parsed = runCatching {
+                lenient.decodeFromString<ExtensionManifest>(normalizeManifestJson(raw))
+            }.getOrElse { err ->
+                return "Manifeste .js invalide : ${err.message?.take(160) ?: err.javaClass.simpleName}"
+            }
+            if (parsed.id.isBlank()) return "Manifeste .js invalide : champ 'id' vide."
+            if (parsed.name.isBlank()) return "Manifeste .js invalide : champ 'name' vide."
+            if (parsed.version <= 0) return "Manifeste .js invalide : champ 'version' doit être > 0."
+            return null
+        }
 
         fun parseManifest(jsSource: String): ExtensionManifest? {
-            val raw = manifestLineRegex.find(jsSource)?.groupValues?.getOrNull(1)
-                ?: blockManifestRegex.find(jsSource)?.groupValues?.getOrNull(1)
-                ?: return null
-            return runCatching { lenient.decodeFromString<ExtensionManifest>(raw) }.getOrNull()
+            val raw = extractRawManifestJson(jsSource) ?: return null
+            return runCatching {
+                lenient.decodeFromString<ExtensionManifest>(normalizeManifestJson(raw))
+            }.getOrNull()
         }
     }
 }

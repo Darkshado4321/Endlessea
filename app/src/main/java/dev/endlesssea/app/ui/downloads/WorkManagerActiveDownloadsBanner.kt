@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.downloads
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,14 +47,19 @@ import dev.endlesssea.core.model.DownloadStatus
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Composant dédié observant directement [WorkManager] ([ActiveDownloadsWorker]) pour afficher
- * l'état global, le débit et la progression des téléchargements actifs en temps réel.
+ * Tableau de bord temps réel de la file de téléchargements :
+ * nombre de tâches actives/en pause/en échec, débit cumulé estimé, état réseau
+ * et actions groupées (tout mettre en pause, tout reprendre, relancer les échecs).
  */
 @Composable
 fun WorkManagerActiveDownloadsSection(
     rows: List<DownloadRowUi>,
+    aggregateSpeedBps: Long = 0L,
+    failedCount: Int = 0,
+    strictWifiOnly: Boolean = true,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
+    onRetryFailed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -63,16 +72,17 @@ fun WorkManagerActiveDownloadsSection(
     val workInfos by workInfosFlow.collectAsState(initial = emptyList())
     val activeInfo = workInfos.firstOrNull { !it.state.isFinished } ?: workInfos.firstOrNull()
 
-    val hasActiveOrPausedRows = rows.any {
+    val hasQueueOrFailedRows = rows.any {
         it.status in setOf(
             DownloadStatus.DOWNLOADING.name,
             DownloadStatus.PROBING.name,
             DownloadStatus.QUEUED.name,
             DownloadStatus.PAUSED.name,
+            DownloadStatus.FAILED.name,
         )
     }
     val wmRunning = activeInfo != null && (activeInfo.state == WorkInfo.State.RUNNING || activeInfo.state == WorkInfo.State.ENQUEUED)
-    if (!hasActiveOrPausedRows && !wmRunning) return
+    if (!hasQueueOrFailedRows && !wmRunning) return
 
     val progressData = activeInfo?.progress
     val activeCount = progressData?.getInt(DownloadWorkCoordinator.KEY_ACTIVE_COUNT, -1)
@@ -86,12 +96,14 @@ fun WorkManagerActiveDownloadsSection(
         ?: rows.count { it.status == DownloadStatus.PAUSED.name }
     val downloadedBytes = progressData?.getLong(DownloadWorkCoordinator.KEY_DOWNLOADED_BYTES, 0L) ?: 0L
     val expectedBytes = progressData?.getLong(DownloadWorkCoordinator.KEY_EXPECTED_BYTES, 0L) ?: 0L
-    val speedBps = progressData?.getLong(DownloadWorkCoordinator.KEY_SPEED_BPS, 0L) ?: 0L
+    val workerSpeedBps = progressData?.getLong(DownloadWorkCoordinator.KEY_SPEED_BPS, 0L) ?: 0L
+    val effectiveSpeedBps = maxOf(aggregateSpeedBps, workerSpeedBps)
     val workerPercent = progressData?.getInt(DownloadWorkCoordinator.KEY_PROGRESS_PERCENT, -1) ?: -1
     val currentTitle = progressData?.getString(DownloadWorkCoordinator.KEY_CURRENT_TITLE)
         ?.takeIf { it.isNotBlank() }
         ?: rows.firstOrNull { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name }?.title
-        ?: rows.firstOrNull { it.status == DownloadStatus.PAUSED.name }?.title.orEmpty()
+        ?: rows.firstOrNull { it.status == DownloadStatus.PAUSED.name }?.title
+        ?: rows.firstOrNull { it.status == DownloadStatus.FAILED.name }?.title.orEmpty()
 
     val fallbackFraction = rows
         .filter { it.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.QUEUED.name, DownloadStatus.PAUSED.name) }
@@ -105,16 +117,16 @@ fun WorkManagerActiveDownloadsSection(
     val percentLabel = "${(progressFraction * 100).toInt().coerceIn(0, 100)}%"
 
     val wmStateTag = when (activeInfo?.state) {
-        WorkInfo.State.RUNNING -> t("WorkManager · Actif")
-        WorkInfo.State.ENQUEUED -> t("WorkManager · En file")
-        WorkInfo.State.BLOCKED -> t("WorkManager · En attente")
-        WorkInfo.State.SUCCEEDED -> t("WorkManager · Synchronisé")
-        WorkInfo.State.CANCELLED -> t("WorkManager · Annulé")
-        WorkInfo.State.FAILED -> t("WorkManager · Erreur")
-        null -> t("WorkManager · Prêt")
+        WorkInfo.State.RUNNING -> t("File active")
+        WorkInfo.State.ENQUEUED -> t("En attente")
+        WorkInfo.State.BLOCKED -> t("Conditions requises")
+        WorkInfo.State.SUCCEEDED -> t("Synchronisé")
+        WorkInfo.State.CANCELLED -> t("Annulé")
+        WorkInfo.State.FAILED -> t("Erreur")
+        null -> t("File prête")
     }
 
-    AnimatedVisibility(visible = hasActiveOrPausedRows || wmRunning) {
+    AnimatedVisibility(visible = hasQueueOrFailedRows || wmRunning) {
         GlassCard(
             modifier = modifier
                 .fillMaxWidth()
@@ -122,7 +134,7 @@ fun WorkManagerActiveDownloadsSection(
             cornerRadius = 22.dp,
             contentPadding = PaddingValues(14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -136,17 +148,17 @@ fun WorkManagerActiveDownloadsSection(
                     ) {
                         Icon(
                             Icons.Filled.CloudSync,
-                            contentDescription = t("Statut WorkManager"),
+                            contentDescription = t("Statut de la file"),
                             modifier = Modifier.padding(8.dp),
                         )
                     }
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = currentTitle.ifBlank { t("File de téléchargement") },
+                                text = currentTitle.ifBlank { t("Tableau de bord de la file") },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -167,19 +179,48 @@ fun WorkManagerActiveDownloadsSection(
                                 )
                             }
                         }
-                        Text(
-                            text = buildString {
-                                append(wmStateTag)
-                                append(" · ")
-                                append("$activeCount actif(s)")
-                                if (queuedCount > 0) append(" · $queuedCount en file")
-                                if (pausedCount > 0) append(" · $pausedCount en pause")
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                color = if (strictWifiOnly) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = if (strictWifiOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onTertiaryContainer,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (strictWifiOnly) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = if (strictWifiOnly) t("Wi-Fi seul") else t("Wi-Fi + mobile"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = buildString {
+                                    append(wmStateTag)
+                                    append(" · $activeCount ${t("actif(s)")}")
+                                    if (queuedCount > 0) append(" · $queuedCount ${t("en file")}")
+                                    if (pausedCount > 0) append(" · $pausedCount ${t("en pause")}")
+                                    if (failedCount > 0) append(" · $failedCount ${t("échec(s)")}")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                     if (activeCount > 0 || queuedCount > 0) {
                         FilledTonalIconButton(
@@ -195,6 +236,18 @@ fun WorkManagerActiveDownloadsSection(
                             modifier = Modifier.size(48.dp).testTag("workmanager_resume_all"),
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = t("Tout reprendre"))
+                        }
+                    }
+                    if (failedCount > 0) {
+                        FilledTonalIconButton(
+                            onClick = onRetryFailed,
+                            modifier = Modifier.size(48.dp).testTag("workmanager_retry_failed"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Refresh,
+                                contentDescription = t("Relancer les échecs"),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
@@ -225,14 +278,17 @@ fun WorkManagerActiveDownloadsSection(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (speedBps > 0L) {
-                        Text(
-                            text = "${DownloadsViewModel.formatBytes(speedBps)}/s",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    Text(
+                        text = if (effectiveSpeedBps > 0L) {
+                            "${DownloadsViewModel.formatBytes(effectiveSpeedBps)}/s ${t("cumulé")}"
+                        } else {
+                            "0 Ko/s"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (effectiveSpeedBps > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("workmanager_aggregate_speed"),
+                    )
                 }
             }
         }

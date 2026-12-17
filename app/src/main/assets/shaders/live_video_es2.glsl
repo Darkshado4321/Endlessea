@@ -53,19 +53,25 @@ vec3 sampleSharpUpscaled(vec2 uv) {
 }
 
 vec3 applyDeband(vec2 uv, vec3 base) {
-    float r = 2.2 * uDebandStrength;
-    vec3 s1 = texture2D(uTexSampler, uv + vec2( uTexelW * r,  uTexelH * r)).rgb;
-    vec3 s2 = texture2D(uTexSampler, uv + vec2(-uTexelW * r,  uTexelH * r)).rgb;
-    vec3 s3 = texture2D(uTexSampler, uv + vec2( uTexelW * r, -uTexelH * r)).rgb;
-    vec3 s4 = texture2D(uTexSampler, uv + vec2(-uTexelW * r, -uTexelH * r)).rgb;
-    vec3 avg = (s1 + s2 + s3 + s4) * 0.25;
+    float rOuter = 2.6 * uDebandStrength;
+    float rInner = 1.25 * uDebandStrength;
+    vec3 s1 = texture2D(uTexSampler, uv + vec2( uTexelW * rOuter,  uTexelH * rOuter * 0.45)).rgb;
+    vec3 s2 = texture2D(uTexSampler, uv + vec2(-uTexelW * rOuter,  uTexelH * rOuter * 0.45)).rgb;
+    vec3 s3 = texture2D(uTexSampler, uv + vec2( uTexelW * rOuter * 0.45, -uTexelH * rOuter)).rgb;
+    vec3 s4 = texture2D(uTexSampler, uv + vec2(-uTexelW * rOuter * 0.45, -uTexelH * rOuter)).rgb;
+    vec3 s5 = texture2D(uTexSampler, uv + vec2( uTexelW * rInner, -uTexelH * rInner)).rgb;
+    vec3 s6 = texture2D(uTexSampler, uv + vec2(-uTexelW * rInner,  uTexelH * rInner)).rgb;
+    vec3 s7 = texture2D(uTexSampler, uv + vec2( 0.0,  uTexelH * rInner)).rgb;
+    vec3 s8 = texture2D(uTexSampler, uv + vec2( 0.0, -uTexelH * rInner)).rgb;
+    vec3 avg = (s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8) * 0.125;
     vec3 diff = abs(base - avg);
     float maxDiff = max(max(diff.r, diff.g), diff.b);
     float thresh = clamp(uDebandThreshold / 1024.0, 0.004, 0.20);
-    float w = 1.0 - smoothstep(thresh * 0.4, thresh * 1.4, maxDiff);
-    vec3 smoothCol = mix(base, avg, w * 0.85);
-    float n = (hash12(uv * vec2(max(uOutputW, 1920.0), max(uOutputH, 1080.0))) - 0.5) * (uDebandGrain / 4096.0);
-    return clamp(smoothCol + vec3(n), 0.0, 1.0);
+    float w = 1.0 - smoothstep(thresh * 0.35, thresh * 1.45, maxDiff);
+    vec3 smoothCol = mix(base, avg, w * 0.88);
+    vec2 grainCoord = uv * vec2(max(uOutputW, 1920.0), max(uOutputH, 1080.0));
+    float triDither = (hash12(grainCoord) - hash12(grainCoord + vec2(17.3, 9.7))) * (uDebandGrain / 4096.0);
+    return clamp(smoothCol + vec3(triDither), 0.0, 1.0);
 }
 
 // Anime4K-inspired gradient push + line thinning + bilateral denoise on GPU

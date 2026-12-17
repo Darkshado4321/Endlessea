@@ -63,6 +63,7 @@ android {
     }
 
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
     }
 
@@ -97,6 +98,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.androidx.compose.ui.text.google.fonts)
     implementation(libs.compose.material3)
+    implementation(libs.compose.material3.window.size)
     // icons-extended : icônes riches (Explore, Extension, PlayListPlay…).
     // Le volume de classes n'est un problème que pour D8 local en mémoire restreinte ;
     // la CI (16 Go) le digère sans peine — et R8 élaguera au release.
@@ -124,10 +126,11 @@ dependencies {
 
     // HLS/DASH + Media3 session for background local playback
     implementation(libs.bundles.media3)
-    implementation(libs.firebase.analytics)
 
     testImplementation("org.json:json:20240303")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation(libs.test.junit)
     testImplementation(libs.test.truth)
     androidTestImplementation(libs.androidx.test.junit)

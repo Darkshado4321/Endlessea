@@ -26,3 +26,13 @@
 -keep class kotlin.** { *; }
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn org.jsoup.**
+
+# --- Lecteur natif libmpv / libass-android (réflexion JNI) -------------------
+-keep class is.xyz.mpv.** { *; }
+-keep class dev.jdtech.mpv.** { *; }
+-dontwarn is.xyz.mpv.**
+-dontwarn dev.jdtech.mpv.**
+
+# --- WorkManager workers -----------------------------------------------------
+-keep class dev.endlesssea.app.data.BackupWorker { *; }
+-keep class dev.endlesssea.app.downloads.ActiveDownloadsWorker { *; }

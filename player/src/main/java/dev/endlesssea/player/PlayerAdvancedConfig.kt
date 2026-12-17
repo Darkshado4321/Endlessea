@@ -388,6 +388,7 @@ data class PlaybackHandoffState(
     val audioTrackId: String?,
     val subtitleTrackLabel: String?,
     val subtitleDelayMs: Long,
+    val audioDelayMs: Long = 0L,
     val rotationDegrees: Int,
     val engineChoice: PlaybackEngineChoice,
 )

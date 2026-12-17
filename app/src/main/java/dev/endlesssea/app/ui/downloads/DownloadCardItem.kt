@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -88,6 +89,10 @@ data class DownloadRowUi(
     val sourceUrl: String = "",
     val server: String = "",
     val quality: String = "",
+    val language: String = "",
+    val speedBytesPerSec: Long = 0L,
+    val etaSeconds: Long = 0L,
+    val canSwitchServer: Boolean = false,
     val scheduledAtEpochMs: Long? = null,
     val mediaId: String? = null,
     val episodeId: String? = null,
@@ -111,6 +116,7 @@ internal fun DownloadCard(
     onExtractArchive: () -> Unit = {},
     onUpdateLink: (String) -> Unit = {},
     onRefreshLink: () -> Unit = {},
+    onSwitchAlternativeServer: () -> Unit = {},
     onLongPress: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -241,6 +247,29 @@ internal fun DownloadCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (row.server.isNotBlank()) {
+                            MetaBadgePill(text = row.server, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        }
+                        if (row.quality.isNotBlank() && row.quality != "?") {
+                            MetaBadgePill(
+                                text = row.quality,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        if (row.language.isNotBlank() && row.language != "Autre") {
+                            MetaBadgePill(
+                                text = row.language,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
                 }
                 if (row.status == DownloadStatus.QUEUED.name) {
                     IconButton(onClick = onMoveUp, modifier = Modifier.size(48.dp)) {
@@ -364,10 +393,7 @@ internal fun DownloadCard(
             }
 
             if (row.error != null && row.error != "off_peak_wait") {
-                val friendlyError = when (row.error) {
-                    "low_battery" -> t("En pause — batterie faible")
-                    else -> row.error
-                }
+                val friendlyError = formatFriendlyDownloadError(row.error)
                 Text(friendlyError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
 
@@ -384,8 +410,18 @@ internal fun DownloadCard(
                         leadingIcon = {
                             Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
-                        label = { Text(t("Régénérer le lien"), maxLines = 1, softWrap = false) },
+                        label = { Text(t("Rafraîchir le lien"), maxLines = 1, softWrap = false) },
                     )
+                    if (row.canSwitchServer) {
+                        AssistChip(
+                            onClick = onSwitchAlternativeServer,
+                            modifier = Modifier.testTag("download_switch_server_btn"),
+                            leadingIcon = {
+                                Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(t("Serveur alternatif"), maxLines = 1, softWrap = false) },
+                        )
+                    }
                     AssistChip(
                         onClick = {
                             editedUrl = row.sourceUrl
@@ -400,6 +436,42 @@ internal fun DownloadCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetaBadgePill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(6.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+internal fun formatFriendlyDownloadError(rawError: String): String {
+    val low = rawError.lowercase()
+    return when {
+        rawError == "low_battery" -> "En pause — batterie faible"
+        rawError == "wifi_wait" -> "En attente du réseau Wi-Fi"
+        rawError == "user" -> "Mis en pause par l'utilisateur"
+        Regex("\\b(403|401)\\b").containsMatchIn(low) -> "Accès refusé ou lien expiré ($rawError) — rafraîchissez ou changez de serveur."
+        Regex("\\b(404|410)\\b").containsMatchIn(low) -> "Fichier introuvable sur ce serveur ($rawError) — essayez un serveur alternatif."
+        low.contains("timeout") || low.contains("timed out") -> "Délai dépassé sur le serveur — réessayez ou changez de serveur."
+        low.contains("espace") || low.contains("space") -> "Espace de stockage insuffisant ($rawError)."
+        else -> rawError
     }
 }
 

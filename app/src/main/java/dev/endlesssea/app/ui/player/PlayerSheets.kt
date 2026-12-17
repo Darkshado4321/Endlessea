@@ -530,14 +530,24 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
             Surface(
                 onClick = { viewModel.engine.selectAudio(track.id) },
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = if (track.selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (track.selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(
-                    listOfNotNull(track.label.ifBlank { null }, track.language).joinToString(" · ").ifBlank { track.id },
+                Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        listOfNotNull(track.label.ifBlank { null }, track.language).joinToString(" · ").ifBlank { track.id },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (track.selected) {
+                        Text("Actif", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
 

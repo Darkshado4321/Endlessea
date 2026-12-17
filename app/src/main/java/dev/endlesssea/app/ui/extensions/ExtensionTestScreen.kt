@@ -18,9 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilledIconButton
@@ -213,7 +213,7 @@ fun ExtensionTestScreen(
                                 onOpen(id)
                             },
                             modifier = Modifier.size(48.dp),
-                        ) { Icon(Icons.Filled.OpenInNew, t("Ouvrir la fiche")) }
+                        ) { Icon(Icons.AutoMirrored.Filled.OpenInNew, t("Ouvrir la fiche")) }
                     }
                 }
             }

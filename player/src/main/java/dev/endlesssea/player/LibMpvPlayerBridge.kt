@@ -1,0 +1,169 @@
+package dev.endlesssea.player
+
+import android.content.Context
+import android.view.Surface
+import dev.endlesssea.core.diag.EsLog
+import dev.endlesssea.extensions.api.model.StreamType
+import dev.endlesssea.extensions.api.model.VideoLink
+import java.lang.reflect.Method
+
+/**
+ * Native libmpv + libass bridge implementing [ExternalPlayerBridge].
+ * Uses dev.jdtech.mpv:libmpv via runtime reflection so native ASS/SSA styling,
+ * embedded/custom fonts, and hardware decoding work seamlessly when native `.so`
+ * libraries are present, with automatic graceful fallback to Media3 + GLSL shaders.
+ */
+class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
+    private val appContext = context.applicationContext
+    override val engineId: String = "libmpv"
+
+    private val mpvClass: Class<*>? by lazy {
+        runCatching { Class.forName("is.xyz.mpv.MPVLib") }
+            .recoverCatching { Class.forName("dev.jdtech.mpv.MPVLib") }
+            .getOrNull()
+    }
+
+    @Volatile
+    private var initialized = false
+
+    @Volatile
+    private var nativeReady: Boolean? = null
+
+    override fun isAvailable(): Boolean {
+        nativeReady?.let { return it }
+        val clazz = mpvClass
+        if (clazz == null) {
+            nativeReady = false
+            return false
+        }
+        val ok = runCatching {
+            System.loadLibrary("mpv")
+            true
+        }.getOrElse {
+            runCatching {
+                clazz.getMethod("create", Context::class.java)
+                true
+            }.getOrDefault(false)
+        }
+        nativeReady = ok
+        return ok
+    }
+
+    override fun supports(link: VideoLink): Boolean {
+        if (!isAvailable()) return false
+        return link.subtitles.any {
+            it.format == dev.endlesssea.extensions.api.model.SubtitleFormat.ASS ||
+                it.format == dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
+        } || link.streamType != StreamType.DASH
+    }
+
+    fun initializeIfNeeded(config: PlayerRenderConfig, fontsDir: String? = null): Boolean {
+        if (!isAvailable()) return false
+        if (initialized) return true
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            clazz.getMethod("create", Context::class.java).invoke(null, appContext)
+            setOptionString("config", "no")
+            setOptionString("vo", if (config.gpuNext) "gpu-next" else "gpu")
+            setOptionString("gpu-api", if (config.useVulkan) "vulkan" else "opengl")
+            setOptionString("hwdec", config.requestedDecoder.confValue.ifBlank { "auto-copy" })
+            setOptionString("sub-ass", "yes")
+            setOptionString("sub-ass-force-margins", "no")
+            setOptionString("embeddedfonts", "yes")
+            fontsDir?.takeIf { it.isNotBlank() }?.let { setOptionString("sub-fonts-dir", it) }
+            clazz.getMethod("init").invoke(null)
+            initialized = true
+            true
+        }.onFailure { err ->
+            EsLog.e(
+                "Player",
+                "LibMpvBridge",
+                "Initialisation libmpv impossible, repli Media3",
+                (err.message ?: err.javaClass.simpleName).take(240),
+                recoverable = true,
+            )
+            initialized = false
+        }.getOrDefault(false)
+    }
+
+    fun attachSurface(surface: Surface?): Boolean {
+        if (!initialized) return false
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            if (surface == null) {
+                invokeMethod(clazz, "detachSurface")
+            } else {
+                invokeMethod(clazz, "attachSurface", arrayOf(Surface::class.java), arrayOf(surface))
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun configureAssAndFonts(fontsDir: String?, overrideMode: String) {
+        if (!initialized) return
+        setOptionString("sub-ass", "yes")
+        setOptionString("sub-ass-override", overrideMode.ifBlank { "no" })
+        fontsDir?.takeIf { it.isNotBlank() }?.let { setOptionString("sub-fonts-dir", it) }
+    }
+
+    override fun setAudioDelayMs(delayMs: Long) {
+        if (!initialized) return
+        setPropertyDouble("audio-delay", delayMs / 1000.0)
+    }
+
+    override fun setSubtitleDelayMs(delayMs: Long) {
+        setSubDelayMs(delayMs)
+    }
+
+    fun setSubDelayMs(ms: Long) {
+        if (!initialized) return
+        setPropertyDouble("sub-delay", ms / 1000.0)
+    }
+
+    fun command(vararg args: String): Boolean {
+        if (!initialized) return false
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            val m = clazz.getMethod("command", Array<String>::class.java)
+            m.invoke(null, args)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun setOptionString(name: String, value: String): Boolean {
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            val m = clazz.getMethod("setOptionString", String::class.java, String::class.java)
+            m.invoke(null, name, value)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun setPropertyDouble(name: String, value: Double): Boolean {
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            val m = clazz.getMethod("setPropertyDouble", String::class.java, Double::class.javaPrimitiveType)
+            m.invoke(null, name, value)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun invokeMethod(
+        clazz: Class<*>,
+        name: String,
+        paramTypes: Array<Class<*>> = emptyArray(),
+        args: Array<Any> = emptyArray(),
+    ) {
+        val m: Method = clazz.getMethod(name, *paramTypes)
+        m.invoke(null, *args)
+    }
+
+    override fun release() {
+        if (!initialized) return
+        val clazz = mpvClass
+        initialized = false
+        if (clazz != null) {
+            runCatching { clazz.getMethod("destroy").invoke(null) }
+        }
+    }
+}

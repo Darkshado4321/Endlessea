@@ -158,6 +158,16 @@ interface DownloadsDao {
     suspend fun setTarget(id: String, targetUri: String, displayPath: String, at: Long = System.currentTimeMillis())
     @Query("UPDATE download_tasks SET url = :url, headersJson = :headersJson, etag = NULL, error = NULL, updatedAt = :at WHERE id = :id")
     suspend fun updateSourceLink(id: String, url: String, headersJson: String, at: Long = System.currentTimeMillis())
+    @Query("UPDATE download_tasks SET url = :url, server = :server, quality = :quality, streamType = :streamType, headersJson = :headersJson, etag = NULL, totalBytes = 0, error = NULL, updatedAt = :at WHERE id = :id")
+    suspend fun updateSourceAndMetadata(
+        id: String,
+        url: String,
+        server: String,
+        quality: String,
+        streamType: String,
+        headersJson: String,
+        at: Long = System.currentTimeMillis(),
+    )
     @Query("SELECT * FROM download_tasks WHERE scheduledAtEpochMs IS NOT NULL AND scheduledAtEpochMs <= :now AND status IN ('QUEUED','PAUSED') ORDER BY priority DESC, createdAt ASC")
     suspend fun dueScheduledTasks(now: Long = System.currentTimeMillis()): List<DownloadTaskEntity>
     @Query("SELECT * FROM download_tasks WHERE scheduledAtEpochMs IS NOT NULL AND status = 'PAUSED' ORDER BY scheduledAtEpochMs ASC")

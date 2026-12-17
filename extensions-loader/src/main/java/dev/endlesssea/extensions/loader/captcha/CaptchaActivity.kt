@@ -3,13 +3,17 @@ package dev.endlesssea.extensions.loader.captcha
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.http.SslError
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -21,19 +25,16 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.extensions.api.captcha.CaptchaContract
 
 /**
  * Écran de vérification interactive (spec §3, docs/en/05 §4).
  *
- * L'extension a levé SourceException.CaptchaRequired → on ouvre la page dans une
- * WebView système, l'UTILISATEUR passe la vérification à la main, puis on persiste les
- * cookies et on termine avec RESULT_SOLVED ; l'appel initial est re-joué par l'appelant.
- *
- * Rien n'est résolu automatiquement : les contrôles interactifs sont réservés aux
- * humains (docs/en/05 §4). Durcissements §3 :
- *  - barre de progression du chargement ;
- *  - page d'erreur FR avec bouton « Réessayer » (au lieu d'un écran vide) ;
+ * Durcissements :
+ *  - délai maximal par chargement (timeout 25 s) avec panneau « Réessayer » ;
+ *  - détection des pages blanches/vides (évite de conclure `RESULT_SOLVED` sur une page vide) ;
+ *  - préservation de l'état WebView lors d'une rotation d'écran (`onSaveInstanceState` + `configChanges`) ;
  *  - erreurs SSL : jamais ignorées d'office — dialogue explicite Annuler (défaut) / Continuer.
  */
 class CaptchaActivity : Activity() {
@@ -42,13 +43,30 @@ class CaptchaActivity : Activity() {
     private var progressBar: ProgressBar? = null
     private var errorPanel: View? = null
     private var errorText: TextView? = null
+    private var retryButton: Button? = null
     private var pageUrl: String = ""
     private var requestHeaders: Map<String, String> = emptyMap()
+
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+    private var activeLoadToken = 0
+    private val timeoutRunnable = Runnable {
+        EsLog.e(
+            "WebView",
+            "Captcha",
+            "Délai de chargement dépassé (${LOAD_TIMEOUT_MS / 1000} s)",
+            details = "url=${pageUrl.substringBefore('?')}",
+        )
+        showError(
+            "La page met trop de temps à répondre (timeout).\n\n" +
+                "Vérifie ta connexion et appuie sur Réessayer.",
+        )
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pageUrl = intent.getStringExtra(CaptchaContract.EXTRA_PAGE_URL).orEmpty()
+        pageUrl = savedInstanceState?.getString(KEY_PAGE_URL)
+            ?: intent.getStringExtra(CaptchaContract.EXTRA_PAGE_URL).orEmpty()
         requestHeaders = runCatching {
             val json = org.json.JSONObject(
                 intent.getStringExtra(CaptchaContract.EXTRA_HEADERS_JSON).orEmpty().ifBlank { "{}" },
@@ -60,7 +78,6 @@ class CaptchaActivity : Activity() {
 
         CookieManager.getInstance().setAcceptCookie(true)
 
-        // ---- Layout natif : barre de progression + WebView + panneau d'erreur
         val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             isIndeterminate = true
@@ -76,15 +93,15 @@ class CaptchaActivity : Activity() {
         }
         errorText = errText
         val retryBtn = Button(this).apply {
+            tag = "retry"
             text = "Réessayer"
             setOnClickListener {
                 errorPanel?.visibility = View.GONE
                 web.visibility = View.VISIBLE
-                web.loadUrl(pageUrl, requestHeaders)
+                startLoad(pageUrl)
             }
         }
-        // Bouton flottant « J'ai terminé » : si la vérification est passée mais la
-        // détection automatique n'a pas suivi, l'utilisateur conclut lui-même.
+        retryButton = retryBtn
         val doneBtn = Button(this).apply {
             text = "✔ Terminé — retour à l'app"
             textSize = 14f
@@ -116,7 +133,6 @@ class CaptchaActivity : Activity() {
             domStorageEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = true
-            // Même UA que les requêtes extension : le défi et le provider voient une seule identité.
             userAgentString = dev.endlesssea.core.net.HttpClients.USER_AGENT
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -133,26 +149,32 @@ class CaptchaActivity : Activity() {
         }
         web.webViewClient = object : WebViewClient() {
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                armTimeout()
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                view.evaluateJavascript(
-                    """(function(){
-                        var active = document.querySelector(
-                          '.cf-turnstile, #challenge-form, [id*=captcha], [class*=captcha], iframe[src*=turnstile], iframe[src*=challenge]'
-                        );
-                        var text = (document.title || '') + ' ' + ((document.body && document.body.innerText) || '').slice(0,3000);
-                        return (active ? '__ES_CHALLENGE__ ' : '') + text;
-                    })()"""
-                ) { text ->
-                    val normalized = text.orEmpty().lowercase()
-                    if (normalized.isNotBlank() &&
-                        "__es_challenge__" !in normalized &&
-                        !containsChallengeMarkers(normalized)
-                    ) {
-                        // Marqueurs de défi absents → les cookies sont exploitables.
-                        CookieManager.getInstance().flush()
-                        setResult(CaptchaContract.RESULT_SOLVED)
-                        finish()
+                cancelTimeout()
+                if (url == "about:blank") {
+                    showError("Page vide reçue (about:blank). Appuie sur Réessayer.")
+                    return
+                }
+                val token = activeLoadToken
+                view.evaluateJavascript(DOM_INSPECT_JS) { raw ->
+                    if (token != activeLoadToken || isFinishing || isDestroyed) return@evaluateJavascript
+                    val state = parseDomInspection(raw)
+                    when {
+                        state.isBlankPage -> {
+                            EsLog.w("WebView", "Captcha", "Page vide détectée", "url=${url.substringBefore('?')}")
+                            showError("La page affichée est vide. Vérifie ta connexion puis appuie sur Réessayer.")
+                        }
+                        !state.hasChallenge -> {
+                            CookieManager.getInstance().flush()
+                            setResult(CaptchaContract.RESULT_SOLVED)
+                            finish()
+                        }
                     }
                 }
             }
@@ -162,24 +184,24 @@ class CaptchaActivity : Activity() {
                 request: WebResourceRequest?,
                 error: WebResourceError?,
             ) {
-                // Ne masquer la page que si le document principal a échoué.
                 if (request?.isForMainFrame == true) {
-                    dev.endlesssea.core.diag.EsLog.e(
+                    cancelTimeout()
+                    EsLog.e(
                         "WebView", "Captcha",
                         "Chargement échoué : ${error?.description ?: "?"}",
                         details = "url=${request.url}",
                     )
                     showError(
                         "La page n'a pas pu être chargée.\n\n${error?.description ?: "Erreur réseau inconnue"}\n\n" +
-                            "Vérifie ta connexion puis réessaie — ou annule et choisis une autre source."
+                            "Vérifie ta connexion puis réessaie — ou annule et choisis une autre source.",
                     )
                 }
             }
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler?, error: SslError?) {
-                // §3 : une erreur SSL n'est JAMAIS acceptée silencieusement.
                 handler ?: return
-                dev.endlesssea.core.diag.EsLog.e(
+                cancelTimeout()
+                EsLog.e(
                     "WebView", "Captcha", "Erreur SSL : ${error?.primaryError ?: "?"}",
                     details = "url=${error?.url}",
                 )
@@ -188,29 +210,64 @@ class CaptchaActivity : Activity() {
                     .setMessage(
                         "La connexion vers cette source ne peut pas être vérifiée " +
                             "(${error?.primaryError?.let { sslErrorName(it) } ?: "erreur SSL"}).\n\n" +
-                            "Continuer uniquement si tu comprends le risque."
+                            "Continuer uniquement si tu comprends le risque.",
                     )
                     .setNegativeButton("Annuler") { _, _ ->
-                        handler.cancel() // défaut prudent
+                        handler.cancel()
                         showError("Connexion interrompue : le certificat du site n'est pas fiable.")
-                        errorPanel?.findViewWithTag<Button?>("retry")?.visibility = View.GONE
+                        retryButton?.visibility = View.GONE
                     }
-                    .setPositiveButton("Continuer") { _, _ -> handler.proceed() }
+                    .setPositiveButton("Continuer") { _, _ ->
+                        armTimeout()
+                        handler.proceed()
+                    }
                     .setCancelable(false)
                     .show()
             }
 
-            private fun containsChallengeMarkers(text: String): Boolean =
-                CHALLENGE_MARKERS.any { it in text }
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                cancelTimeout()
+                EsLog.e("WebView", "Captcha", "Moteur WebView arrêté par le système", recoverable = true)
+                showError("Le navigateur intégré a redémarré. Appuie sur Réessayer.")
+                return true
+            }
         }
 
         setContentView(root)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
-        if (pageUrl.startsWith("http")) web.loadUrl(pageUrl, requestHeaders)
-        else showError("Adresse de vérification invalide.")
+        if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) {
+            // État WebView restauré après changement de configuration / rotation
+        } else if (pageUrl.startsWith("http")) {
+            startLoad(pageUrl)
+        } else {
+            showError("Adresse de vérification invalide.")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PAGE_URL, pageUrl)
+        webView?.saveState(outState)
+    }
+
+    private fun startLoad(url: String) {
+        retryButton?.visibility = View.VISIBLE
+        armTimeout()
+        webView?.loadUrl(url, requestHeaders)
+    }
+
+    private fun armTimeout() {
+        cancelTimeout()
+        activeLoadToken++
+        timeoutHandler.postDelayed(timeoutRunnable, LOAD_TIMEOUT_MS)
+    }
+
+    private fun cancelTimeout() {
+        timeoutHandler.removeCallbacks(timeoutRunnable)
     }
 
     private fun showError(message: String) {
+        cancelTimeout()
         errorText?.text = message
         webView?.visibility = View.GONE
         progressBar?.visibility = View.GONE
@@ -225,24 +282,75 @@ class CaptchaActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelTimeout()
         webView?.destroy()
         webView = null
         super.onDestroy()
     }
 
+    internal data class DomInspection(
+        val isBlankPage: Boolean,
+        val hasChallenge: Boolean,
+    )
+
     companion object {
-        /** Marqueurs courants des pages anti-bot (détection best-effort). */
+        private const val KEY_PAGE_URL = "es_captcha_page_url"
+        private const val LOAD_TIMEOUT_MS = 25_000L
+
+        private const val DOM_INSPECT_JS = """(function(){
+            var active = !!document.querySelector(
+              '.cf-turnstile, #challenge-form, [id*=captcha], [class*=captcha], iframe[src*=turnstile], iframe[src*=challenge]'
+            );
+            var bodyText = ((document.body && document.body.innerText) || '').trim();
+            var title = (document.title || '').trim();
+            var children = document.body ? document.body.children.length : 0;
+            return JSON.stringify({
+              challenge: active,
+              text: (title + ' ' + bodyText).slice(0, 3000).trim(),
+              empty: (bodyText.length === 0 && children === 0)
+            });
+        })()"""
+
         val CHALLENGE_MARKERS = listOf(
             "verify you are human", "vérification anti-robot", "are you a robot",
             "cf-challenge", "just a moment", "captcha", "turnstile",
             "verifying your connection", "checking your browser", "vérification de sécurité",
         )
 
+        internal fun parseDomInspection(rawEvalResult: String?): DomInspection {
+            if (rawEvalResult.isNullOrBlank() || rawEvalResult == "null") {
+                return DomInspection(isBlankPage = true, hasChallenge = true)
+            }
+            val unquoted = rawEvalResult.trim().let { raw ->
+                if (raw.startsWith("\"") && raw.endsWith("\"") && raw.length >= 2) {
+                    runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull() ?: raw
+                } else {
+                    raw
+                }
+            }
+            return runCatching {
+                val obj = org.json.JSONObject(unquoted)
+                val empty = obj.optBoolean("empty", false)
+                val text = obj.optString("text", "").lowercase()
+                val domFlag = obj.optBoolean("challenge", false)
+                val markerFlag = CHALLENGE_MARKERS.any { it in text }
+                DomInspection(
+                    isBlankPage = empty || text.isBlank(),
+                    hasChallenge = domFlag || markerFlag,
+                )
+            }.getOrElse {
+                val normalized = unquoted.lowercase().trim()
+                val blank = normalized.isBlank() || normalized == "\"\""
+                val marker = CHALLENGE_MARKERS.any { it in normalized }
+                DomInspection(isBlankPage = blank, hasChallenge = marker)
+            }
+        }
+
         private fun sslErrorName(code: Int) = when (code) {
-            android.net.http.SslError.SSL_EXPIRED -> "certificat expiré"
-            android.net.http.SslError.SSL_IDMISMATCH -> "nom de domaine incorrect"
-            android.net.http.SslError.SSL_UNTRUSTED -> "autorité inconnue"
-            android.net.http.SslError.SSL_NOTYETVALID -> "certificat pas encore valide"
+            SslError.SSL_EXPIRED -> "certificat expiré"
+            SslError.SSL_IDMISMATCH -> "nom de domaine incorrect"
+            SslError.SSL_UNTRUSTED -> "autorité inconnue"
+            SslError.SSL_NOTYETVALID -> "certificat pas encore valide"
             else -> "code $code"
         }
     }

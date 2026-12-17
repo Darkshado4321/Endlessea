@@ -12,8 +12,10 @@ import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.core.diag.EsLog
+import dev.endlesssea.data.backup.BackupExportOptions
 import dev.endlesssea.data.backup.BackupPreview
 import dev.endlesssea.data.backup.DataBackupRepository
+import dev.endlesssea.data.backup.PortableBackupCrypto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,7 @@ data class AutoBackupStatus(
 class AppBackupCoordinator @Inject constructor(
     private val backupRepo: DataBackupRepository,
     private val prefs: AppPrefs,
+    private val extSettingsStore: ExtensionSettingsStore,
     @ApplicationContext private val context: Context,
 ) {
     private val backupsDir: File
@@ -50,17 +53,38 @@ class AppBackupCoordinator @Inject constructor(
     private val _autoStatus = MutableStateFlow(readDiskStatus())
     val autoStatus: StateFlow<AutoBackupStatus> = _autoStatus
 
-    suspend fun exportJson(writeLocalSnapshot: Boolean = true): Result<String> = runCatching {
-        val json = backupRepo.exportJson(prefs.exportPortablePrefs())
-        if (writeLocalSnapshot && prefs.autoLocalBackup.value) {
-            writeSnapshot(json)
+    suspend fun exportJson(
+        writeLocalSnapshot: Boolean = true,
+        includeRepos: Boolean = true,
+        includeExtensions: Boolean = true,
+        includeSkipButtons: Boolean = true,
+        includePreferences: Boolean = true,
+        password: String? = null,
+    ): Result<String> = runCatching {
+        val options = BackupExportOptions(
+            includeRepos = includeRepos,
+            includeExtensions = includeExtensions,
+            includeSkipButtons = includeSkipButtons,
+            includePreferences = includePreferences,
+            extensionSettings = if (includeExtensions) extSettingsStore.exportAll() else emptyMap(),
+        )
+        val payload = backupRepo.exportJson(
+            portablePrefs = if (includePreferences) prefs.exportPortablePrefs() else emptyMap(),
+            options = options,
+            password = password,
+        )
+        if (writeLocalSnapshot && prefs.autoLocalBackup.value && password.isNullOrBlank()) {
+            writeSnapshot(payload)
         }
-        json
+        payload
     }
 
     suspend fun writeLocalBackupNow(): Result<AutoBackupStatus> = withContext(Dispatchers.IO) {
         runCatching {
-            val json = backupRepo.exportJson(prefs.exportPortablePrefs())
+            val json = backupRepo.exportJson(
+                portablePrefs = prefs.exportPortablePrefs(),
+                options = BackupExportOptions(extensionSettings = extSettingsStore.exportAll()),
+            )
             writeSnapshot(json)
         }
     }
@@ -80,7 +104,7 @@ class AppBackupCoordinator @Inject constructor(
         runCatching {
             val candidates = collectBackupCandidates()
             for (raw in candidates) {
-                if (backupRepo.inspectBackup(raw).isSuccess) {
+                if (backupRepo.inspectBackup(raw).isSuccess || isEncryptedBackup(raw)) {
                     return@runCatching raw
                 }
             }
@@ -88,12 +112,23 @@ class AppBackupCoordinator @Inject constructor(
         }
     }
 
-    fun inspect(raw: String): Result<BackupPreview> = backupRepo.inspectBackup(raw)
+    fun isEncryptedBackup(raw: String): Boolean = PortableBackupCrypto.isEncryptedEnvelope(raw)
 
-    suspend fun restore(raw: String, merge: Boolean): Result<BackupPreview> =
-        backupRepo.restore(raw, merge) { restoredPrefs, doMerge ->
-            prefs.importPortablePrefs(restoredPrefs, doMerge)
-        }
+    fun inspect(raw: String, password: String? = null): Result<BackupPreview> =
+        backupRepo.inspectBackup(raw, password = password)
+
+    suspend fun restore(raw: String, merge: Boolean, password: String? = null): Result<BackupPreview> =
+        backupRepo.restore(
+            rawInput = raw,
+            merge = merge,
+            password = password,
+            onRestoreExtensionSettings = { settings, doMerge ->
+                extSettingsStore.importAll(settings, doMerge)
+            },
+            onRestorePrefs = { restoredPrefs, doMerge ->
+                prefs.importPortablePrefs(restoredPrefs, doMerge)
+            },
+        )
 
     fun setCustomBackupTreeUri(uriString: String?) {
         prefs.setBackupTreeUri(uriString)

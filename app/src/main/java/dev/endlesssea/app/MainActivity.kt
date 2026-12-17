@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.Icons
@@ -517,7 +519,7 @@ class MainActivity : ComponentActivity() {
                         window.navigationBarColor = if (floatingBar) android.graphics.Color.TRANSPARENT else underBar.toArgb()
                         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
                     }
-                    Box(
+                    BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
                             .background(
@@ -526,6 +528,9 @@ class MainActivity : ComponentActivity() {
                                 else MaterialTheme.colorScheme.background,
                             ),
                     ) {
+                        val useRail = showFloatingBar && maxWidth >= 600.dp
+                        val labelMode by prefs.navLabelMode.collectAsState()
+                        val navBarStyle by prefs.navBarStyle.collectAsState()
                         androidx.compose.runtime.CompositionLocalProvider(
                             androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                             dev.endlesssea.app.ui.components.LocalSectionMenu provides dev.endlesssea.app.ui.components.SectionMenuActions(
@@ -541,23 +546,36 @@ class MainActivity : ComponentActivity() {
                                 toggleGlass = { prefs.setGlassEnabled(!glassEnabled) },
                             ),
                         ) {
-                            EsNavGraphContainer(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(padding)
-                                    .then(if (!immersive && !immersiveMode) Modifier.statusBarsPadding() else Modifier)
-                                    .then(if (showFloatingBar && !floatingBar) Modifier.padding(bottom = 56.dp) else Modifier),
-                                nav = nav,
-                                startRoute = startTab,
-                            )
+                            Row(Modifier.fillMaxSize()) {
+                                if (useRail) {
+                                    dev.endlesssea.app.navigation.EsNavigationRail(
+                                        nav = nav,
+                                        currentRoute = route,
+                                        tabs = barTabs,
+                                        order = tabOrder,
+                                        labelMode = labelMode,
+                                        translucent = translucentNav,
+                                    )
+                                }
+                                EsNavGraphContainer(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .padding(padding)
+                                        .then(if (!immersive && !immersiveMode) Modifier.statusBarsPadding() else Modifier)
+                                        .then(if (showFloatingBar && !floatingBar && !useRail) Modifier.padding(bottom = 56.dp) else Modifier),
+                                    nav = nav,
+                                    startRoute = startTab,
+                                )
+                            }
                         }
-                        if (showFloatingBar) {
+                        if (showFloatingBar && !useRail) {
                             EsBottomBar(
                                 nav, currentRoute = route,
                                 tabs = barTabs,
                                 order = tabOrder, marginDp = barMargin,
                                 translucent = translucentNav && floatingBar,
-                                style = prefs.navBarStyle.collectAsState().value,
+                                style = navBarStyle,
                                 labelMode = labelMode,
                                 barScale = barScale,
                                 barLift = barLift,
@@ -593,18 +611,25 @@ class MainActivity : ComponentActivity() {
         if (hasFocus && ::prefs.isInitialized) applyImmersiveChrome(prefs.immersiveMode.value)
     }
 
-    @Suppress("DEPRECATION")
     private fun applyImmersiveChrome(enabled: Boolean) {
         runCatching { applyImmersiveChromeUnsafe(enabled) }
     }
 
-    @Suppress("DEPRECATION")
     private fun applyImmersiveChromeUnsafe(enabled: Boolean) {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (enabled) {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+        } else if (android.os.Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode = if (enabled) {
                     android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -616,19 +641,8 @@ class MainActivity : ComponentActivity() {
         if (enabled) {
             controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            window.decorView.systemUiVisibility = (
-                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                )
         } else {
             controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
             if (!enabled) insets else {

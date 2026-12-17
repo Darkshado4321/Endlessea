@@ -95,11 +95,12 @@ class ExtensionLoader(
             writeBytes(bytes)
         }
 
-        val (manifest, cert) = inspectPackage(tmp)
-            ?: run {
-                tmp.delete()
-                return@withContext recordFail(extensionIdHint, "invalid .$ext package")
-            }
+        val (parsedPkg, inspectError) = inspectPackageDetailed(tmp)
+        if (parsedPkg == null) {
+            tmp.delete()
+            return@withContext recordFail(extensionIdHint, inspectError ?: "invalid .$ext package")
+        }
+        val (manifest, cert) = parsedPkg
 
         if (manifest.apiVersion != API_VERSION) {
             tmp.delete()
@@ -154,8 +155,11 @@ class ExtensionLoader(
             return reject(reason)
         }
 
-        val (manifest, _) = inspectPackage(src)
-            ?: return@withContext recordFail(null, "paquet invalide (assets/extension.json ou manifeste JSON illisible)")
+        val (parsedPkg, inspectError) = inspectPackageDetailed(src)
+        if (parsedPkg == null) {
+            return@withContext recordFail(null, inspectError ?: "paquet invalide (assets/extension.json ou manifeste JSON illisible)")
+        }
+        val (manifest, _) = parsedPkg
 
         if (manifest.apiVersion != API_VERSION) {
             return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
@@ -252,17 +256,47 @@ class ExtensionLoader(
         return instance
     }
 
-    /** Reads `assets/extension.json` (from `.esx`) or declarative JSON manifest (from `.json`). */
-    fun inspectPackage(pkg: File): Pair<ExtensionManifest, String?>? {
-        if (!pkg.exists()) return null
-        if (pkg.extension.equals("js", true) || runCatching { looksLikeJs(pkg.readBytes()) }.getOrDefault(false)) {
-            return JsProviderEngine.parseManifest(pkg.readText())?.let { it to null }
+    /** Reads `assets/extension.json` (from `.esx`), `@manifest` (from `.js`), or declarative JSON manifest (from `.json`). */
+    fun inspectPackage(pkg: File): Pair<ExtensionManifest, String?>? = inspectPackageDetailed(pkg).first
+
+    /**
+     * Inspecte un paquet `.js`, `.json` ou `.esx` et retourne soit `(manifest, certSha256)`,
+     * soit `(null, messageExplicite)` pour informer l'utilisateur et le créateur via `EsLog`.
+     */
+    fun inspectPackageDetailed(pkg: File): Pair<Pair<ExtensionManifest, String?>?, String?> {
+        if (!pkg.exists()) return null to "Fichier d'extension introuvable : ${pkg.name}"
+        val rawHead = runCatching { pkg.readBytes() }.getOrElse {
+            val reason = "Lecture impossible (${it.javaClass.simpleName})"
+            dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", reason, pkg.name)
+            return null to reason
         }
-        if (pkg.extension.equals("json", true) || runCatching { looksLikeJsonPrefix(pkg) }.getOrDefault(false)) {
+        if (pkg.extension.equals("js", true) || looksLikeJs(rawHead) || (!looksLikeJson(rawHead) && !looksLikeZip(rawHead))) {
+            val text = runCatching { String(rawHead, Charsets.UTF_8) }.getOrNull().orEmpty()
+            val error = JsProviderEngine.validateManifestError(text)
+            if (error != null) {
+                dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Manifeste .js invalide", "${pkg.name}: $error")
+                return null to error
+            }
+            val parsed = JsProviderEngine.parseManifest(text)
+                ?: return null to "Manifeste .js invalide dans ${pkg.name}"
+            return (parsed to null) to null
+        }
+        if (pkg.extension.equals("json", true) || looksLikeJson(rawHead)) {
             return runCatching {
-                val raw = pkg.readText()
+                val raw = String(rawHead, Charsets.UTF_8)
                 val rules = lenientJson.decodeFromString<JsonProviderEngine.Rules>(raw)
                 val m = rules.manifest
+                require(m.id.isNotBlank()) { "Champ manifest.id vide" }
+                require(m.name.isNotBlank()) { "Champ manifest.name vide" }
+                require(m.version > 0) { "Champ manifest.version doit être > 0" }
+                if (rules.catalog.isEmpty() && rules.mainPage == null && rules.search == null && rules.extractors.isEmpty()) {
+                    dev.endlesssea.core.diag.EsLog.w(
+                        "Extension",
+                        m.id,
+                        "Extension JSON sans catalogue ni extracteur",
+                        "Déclarez catalog, mainPage, search ou extractors pour afficher du contenu.",
+                    )
+                }
                 ExtensionManifest(
                     id = m.id,
                     name = m.name,
@@ -276,19 +310,28 @@ class ExtensionLoader(
                     entryClass = null,
                     permissions = m.permissions,
                 ) to null
-            }.onFailure {
-                dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Manifeste JSON illisible", it.javaClass.simpleName)
-            }.getOrNull()
+            }.fold(
+                onSuccess = { it to null },
+                onFailure = {
+                    val detail = "Manifeste .json invalide : ${it.message?.take(180) ?: it.javaClass.simpleName}"
+                    dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Manifeste JSON illisible", detail)
+                    null to detail
+                },
+            )
         }
         return runCatching {
             ZipFile(pkg).use { zip ->
-                val entry = zip.getEntry("assets/extension.json") ?: return null
+                val entry = zip.getEntry("assets/extension.json")
+                    ?: return@use null to "Archive .esx invalide : assets/extension.json manquant"
                 val text = zip.getInputStream(entry).bufferedReader().readText()
-                ManifestParser.parseManifest(text) to signerDigest(pkg)
+                val manifest = ManifestParser.parseManifest(text)
+                (manifest to signerDigest(pkg)) to null
             }
-        }.onFailure {
-            dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Paquet .esx illisible", it.javaClass.simpleName)
-        }.getOrNull()
+        }.getOrElse {
+            val detail = "Paquet .esx illisible : ${it.message?.take(180) ?: it.javaClass.simpleName}"
+            dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", "Paquet .esx illisible", detail)
+            null to detail
+        }
     }
 
     private fun readDeclarativeRules(pkgFile: File): String? {
@@ -315,7 +358,9 @@ class ExtensionLoader(
         val text = runCatching { String(head, Charsets.UTF_8) }.getOrNull() ?: return false
         val trimmed = text.trimStart()
         if (trimmed.startsWith("{") || trimmed.startsWith("PK")) return false
-        return JS_MANIFEST_MARKER.containsMatchIn(text) || JS_BLOCK_MANIFEST_MARKER.containsMatchIn(text)
+        return JS_MANIFEST_MARKER.containsMatchIn(text) ||
+            JS_BLOCK_MANIFEST_MARKER.containsMatchIn(text) ||
+            JS_DECL_MANIFEST_MARKER.containsMatchIn(text)
     }
 
     private fun looksLikeJson(bytes: ByteArray): Boolean {
@@ -326,6 +371,9 @@ class ExtensionLoader(
         return false
     }
 
+    private fun looksLikeZip(bytes: ByteArray): Boolean =
+        bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+
     private fun looksLikeJsonPrefix(file: File): Boolean = FileInputStream(file).use { input ->
         val buf = ByteArray(64)
         val n = input.read(buf)
@@ -333,13 +381,16 @@ class ExtensionLoader(
         looksLikeJson(buf.copyOf(n))
     }
 
-    @Suppress("DEPRECATION")
     private fun signerDigest(pkg: File): String? = runCatching {
         val pm: PackageManager = context.packageManager
-        val info = if (android.os.Build.VERSION.SDK_INT >= 28) {
+        val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             pm.getPackageArchiveInfo(pkg.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
-                ?.signingInfo?.apkContentsSigners?.firstOrNull()
+                ?.signingInfo?.let { si ->
+                    if (si.hasMultipleSigners()) si.apkContentsSigners.firstOrNull()
+                    else si.signingCertificateHistory.firstOrNull()
+                }
         } else {
+            @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(pkg.absolutePath, PackageManager.GET_SIGNATURES)
                 ?.signatures?.firstOrNull()
         } ?: return null
@@ -421,6 +472,7 @@ class ExtensionLoader(
         /** Ligne de manifeste obligatoire en tête d'un script de provider. */
         private val JS_MANIFEST_MARKER = Regex("""^\s*//\s*@manifest\s+\{""", RegexOption.MULTILINE)
         private val JS_BLOCK_MANIFEST_MARKER = Regex("""/\*\s*@manifest\s+\{""")
+        private val JS_DECL_MANIFEST_MARKER = Regex("""(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+manifest\s*=\s*\{""")
 
         fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

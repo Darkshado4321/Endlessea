@@ -51,6 +51,15 @@ interface DownloadEngine {
         resumeImmediately: Boolean = true,
     ): Boolean = false
     suspend fun refreshTaskLink(taskId: String): Boolean = false
+    suspend fun switchTaskSource(
+        taskId: String,
+        newUrl: String,
+        newServer: String,
+        newQuality: String,
+        newStreamType: String,
+        headers: Map<String, String> = emptyMap(),
+        resumeImmediately: Boolean = true,
+    ): Boolean = false
     suspend fun cancel(taskId: String, deleteFiles: Boolean = true)
     suspend fun recoverQueue()
 
@@ -222,6 +231,48 @@ class DownloadManager(
                 taskId,
                 task.fileName.removeSuffix(".part"),
                 "Lien régénéré automatiquement",
+                ok = true,
+            ),
+        )
+        return true
+    }
+
+    override suspend fun switchTaskSource(
+        taskId: String,
+        newUrl: String,
+        newServer: String,
+        newQuality: String,
+        newStreamType: String,
+        headers: Map<String, String>,
+        resumeImmediately: Boolean,
+    ): Boolean {
+        val clean = newUrl.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val task = dao.byId(taskId) ?: return false
+        jobs[taskId]?.cancelAndJoin()
+        runCatching { partFile(task.fileName).delete() }
+        runCatching { dao.resetSegments(taskId) }
+        val headersJson = if (headers.isEmpty()) "{}" else org.json.JSONObject(headers).toString()
+        dao.updateSourceAndMetadata(
+            id = taskId,
+            url = clean,
+            server = newServer,
+            quality = newQuality,
+            streamType = newStreamType,
+            headersJson = headersJson,
+        )
+        if (resumeImmediately) {
+            dao.clearScheduleAndQueue(taskId)
+            runCatching { ensureService?.invoke() }
+            kick(taskId)
+        }
+        notices.trySend(
+            DownloadNotice(
+                taskId,
+                task.fileName.removeSuffix(".part"),
+                "Bascule vers $newServer ($newQuality)",
                 ok = true,
             ),
         )

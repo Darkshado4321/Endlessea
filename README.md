@@ -22,19 +22,16 @@ Endless Sea est une application Android moderne et légère, conçue comme une *
 
 > **L'application ne contient aucune source en dur.** L'utilisateur installe les extensions/providers qu'il souhaite depuis des dépôts. Le dépôt principal ne dépend d'aucune liste fixe de sites.
 
-- 🔌 **Système d'extensions** indépendant (plugins compilés `.esx`, providers déclaratifs JSON), dépôts multiples, permissions et signatures vérifiées
-- ⬇️ **Gestionnaire de téléchargement puissant** : multi-connexions segmentées, pause/reprise, file d'attente, arrière-plan, fichiers directs, HLS et DASH statique (direct et DRM : lecture en ligne uniquement), sous-titres en fichiers séparés, reprise après redémarrage
-- 🔗 **Suivi des épisodes vus** : AniList, MyAnimeList, Shikimori (rattachement manuel + marquage automatique à 90 %) et TMDB pour les affiches et bandes-annonces manquantes — identifiants stockés sur l'appareil, aucun compte requis
-- ▶️ **Lecteur moderne** (Media3/ExoPlayer) : **7 thèmes** (Défaut, Zen, Orbit, Compact Bar, Neon Frame, Split Controls, Floating Cards), placement indépendant des outils et de la progression en haut/bas, vitesse 0,25×–4× (pitch corrigé), pistes audio, **sous-titres affichés et décalables ±0,5 s**, **boost audio jusqu'à 200 %**, upscaling par niveaux (OFF/AUTO/PERFORMANCE/QUALITY) avec garde thermique, gestes complets (double appui, glisser luminosité/volume — inversable), zoom au pincement 1×–3×, verrouillage, reprise de position, surimpression de statistiques
-- ⏭️ **Megaskip** : saut d'intro/récap/générique/aperçu alimenté par **TheIntroDB**, **IntroDB** et **AniSkip** (identifiants résolus automatiquement via AniZip/Jikan), **cache hors-ligne** en base, boutons de saut personnalisés (« +85 s », « Opening », « Filler ») et réglages fins par type de segment
-- 📚 **Bibliothèque locale hors-ligne** : anime, films, séries, OVA, ONA, catégories et genres personnalisables, filtres par emplacement (interne / carte SD) et onglets « En cours / Terminés »
-- 📂 **Dossiers vidéo par série** : `Série/cover.jpg` + `details.json` (éditable depuis l'app, écrit dans le dossier) + `episodes.json` (titres d'épisodes), tri par numéro d'épisode
-- 🔎 **Entretien des téléchargements** : vérification d'intégrité SHA-256, limite de bande passante, purge automatique des fichiers anciens et des temporaires orphelins
-- 📥 **Téléchargements dans la bibliothèque** : un épisode téléchargé — même isolé — forme sa propre « série » (badge, nombre d'épisodes, emplacement) et se lit hors-ligne
-- 💾 **Sauvegarde JSON versionnée** : bibliothèque, historique complet, fiches en cache, genres, catégories personnelles, annotations locales et une sélection de réglages ; validation et aperçu avant fusion. Sans vidéos, fichiers image ni jetons de connexion. [Périmètre et limites](docs/maintenance/reliability-and-backups.md).
-- 🎨 **8 logos sélectionnables**, bleu et blanc par défaut ; images optimisées, choix appliqué au lancement et à l’icône Android.
-- 🔍 **Recherche multi-extensions** agrégée avec filtres
-- 🛡️ **CAPTCHA/anti-bot** : écran de vérification WebView déclenché quand le site l'autorise, cookies conservés
+- 🔌 **Système d'extensions** indépendant (plugins compilés `.esx`, scripts QuickJS `.js`, providers déclaratifs `.json`), dépôts multiples, vérification `GET_SIGNING_CERTIFICATES` et diagnostics clairs sans bridage créateur
+- ⬇️ **Gestionnaire de téléchargement performant** : multi-connexions segmentées, tableau de bord cumulatif, jauge de stockage SAF/SD, changement rapide de serveur alternatif, pause/reprise, HLS et DASH statique, sous-titres en fichiers séparés
+- 📺 **IPTV & Torrents intégrés** : M3U/M3U8, flux **UDP / RTP / RTSP**, logos (`tvg-logo`), guide EPG (**XMLTV**) et comptes **Xtream Codes** ; client torrent avec chiffrement de protocole (**MSE/PE**), **uTP** et **PEX**
+- 🔗 **Suivi des épisodes vus** : AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt (jetons OAuth2 chiffrés au repos via `AndroidKeyStore`) et TMDB pour les affiches et bandes-annonces manquantes
+- ▶️ **Lecteur moderne** (Media3/ExoPlayer + backend natif optionnel **libmpv** & **libass-android**) : mode plein écran bord-à-bord sans barre d'encoche, onglets séparés Pistes audio vs Boost/Égaliseur 7 bandes, barre flottante de synchronisation Audio/Sous-titres en direct, pilotage complet Clavier/D-Pad/Manette, **7 thèmes**, vitesse 0,25×–4×, upscaling par niveaux (OFF/AUTO/PERFORMANCE/QUALITY) avec deband GPU et garde thermique
+- ⏭️ **Megaskip** : saut d'intro/récap/générique/aperçu alimenté par **TheIntroDB**, **IntroDB** et **AniSkip**, cache hors-ligne et boutons personnalisés
+- 📚 **Bibliothèque locale hors-ligne & Design System M3 adaptatif** : NavigationBar (téléphone) ↔ NavigationRail (tablette/pliable), paramètres avec mode **Essentiel / Avancé**, i18n FR/EN
+- 📂 **Dossiers vidéo par série** : `Série/cover.jpg` + `details.json` + `episodes.json`, tri par numéro d'épisode
+- 💾 **Sauvegarde JSON v2 chiffrable & fusion cross-source** : toggles de périmètre (dépôts, extensions + réglages, Megaskip, préférences), chiffrement optionnel **PBKDF2 + AES-256-GCM** par mot de passe, rotation automatique `WorkManager` + SAF/Documents
+- 🛡️ **Zéro télémétrie propriétaire** : aucune dépendance Firebase, compatibilité F-Droid, gestion WebView CAPTCHA avec timeout et reprise après rotation/page blanche
 - 📱 Android 8.0+ (API 26 → 15), stockage interne ou carte SD (SAF)
 
 ### Animations et chargements
@@ -157,19 +154,14 @@ Endless Sea is a modern, lightweight Android app designed as an **extensible pla
 
 > **No hardcoded sources.** Users install the extensions/providers they want from pluggable repositories. The main repo has zero mandatory streaming sources.
 
-- 🔌 Independent **extension system** (compiled `.esx` plugins, declarative JSON providers), multiple repositories, verified permissions & checksums
-- ⬇️ **Powerful download manager**: segmented multi-connection downloads, pause/resume, queue, background, direct files, HLS and static DASH (live and DRM stay online-only), subtitles as sidecar files, crash/restart recovery
-- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori (manual linking + automatic marking at 90%) plus TMDB for missing posters and trailers — credentials stored on device, no account required
-- ▶️ **Modern player** (Media3/ExoPlayer): **7 themes** (Default, Zen, Orbit, Compact Bar, Neon Frame, Split Controls, Floating Cards), independent top/bottom placement for tools and progress, 0.25×–4× speed with pitch correction, audio tracks, **subtitles displayed and delayable ±0.5 s**, **audio boost up to 200 %**, tiered upscaling (OFF/AUTO/PERFORMANCE/QUALITY) with thermal guard, gestures (double-tap, brightness/volume drag — swappable), 1×–3× pinch zoom, lock, position resume, stats overlay
-- ⏭️ **Megaskip**: intro/recap/credits/preview skipping powered by **TheIntroDB**, **IntroDB** and **AniSkip** (IDs resolved automatically through AniZip/Jikan), **offline cache** in the local database, custom skip buttons (“+85 s”, “Opening”, “Filler”) and per-type settings
-- 📚 **Offline local library**: anime, movies, series, OVA, ONA, customizable categories & genres, storage filters (internal / SD card) and “Watching / Completed” tabs
-- 📂 **Per-series video folders**: `Series/cover.jpg` + `details.json` (editable in-app, written into the folder) + `episodes.json` (episode titles), sorted by episode number
-- 📥 **Downloads inside the library**: any downloaded episode — even a single one — becomes its own “series” (badge, episode count, storage) and plays offline
-- 🔎 **Download hygiene**: SHA-256 integrity check, bandwidth limit, automatic cleanup of old files and orphan parts, “Clean now” action, foreground service with wake-lock
-- 💾 **Versioned JSON backups**: library, complete history, cached media details, genres, custom categories, local annotations and selected preferences; validation and preview before merging. No video/image files or authentication tokens. [Scope and limitations](docs/maintenance/reliability-and-backups.md).
-- 🎨 **8 selectable logos**, blue and white by default; optimized artwork used for the splash screen and Android launcher.
-- 🔍 Aggregated **multi-extension search** with filters
-- 🛡️ **CAPTCHA/anti-bot**: user-driven WebView verification screen, per-extension cookie persistence
+- 🔌 Independent **extension system** (compiled `.esx` plugins, QuickJS `.js` scripts, declarative `.json` providers), multiple repositories, modern `GET_SIGNING_CERTIFICATES` verification, and clear creator diagnostics
+- ⬇️ **Powerful download manager**: segmented multi-connection downloads, live queue dashboard, SD/SAF storage gauge, one-tap mirror switching, pause/resume, direct files, HLS and static DASH, sidecar subtitles
+- 📺 **IPTV & Torrent**: M3U/M3U8, **UDP / RTP / RTSP** streams, channel logos (`tvg-logo`), **XMLTV** EPG guide and **Xtream Codes** accounts; peer client with **MSE/PE** encryption, **uTP** and **PEX**
+- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt (OAuth2 tokens encrypted at rest via `AndroidKeyStore`) plus TMDB metadata — zero proprietary telemetry or Firebase
+- ▶️ **Modern player** (Media3/ExoPlayer + optional native **libmpv** & **libass-android** backend): edge-to-edge cutout `ALWAYS` rendering, separate Audio Tracks vs 7-band Boost/EQ tabs, live floating Audio/Subtitle sync bar, full Keyboard/D-Pad/Gamepad router, **7 themes**, GPU deband & tiered upscaling
+- ⏭️ **Megaskip**: intro/recap/credits/preview skipping powered by **TheIntroDB**, **IntroDB** and **AniSkip**, offline cache & custom skip buttons
+- 📚 **Offline local library & Adaptive M3 UI**: NavigationBar ↔ NavigationRail on tablets/foldables, **Essential / Advanced** Settings mode, FR/EN localization
+- 💾 **Encrypted JSON v2 backups & cross-source merge**: selectable scopes (repos, extensions & settings, Megaskip, preferences), optional **PBKDF2 + AES-256-GCM** passphrase encryption, `WorkManager` rotating snapshots
 - 📱 Android 8.0+, internal or SD-card storage (SAF)
 
 ### Validation status

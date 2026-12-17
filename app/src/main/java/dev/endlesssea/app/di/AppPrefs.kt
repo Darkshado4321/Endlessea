@@ -479,6 +479,16 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         row.put("subDelay", ms.coerceIn(-120_000, 120_000))
         writePlayback(mediaId, row)
     }
+    fun titleAudioDelayMs(mediaId: String): Int? {
+        val row = playbackMemory(mediaId) ?: return null
+        if (!row.has("audioDelay")) return null
+        return row.optInt("audioDelay")
+    }
+    fun setTitleAudioDelayMs(mediaId: String, ms: Int) {
+        val row = playbackMemory(mediaId) ?: org.json.JSONObject()
+        row.put("audioDelay", ms.coerceIn(-5_000, 5_000))
+        writePlayback(mediaId, row)
+    }
     fun titlePlaybackSpeed(mediaId: String): Float? {
         val row = playbackMemory(mediaId) ?: return null
         if (!row.has("speed")) return null
@@ -1044,6 +1054,19 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     fun setSubtitleDelayMs(v: Int) {
         val ms = v.coerceIn(-30_000, 30_000)
         p.edit().putInt("player_sub_delay_ms", ms).apply(); _subtitleDelayMs.value = ms
+    }
+
+    private val _audioDelayMs = MutableStateFlow(p.getInt("player_audio_delay_ms", 0))
+    val audioDelayMs: StateFlow<Int> = _audioDelayMs
+    fun setAudioDelayMs(v: Int) {
+        val ms = v.coerceIn(-5_000, 5_000)
+        p.edit().putInt("player_audio_delay_ms", ms).apply(); _audioDelayMs.value = ms
+    }
+
+    private val _settingsEssentialMode = MutableStateFlow(p.getBoolean("settings_essential_mode", true))
+    val settingsEssentialMode: StateFlow<Boolean> = _settingsEssentialMode
+    fun setSettingsEssentialMode(v: Boolean) {
+        p.edit().putBoolean("settings_essential_mode", v).apply(); _settingsEssentialMode.value = v
     }
 
     /** §audio (conversation 1) : boost de 100 % (normal) à 200 % (×2). */

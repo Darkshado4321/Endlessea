@@ -18,7 +18,10 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
 
@@ -48,6 +51,9 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         onWifi: Boolean,
         preferredFileIndex: Int? = null,
         isNetworkAllowed: () -> Boolean = { allowMobile || onWifi },
+        enableProtocolEncryption: Boolean = true,
+        enableUtp: Boolean = true,
+        enablePex: Boolean = true,
         onProgress: (TorrentProgress) -> Unit,
     ) {
         if (!allowMobile && !onWifi || !isNetworkAllowed()) {
@@ -78,7 +84,16 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
                 onProgress(TorrentProgress(meta.name, error = "Aucun pair trouvé. Les trackers de ce torrent n'ont rien renvoyé, et aucun web seed n'a été vérifié.", warnings = warnings))
                 return
             }
-            val complete = downloadPieces(meta, files, peers, isNetworkAllowed, onProgress)
+            val complete = downloadPieces(
+                meta = meta,
+                files = files,
+                initialPeers = peers,
+                isNetworkAllowed = isNetworkAllowed,
+                enableProtocolEncryption = enableProtocolEncryption,
+                enableUtp = enableUtp,
+                enablePex = enablePex,
+                onProgress = onProgress,
+            )
             if (cancelled.get()) {
                 onProgress(TorrentProgress(meta.name, "Arrêté", warnings = warnings))
                 return
@@ -231,52 +246,225 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         else -> emptyList()
     }
 
-    private suspend fun downloadPieces(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, peers: List<InetSocketAddress>, isNetworkAllowed: () -> Boolean, onProgress: (TorrentProgress) -> Unit): Boolean = coroutineScope {
+    private suspend fun downloadPieces(
+        meta: TorrentMeta,
+        files: List<Pair<File, RandomAccessFile>>,
+        initialPeers: List<InetSocketAddress>,
+        isNetworkAllowed: () -> Boolean,
+        enableProtocolEncryption: Boolean,
+        enableUtp: Boolean,
+        enablePex: Boolean,
+        onProgress: (TorrentProgress) -> Unit,
+    ): Boolean = coroutineScope {
         val picker = PiecePicker(meta.pieceCount)
         val done = java.util.concurrent.atomic.AtomicLong(0)
-        peers.take(24).map { peer ->
+        val seenPeers = ConcurrentHashMap.newKeySet<InetSocketAddress>()
+        val peerQueue = LinkedBlockingQueue<InetSocketAddress>()
+        val peerCount = AtomicInteger(0)
+
+        fun enqueuePeers(candidates: List<InetSocketAddress>) {
+            for (addr in candidates) {
+                if (seenPeers.size >= 160) break
+                if (seenPeers.add(addr)) {
+                    peerQueue.offer(addr)
+                    peerCount.incrementAndGet()
+                }
+            }
+        }
+        enqueuePeers(initialPeers)
+
+        val workerCount = minOf(24, maxOf(8, initialPeers.size))
+        (0 until workerCount).map {
             async(Dispatchers.IO) {
-                runCatching { pull(peer, meta, files, picker, isNetworkAllowed) { bytes ->
-                    val total = done.addAndGet(bytes.toLong())
-                    onProgress(TorrentProgress(meta.name, "Pairs", total, meta.totalLength, peers = peers.size))
-                } }
+                while (!cancelled.get() && isNetworkAllowed() && !picker.complete()) {
+                    val peer = peerQueue.poll() ?: break
+                    runCatching {
+                        pull(
+                            peer = peer,
+                            meta = meta,
+                            files = files,
+                            picker = picker,
+                            isNetworkAllowed = isNetworkAllowed,
+                            enableProtocolEncryption = enableProtocolEncryption,
+                            enableUtp = enableUtp,
+                            enablePex = enablePex,
+                            knownPeersProvider = { seenPeers.take(30) },
+                            onPexPeers = { discovered -> enqueuePeers(discovered) },
+                        ) { bytes ->
+                            val total = done.addAndGet(bytes.toLong())
+                            onProgress(TorrentProgress(meta.name, "Pairs", total, meta.totalLength, peers = peerCount.get()))
+                        }
+                    }
+                }
             }
         }.awaitAll()
         picker.complete()
     }
 
-    private fun pull(peer: InetSocketAddress, meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, picker: PiecePicker, isNetworkAllowed: () -> Boolean, onBytes: (Int) -> Unit) {
-        Socket().use { socket ->
-            socket.connect(peer, 8_000)
-            socket.soTimeout = 20_000
-            val input = socket.getInputStream()
-            val output = socket.getOutputStream()
-            output.write(handshake(meta.infoHash, peerId))
-            output.flush()
-            val remote = ByteArray(68)
-            readFully(input, remote)
-            if (remote[0] != 19.toByte() || !remote.copyOfRange(28, 48).contentEquals(meta.infoHash)) return
-            output.write(message(2, ByteArray(0)))
-            output.flush()
-            var unchoked = false
-            while (!cancelled.get() && isNetworkAllowed() && !picker.complete()) {
-                if (!unchoked) {
-                    val msg = readMessage(input) ?: return
-                    if (msg.first == 1) unchoked = true
-                    if (msg.first == 0) return
-                    continue
+    private fun pull(
+        peer: InetSocketAddress,
+        meta: TorrentMeta,
+        files: List<Pair<File, RandomAccessFile>>,
+        picker: PiecePicker,
+        isNetworkAllowed: () -> Boolean,
+        enableProtocolEncryption: Boolean,
+        enableUtp: Boolean,
+        enablePex: Boolean,
+        knownPeersProvider: () -> List<InetSocketAddress>,
+        onPexPeers: (List<InetSocketAddress>) -> Unit,
+        onBytes: (Int) -> Unit,
+    ) {
+        if (enableProtocolEncryption) {
+            val mseDone = runCatching {
+                Socket().use { socket ->
+                    socket.connect(peer, 8_000)
+                    socket.soTimeout = 20_000
+                    val streams = MseProtocolEncryption.negotiateInitiator(socket, meta.infoHash)
+                        ?: return@use false
+                    runPeerSession(
+                        input = streams.input,
+                        output = streams.output,
+                        meta = meta,
+                        files = files,
+                        picker = picker,
+                        isNetworkAllowed = isNetworkAllowed,
+                        enablePex = enablePex,
+                        knownPeersProvider = knownPeersProvider,
+                        onPexPeers = onPexPeers,
+                        onBytes = onBytes,
+                    )
+                    true
                 }
-                val piece = picker.next() ?: return
-                val buffer = fetchPiece(input, output, meta, piece)
-                if (buffer == null || !isNetworkAllowed()) { picker.fail(piece); return }
-                writePiece(meta, files, piece, buffer)
-                picker.done(piece)
-                onBytes(buffer.size)
+            }.getOrDefault(false)
+            if (mseDone) return
+        }
+
+        val tcpDone = runCatching {
+            Socket().use { socket ->
+                socket.connect(peer, 8_000)
+                socket.soTimeout = 20_000
+                runPeerSession(
+                    input = socket.getInputStream(),
+                    output = socket.getOutputStream(),
+                    meta = meta,
+                    files = files,
+                    picker = picker,
+                    isNetworkAllowed = isNetworkAllowed,
+                    enablePex = enablePex,
+                    knownPeersProvider = knownPeersProvider,
+                    onPexPeers = onPexPeers,
+                    onBytes = onBytes,
+                )
+                true
+            }
+        }.getOrDefault(false)
+
+        if (!tcpDone && enableUtp && !cancelled.get() && isNetworkAllowed() && !picker.complete()) {
+            UtpProtocol.tryConnect(peer)?.use { utp ->
+                runCatching {
+                    runPeerSession(
+                        input = utp.input,
+                        output = utp.output,
+                        meta = meta,
+                        files = files,
+                        picker = picker,
+                        isNetworkAllowed = isNetworkAllowed,
+                        enablePex = enablePex,
+                        knownPeersProvider = knownPeersProvider,
+                        onPexPeers = onPexPeers,
+                        onBytes = onBytes,
+                    )
+                }
             }
         }
     }
 
-    private fun fetchPiece(input: java.io.InputStream, output: java.io.OutputStream, meta: TorrentMeta, index: Int): ByteArray? {
+    private fun runPeerSession(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        meta: TorrentMeta,
+        files: List<Pair<File, RandomAccessFile>>,
+        picker: PiecePicker,
+        isNetworkAllowed: () -> Boolean,
+        enablePex: Boolean,
+        knownPeersProvider: () -> List<InetSocketAddress>,
+        onPexPeers: (List<InetSocketAddress>) -> Unit,
+        onBytes: (Int) -> Unit,
+    ) {
+        output.write(handshake(meta.infoHash, peerId, enablePex = enablePex))
+        output.flush()
+        val remote = ByteArray(68)
+        readFully(input, remote)
+        if (remote[0] != 19.toByte() || !remote.copyOfRange(28, 48).contentEquals(meta.infoHash)) return
+
+        val remoteSupportsExtensions = enablePex && ((remote[25].toInt() and 0x10) != 0)
+        var remoteUtPexId: Int? = null
+        var pexSent = false
+        if (remoteSupportsExtensions) {
+            output.write(message(PexExtension.MSG_EXTENDED, PexExtension.buildExtendedHandshake()))
+        }
+        output.write(message(2, ByteArray(0)))
+        output.flush()
+
+        fun handleExtended(payload: ByteArray) {
+            val evt = PexExtension.parseExtendedMessage(payload)
+            if (evt.remoteUtPexId != null) {
+                remoteUtPexId = evt.remoteUtPexId
+                if (!pexSent && remoteSupportsExtensions) {
+                    val share = knownPeersProvider().take(20)
+                    if (share.isNotEmpty()) {
+                        runCatching {
+                            output.write(message(PexExtension.MSG_EXTENDED, PexExtension.buildPexPayload(evt.remoteUtPexId, share)))
+                            output.flush()
+                            pexSent = true
+                        }
+                    }
+                }
+            }
+            if (evt.addedPeers.isNotEmpty()) {
+                onPexPeers(evt.addedPeers)
+            }
+        }
+
+        var unchoked = false
+        while (!cancelled.get() && isNetworkAllowed() && !picker.complete()) {
+            if (!unchoked) {
+                val msg = readMessage(input) ?: return
+                when (msg.first) {
+                    1 -> unchoked = true
+                    0 -> return
+                    PexExtension.MSG_EXTENDED -> if (enablePex) handleExtended(msg.second)
+                }
+                continue
+            }
+            val piece = picker.next() ?: return
+            val buffer = fetchPiece(input, output, meta, piece) { payload ->
+                if (enablePex) handleExtended(payload)
+            }
+            if (buffer == null || !isNetworkAllowed()) { picker.fail(piece); return }
+            writePiece(meta, files, piece, buffer)
+            picker.done(piece)
+            onBytes(buffer.size)
+            if (enablePex && !pexSent && remoteUtPexId != null) {
+                val share = knownPeersProvider().take(20)
+                if (share.isNotEmpty()) {
+                    runCatching {
+                        output.write(message(PexExtension.MSG_EXTENDED, PexExtension.buildPexPayload(remoteUtPexId!!, share)))
+                        output.flush()
+                        pexSent = true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetchPiece(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        meta: TorrentMeta,
+        index: Int,
+        onExtended: (ByteArray) -> Unit = {},
+    ): ByteArray? {
         val size = meta.pieceSize(index)
         val buffer = ByteArray(size)
         val got = BooleanArray((size + 16 * 1024 - 1) / (16 * 1024))
@@ -292,6 +480,10 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             if (cancelled.get()) return null
             val msg = readMessage(input) ?: return null
             if (msg.first == 0) return null
+            if (msg.first == PexExtension.MSG_EXTENDED) {
+                onExtended(msg.second)
+                continue
+            }
             if (msg.first != 7 || msg.second.size < 8) continue
             val view = ByteBuffer.wrap(msg.second)
             val piece = view.int
@@ -347,10 +539,13 @@ private fun message(id: Int, payload: ByteArray): ByteArray {
     return out.array()
 }
 
-private fun handshake(infoHash: ByteArray, peerId: ByteArray): ByteArray {
+internal fun handshake(infoHash: ByteArray, peerId: ByteArray, enablePex: Boolean = true): ByteArray {
     val out = ByteArray(68)
     out[0] = 19
     "BitTorrent protocol".toByteArray().copyInto(out, 1)
+    if (enablePex) {
+        out[25] = 0x10 // BEP-10 Extension Protocol (ut_pex)
+    }
     peerId.copyInto(out, 48)
     infoHash.copyInto(out, 28)
     return out

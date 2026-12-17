@@ -28,10 +28,14 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -74,6 +78,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val essentialMode by viewModel.settingsEssentialMode.collectAsState()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
 
@@ -206,7 +211,32 @@ fun SettingsScreen(
                             .testTag("settings_search_input"),
                     )
                 }
-                if (settingsQuery.isBlank()) {
+                item {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .testTag("settings_mode_toggle"),
+                    ) {
+                        SegmentedButton(
+                            selected = essentialMode,
+                            onClick = { viewModel.setSettingsEssentialMode(true) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.testTag("settings_mode_essential"),
+                        ) {
+                            Text(t("Essentiel"), maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = !essentialMode,
+                            onClick = { viewModel.setSettingsEssentialMode(false) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("settings_mode_advanced"),
+                        ) {
+                            Text(t("Avancé"), maxLines = 1)
+                        }
+                    }
+                }
+                if (settingsQuery.isBlank() && !essentialMode) {
                     item {
                         SettingsSectionTitle(t("Préréglages rapides"))
                         Row(
@@ -248,7 +278,7 @@ fun SettingsScreen(
                     }
                 }
                 item {
-                    val doors = listOf(
+                    val advancedDoors = listOf(
                         SettingsDoorMeta(
                             "playback", "Lecteur & Image",
                             "Qualité, sous-titres, audio, saut d'intro, gestes et options HDR/upscaling",
@@ -298,7 +328,40 @@ fun SettingsScreen(
                             Icons.Filled.Info,
                         ),
                     )
-                    val shown = doors.filter { matchesSettingsQuery(settingsQuery, it.title, it.subtitle, it.keywords) }
+                    val essentialDoors = listOf(
+                        SettingsDoorMeta(
+                            "playback", "Lecture & Sous-titres",
+                            "Qualité, sous-titres, audio, gestes et saut d'intro",
+                            "lecture sous-titres audio qualite",
+                            Icons.Filled.PlayCircle,
+                        ),
+                        SettingsDoorMeta(
+                            "downloads", "Téléchargements",
+                            "Dossier de stockage, Wi-Fi uniquement, planification et batterie",
+                            "telechargements wifi stockage dossier batterie",
+                            Icons.Filled.Download,
+                        ),
+                        SettingsDoorMeta(
+                            "look", "Apparence",
+                            "Thème clair/sombre/AMOLED, couleur d'accent, carte et langue",
+                            "apparence theme couleur langue barre",
+                            Icons.Filled.Dashboard,
+                        ),
+                        SettingsDoorMeta(
+                            "sources", "Extensions & Suivi",
+                            "Catalogue d'extensions, dépôts et comptes AniList / MAL / Trakt",
+                            "extensions sources depots trackers suivi",
+                            Icons.Filled.Extension,
+                        ),
+                        SettingsDoorMeta(
+                            "data", "Données & À propos",
+                            "Sauvegardes chiffrées, PIN, nettoyage, diagnostic et mises à jour",
+                            "donnees sauvegarde pin cache diagnostic a propos",
+                            Icons.Filled.Save,
+                        ),
+                    )
+                    val baseDoors = if (essentialMode && settingsQuery.isBlank()) essentialDoors else advancedDoors
+                    val shown = baseDoors.filter { matchesSettingsQuery(settingsQuery, it.title, it.subtitle, it.keywords) }
                     Column(
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -349,10 +412,16 @@ fun SettingsScreen(
                     LibrarySettingsContent(viewModel, state, onOpenHistory, onOpenStatistics) { showGenreManager = true }
                 }
                 "sources" -> item {
-                    RepositoriesSettingsContent(viewModel, state, onOpenExtensions)
+                    RepositoriesSettingsContent(viewModel, state, onOpenExtensions, onOpenTrackers)
                 }
                 "data" -> item {
-                    DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })
+                        if (essentialMode) {
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            AboutSettingsContent(viewModel, state, onOpenDiagnostics)
+                        }
+                    }
                 }
                 "about" -> item { AboutSettingsContent(viewModel, state, onOpenDiagnostics) }
             }

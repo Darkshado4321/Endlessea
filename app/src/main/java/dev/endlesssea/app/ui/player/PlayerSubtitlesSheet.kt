@@ -33,6 +33,7 @@ internal fun PlayerSubtitlesSheet(
     viewModel: PlayerViewModel,
     onOpenSubtitleStyle: () -> Unit,
     onExportSidecar: (SubtitleTrack, Map<String, String>) -> Unit,
+    onOpenQuickSync: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -169,6 +170,18 @@ internal fun PlayerSubtitlesSheet(
                                 onClick = { viewModel.resetSubtitleDelay() },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sub_sync_reset"),
                             ) { Text("Recaler (0 s)") }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenQuickSync()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("player_sub_open_quick_sync_btn"),
+                        ) {
+                            Text("Barre flottante de synchro en direct")
                         }
                         FilledTonalButton(
                             onClick = { subFilePicker.launch(arrayOf("*/*")) },

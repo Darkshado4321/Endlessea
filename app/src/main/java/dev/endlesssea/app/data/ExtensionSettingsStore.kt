@@ -49,6 +49,32 @@ class ExtensionSettingsStore @Inject constructor(@ApplicationContext context: Co
         prefs.edit().putString(pkg + SEP + key, value).apply()
     }
 
+    fun exportAll(): Map<String, Map<String, String>> {
+        val out = linkedMapOf<String, MutableMap<String, String>>()
+        prefs.all.forEach { (fullKey, value) ->
+            val idx = fullKey.indexOf(SEP)
+            if (idx <= 0) return@forEach
+            val pkg = fullKey.substring(0, idx)
+            val key = fullKey.substring(idx + SEP.length)
+            out.getOrPut(pkg) { linkedMapOf() }[key] = value?.toString().orEmpty()
+        }
+        return out
+    }
+
+    fun importAll(data: Map<String, Map<String, String>>, merge: Boolean) {
+        val edit = prefs.edit()
+        if (!merge) edit.clear()
+        data.forEach { (pkg, entries) ->
+            entries.forEach { (key, value) ->
+                val full = pkg + SEP + key
+                if (!merge || !prefs.contains(full)) {
+                    edit.putString(full, value)
+                }
+            }
+        }
+        edit.apply()
+    }
+
     /**
      * Réécrit les clés de l'ancien format (`<id>\u0000<clé>`) avec [SEP].
      * En pratique elles n'ont jamais survécu à un redémarrage, mais la migration

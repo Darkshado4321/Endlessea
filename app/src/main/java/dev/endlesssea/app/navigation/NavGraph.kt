@@ -16,12 +16,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -37,6 +43,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -288,6 +296,80 @@ fun EsBottomBar(
                         modifier = Modifier.size(24.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * NavigationRail adaptative pour les tablettes, écrans pliables dépliés et ChromeOS (>= 600 dp).
+ */
+@Composable
+fun EsNavigationRail(
+    nav: NavHostController,
+    currentRoute: String?,
+    tabs: Set<String>,
+    order: List<String> = AppPrefs.ALL_TAB_ROUTES,
+    labelMode: String = "selected",
+    translucent: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val byRoute = allTabScreens.associateBy { it.route }
+    val shown = order.mapNotNull { byRoute[it] }.filter { it.route in tabs }.ifEmpty { listOf(Screen.Home) }
+    val activeBranch = NavigationBranches.tabForDestination(currentRoute)
+
+    NavigationRail(
+        modifier = modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .displayCutoutPadding()
+            .testTag("es_navigation_rail"),
+        containerColor = if (translucent) {
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            shown.forEach { screen ->
+                val selected = activeBranch == screen.route
+                val showLabel = labelMode == "all" || (labelMode == "selected" && selected)
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = {
+                        NavigationBranches.navigateToBranch(
+                            nav = nav,
+                            targetTabRoute = screen.route,
+                            currentRoute = currentRoute,
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = screen.icon,
+                            contentDescription = t(screen.label),
+                        )
+                    },
+                    label = if (showLabel && labelMode != "none") {
+                        {
+                            Text(
+                                t(screen.label),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else null,
+                    alwaysShowLabel = labelMode == "all",
+                    modifier = Modifier.testTag("nav_rail_${screen.route}"),
+                )
             }
         }
     }

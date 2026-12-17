@@ -1,11 +1,9 @@
 package dev.endlesssea.core.subtitle
 
 /**
- * Converts basic ASS/SSA dialogue to SRT.
- *
- * Full libass rendering (fonts, drawings, animations) is intentionally not bundled:
- * it would add a native library and a continuous CPU cost on low-RAM devices.
- * Override tags are stripped so the spoken lines remain readable.
+ * Converts ASS/SSA dialogue events to SRT for the Media3 lightweight subtitle path
+ * when the full native libass renderer ([LibMpvPlayerBridge]) is not active.
+ * Override tags are stripped cleanly so spoken lines remain legible.
  */
 object AssDialogue {
 

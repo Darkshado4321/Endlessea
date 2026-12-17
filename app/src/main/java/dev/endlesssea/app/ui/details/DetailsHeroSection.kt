@@ -163,7 +163,7 @@ internal fun DetailsFloatingTopBar(
             shape = CircleShape,
             color = DetailsGlassPalette.PillBg,
             border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-            modifier = Modifier.size(46.dp).minimumInteractiveComponentSize().testTag("details_back_button"),
+            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_back_button"),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = Color.White, modifier = Modifier.size(20.dp))
@@ -180,14 +180,14 @@ internal fun DetailsFloatingTopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!isLocal && mediaId.isNotBlank()) {
-                    IconButton(onClick = onShare, modifier = Modifier.size(44.dp).testTag("details_share_button")) {
+                    IconButton(onClick = onShare, modifier = Modifier.size(48.dp).testTag("details_share_button")) {
                         Icon(Icons.Filled.Share, t("Partager la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
                     }
                 }
-                IconButton(onClick = onOpenParams, modifier = Modifier.size(44.dp).testTag("details_params_button")) {
+                IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp).testTag("details_params_button")) {
                     Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
                 }
-                IconButton(onClick = onOpenTracking, modifier = Modifier.size(44.dp).testTag("details_tracker_button")) {
+                IconButton(onClick = onOpenTracking, modifier = Modifier.size(48.dp).testTag("details_tracker_button")) {
                     Icon(
                         Icons.Filled.Bookmark,
                         t("Suivi"),
@@ -195,7 +195,7 @@ internal fun DetailsFloatingTopBar(
                         modifier = Modifier.size(19.dp),
                     )
                 }
-                IconButton(onClick = onTogglePrivate, modifier = Modifier.size(44.dp).testTag("details_private_button")) {
+                IconButton(onClick = onTogglePrivate, modifier = Modifier.size(48.dp).testTag("details_private_button")) {
                     Icon(
                         if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         t(if (privateOn) "Lecture privée activée" else "Lecture privée"),
@@ -204,7 +204,7 @@ internal fun DetailsFloatingTopBar(
                     )
                 }
                 detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                    IconButton(onClick = { onOpenBrowser(url) }, modifier = Modifier.size(44.dp).testTag("details_browser_button")) {
+                    IconButton(onClick = { onOpenBrowser(url) }, modifier = Modifier.size(48.dp).testTag("details_browser_button")) {
                         Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = Color.White, modifier = Modifier.size(19.dp))
                     }
                 }
@@ -326,39 +326,131 @@ internal fun DetailsActionBar(
     onSearchSources: () -> Unit,
 ) {
     val active = state.inLibrary
-    Surface(
-        onClick = onToggleLibrary,
-        shape = RoundedCornerShape(16.dp),
-        color = if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.20f) else DetailsGlassPalette.PillBg,
-        contentColor = if (active) DetailsGlassPalette.SkyAccent else Color.White,
-        border = BorderStroke(
-            1.dp,
-            if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else DetailsGlassPalette.Border,
-        ),
+    val playEnabled = playTargetAvailable || state.deviceFiles.isNotEmpty()
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(48.dp)
-            .minimumInteractiveComponentSize()
-            .testTag("details_library_toggle"),
+            .testTag("details_hero_action_dock"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            onClick = onPlayMain,
+            enabled = playEnabled,
+            shape = RoundedCornerShape(16.dp),
+            color = if (playEnabled) DetailsGlassPalette.SkyAccent else Color.White.copy(alpha = 0.14f),
+            contentColor = Color(0xFF071E2C),
+            modifier = Modifier
+                .weight(1.1f)
+                .height(48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("details_play_button"),
         ) {
-            Icon(
-                imageVector = if (active) Icons.Filled.Check else Icons.Filled.Bookmark,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = t(if (active) "Dans ma liste" else "Ajouter à ma liste"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = playButtonLabel(state),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            onClick = onToggleLibrary,
+            shape = RoundedCornerShape(16.dp),
+            color = if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.PillBg,
+            contentColor = if (active) DetailsGlassPalette.SkyAccent else Color.White,
+            border = BorderStroke(
+                1.dp,
+                if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.50f) else DetailsGlassPalette.Border,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("details_library_toggle"),
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (active) Icons.Filled.Check else Icons.Filled.Bookmark,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = t(if (active) "Dans ma liste" else "Ma liste"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            onClick = onToggleFavorite,
+            shape = RoundedCornerShape(16.dp),
+            color = if (state.favorite) DetailsGlassPalette.SkyAccent.copy(alpha = 0.20f) else DetailsGlassPalette.PillBg,
+            contentColor = if (state.favorite) DetailsGlassPalette.SkyAccent else Color.White,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_favorite_toggle"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = t("Favori"),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        if (!isLocal && state.episodes.isNotEmpty()) {
+            Surface(
+                onClick = onBatchDownload,
+                shape = RoundedCornerShape(16.dp),
+                color = DetailsGlassPalette.PillBg,
+                contentColor = Color.White,
+                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_batch_download_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = t("Télécharger plusieurs épisodes"),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else {
+            Surface(
+                onClick = onSearchSources,
+                shape = RoundedCornerShape(16.dp),
+                color = DetailsGlassPalette.PillBg,
+                contentColor = Color.White,
+                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_search_sources_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = t("Autres sources"),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -528,7 +620,7 @@ internal fun ImmersiveCircleButton(
 ) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .minimumInteractiveComponentSize()
             .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
             .clip(CircleShape)

@@ -17,6 +17,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class BackupExportOptions(
+    val includeRepos: Boolean = true,
+    val includeExtensions: Boolean = true,
+    val includeSkipButtons: Boolean = true,
+    val includePreferences: Boolean = true,
+    val extensionSettings: Map<String, Map<String, String>> = emptyMap(),
+)
+
 data class BackupPreview(
     val version: Int,
     val exportedAtMs: Long,
@@ -32,10 +40,12 @@ data class BackupPreview(
     val skipButtonCount: Int,
     val prefsCount: Int,
     val sourceLinesOnly: Int = 0,
+    val extensionSettingsCount: Int = 0,
+    val encrypted: Boolean = false,
 ) {
     val totalRecords: Int
         get() = libraryCount + historyCount + repoCount + extensionCount +
-            trackerLinkCount + genreCount + searchHistoryCount + skipButtonCount + sourceLinesOnly
+            trackerLinkCount + genreCount + searchHistoryCount + skipButtonCount + sourceLinesOnly + extensionSettingsCount
 }
 
 class DataBackupRepository(
@@ -48,17 +58,21 @@ class DataBackupRepository(
         const val MAX_BACKUP_BYTES = 20L * 1024L * 1024L
     }
 
-    suspend fun exportJson(portablePrefs: Map<String, Any?> = emptyMap()): String = withContext(Dispatchers.IO) {
+    suspend fun exportJson(
+        portablePrefs: Map<String, Any?> = emptyMap(),
+        options: BackupExportOptions = BackupExportOptions(),
+        password: String? = null,
+    ): String = withContext(Dispatchers.IO) {
         val media = db.mediaDao().all()
         val episodes = db.episodeDao().all()
         val library = db.libraryDao().all()
         val history = db.watchHistoryDao().all()
         val genres = db.genreDao().all()
-        val repos = db.repoDao().all()
-        val extensions = db.extensionDao().all()
+        val repos = if (options.includeRepos) db.repoDao().all() else emptyList()
+        val extensions = if (options.includeExtensions) db.extensionDao().all() else emptyList()
         val trackerLinks = db.trackerDao().allLinks()
         val searchHistory = db.searchHistoryDao().all()
-        val skipButtons = db.skipDao().allButtons()
+        val skipButtons = if (options.includeSkipButtons) db.skipDao().allButtons() else emptyList()
 
         val root = JSONObject().apply {
             put("format", FORMAT_TAG)
@@ -71,24 +85,35 @@ class DataBackupRepository(
             put("genres", JSONArray(genres.map(::genreToJson)))
             put("repos", JSONArray(repos.map(::repoToJson)))
             put("extensions", JSONArray(extensions.map(::extensionToJson)))
+            if (options.includeExtensions && options.extensionSettings.isNotEmpty()) {
+                put("extensionSettings", encodeExtensionSettings(options.extensionSettings))
+            }
             put("trackerLinks", JSONArray(trackerLinks.map(::trackerLinkToJson)))
             put("searchHistory", JSONArray(searchHistory.map(::searchToJson)))
             put("skipButtons", JSONArray(skipButtons.map(::skipButtonToJson)))
-            put("preferences", encodePrefs(portablePrefs))
+            put("preferences", if (options.includePreferences) encodePrefs(portablePrefs) else JSONObject())
         }
-        root.toString(2)
+        val plain = root.toString(2)
+        val pwd = password?.trim()?.takeIf { it.isNotEmpty() }
+        if (pwd != null) PortableBackupCrypto.encryptJson(plain, pwd) else plain
     }
 
-    fun inspectBackup(rawInput: String): Result<BackupPreview> = runCatching {
+    fun inspectBackup(rawInput: String, password: String? = null): Result<BackupPreview> = runCatching {
         val trimmed = rawInput.trim()
         require(trimmed.isNotEmpty()) { "Fichier vide" }
         require(trimmed.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
             "Sauvegarde trop volumineuse (> 20 Mio)"
         }
         if (trimmed.startsWith("{")) {
-            val root = JSONObject(trimmed)
+            val wasEncrypted = PortableBackupCrypto.isEncryptedEnvelope(trimmed)
+            val resolvedJson = if (wasEncrypted) {
+                PortableBackupCrypto.decryptJson(trimmed, password)
+            } else {
+                trimmed
+            }
+            val root = JSONObject(resolvedJson)
             val parsed = parseJsonBundle(root)
-            parsed.preview
+            parsed.preview.copy(encrypted = wasEncrypted)
         } else {
             val urls = parsePlainRepoLines(trimmed)
             require(urls.isNotEmpty()) { "Aucune sauvegarde JSON ni adresse source valide trouvée" }
@@ -114,6 +139,8 @@ class DataBackupRepository(
     suspend fun restore(
         rawInput: String,
         merge: Boolean,
+        password: String? = null,
+        onRestoreExtensionSettings: (settings: Map<String, Map<String, String>>, merge: Boolean) -> Unit = { _, _ -> },
         onRestorePrefs: (values: Map<String, Any?>, merge: Boolean) -> Unit = { _, _ -> },
     ): Result<BackupPreview> = withContext(Dispatchers.IO) {
         runCatching {
@@ -154,7 +181,13 @@ class DataBackupRepository(
                 )
             }
 
-            val root = JSONObject(trimmed)
+            val wasEncrypted = PortableBackupCrypto.isEncryptedEnvelope(trimmed)
+            val resolvedJson = if (wasEncrypted) {
+                PortableBackupCrypto.decryptJson(trimmed, password)
+            } else {
+                trimmed
+            }
+            val root = JSONObject(resolvedJson)
             val bundle = parseJsonBundle(root)
 
             db.withTransaction {
@@ -169,44 +202,46 @@ class DataBackupRepository(
                     db.trackerDao().deleteAllLinks()
                     db.searchHistoryDao().clearAll()
                     db.skipDao().deleteAllButtons()
-                }
 
-                if (bundle.media.isNotEmpty()) {
-                    db.mediaDao().upsertAll(bundle.media)
-                }
-
-                if (bundle.episodes.isNotEmpty()) {
-                    val knownMediaIds = db.mediaDao().all().mapTo(hashSetOf()) { it.id }
-                    val validEpisodes = bundle.episodes.filter { it.mediaId in knownMediaIds }
-                    if (validEpisodes.isNotEmpty()) {
-                        db.episodeDao().upsertAll(validEpisodes)
+                    if (bundle.media.isNotEmpty()) {
+                        db.mediaDao().upsertAll(bundle.media)
                     }
-                }
-
-                if (bundle.library.isNotEmpty()) {
-                    db.libraryDao().upsertAll(bundle.library)
-                }
-
-                if (bundle.watchHistory.isNotEmpty()) {
-                    if (merge) {
-                        val existing = db.watchHistoryDao().all().associateBy { it.episodeId }
-                        val merged = bundle.watchHistory.map { incoming ->
-                            val cur = existing[incoming.episodeId]
-                            if (cur == null) {
-                                incoming
-                            } else {
-                                val pickIncoming = incoming.updatedAt > cur.updatedAt ||
-                                    (incoming.watched && !cur.watched)
-                                if (pickIncoming) {
-                                    incoming.copy(watched = incoming.watched || cur.watched)
-                                } else {
-                                    cur.copy(watched = cur.watched || incoming.watched)
-                                }
-                            }
-                        }
-                        db.watchHistoryDao().upsertAll(merged)
-                    } else {
-                        db.watchHistoryDao().upsertAll(bundle.watchHistory)
+                    if (bundle.episodes.isNotEmpty()) {
+                        val knownMediaIds = db.mediaDao().all().mapTo(hashSetOf()) { it.id }
+                        val validEpisodes = bundle.episodes.filter { it.mediaId in knownMediaIds }
+                        if (validEpisodes.isNotEmpty()) db.episodeDao().upsertAll(validEpisodes)
+                    }
+                    if (bundle.library.isNotEmpty()) db.libraryDao().upsertAll(bundle.library)
+                    if (bundle.watchHistory.isNotEmpty()) db.watchHistoryDao().upsertAll(bundle.watchHistory)
+                    if (bundle.trackerLinks.isNotEmpty()) db.trackerDao().upsertLinks(bundle.trackerLinks)
+                } else {
+                    val plan = CrossSourceBackupMerger.plan(
+                        existingMedia = db.mediaDao().all(),
+                        existingLibrary = db.libraryDao().all(),
+                        existingHistory = db.watchHistoryDao().all(),
+                        existingLinks = db.trackerDao().allLinks(),
+                        incomingMedia = bundle.media,
+                        incomingEpisodes = bundle.episodes,
+                        incomingLibrary = bundle.library,
+                        incomingHistory = bundle.watchHistory,
+                        incomingLinks = bundle.trackerLinks,
+                    )
+                    if (plan.mergedMedia.isNotEmpty()) {
+                        db.mediaDao().upsertAll(plan.mergedMedia)
+                    }
+                    if (plan.mergedEpisodes.isNotEmpty()) {
+                        val knownMediaIds = db.mediaDao().all().mapTo(hashSetOf()) { it.id }
+                        val validEpisodes = plan.mergedEpisodes.filter { it.mediaId in knownMediaIds }
+                        if (validEpisodes.isNotEmpty()) db.episodeDao().upsertAll(validEpisodes)
+                    }
+                    if (plan.mergedLibrary.isNotEmpty()) {
+                        db.libraryDao().upsertAll(plan.mergedLibrary)
+                    }
+                    if (plan.mergedHistory.isNotEmpty()) {
+                        db.watchHistoryDao().upsertAll(plan.mergedHistory)
+                    }
+                    if (plan.mergedTrackerLinks.isNotEmpty()) {
+                        db.trackerDao().upsertLinks(plan.mergedTrackerLinks)
                     }
                 }
 
@@ -230,10 +265,6 @@ class DataBackupRepository(
                     db.extensionDao().upsertAll(bundle.extensions)
                 }
 
-                if (bundle.trackerLinks.isNotEmpty()) {
-                    db.trackerDao().upsertLinks(bundle.trackerLinks)
-                }
-
                 if (bundle.searchHistory.isNotEmpty()) {
                     db.searchHistoryDao().upsertAll(bundle.searchHistory)
                 }
@@ -249,11 +280,14 @@ class DataBackupRepository(
                 }
             }
 
+            if (bundle.extensionSettings.isNotEmpty()) {
+                onRestoreExtensionSettings(bundle.extensionSettings, merge)
+            }
             if (bundle.prefs.isNotEmpty() || !merge) {
                 onRestorePrefs(bundle.prefs, merge)
             }
 
-            bundle.preview
+            bundle.preview.copy(encrypted = wasEncrypted)
         }
     }
 
@@ -266,6 +300,7 @@ class DataBackupRepository(
         val genres: List<GenreEntity>,
         val repos: List<RepoEntity>,
         val extensions: List<ExtensionEntity>,
+        val extensionSettings: Map<String, Map<String, String>>,
         val trackerLinks: List<TrackerLinkEntity>,
         val searchHistory: List<SearchHistoryEntity>,
         val skipButtons: List<SkipButtonEntity>,
@@ -275,7 +310,7 @@ class DataBackupRepository(
     private fun parseJsonBundle(root: JSONObject): ParsedBundle {
         val hasKnownSection = listOf(
             "format", "media", "episodes", "library", "watchHistory", "watch_history",
-            "history", "genres", "repos", "extensions", "trackerLinks", "tracker_links",
+            "history", "genres", "repos", "extensions", "extensionSettings", "trackerLinks", "tracker_links",
             "searchHistory", "skipButtons", "preferences", "prefs",
         ).any { root.has(it) }
         require(hasKnownSection) { "Format JSON non reconnu comme sauvegarde Endless Sea" }
@@ -289,6 +324,7 @@ class DataBackupRepository(
         val genres = arrayOrEmpty(root, "genres").mapNotNull(::jsonToGenre)
         val repos = arrayOrEmpty(root, "repos").mapNotNull(::jsonToRepo)
         val extensions = arrayOrEmpty(root, "extensions").mapNotNull(::jsonToExtension)
+        val extSettings = decodeExtensionSettings(root.optJSONObject("extensionSettings"))
         val trackerLinks = (arrayOrEmpty(root, "trackerLinks") + arrayOrEmpty(root, "tracker_links"))
             .mapNotNull(::jsonToTrackerLink)
         val searchHistory = (arrayOrEmpty(root, "searchHistory") + arrayOrEmpty(root, "search_history"))
@@ -312,6 +348,7 @@ class DataBackupRepository(
             searchHistoryCount = searchHistory.size,
             skipButtonCount = skipButtons.size,
             prefsCount = prefs.size,
+            extensionSettingsCount = extSettings.values.sumOf { it.size },
         )
         return ParsedBundle(
             preview = preview,
@@ -322,6 +359,7 @@ class DataBackupRepository(
             genres = genres,
             repos = repos,
             extensions = extensions,
+            extensionSettings = extSettings,
             trackerLinks = trackerLinks,
             searchHistory = searchHistory,
             skipButtons = skipButtons,
@@ -664,6 +702,34 @@ class DataBackupRepository(
                     is JSONArray -> out[k] = (0 until raw.length()).mapNotNull { raw.optString(it) }.toSet()
                 }
             }
+        }
+        return out
+    }
+
+    private fun encodeExtensionSettings(settings: Map<String, Map<String, String>>): JSONObject {
+        val out = JSONObject()
+        settings.forEach { (pkg, entries) ->
+            val obj = JSONObject()
+            entries.forEach { (k, v) -> obj.put(k, v) }
+            if (obj.length() > 0) out.put(pkg, obj)
+        }
+        return out
+    }
+
+    private fun decodeExtensionSettings(obj: JSONObject?): Map<String, Map<String, String>> {
+        if (obj == null) return emptyMap()
+        val out = linkedMapOf<String, Map<String, String>>()
+        val pkgKeys = obj.keys()
+        while (pkgKeys.hasNext()) {
+            val pkg = pkgKeys.next()
+            val entryObj = obj.optJSONObject(pkg) ?: continue
+            val map = linkedMapOf<String, String>()
+            val entryKeys = entryObj.keys()
+            while (entryKeys.hasNext()) {
+                val k = entryKeys.next()
+                map[k] = entryObj.optString(k, "")
+            }
+            if (map.isNotEmpty()) out[pkg] = map
         }
         return out
     }

@@ -1,5 +1,6 @@
 package dev.endlesssea.extensions.loader
 
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.extensions.api.EsExtension
 import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.EsResponse
@@ -245,6 +246,9 @@ class JsonProviderEngine(
                     val page = get(url, referer = rules.manifest.baseUrl.ifBlank { null })
                     val doc = Jsoup.parse(page.body, page.finalUrl.ifBlank { rules.manifest.baseUrl })
                     val items = parseSearchItems(doc, activeRule)
+                    if (items.isEmpty()) {
+                        EsLog.w("JsonExt", info.id, "Sélecteur mainPage vide", "items='${activeRule.items}' sur ${request.category} p.${request.page}")
+                    }
                     val hasNext = activeRule.nextPage?.let { doc.selectFirstChain(it) != null } ?: items.isNotEmpty()
                     return PagedResult(items, request.page, hasNextPage = hasNext)
                 }
@@ -263,7 +267,10 @@ class JsonProviderEngine(
             val res = get(url, referer = rules.manifest.baseUrl.ifBlank { null })
             val doc = Jsoup.parse(res.body, res.finalUrl.ifBlank { rules.manifest.baseUrl })
             val items = parseSearchItems(doc, rule)
-            if (items.isEmpty() && page == 1 && rules.catalog.isEmpty()) throw SourceException.NoResults
+            if (items.isEmpty() && page == 1 && rules.catalog.isEmpty()) {
+                EsLog.w("JsonExt", info.id, "Recherche JSON sans correspondance", "items='${rule.items}' pour '$query'")
+                throw SourceException.NoResults
+            }
             val hasNext = rule.nextPage?.let { doc.selectFirstChain(it) != null } ?: items.isNotEmpty()
             return PagedResult(items, page, hasNextPage = hasNext)
         }
@@ -271,7 +278,10 @@ class JsonProviderEngine(
         override suspend fun load(url: String): MediaDetails {
             val static = rules.catalog.firstOrNull { it.id == url || it.title == url }
             if (static != null) return static.toDetails()
-            val rule = rules.details ?: throw SourceException.ParseError("no details rule")
+            val rule = rules.details ?: run {
+                EsLog.e("JsonExt", info.id, "Bloc 'details' manquant dans le manifeste JSON", url.take(120))
+                throw SourceException.ParseError("Règle 'details' manquante dans ${info.name}")
+            }
             val res = get(url, referer = rules.manifest.baseUrl.ifBlank { null })
             val base = res.finalUrl.ifBlank { rules.manifest.baseUrl }
             val doc = Jsoup.parse(res.body, base)
@@ -432,6 +442,7 @@ class JsonProviderEngine(
                 .distinctBy { it.url }
 
             if (deduplicated.isEmpty()) {
+                EsLog.w("JsonExt", info.id, "Aucun flux vidéo extrait", "ep=${episodePageUrl.take(100)}")
                 throw SourceException.VideoUnavailable("no stream resolved")
             }
             return deduplicated

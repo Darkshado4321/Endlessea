@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.downloads
 
 import dev.endlesssea.app.ui.common.safeLaunch
+import dev.endlesssea.app.ui.details.linksFlowCompat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -64,7 +66,12 @@ data class DownloadsUiState(
     val sort: DownloadSort = DownloadSort.DATE,
     val ascending: Boolean = false,
     val totalCount: Int = 0,
+    val activeCount: Int = 0,
+    val queuedCount: Int = 0,
+    val pausedCount: Int = 0,
     val failedCount: Int = 0,
+    val totalSpeedBytesPerSec: Long = 0L,
+    val networkStateLabel: String = "Wi-Fi",
     val filterCounts: Map<DownloadFilter, Int> = emptyMap(),
     val storageSummary: DownloadStorageSummaryUi = DownloadStorageSummaryUi(),
 )
@@ -80,6 +87,8 @@ class DownloadsViewModel @Inject constructor(
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val engine: DownloadEngine,
     private val batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler,
+    private val registry: dev.endlesssea.extensions.loader.ExtensionRegistry,
+    private val sharedExtractors: dev.endlesssea.extensions.loader.SharedExtractorRegistry,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
 ) : ViewModel() {
@@ -144,6 +153,10 @@ class DownloadsViewModel @Inject constructor(
                         sourceUrl = t.url,
                         server = t.server.ifBlank { "Source" },
                         quality = t.quality.ifBlank { "?" },
+                        language = detectLanguageBadge(t.fileName, t.server, t.displayPath),
+                        speedBytesPerSec = if (t.status == DownloadStatus.DOWNLOADING.name) (live?.speedBytesPerSec ?: 0L) else 0L,
+                        etaSeconds = if (t.status == DownloadStatus.DOWNLOADING.name) (live?.etaSeconds ?: 0L) else 0L,
+                        canSwitchServer = !t.episodeId.isNullOrBlank(),
                         detail = "${t.server} · ${t.quality}" +
                             (if (t.totalBytes > 0) " · ${formatBytes(t.totalBytes)}" else "") +
                             (t.displayPath.substringBeforeLast('/')
@@ -199,13 +212,31 @@ class DownloadsViewModel @Inject constructor(
             DownloadSort.NOM -> filtered.sortedBy { it.title.lowercase() }
             DownloadSort.SERVEUR -> filtered.sortedWith(compareBy({ it.server.lowercase() }, { it.title.lowercase() }))
         }.let { if (st.ascending) it else it.reversed() }
+        val activeCount = rows.count {
+            it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.PROBING.name
+        }
+        val queuedCount = rows.count { it.status == DownloadStatus.QUEUED.name }
+        val pausedCount = rows.count { it.status == DownloadStatus.PAUSED.name }
+        val totalSpeed = rows.sumOf { it.speedBytesPerSec.coerceAtLeast(0L) }
+        val networkLabel = resolveNetworkLabel()
         _uiState.value = st.copy(
             rows = sorted,
             totalCount = rows.size,
+            activeCount = activeCount,
+            queuedCount = queuedCount,
+            pausedCount = pausedCount,
             failedCount = counts[DownloadFilter.ECHEC] ?: 0,
+            totalSpeedBytesPerSec = totalSpeed,
+            networkStateLabel = networkLabel,
             filterCounts = counts,
         )
         refreshStorageSummary(rows)
+    }
+
+    private fun resolveNetworkLabel(): String = when {
+        !dev.endlesssea.app.net.MobileData.isNetworkConnected(context) -> "Hors ligne"
+        dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context) -> "Wi-Fi"
+        else -> "Données mobiles"
     }
 
     val storageRoot: StateFlow<String?> = prefs.storageRoot
@@ -391,13 +422,23 @@ class DownloadsViewModel @Inject constructor(
                 }
             }
         }
+        val activeNames = runCatching { dao.activeFileNames().toSet() }.getOrDefault(emptySet())
+        val tempSummary = dev.endlesssea.app.downloads.CacheMaintenance.clearOrphanIncompleteDownloads(context, activeNames)
+        refreshStorageSummary(rawRows)
         _uiState.value = _uiState.value.copy(
             notice = if (removed == 0) {
-                "Rien à nettoyer" + (if (days == 0) " (délai de purge désactivé dans les Paramètres)." else ".")
+                tempSummary
             } else {
-                "$removed fichier(s) supprimé(s) · ${formatBytes(freed)} libérés"
+                "$removed fichier(s) supprimé(s) · ${formatBytes(freed)} libérés · $tempSummary"
             },
         )
+    }
+
+    fun tidyTempFiles() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val activeNames = runCatching { dao.activeFileNames().toSet() }.getOrDefault(emptySet())
+        val tempSummary = dev.endlesssea.app.downloads.CacheMaintenance.clearOrphanIncompleteDownloads(context, activeNames)
+        refreshStorageSummary(rawRows)
+        _uiState.value = _uiState.value.copy(notice = tempSummary)
     }
 
     /** §retrouver-téléchargements : lecture directe d'un fichier terminé (file:// ou SAF). */
@@ -593,7 +634,76 @@ class DownloadsViewModel @Inject constructor(
             )
         }
         _uiState.value = _uiState.value.copy(
-            notice = if (ok) "Nouveau lien trouvé — reprise lancée" else "Impossible de régénérer automatiquement. Remplacez le lien manuellement.",
+            notice = if (ok) "Nouveau lien trouvé — reprise lancée" else "Impossible de régénérer automatiquement. Essayez un serveur alternatif ou modifiez le lien.",
+        )
+    }
+
+    fun switchToAlternativeServer(id: String) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val task = dao.byId(id) ?: return@safeLaunch
+        val epId = task.episodeId
+        if (epId.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(notice = "Aucun épisode associé pour trouver un serveur alternatif.")
+            return@safeLaunch
+        }
+        _uiState.value = _uiState.value.copy(notice = "Recherche d'un serveur alternatif prioritaire…")
+        dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(task.server)
+        val mediaId = task.mediaId ?: epId.substringBefore(":S", "")
+        val extId = mediaId.substringBefore(':', "")
+        val epEntity = episodeDao.byId(epId)
+        if (extId.isBlank() || epEntity == null) {
+            _uiState.value = _uiState.value.copy(notice = "Impossible d'interroger l'extension pour cet épisode.")
+            return@safeLaunch
+        }
+        val episode = dev.endlesssea.extensions.api.model.Episode(
+            id = epEntity.id,
+            number = epEntity.number,
+            season = epEntity.season,
+            title = epEntity.title,
+            thumbnailUrl = epEntity.thumbnailUrl,
+            durationMs = epEntity.durationMs,
+            data = epEntity.data,
+        )
+        val sourceNsfw = runCatching { registry.isNsfw(extId) }.getOrDefault(false)
+        val links = runCatching {
+            registry.instance(extId)
+                .linksFlowCompat(
+                    dev.endlesssea.extensions.api.model.LinkRequest(episode = episode, mediaId = mediaId),
+                    sharedExtractors = sharedExtractors,
+                    allowNsfw = sourceNsfw,
+                )
+                .toList()
+        }.getOrDefault(emptyList())
+        val baseConfig = prefs.buildPriorityConfig(mediaId)
+        val ranked = dev.endlesssea.app.downloads.SourcePriorityEngine.rankCandidatesForDownload(
+            links = links,
+            config = baseConfig.copy(
+                excludedServers = baseConfig.excludedServers + task.server,
+            ),
+            includeEmbedsFallback = true,
+        )
+        val alt = ranked.firstOrNull { !it.server.equals(task.server, ignoreCase = true) }
+            ?: ranked.firstOrNull { it.url != task.url }
+        if (alt == null) {
+            _uiState.value = _uiState.value.copy(notice = "Aucun autre serveur compatible trouvé pour cet épisode.")
+            return@safeLaunch
+        }
+        val switched = engine.switchTaskSource(
+            taskId = task.id,
+            newUrl = alt.url,
+            newServer = alt.server,
+            newQuality = alt.quality.name,
+            newStreamType = alt.streamType.name,
+            headers = alt.headers,
+            resumeImmediately = true,
+        )
+        if (switched) {
+            dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+                context,
+                policy = currentConstraintPolicy(),
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            notice = if (switched) "Basculé vers ${alt.server} (${alt.quality.label})" else "Échec de la bascule vers ${alt.server}.",
         )
     }
 
@@ -728,6 +838,19 @@ class DownloadsViewModel @Inject constructor(
             bytes >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f Go", bytes / (1L shl 30).toDouble())
             bytes >= 1L shl 20 -> String.format(Locale.ROOT, "%.1f Mo", bytes / (1L shl 20).toDouble())
             else -> String.format(Locale.ROOT, "%.0f Ko", bytes / 1024.0)
+        }
+
+        fun detectLanguageBadge(title: String, server: String = "", displayPath: String = ""): String {
+            val upper = "$title $server $displayPath".uppercase(Locale.ROOT)
+            return when {
+                "VOSTFR" in upper -> "VOSTFR"
+                "VFQ" in upper -> "VFQ"
+                "MULTI" in upper -> "MULTI"
+                Regex("\\bVF\\b").containsMatchIn(upper) -> "VF"
+                "VOSTEN" in upper -> "VOSTEN"
+                Regex("\\bVO\\b").containsMatchIn(upper) -> "VO"
+                else -> "Autre"
+            }
         }
     }
 }

@@ -43,6 +43,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+
 @Composable
 internal fun DataAndSecuritySettingsContent(
     viewModel: SettingsViewModel,
@@ -57,17 +62,31 @@ internal fun DataAndSecuritySettingsContent(
     val autoLocalBackup by viewModel.autoLocalBackup.collectAsState()
     val autoBackupStatus by viewModel.autoBackupStatus.collectAsState()
     val pendingBackupImport by viewModel.pendingBackupImport.collectAsState()
+    val pendingBackupUnlock by viewModel.pendingBackupUnlock.collectAsState()
     val backupBusy by viewModel.backupBusy.collectAsState()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    var showExportDialog by remember { mutableStateOf(false) }
+    var expRepos by remember { mutableStateOf(true) }
+    var expExtensions by remember { mutableStateOf(true) }
+    var expSkip by remember { mutableStateOf(true) }
+    var expPrefs by remember { mutableStateOf(true) }
+    var expPassword by remember { mutableStateOf("") }
 
     val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val res = viewModel.generateBackupJson()
+                val res = viewModel.generateBackupJson(
+                    includeRepos = expRepos,
+                    includeExtensions = expExtensions,
+                    includeSkipButtons = expSkip,
+                    includePreferences = expPrefs,
+                    password = expPassword.trim().takeIf { it.isNotEmpty() },
+                )
                 val ok = res.mapCatching { payload ->
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use {
@@ -76,8 +95,9 @@ internal fun DataAndSecuritySettingsContent(
                     }
                     true
                 }.getOrDefault(false)
+                expPassword = ""
                 viewModel.toastState(
-                    if (ok) "Sauvegarde exportée (.json)"
+                    if (ok) "Sauvegarde exportée (.json v2)"
                     else "Impossible d'écrire la sauvegarde",
                 )
             }
@@ -128,10 +148,7 @@ internal fun DataAndSecuritySettingsContent(
                 title = "Exporter une sauvegarde (.json)",
                 subtitle = "Bibliothèque, historique, progression, sources, dépôts et préférences",
                 tag = "settings_export_backup_row",
-                onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                    exportBackupLauncher.launch("endlesssea_backup_$stamp.json")
-                },
+                onClick = { showExportDialog = true },
             )
             SettingsDivider()
             SettingsActionRow(
@@ -336,6 +353,107 @@ internal fun DataAndSecuritySettingsContent(
         }
     }
 
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text(t("Exporter une sauvegarde JSON v2")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = expRepos, onCheckedChange = { expRepos = it })
+                        Text(t("Dépôts configurés"))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = expExtensions, onCheckedChange = { expExtensions = it })
+                        Text(t("Extensions et réglages"))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = expSkip, onCheckedChange = { expSkip = it })
+                        Text(t("Boutons Megaskip personnalisés"))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = expPrefs, onCheckedChange = { expPrefs = it })
+                        Text(t("Préférences d'interface et lecteur"))
+                    }
+                    OutlinedTextField(
+                        value = expPassword,
+                        onValueChange = { expPassword = it },
+                        label = { Text(t("Mot de passe optionnel (AES-256)")) },
+                        placeholder = { Text(t("Laisser vide pour export en clair")) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("backup_export_password_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExportDialog = false
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        exportBackupLauncher.launch("endlesssea_backup_$stamp.json")
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("backup_export_confirm_btn"),
+                ) {
+                    Text(t("Choisir le fichier"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showExportDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(t("Annuler"))
+                }
+            },
+        )
+    }
+
+    pendingBackupUnlock?.let { unlock ->
+        var pwdInput by remember(unlock.rawContent) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!backupBusy) viewModel.dismissBackupUnlock() },
+            title = { Text(t("Sauvegarde chiffrée")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        t("Saisissez le mot de passe défini lors de l'export pour déverrouiller cette sauvegarde JSON v2."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = pwdInput,
+                        onValueChange = { pwdInput = it },
+                        label = { Text(t("Mot de passe")) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = unlock.error != null,
+                        modifier = Modifier.fillMaxWidth().testTag("backup_unlock_password_input"),
+                    )
+                    unlock.error?.let { errMsg ->
+                        Text(errMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.unlockEncryptedBackup(pwdInput) },
+                    enabled = pwdInput.isNotBlank() && !backupBusy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("backup_unlock_confirm_btn"),
+                ) {
+                    Text(t("Déverrouiller"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::dismissBackupUnlock,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(t("Annuler"))
+                }
+            },
+        )
+    }
+
     pendingBackupImport?.let { pending ->
         val p = pending.preview
         AlertDialog(
@@ -346,6 +464,13 @@ internal fun DataAndSecuritySettingsContent(
                     if (pending.fromAutoSnapshot) {
                         Text(
                             t("Instantané automatique local"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (p.encrypted) {
+                        Text(
+                            t("Archive chiffrée déverrouillée (AES-256)"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

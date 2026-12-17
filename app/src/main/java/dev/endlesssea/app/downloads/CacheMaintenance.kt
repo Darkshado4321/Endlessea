@@ -27,16 +27,29 @@ object CacheMaintenance {
         return "$files fichier(s) de cache, ${formatBytes(bytes)}. Les vidéos téléchargées ne sont pas touchées."
     }
 
-    fun clearIncompleteDownloads(context: Context): String {
-        val root = File(context.getExternalFilesDir(null), "EndlessSea")
-        val parts = root.walkTopDown().filter { it.isFile && it.name.endsWith(".part") }.toList()
+    fun clearIncompleteDownloads(context: Context): String =
+        clearOrphanIncompleteDownloads(context, emptySet())
+
+    fun clearOrphanIncompleteDownloads(context: Context, activeFileNames: Set<String>): String {
+        val normalizedActive = activeFileNames
+            .flatMap { name -> listOf(name, name.removeSuffix(".part"), "${name.removeSuffix(".part")}.part") }
+            .toSet()
+        val roots = listOfNotNull(
+            File(context.filesDir, ".tmp"),
+            context.getExternalFilesDir(null)?.let { File(it, "EndlessSea") },
+        )
         var bytes = 0L
-        parts.forEach {
-            bytes += it.length()
-            it.delete()
+        var removed = 0
+        roots.filter { it.exists() }.forEach { root ->
+            root.walkTopDown().filter { it.isFile && it.name.endsWith(".part") }.forEach { file ->
+                if (file.name !in normalizedActive && file.name.removeSuffix(".part") !in normalizedActive) {
+                    bytes += file.length()
+                    if (file.delete()) removed++
+                }
+            }
         }
-        return if (parts.isEmpty()) "Aucun téléchargement incomplet."
-        else "${parts.size} fichier(s) incomplet(s) supprimé(s), ${formatBytes(bytes)}."
+        return if (removed == 0) "Aucun fichier temporaire orphelin."
+        else "$removed fichier(s) temporaire(s) supprimé(s) · ${formatBytes(bytes)} libérés."
     }
 
     private fun formatBytes(value: Long): String {
