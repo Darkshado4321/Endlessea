@@ -12,7 +12,7 @@ enum class MediaContentProfile(
 ) {
     ANIME("Anime", CinemaPicturePreset.ANIME, EqPreset.ANIME),
     MOVIE("Film", CinemaPicturePreset.CINEMA, EqPreset.CINEMA),
-    SERIES("Série", CinemaPicturePreset.CINEMA_SHARP, EqPreset.DIALOGUE),
+    SERIES("Série", CinemaPicturePreset.CINEMA_SHARP, EqPreset.VOCAL_CLEAR),
     SPORT("Sport", CinemaPicturePreset.VIVID, EqPreset.FLAT),
     DEFAULT("Standard", CinemaPicturePreset.NATURAL, EqPreset.FLAT),
 }
