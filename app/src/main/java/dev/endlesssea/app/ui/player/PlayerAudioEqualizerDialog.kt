@@ -391,7 +391,10 @@ internal fun PlayerAudioEqualizerDialog(
                                         },
                                     ) {
                                         Text(
-                                            text = "$boostPercent % (+%.1f dB)".format(gainDb),
+                                            // Le « % » littéral DOIT être doublé : sinon Java le lit
+                                            // comme un début de spécificateur, avale « (+ » comme
+                                            // drapeaux et lève IllegalFormatFlagsException.
+                                            text = "%d %% (%+.1f dB)".format(boostPercent, gainDb),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (boostPercent > 100) {

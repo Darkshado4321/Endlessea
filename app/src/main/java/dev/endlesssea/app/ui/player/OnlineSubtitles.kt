@@ -206,9 +206,20 @@ object OnlineSubtitles {
                 val rawLang = o.optString("lang").lowercase(Locale.ROOT)
                 val iso2 = normalizeIso2(rawLang)
                 if (wantedIso2.isNotEmpty() && iso2 !in wantedIso2) continue
+                // L'addon Stremio ne renvoie presque jamais « SubFileName » : il n'a
+                // qu'un « id » NUMÉRIQUE. L'afficher tel quel donnait une liste de
+                // chiffres illisible. On préfère, dans l'ordre : le vrai nom de
+                // fichier, puis le nom de fichier déduit de l'URL, puis un libellé
+                // « Langue · source ». L'id n'est jamais montré.
+                val fromUrl = url.substringAfterLast('/').substringBefore('?')
+                    .substringBeforeLast('.')
+                    .replace('_', ' ')
+                    .replace('.', ' ')
+                    .trim()
+                    .takeIf { it.length in 3..90 && it.any { c -> c.isLetter() } }
                 val label = o.optString("SubFileName")
-                    .ifBlank { o.optString("id") }
-                    .ifBlank { "$sourceLabel ${iso2.uppercase(Locale.ROOT)}" }
+                    .ifBlank { fromUrl.orEmpty() }
+                    .ifBlank { "${displayLang(iso2, rawLang)} · $sourceLabel" }
                 add(
                     OnlineSubtitle(
                         name = label,

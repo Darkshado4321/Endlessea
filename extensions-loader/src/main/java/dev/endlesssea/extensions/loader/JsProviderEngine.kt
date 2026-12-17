@@ -197,11 +197,11 @@ class JsProviderEngine(
         val result = MediaDetails(
             id = obj["id"]?.jsonPrimitive?.contentOrNull ?: detailsUrl,
             url = detailsUrl,
-            title = obj["title"]?.jsonPrimitive?.contentOrNull ?: manifest.name,
+            title = HtmlEntities.decode(obj["title"]?.jsonPrimitive?.contentOrNull) ?: manifest.name,
             posterUrl = obj["posterUrl"]?.jsonPrimitive?.contentOrNull,
             bannerUrl = obj["bannerUrl"]?.jsonPrimitive?.contentOrNull,
-            synopsis = obj["synopsis"]?.jsonPrimitive?.contentOrNull,
-            genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty(),
+            synopsis = HtmlEntities.decode(obj["synopsis"]?.jsonPrimitive?.contentOrNull),
+            genres = obj["genres"]?.jsonArray?.mapNotNull { HtmlEntities.decode(it.jsonPrimitive.contentOrNull) }.orEmpty(),
             status = obj["status"]?.jsonPrimitive?.contentOrNull?.let { s ->
                 runCatching { MediaStatus.valueOf(s.uppercase()) }.getOrNull()
             } ?: MediaStatus.UNKNOWN,
@@ -317,7 +317,7 @@ class JsProviderEngine(
                 id = e["id"]?.jsonPrimitive?.contentOrNull ?: payload,
                 number = e["number"]?.jsonPrimitive?.floatOrNull ?: (idx + 1).toFloat(),
                 season = e["season"]?.jsonPrimitive?.intOrNull,
-                title = e["title"]?.jsonPrimitive?.contentOrNull,
+                title = HtmlEntities.decode(e["title"]?.jsonPrimitive?.contentOrNull),
                 thumbnailUrl = e["thumbnailUrl"]?.jsonPrimitive?.contentOrNull,
                 durationMs = e["durationMs"]?.jsonPrimitive?.longOrNull,
                 data = payload,
@@ -374,7 +374,8 @@ class JsProviderEngine(
         val items = obj["items"]?.jsonArray?.mapNotNull { el ->
             val o = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
             val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val title = o["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val title = o["title"]?.jsonPrimitive?.contentOrNull?.let(HtmlEntities::decodeRequired)
+                ?: return@mapNotNull null
             SearchItem(
                 id = o["id"]?.jsonPrimitive?.contentOrNull ?: url,
                 url = url,

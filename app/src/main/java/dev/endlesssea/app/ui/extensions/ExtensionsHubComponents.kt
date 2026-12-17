@@ -651,7 +651,13 @@ internal fun ExtensionSettingsDialog(
     AlertDialog(
         onDismissRequest = { viewModel.closeExtSettings() },
         shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.testTag("ext_settings_dialog"),
+        // §largeur-reglages-extension : l'AlertDialog M3 se dimensionne sur son
+        // contenu et restait tres etroit, ce qui tassait les libelles et les
+        // curseurs sur deux ou trois lignes. On occupe desormais 96 % de la
+        // largeur de la fenetre.
+        modifier = Modifier
+            .fillMaxWidth(0.96f)
+            .testTag("ext_settings_dialog"),
         confirmButton = {
             TextButton(
                 onClick = { commitAll(); viewModel.closeExtSettings() },
@@ -689,6 +695,7 @@ internal fun ExtensionSettingsDialog(
             val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
             Column(
                 Modifier
+                    .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
