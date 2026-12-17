@@ -181,4 +181,10 @@ data class ExtensionInfo(
     val nsfw: Boolean = false,
     /** Icône de la source (manifeste) — affichée dans l'accueil et la recherche. Additif. */
     val iconUrl: String? = null,
+    /**
+     * Adresse du site servi par cette source (manifeste `sourceUrl`). Additif.
+     * Sert a reconnaitre a quelle extension appartient un lien colle dans la
+     * recherche. Nul quand le manifeste ne la declare pas.
+     */
+    val sourceUrl: String? = null,
 )

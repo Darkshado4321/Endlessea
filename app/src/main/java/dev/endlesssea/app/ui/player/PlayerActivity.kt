@@ -1165,8 +1165,13 @@ fun PlayerScreen(
                 }
             }
         }
+        // La barre s'efface des qu'une feuille de reglages est ouverte : elle
+        // n'a plus de raison d'etre visible derriere, et elle debordait sous
+        // les panneaux. `anyModalOpen` couvre toutes les feuilles et boites de
+        // dialogue du lecteur (reglages, pistes, episodes, qualite, vitesse...).
+        val hudVisible = !isInPipMode && state.controlsVisible && !state.locked && !anyModalOpen
         AnimatedVisibility(
-            visible = !isInPipMode && state.controlsVisible && !state.locked,
+            visible = hudVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopStart),
@@ -1174,7 +1179,7 @@ fun PlayerScreen(
             activeTheme.TopControls(controlsState, controlsActions, Modifier)
         }
         AnimatedVisibility(
-            visible = !isInPipMode && state.controlsVisible && !state.locked,
+            visible = hudVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
@@ -1182,7 +1187,7 @@ fun PlayerScreen(
             activeTheme.CenterControls(controlsState, controlsActions, Modifier)
         }
         AnimatedVisibility(
-            visible = !isInPipMode && state.controlsVisible && !state.locked,
+            visible = hudVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -1301,6 +1306,7 @@ fun PlayerScreen(
                 state = state,
                 abrEnabled = abrEnabled,
                 bandwidthEstimateLabel = engineStats.bandwidthEstimateLabel,
+                measuredHeight = engineStats.height,
                 onToggleAbr = viewModel::setAdaptiveBitrateEnabled,
                 onSwitchQuality = viewModel::switchQuality,
             ) { showQualityDialog = false }

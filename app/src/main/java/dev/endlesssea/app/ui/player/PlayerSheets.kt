@@ -1104,11 +1104,40 @@ internal fun PlayerFramingDialog(
     )
 }
 
+/**
+ * Qualite reellement affichable pour un lien.
+ *
+ * Les fichiers « sur l'appareil » (lecture locale ou telechargement) sont
+ * declares `Quality.UNKNOWN` : personne ne connait leur definition au moment
+ * ou la file de lecture est construite, et la boite de dialogue affichait donc
+ * un « ? ». On la retrouve ici, dans l'ordre :
+ *   1. la hauteur reellement decodee par le lecteur, pour la piste en cours —
+ *      c'est la seule source exacte ;
+ *   2. a defaut, une mention de definition presente dans le nom du fichier
+ *      (« Film.1080p.mkv »), utile pour les AUTRES elements de la file, qui ne
+ *      sont pas encore decodes.
+ * Un lien dont l'extension annonce deja une qualite n'est jamais touche.
+ */
+internal fun resolvedQuality(
+    link: dev.endlesssea.extensions.api.model.VideoLink,
+    isActive: Boolean,
+    measuredHeight: Int,
+): dev.endlesssea.extensions.api.model.Quality {
+    if (link.quality != dev.endlesssea.extensions.api.model.Quality.UNKNOWN) return link.quality
+    if (isActive && measuredHeight > 0) {
+        return dev.endlesssea.extensions.api.model.Quality.fromLabel(measuredHeight.toString())
+    }
+    val fromName = Regex("""(\d{3,4})[pP]""").find(link.url)?.groupValues?.getOrNull(1)
+    if (fromName != null) return dev.endlesssea.extensions.api.model.Quality.fromLabel(fromName)
+    return dev.endlesssea.extensions.api.model.Quality.UNKNOWN
+}
+
 @Composable
 internal fun PlayerQualityDialog(
     state: PlayerUiState,
     abrEnabled: Boolean,
     bandwidthEstimateLabel: String,
+    measuredHeight: Int,
     onToggleAbr: (Boolean) -> Unit,
     onSwitchQuality: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -1184,8 +1213,9 @@ internal fun PlayerQualityDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
+                            val shownQuality = resolvedQuality(link, active, measuredHeight)
                             Text(
-                                "${link.server} — ${link.quality.label}",
+                                "${link.server} — ${shownQuality.label}",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )

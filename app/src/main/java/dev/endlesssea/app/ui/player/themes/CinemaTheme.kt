@@ -446,10 +446,6 @@ object CinemaTheme : PlayerTheme {
         if (!ReferencePlayerPlacement.showBottomSections(top)) return
         val hidden = state.hiddenButtons
         val accentColor = liveAccent()
-        val duration = state.durationMs.coerceAtLeast(1L)
-        val previewPosMs = ((state.dragFraction ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f) * duration).toLong()
-        val remainingMs = (duration - previewPosMs).coerceAtLeast(0L)
-        var showRemaining by remember { mutableStateOf(false) }
 
         val segmentSkips = state.customSkips.filter { it.enabled }
         val hasMega = "megaskip" !in hidden
@@ -481,57 +477,21 @@ object CinemaTheme : PlayerTheme {
             }
         }
 
-        // Seekbar + clean time metadata row underneath
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            PlayerSeekBar(
-                state = state,
-                actions = actions,
-                accent = accentColor,
-                inlineTimes = false,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = fmtTime(previewPosMs),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                if ("time_remaining" !in hidden) {
-                    val eta = if (state.durationMs > 0L && remainingMs > 0L) {
-                        formatEstimatedFinishTime(remainingMs, state.speed)
-                    } else ""
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { if (state.durationMs > 0L) showRemaining = !showRemaining }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        if (eta.isNotEmpty()) {
-                            Text(
-                                text = eta,
-                                color = Color.White.copy(alpha = 0.72f),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        }
-                        Text(
-                            text = if (showRemaining && state.durationMs > 0L) "-${fmtTime(remainingMs)}" else fmtTime(state.durationMs),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
+        // Seekbar AVEC les temps sur sa propre ligne.
+        //
+        // Avant, la barre etait suivie de DEUX rangees : une pour les temps,
+        // une pour les outils. `inlineTimes = true` ramene la position a gauche
+        // et la duree / le temps restant a droite, sur la ligne meme de la
+        // barre : il ne reste donc qu'UNE SEULE rangee en dessous, le dock
+        // d'outils. Rien n'est perdu au passage — le mode inline garde le
+        // basculement duree / temps restant au toucher ainsi que l'heure de
+        // fin estimee.
+        PlayerSeekBar(
+            state = state,
+            actions = actions,
+            accent = accentColor,
+            inlineTimes = true,
+        )
 
         // Bottom frosted glass tool dock
         val orderedTools = LocalPlayerToolOrder.current

@@ -268,6 +268,17 @@ class SearchViewModel @Inject constructor(
         val results = mutableListOf<Triple<dev.endlesssea.extensions.api.model.SearchItem, String, String>>()
         val errors = mutableMapOf<String, String>()
 
+        // §recherche-par-lien : coller l'adresse d'une page de film ouvre
+        // directement sa fiche. On confie le lien a l'extension qui sert ce
+        // domaine (`sourceUrl` du manifeste) plutot que de le passer en mot-cle
+        // a toutes les sources, qui ne rendraient rien. Aucune source
+        // reconnue ? on retombe sur la recherche normale, le texte pouvant
+        // tout de meme contenir le titre.
+        val asLink = linkSearch(trimmed)
+        if (asLink != null) {
+            return@coroutineScope asLink to errors
+        }
+
         registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
             // §recherche-sources : on saute les sources désactivées dans l'écran
             .filter { (_, ext) -> ext.info.id !in prefs.searchExcluded.value }
@@ -321,6 +332,61 @@ class SearchViewModel @Inject constructor(
         // items triés par arrivée ; la dédup est DÉJÀ faite par extension.
         val order = prefs.sourcePriority.value
         results.sortedBy { (_, pkg, name) -> dev.endlesssea.app.extensions.sourceRank(order, pkg, name) }.toUi() to errors
+    }
+
+
+    /**
+     * Resout une adresse collee dans la recherche en une fiche unique.
+     *
+     * Rend `null` quand la saisie n'est pas une adresse ou qu'aucune extension
+     * active ne couvre ce domaine — l'appelant poursuit alors la recherche
+     * texte habituelle.
+     */
+    private suspend fun linkSearch(raw: String): List<SearchItemUi>? {
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) return null
+        val host = runCatching { java.net.URI(raw).host }.getOrNull()
+            ?.removePrefix("www.")
+            ?.lowercase()
+            ?: return null
+
+        val candidates = registry.enabledCatalogExtensions()
+            .filter { (_, ext) ->
+                val declared = ext.info.sourceUrl
+                    ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                    ?.removePrefix("www.")
+                    ?.lowercase()
+                // On accepte aussi les sous-domaines et les domaines voisins
+                // (« .rest », « .mx »...) en comparant l'etiquette principale.
+                declared != null && (
+                    host == declared ||
+                        host.endsWith(".$declared") ||
+                        declared.endsWith(".$host") ||
+                        host.substringBefore('.') == declared.substringBefore('.')
+                    )
+            }
+        if (candidates.isEmpty()) return null
+
+        for ((_, ext) in candidates) {
+            val details = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                    dev.endlesssea.app.withCaptchaRetry { ext.load(raw) }
+                }
+            }.getOrNull() ?: continue
+
+            return listOf(
+                SearchItemUi(
+                    id = "${ext.info.id}:${details.url.ifBlank { raw }}",
+                    title = details.title.ifBlank { host },
+                    posterUrl = details.posterUrl,
+                    subtitle = details.type.name,
+                    rating = null,
+                    audioLangs = emptyList(),
+                    sourcePkg = ext.info.id,
+                    sourceName = ext.info.name,
+                ),
+            )
+        }
+        return null
     }
 
     private fun List<Triple<dev.endlesssea.extensions.api.model.SearchItem, String, String>>.toUi(): List<SearchItemUi> =

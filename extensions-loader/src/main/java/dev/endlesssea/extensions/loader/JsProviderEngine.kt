@@ -104,6 +104,7 @@ class JsProviderEngine(
         }.toSet(),
         nsfw = manifest.nsfw,
         iconUrl = manifest.iconUrl,
+        sourceUrl = manifest.sourceUrl,
     )
 
     override suspend fun categories(): List<HomeCategory> {
