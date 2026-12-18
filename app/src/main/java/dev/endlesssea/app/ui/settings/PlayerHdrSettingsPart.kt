@@ -13,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,12 +28,10 @@ import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.player.DebandMode
 import dev.endlesssea.player.DoviProfile7Mode
-import dev.endlesssea.player.GamutMappingMode
 import dev.endlesssea.player.HdrScreenMode
 import dev.endlesssea.player.HdrToysConfigGenerator
 import dev.endlesssea.player.HdrToysGamutMapper
 import dev.endlesssea.player.HdrToysToneMapper
-import dev.endlesssea.player.NativeToneMapper
 import dev.endlesssea.player.PlaybackEngineChoice
 import dev.endlesssea.player.PlayerProfile
 import dev.endlesssea.player.PlayerRenderPolicy
@@ -391,18 +388,8 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
     val enableHdrToys by viewModel.enableHdrToys.collectAsState()
     val toysTone by viewModel.hdrToysToneMapping.collectAsState()
     val toysGamut by viewModel.hdrToysGamutMapping.collectAsState()
-    val astraRefWhite by viewModel.astraRefWhite.collectAsState()
-    val astraContrast by viewModel.astraContrastRatio.collectAsState()
-    val astraAnchor by viewModel.astraAutoExpAnchor.collectAsState()
-    val astraLimitNeg by viewModel.astraAutoExpLimitNeg.collectAsState()
-    val astraLimitPos by viewModel.astraAutoExpLimitPos.collectAsState()
-    val astraLimitInput by viewModel.astraAutoExpLimitInput.collectAsState()
     val astraEv by viewModel.astraExposureValue.collectAsState()
     val astraShadow by viewModel.astraShadowWeight.collectAsState()
-    val nativeTone by viewModel.nativeToneMapping.collectAsState()
-    val targetPeak by viewModel.targetPeak.collectAsState()
-    val computePeak by viewModel.hdrComputePeak.collectAsState()
-    val gamutMode by viewModel.gamutMappingMode.collectAsState()
     val inverseTm by viewModel.inverseToneMapping.collectAsState()
 
     SettingsSectionTitle("Sortie écran HDR")
@@ -440,24 +427,6 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
         )
         SettingsDivider()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // §reglages-morts : ces reglages produisent un fichier de
-            // configuration mpv qui n'est transmis a aucun lecteur. Ni
-            // EsPlayer ni le pont libmpv ne lisent ces valeurs : seuls
-            // gpu-next, l'API graphique et le decodeur leur parviennent. Les
-            // curseurs ci-dessous n'ont donc aucun effet sur l'image. On le
-            // dit, en attendant de les brancher ou de les retirer.
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    t("Ces réglages ne sont pas encore appliqués à la lecture. Ils préparent une configuration avancée qui n'est transmise à aucun lecteur pour l'instant : les modifier ne changera rien à l'image."),
-                    modifier = Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
             Text(t("Tone mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysToneMapper.entries.forEach { tm ->
@@ -472,49 +441,27 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
             }
             if (toysTone == HdrToysToneMapper.ASTRA.id) {
                 SettingsDivider()
-                Text("ASTRA — Blanc de référence : ${astraRefWhite.toInt()} nits", style = MaterialTheme.typography.labelMedium)
-                Slider(value = astraRefWhite, onValueChange = viewModel::setAstraRefWhite, valueRange = 1f..1000f)
-                Text("ASTRA — Ratio de contraste : ${astraContrast.toInt()}", style = MaterialTheme.typography.labelMedium)
-                Slider(value = astraContrast.coerceIn(1f, 50_000f), onValueChange = viewModel::setAstraContrastRatio, valueRange = 1f..50_000f)
-                Text("ASTRA — Ancre auto-exposition : ${"%.2f".format(astraAnchor)}", style = MaterialTheme.typography.labelMedium)
-                Slider(value = astraAnchor, onValueChange = viewModel::setAstraAutoExpAnchor, valueRange = 0f..1f)
-                Text("ASTRA — Limite négative : ${"%.2f".format(astraLimitNeg)}", style = MaterialTheme.typography.labelMedium)
-                Slider(value = astraLimitNeg, onValueChange = viewModel::setAstraAutoExpLimitNeg, valueRange = 0f..5f)
-                Text("ASTRA — Limite positive : ${"%.2f".format(astraLimitPos)}", style = MaterialTheme.typography.labelMedium)
-                Slider(value = astraLimitPos, onValueChange = viewModel::setAstraAutoExpLimitPos, valueRange = 0f..5f)
+                // §reglages-morts : blanc de reference, ratio de contraste,
+                // ancre et limites d'auto-exposition ont ete retires. Ces six
+                // curseurs n'atteignaient aucun lecteur : ils ne servaient qu'a
+                // composer un texte de configuration reaffiche dans cet ecran.
+                // Seules l'exposition et le poids des ombres parviennent
+                // reellement au nuancier (LiveVideoSettings).
                 Text("ASTRA — Valeur d'exposition (EV) : ${"%.1f".format(astraEv)}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = astraEv, onValueChange = viewModel::setAstraExposureValue, valueRange = -12f..12f)
                 Text("ASTRA — Poids des ombres : ${"%.2f".format(astraShadow)}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = astraShadow, onValueChange = viewModel::setAstraShadowWeight, valueRange = 0f..1f)
             }
         }
-        if (toysTone == HdrToysToneMapper.ASTRA.id) {
-            SettingsDivider()
-            SettingsSwitchRow(title = "ASTRA — Limiter l'entrée auto-exposition", subtitle = "astra_auto_exp_limit_input", checked = astraLimitInput, onCheckedChange = viewModel::setAstraAutoExpLimitInput)
-        }
     }
 
-    SettingsSectionTitle("Tone mapping natif & Gamut (sans hdr-toys)")
+    // §reglages-morts : le tone mapping natif, la luminance cible, le mode de
+    // gamut et le calcul du pic HDR ont ete retires de cet ecran. Aucun de ces
+    // quatre reglages n'atteignait le lecteur : ils n'alimentaient qu'un texte
+    // de configuration reaffiche ici meme. Le tone mapping inverse, lui, agit
+    // reellement sur l'image et reste donc en place.
+    SettingsSectionTitle("Rendu HDR natif")
     SettingsGlassCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Tone mapping natif"), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NativeToneMapper.entries.forEach { tm ->
-                    FilterChip(selected = nativeTone == tm.id, onClick = { viewModel.setNativeToneMapping(tm.id) }, label = { Text(tm.label, maxLines = 1, softWrap = false) })
-                }
-            }
-            Text("Luminance cible : ${if (targetPeak == 0) "Auto (0)" else "$targetPeak nits"}", style = MaterialTheme.typography.labelMedium)
-            Slider(value = targetPeak.toFloat(), onValueChange = { viewModel.setTargetPeak(it.toInt()) }, valueRange = 0f..4000f)
-            Text(t("Mode de gamut"), style = MaterialTheme.typography.bodyLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GamutMappingMode.entries.forEach { gm ->
-                    FilterChip(selected = gamutMode == gm.id, onClick = { viewModel.setGamutMappingMode(gm.id) }, label = { Text(gm.label, maxLines = 1, softWrap = false) })
-                }
-            }
-        }
-        SettingsDivider()
-        SettingsSwitchRow(title = "Calcul du pic HDR (hdr_compute_peak)", subtitle = "Mesure dynamique du pic lumineux par image", checked = computePeak, onCheckedChange = viewModel::setHdrComputePeak)
-        SettingsDivider()
         SettingsSwitchRow(title = "Tone mapping inversé (inverse_tone_mapping)", subtitle = "Étend les contenus SDR sur écran HDR lors du rendu natif", checked = inverseTm, onCheckedChange = viewModel::setInverseToneMapping)
     }
 }
