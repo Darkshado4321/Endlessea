@@ -26,10 +26,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * « Verre dépoli » à contraste garanti (Android 8+) :
- * voile opalescent calibré + reflet spéculaire + bord lumineux 1 dp afin que
- * les textes `onSurface` restent toujours nets en thème clair, sombre, bleu ou AMOLED.
- * Respecte également le style d'interface M3 épuré / minimal lorsqu'il est choisi.
+ * Verre translucide.
+ *
+ * §verre-dartotsu : le voile ne masque plus le fond, il le laisse passer.
+ * L'ancienne version posait un voile de 0,70 a 0,90 d'opacite qui *simulait*
+ * le flou en cachant tout ce qu'il y avait derriere : le resultat etait une
+ * surface opaque teintee, pas du verre. On passe a un voile degrade en deux
+ * arretes, de [SCRIM_TOP] a [SCRIM_BOTTOM], qui laisse reellement voir le
+ * fond, avec une legere remontee de luminosite tenant lieu de saturation.
+ *
+ * Le repli reste disponible : [GlassSnapshot.glassScrim] remonte l'opacite
+ * pour qui veut davantage de contraste, et les styles « epure M3 » et
+ * « minimal » gardent leur surface pleine.
  */
 @Composable
 fun Modifier.glass(
@@ -63,69 +71,68 @@ fun Modifier.glass(
     val tintArgb = snap.glassTint
     val liquid = (snap.liquid / 100f).coerceIn(0f, 1f)
 
-    return if (tintArgb != null) {
-        val tint = Color(tintArgb)
-        val veilColor = if (dark) {
-            surfaceColor.copy(alpha = (0.74f + scrim * 0.18f).coerceIn(0.72f, 0.92f))
-        } else {
-            surfaceColor.copy(alpha = (0.86f + scrim * 0.10f).coerceIn(0.84f, 0.96f))
-        }
-        val tintTop = if (dark) (0.14f + overlay * 0.35f).coerceIn(0.10f, 0.24f) else (0.08f + overlay * 0.20f).coerceIn(0.06f, 0.16f)
-        val tintMid = tintTop * 0.48f
-        val tintBot = tintTop * 0.68f
-        this
-            .clip(shape)
-            .background(veilColor)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        tint.copy(alpha = tintTop),
-                        tint.copy(alpha = tintMid),
-                        tint.copy(alpha = tintBot),
-                    ),
-                ),
-            )
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.10f else 0.24f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(420f, 420f),
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    listOf(
-                        Color.White.copy(alpha = (0.11f * liquid).coerceAtMost(0.12f)),
-                        Color.Transparent,
-                    ),
-                    center = Offset(70f, 50f),
-                    radius = 620f,
-                ),
-            )
+    // Voile en deux arretes : le haut laisse passer le fond, le bas s'epaissit
+    // pour que le texte pose en bas de la surface reste lisible. Le reglage
+    // utilisateur ne fait que RAJOUTER de l'opacite, il n'en retire jamais.
+    val top = (SCRIM_TOP + scrim * 0.22f).coerceIn(SCRIM_TOP, 0.62f)
+    val bottom = (SCRIM_BOTTOM + scrim * 0.24f).coerceIn(SCRIM_BOTTOM, 0.86f)
+
+    val veil = Brush.verticalGradient(
+        listOf(surfaceColor.copy(alpha = top), surfaceColor.copy(alpha = bottom)),
+    )
+
+    // Faute de vrai filtre de saturation sur l'arriere-plan, une nappe blanche
+    // tres faible en mode sombre (noire en clair) redonne du relief au fond
+    // vu au travers, ce que fait la remontee de saturation du verre etudie.
+    val lift = if (dark) {
+        Color.White.copy(alpha = (0.06f * SATURATION_LIFT).coerceAtMost(0.10f))
     } else {
-        val baseHi = if (dark) (overlay * 0.45f).coerceIn(0.04f, 0.14f) else (0.28f + overlay * 0.20f).coerceIn(0.24f, 0.45f)
-        val baseLo = if (dark) (baseHi * 0.35f) else (baseHi * 0.72f)
-        val veilAlpha = if (dark) (0.70f + scrim * 0.22f).coerceIn(0.68f, 0.90f) else 0.88f
-        this
-            .clip(shape)
-            .background(surfaceColor.copy(alpha = veilAlpha))
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = baseHi), Color.White.copy(alpha = baseLo)),
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = if (dark) 0.12f * liquid else 0.18f * liquid), Color.Transparent),
-                    center = Offset(70f, 50f),
-                    radius = 620f,
-                ),
-            )
+        Color.Black.copy(alpha = (0.03f * SATURATION_LIFT).coerceAtMost(0.06f))
     }
+
+    var m = this.clip(shape).background(veil).background(lift)
+
+    // Teinte dominante choisie par l'utilisateur, posee par-dessus le voile.
+    if (tintArgb != null) {
+        val tint = Color(tintArgb)
+        val tintTop = if (dark) (0.10f + overlay * 0.26f).coerceIn(0.08f, 0.20f)
+        else (0.06f + overlay * 0.16f).coerceIn(0.05f, 0.14f)
+        m = m.background(
+            Brush.verticalGradient(
+                listOf(tint.copy(alpha = tintTop), tint.copy(alpha = tintTop * 0.55f)),
+            ),
+        )
+    }
+
+    // Reflet spéculaire : conserve, c'est lui qui donne l'arete de verre.
+    return m
+        .background(
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = if (dark) 0.09f else 0.20f), Color.Transparent),
+                start = Offset(0f, 0f),
+                end = Offset(420f, 420f),
+            ),
+        )
+        .background(
+            Brush.radialGradient(
+                listOf(Color.White.copy(alpha = (0.10f * liquid).coerceAtMost(0.12f)), Color.Transparent),
+                center = Offset(70f, 50f),
+                radius = 620f,
+            ),
+        )
 }
+
+/** Opacite du voile en haut de la surface : le fond doit rester visible. */
+const val SCRIM_TOP = 0.30f
+
+/** Opacite du voile en bas, la ou se pose le texte. */
+const val SCRIM_BOTTOM = 0.58f
+
+/** Rayon de flou du fond, en dp, la ou la plateforme sait le faire. */
+val GLASS_BLUR_RADIUS: Dp = 14.dp
+
+/** Intensite de la remontee de relief du fond vu au travers. */
+const val SATURATION_LIFT = 1.45f
 
 /** Carte en verre ou tonal M3 : Surface harmonisée + bordure optionnelle + LocalContentColor garanti. */
 @Composable
@@ -169,10 +176,15 @@ fun GlassCard(
     }
 }
 
-/** Floutage sécurisé : inopérant avant Android 12 (RenderEffect). */
-fun Modifier.blurIfSupported(radius: Dp): Modifier =
+/**
+ * Floutage securise : inoperant avant Android 12 (RenderEffect).
+ *
+ * §verre-dartotsu : a defaut d'argument, prend le rayon du verre
+ * ([GLASS_BLUR_RADIUS]) pour que tout l'habillage floute de la meme facon.
+ */
+fun Modifier.blurIfSupported(radius: Dp = GLASS_BLUR_RADIUS): Modifier =
     if (Build.VERSION.SDK_INT >= 31) this.blur(radius) else this
 
-/** §fond-flou : flou utilisable comme Modifier (inopérant avant Android 12). */
-fun blurModifier(radius: Dp): Modifier =
+/** §fond-flou : flou utilisable comme Modifier (inoperant avant Android 12). */
+fun blurModifier(radius: Dp = GLASS_BLUR_RADIUS): Modifier =
     if (Build.VERSION.SDK_INT >= 31) Modifier.blur(radius) else Modifier
