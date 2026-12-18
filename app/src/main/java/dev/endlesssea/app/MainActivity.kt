@@ -225,15 +225,7 @@ class MainActivity : ComponentActivity() {
                 themeConfig = themeConfig,
                 animationsEnabled = animationsOn,
             ) {
-                // ---- Splash animé (logo qui grandit en fondu, ~800 ms) puis application
                 val appLogo by prefs.appLogo.collectAsState()
-                var showSplash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-                if (showSplash) {
-                    dev.endlesssea.app.ui.components.SplashScreen(
-                        logoId = appLogo,
-                    ) { showSplash = false }
-                    return@EndlessSeaTheme
-                }
                 val storageRoot by prefs.storageRoot.collectAsState()
                 val storagePromptDismissed by prefs.storagePromptDismissed.collectAsState()
                 val storagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
