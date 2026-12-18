@@ -254,6 +254,16 @@ class EsPlayer(
     private var effectsFallbackDone = false
 
     /**
+     * §effets-refuses : le refus etait oublie a la fermeture. A chaque
+     * lancement, l'appareil incapable d'executer la chaine GL rejouait donc
+     * la meme sequence : ecran noir, montre qui expire, repli. On retient
+     * desormais le verdict, pour que la lecture demarre droit la fois
+     * suivante. L'utilisateur peut le remettre a zero depuis Diagnostics.
+     */
+    private val effectsPrefs by lazy {
+        appContext.getSharedPreferences("es_player_gl", Context.MODE_PRIVATE)
+    }
+    /**
      * §ecran-noir : vrai des que CET appareil a prouve qu'il ne sait pas faire
      * tourner la chaine d'effets (ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED, ou
      * aucune image produite). Tant que ce drapeau est leve, toute demande
@@ -265,16 +275,6 @@ class EsPlayer(
      * et il fallait remettre le reglage d'origine pour retrouver la lecture.
      */
     @Volatile
-    /**
-     * §effets-refuses : le refus etait oublie a la fermeture. A chaque
-     * lancement, l'appareil incapable d'executer la chaine GL rejouait donc
-     * la meme sequence : ecran noir, montre qui expire, repli. On retient
-     * desormais le verdict, pour que la lecture demarre droit la fois
-     * suivante. L'utilisateur peut le remettre a zero depuis Diagnostics.
-     */
-    private val effectsPrefs by lazy {
-        appContext.getSharedPreferences("es_player_gl", Context.MODE_PRIVATE)
-    }
     private var effectsRefusedByDevice = false
         get() = field || effectsPrefs.getBoolean(KEY_EFFECTS_REFUSED, false)
 
