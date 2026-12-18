@@ -855,7 +855,12 @@ class PlayerViewModel @Inject constructor(
         val audioDelay = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titleAudioDelayMs(it) }
             ?: prefs.audioDelayMs.value
         runCatching { engine.setAudioDelay(audioDelay.toLong()) }
-        val speed = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titlePlaybackSpeed(it) } ?: 1f
+        // §reglages-morts : le repli etait 1f en dur, si bien que le reglage
+        // « Vitesse de lecture par defaut » ne servait a rien : le lecteur
+        // demarrait toujours a la vitesse normale. La vitesse memorisee pour
+        // ce titre reste prioritaire, sinon on prend bien le choix global.
+        val speed = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titlePlaybackSpeed(it) }
+            ?: prefs.defaultSpeed.value
         runCatching { engine.setSpeed(speed) }
         _uiState.value = _uiState.value.copy(speed = speed)
         countThisSession = !PlayerLaunchStore.consumePrivate()

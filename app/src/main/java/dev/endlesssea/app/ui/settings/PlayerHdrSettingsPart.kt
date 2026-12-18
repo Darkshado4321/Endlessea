@@ -13,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -439,6 +440,24 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
         )
         SettingsDivider()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // §reglages-morts : ces reglages produisent un fichier de
+            // configuration mpv qui n'est transmis a aucun lecteur. Ni
+            // EsPlayer ni le pont libmpv ne lisent ces valeurs : seuls
+            // gpu-next, l'API graphique et le decodeur leur parviennent. Les
+            // curseurs ci-dessous n'ont donc aucun effet sur l'image. On le
+            // dit, en attendant de les brancher ou de les retirer.
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    t("Ces réglages ne sont pas encore appliqués à la lecture. Ils préparent une configuration avancée qui n'est transmise à aucun lecteur pour l'instant : les modifier ne changera rien à l'image."),
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
             Text(t("Tone mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysToneMapper.entries.forEach { tm ->

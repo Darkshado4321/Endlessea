@@ -353,6 +353,7 @@ private fun extraEnglish1(): Map<String, Map<String, String>> = mapOf(
     "Charger plus d'épisodes" to mapOf("en" to "Load more episodes"),
     "Effets limités par votre appareil" to mapOf("en" to "Effects limited by your device"),
     "Effets vidéo" to mapOf("en" to "Video effects"),
+    "Ces réglages ne sont pas encore appliqués à la lecture. Ils préparent une configuration avancée qui n'est transmise à aucun lecteur pour l'instant : les modifier ne changera rien à l'image." to mapOf("en" to "These settings are not applied to playback yet. They build an advanced configuration that is not passed to any player for now: changing them will not affect the picture."),
     "Votre appareil a refusé les effets vidéo. Ils sont désactivés pour éviter un écran noir au démarrage." to mapOf("en" to "Your device refused video effects. They are off to avoid a black screen at startup."),
     "Palier complet : tous les effets sont disponibles." to mapOf("en" to "Full tier: all effects available."),
     "Palier réduit : agrandissement, netteté et couleurs seulement." to mapOf("en" to "Reduced tier: upscaling, sharpening and colours only."),
