@@ -47,15 +47,40 @@ data class ThemeConfig(
     val isCustomAccent: Boolean
         get() = accentKey == CUSTOM_ACCENT_KEY && customAccentArgb != null
 
+    /**
+     * §deux-couleurs : l'application proposait DEUX choix de couleur
+     * concurrents dans le meme ecran — une « ambiance complete » (la palette,
+     * qui porte deja sa propre couleur d'accent et ses surfaces) et une liste
+     * d'accents separee qui ecrasait ensuite la couleur primaire. Choisir
+     * l'ambiance Sakura laissait donc des surfaces roses avec un accent bleu :
+     * deux couleurs qui se battaient, sans que rien ne l'explique.
+     *
+     * Desormais l'accent suit la palette par defaut. Il ne s'en ecarte que si
+     * l'utilisateur a explicitement choisi un accent dans la liste ou saisi
+     * une couleur personnalisee.
+     */
     fun effectiveAccentArgb(): Long {
         if (accentKey == CUSTOM_ACCENT_KEY && customAccentArgb != null) {
             return (customAccentArgb and 0x00FFFFFFL) or 0xFF000000L
         }
+        if (accentKey == ACCENT_FOLLOW_PALETTE) {
+            // Chaque ambiance declare deja l'accent qui lui va : on le reprend.
+            val paired = AppPalettes.byId(paletteId).accent
+            AppPrefs.ACCENTS[paired]?.let { return it }
+            return AppPalettes.byId(paletteId).swatch
+        }
         return AppPrefs.ACCENTS[accentKey] ?: AppPrefs.ACCENTS.getValue(AppPrefs.DEFAULT_ACCENT)
     }
 
+    /** Vrai quand la couleur vient de l'ambiance et non d'un choix separe. */
+    val accentFollowsPalette: Boolean
+        get() = accentKey == ACCENT_FOLLOW_PALETTE
+
     companion object {
         const val CUSTOM_ACCENT_KEY = "custom"
+
+        /** Valeur d'accent signifiant « prendre la couleur de l'ambiance ». */
+        const val ACCENT_FOLLOW_PALETTE = "palette"
 
         fun parseHexColorOrNull(input: String): Long? {
             val cleaned = input.trim()

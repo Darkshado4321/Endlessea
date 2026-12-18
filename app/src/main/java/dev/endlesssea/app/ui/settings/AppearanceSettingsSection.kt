@@ -375,6 +375,18 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(t("Couleur d'accent"), style = MaterialTheme.typography.titleSmall)
+                // §deux-couleurs : sans ce retour, l'utilisateur qui avait
+                // choisi un accent ne pouvait plus retrouver celui que son
+                // ambiance prevoyait. Il restait avec deux couleurs.
+                FilterChip(
+                    selected = themeConfig.accentFollowsPalette,
+                    onClick = {
+                        customPickerOpen = false
+                        viewModel.setAccent(ThemeConfig.ACCENT_FOLLOW_PALETTE)
+                    },
+                    modifier = Modifier.testTag("accent_follow_palette"),
+                    label = { Text(t("Suivre l'ambiance"), maxLines = 1, softWrap = false) },
+                )
                 FilterChip(
                     selected = customPickerOpen || themeConfig.isCustomAccent,
                     onClick = { customPickerOpen = !customPickerOpen },
@@ -387,7 +399,8 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppPrefs.ACCENTS.forEach { (name, argb) ->
-                    val selected = !themeConfig.isCustomAccent && themeConfig.accentKey == name
+                    val selected = !themeConfig.isCustomAccent &&
+                        !themeConfig.accentFollowsPalette && themeConfig.accentKey == name
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier

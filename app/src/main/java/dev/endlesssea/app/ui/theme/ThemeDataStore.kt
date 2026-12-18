@@ -119,8 +119,19 @@ class ThemeDataStore internal constructor(
         persist { it[KEY_DYNAMIC_COLOR] = enabled }
     }
 
+    /**
+     * §deux-couleurs : choisir une ambiance accorde deja l'accent qui lui va.
+     * Mais l'utilisateur pouvait ensuite en choisir un autre sans aucun moyen
+     * de revenir a l'accord d'origine : il restait coince avec des surfaces
+     * d'une couleur et un accent d'une autre. La valeur « suivre l'ambiance »
+     * retablit cet accord.
+     */
     fun setAccentPreset(accentKey: String) {
-        val safeKey = if (AppPrefs.ACCENTS.containsKey(accentKey)) accentKey else AppPrefs.DEFAULT_ACCENT
+        val safeKey = when {
+            accentKey == ThemeConfig.ACCENT_FOLLOW_PALETTE -> ThemeConfig.ACCENT_FOLLOW_PALETTE
+            AppPrefs.ACCENTS.containsKey(accentKey) -> accentKey
+            else -> AppPrefs.DEFAULT_ACCENT
+        }
         updateState { copy(accentKey = safeKey) }
         persist { it[KEY_ACCENT_KEY] = safeKey }
     }
@@ -144,12 +155,12 @@ class ThemeDataStore internal constructor(
         updateState {
             copy(
                 paletteId = safePalette.id,
-                accentKey = safePalette.accent,
+                accentKey = ThemeConfig.ACCENT_FOLLOW_PALETTE,
             )
         }
         persist {
             it[KEY_PALETTE_ID] = safePalette.id
-            it[KEY_ACCENT_KEY] = safePalette.accent
+            it[KEY_ACCENT_KEY] = ThemeConfig.ACCENT_FOLLOW_PALETTE
         }
     }
 
