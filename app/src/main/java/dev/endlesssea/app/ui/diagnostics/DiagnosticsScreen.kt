@@ -253,6 +253,46 @@ fun DiagnosticsScreen(
                 }
             }
 
+            item(key = "diag_gl_effects_card") {
+                // §effets-invisibles : l'utilisateur doit pouvoir savoir quel
+                // palier d'effets son appareil accepte, et retenter apres une
+                // mise a jour du pilote.
+                var refused by remember {
+                    mutableStateOf(dev.endlesssea.player.EsPlayer.effectsRefusedPreviously(context))
+                }
+                GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(t("Effets vidéo"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        val tier = dev.endlesssea.player.LiveVideoEffect.currentTier()
+                        Text(
+                            when {
+                                refused -> t("Votre appareil a refusé les effets vidéo. Ils sont désactivés pour éviter un écran noir au démarrage.")
+                                tier == dev.endlesssea.player.LiveVideoEffect.Tier.FULL -> t("Palier complet : tous les effets sont disponibles.")
+                                tier == dev.endlesssea.player.LiveVideoEffect.Tier.MID -> t("Palier réduit : agrandissement, netteté et couleurs seulement.")
+                                else -> t("Palier minimal : couleurs seulement, sans agrandissement.")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        dev.endlesssea.player.LiveVideoEffect.lastShaderError()?.let { err ->
+                            Text(
+                                err,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (refused) {
+                            OutlinedButton(
+                                onClick = {
+                                    dev.endlesssea.player.EsPlayer.clearEffectsRefusal(context)
+                                    refused = false
+                                },
+                                modifier = Modifier.testTag("diagnostics_retry_effects_btn"),
+                            ) { Text(t("Réessayer les effets"), maxLines = 1) }
+                        }
+                    }
+                }
+            }
+
             item(key = "diag_device_install_card") {
                 GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

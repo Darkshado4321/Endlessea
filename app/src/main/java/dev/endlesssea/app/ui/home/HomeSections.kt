@@ -590,9 +590,18 @@ private fun ContinueWatchingCard(
         if (label.isNotBlank()) t("Suivant prêt") + " · $label" else t("Suivant prêt")
     } else null
 
+    // §tailles-de-reference : la carte « continuer » est en paysage. Elle
+    // faisait 196 x 112, soit un rapport de 1,75 — ni le 16:9 de la vignette
+    // qu'elle affiche, ni la largeur de reference. L'image etait donc
+    // legerement rognee ou etiree. On passe a 185 de large et a un 16:9
+    // exact, et la taille suit le reglage global des cartes.
+    val cwScale by UiTuning.cardScale.collectAsState()
+    val cwWidth = (185f * cwScale).dp
+    val cwThumbHeight = cwWidth * 9f / 16f
+
     Box {
         GlassCard(
-            modifier = Modifier.width(196.dp),
+            modifier = Modifier.width(cwWidth),
             cornerRadius = 18.dp,
             contentPadding = PaddingValues(8.dp),
         ) {
@@ -600,7 +609,7 @@ private fun ContinueWatchingCard(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(112.dp)
+                        .height(cwThumbHeight)
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(onClick = onOpenDetails, onLongClick = { menuOpen = true }),
                 ) {

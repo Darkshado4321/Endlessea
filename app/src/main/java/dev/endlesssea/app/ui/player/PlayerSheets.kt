@@ -154,6 +154,46 @@ private fun VideoAndBatterySaverTab(
     val inverseTm by prefs.inverseToneMapping.collectAsState()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // §effets-invisibles : quand le pilote de l'appareil refuse notre
+        // shader complet, on se rabat sur un palier reduit. Avant, cela se
+        // faisait sans rien dire et l'utilisateur croyait a des reglages
+        // cases qui ne font rien. On l'ecrit maintenant noir sur blanc.
+        val shaderTier = dev.endlesssea.player.LiveVideoEffect.currentTier()
+        if (shaderTier != dev.endlesssea.player.LiveVideoEffect.Tier.FULL) {
+            val reduced = shaderTier == dev.endlesssea.player.LiveVideoEffect.Tier.MID
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        t("Effets limités par votre appareil"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        if (reduced) {
+                            t("Le processeur graphique a refusé nos effets complets. L'agrandissement, la netteté et les couleurs fonctionnent ; le lissage de dégradés, les modes animation, le HDR et les effets d'image sont sans effet.")
+                        } else {
+                            t("Le processeur graphique a refusé nos effets. Seules les couleurs fonctionnent : l'agrandissement et tous les autres réglages de cette page restent sans effet.")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    dev.endlesssea.player.LiveVideoEffect.lastShaderError()?.let { err ->
+                        Text(
+                            err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.75f),
+                            maxLines = 3,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
         // Battery Saver Card
         Surface(
             color = if (batterySaver.active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,

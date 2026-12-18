@@ -265,7 +265,18 @@ class EsPlayer(
      * et il fallait remettre le reglage d'origine pour retrouver la lecture.
      */
     @Volatile
+    /**
+     * §effets-refuses : le refus etait oublie a la fermeture. A chaque
+     * lancement, l'appareil incapable d'executer la chaine GL rejouait donc
+     * la meme sequence : ecran noir, montre qui expire, repli. On retient
+     * desormais le verdict, pour que la lecture demarre droit la fois
+     * suivante. L'utilisateur peut le remettre a zero depuis Diagnostics.
+     */
+    private val effectsPrefs by lazy {
+        appContext.getSharedPreferences("es_player_gl", Context.MODE_PRIVATE)
+    }
     private var effectsRefusedByDevice = false
+        get() = field || effectsPrefs.getBoolean(KEY_EFFECTS_REFUSED, false)
 
     /**
      * Branche sur la preference persistante : une fois les effets refuses, ils
@@ -305,6 +316,7 @@ class EsPlayer(
         if (!videoEffectsEnabled || effectsFallbackDone) return
         effectsFallbackDone = true
         effectsRefusedByDevice = true
+        effectsPrefs.edit().putBoolean(KEY_EFFECTS_REFUSED, true).apply()
         videoEffectsEnabled = false
         val pos = player.currentPosition.coerceAtLeast(0L)
         runCatching { player.setVideoEffects(emptyList()) }
@@ -1288,5 +1300,25 @@ class EsPlayer(
             .setLabel(label)
             .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             .build()
+    }
+
+    companion object {
+        private const val KEY_EFFECTS_REFUSED = "effects_refused_by_device"
+
+        /** L'appareil a-t-il deja refuse la chaine GL lors d'une session passee ? */
+        fun effectsRefusedPreviously(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences("es_player_gl", Context.MODE_PRIVATE)
+                .getBoolean(KEY_EFFECTS_REFUSED, false)
+
+        /**
+         * Oublie le refus memorise, pour laisser l'utilisateur retenter les
+         * effets apres une mise a jour du systeme ou du pilote.
+         */
+        fun clearEffectsRefusal(context: Context) {
+            context.applicationContext
+                .getSharedPreferences("es_player_gl", Context.MODE_PRIVATE)
+                .edit().remove(KEY_EFFECTS_REFUSED).apply()
+        }
     }
 }
