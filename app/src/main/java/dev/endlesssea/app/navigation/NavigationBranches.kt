@@ -86,6 +86,26 @@ object NavigationBranches {
         return rest.substringBefore('/') in TRANSIENT_LEAVES
     }
 
+    /**
+     * §reglages-plein-ecran : les ecrans de reglages se consultent en plein
+     * ecran, sans barre de navigation. La barre y etait inutile — on ne
+     * change pas d'onglet au milieu d'un reglage — et elle masquait le bas de
+     * la liste. On la retire, comme le fait la reference principale : les
+     * reglages sont une destination poussee par-dessus, pas un onglet.
+     */
+    private val BARLESS_LEAVES = setOf("settings", "diagnostics")
+
+    /** Vrai si [destinationRoute] doit s'afficher sans barre de navigation. */
+    fun isBarlessDestination(destinationRoute: String?): Boolean {
+        if (destinationRoute.isNullOrBlank()) return false
+        val direct = destinationRoute.substringBefore('/')
+        if (direct in BARLESS_LEAVES) return true
+        val tab = tabForDestination(destinationRoute) ?: return false
+        val rest = destinationRoute.removePrefix("$tab/")
+        if (rest == destinationRoute) return false
+        return rest.substringBefore('/') in BARLESS_LEAVES
+    }
+
     fun isImmersiveDestination(destinationRoute: String?): Boolean {
         if (destinationRoute.isNullOrBlank()) return false
         return destinationRoute.startsWith("details/") ||

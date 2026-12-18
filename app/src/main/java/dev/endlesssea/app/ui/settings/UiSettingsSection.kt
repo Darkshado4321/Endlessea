@@ -206,7 +206,11 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow(
                 "", "Style de la barre",
-                if (navStyle == "dynamic") "Pilule dynamique" else "Classique",
+                when (navStyle) {
+                    "dynamic" -> "Pilule dynamique"
+                    "reference" -> "Pilule flottante"
+                    else -> "Classique"
+                },
             ) { dialog = "navStyle" }
         }
 
@@ -271,6 +275,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             options = listOf(
                 Triple("classic", "Classique", "Pilule avec icône et libellé."),
                 Triple("dynamic", "Pilule dynamique", "L'onglet actif s'étire avec son libellé, les autres restent en icône."),
+                Triple("reference", "Pilule flottante", "Barre étroite centrée sur 85 % de la largeur, onglet actif nettement élargi, transition avec rebond."),
             ),
             selected = navStyle,
             onSelect = viewModel::setNavBarStyle,

@@ -167,6 +167,28 @@ fun EsBottomBar(
         )
     }
 
+    // §barre-de-reference : style aux proportions relevees dans les sources de
+    // la reference principale (85 % de large, onglet actif 2,4 fois plus large,
+    // rebond de 450 ms). Rendu par un composant dedie plutot qu'en tordant la
+    // barre historique, qui doit rester disponible.
+    if (style == "reference") {
+        EsPillNavBar(
+            items = mainTabs.map { screen ->
+                PillNavItem(
+                    route = screen.route,
+                    label = t(screen.label),
+                    icon = screen.icon,
+                    onClick = { navigateTo(screen.route) },
+                )
+            },
+            selectedRoute = activeBranch,
+            modifier = modifier,
+            translucent = translucent,
+            bottomLift = barLift.coerceAtLeast(0).dp,
+        )
+        return
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()

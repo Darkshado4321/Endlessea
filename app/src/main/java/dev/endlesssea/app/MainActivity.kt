@@ -508,7 +508,10 @@ class MainActivity : ComponentActivity() {
                     val barLift by prefs.barLift.collectAsState()
                     val barWide by prefs.barWide.collectAsState()
                     val floatingBar by prefs.floatingBar.collectAsState()
-                    val showFloatingBar = !immersive && !hideBar
+                    // §reglages-plein-ecran : pas de barre dans les reglages.
+                    val barless = dev.endlesssea.app.navigation.NavigationBranches
+                        .isBarlessDestination(route)
+                    val showFloatingBar = !immersive && !hideBar && !barless
                     val underBar = if (floatingBar) Color.Transparent
                     else if (amoled) Color.Black
                     else MaterialTheme.colorScheme.surfaceContainer
