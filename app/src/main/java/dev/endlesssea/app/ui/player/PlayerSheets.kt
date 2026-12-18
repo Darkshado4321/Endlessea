@@ -168,15 +168,15 @@ private fun VideoAndBatterySaverTab(
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        t("Effets limités par votre appareil"),
+                        dev.endlesssea.app.i18n.t("Effets limités par votre appareil"),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
                     Text(
                         if (reduced) {
-                            t("Le processeur graphique a refusé nos effets complets. L'agrandissement, la netteté et les couleurs fonctionnent ; le lissage de dégradés, les modes animation, le HDR et les effets d'image sont sans effet.")
+                            dev.endlesssea.app.i18n.t("Le processeur graphique a refusé nos effets complets. L'agrandissement, la netteté et les couleurs fonctionnent ; le lissage de dégradés, les modes animation, le HDR et les effets d'image sont sans effet.")
                         } else {
-                            t("Le processeur graphique a refusé nos effets. Seules les couleurs fonctionnent : l'agrandissement et tous les autres réglages de cette page restent sans effet.")
+                            dev.endlesssea.app.i18n.t("Le processeur graphique a refusé nos effets. Seules les couleurs fonctionnent : l'agrandissement et tous les autres réglages de cette page restent sans effet.")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
