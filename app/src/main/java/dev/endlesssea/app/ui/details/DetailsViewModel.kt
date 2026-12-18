@@ -685,7 +685,7 @@ class DetailsViewModel @Inject constructor(
                 episodes = merged,
                 episodesPage = nextPage,
                 loadingMoreEpisodes = false,
-                canLoadMoreEpisodes = page.hasNextPage,
+                canLoadMoreEpisodes = page?.hasNextPage == true,
             )
         }
     }
