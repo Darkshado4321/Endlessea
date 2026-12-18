@@ -544,7 +544,8 @@ internal fun ContinueWatchingRow(
                 }
             }
         } else {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val lineGap by UiTuning.cardGap.collectAsState()
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(lineGap.dp)) {
                 items.forEach { item ->
                     ContinueWatchingLine(
                         item = item,
@@ -764,7 +765,11 @@ private fun ContinueWatchingLine(
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(width = 72.dp, height = 40.dp).clip(RoundedCornerShape(8.dp))) {
+            // §tailles-de-reference : la vignette suit l'echelle des cartes,
+            // en 16:9 comme la carte « continuer » au-dessus.
+            val lineScale by UiTuning.cardScale.collectAsState()
+            val lineThumbW = (72f * lineScale).dp
+            Box(Modifier.size(width = lineThumbW, height = lineThumbW * 9f / 16f).clip(RoundedCornerShape(8.dp))) {
                 when {
                     !item.thumbUrl.isNullOrBlank() -> AsyncImage(item.thumbUrl, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     item.localVideoUri != null -> LocalVideoThumbnail(item.localVideoUri, 0L, Modifier.fillMaxSize())

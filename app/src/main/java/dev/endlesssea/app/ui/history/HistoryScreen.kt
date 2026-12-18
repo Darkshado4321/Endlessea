@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.UiTuning
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -368,10 +369,13 @@ fun HistoryScreen(
 
         Spacer(Modifier.height(6.dp))
 
+        // §styles-historique : l'ecart entre fiches est un reglage global ;
+        // l'historique l'ignorait et gardait 10 dp en dur.
+        val historyGap by UiTuning.cardGap.collectAsState()
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(historyGap.dp),
         ) {
             item(key = "history_management_panel") {
                 androidx.compose.animation.AnimatedVisibility(visible = manageExpanded) {
@@ -561,6 +565,37 @@ fun HistoryScreen(
     }
 }
 
+/**
+ * Coque d'une carte d'historique.
+ *
+ * §styles-historique : « Classique » doit etre sobre et plat — une surface
+ * pleine, sans verre ni transparence. Les deux autres styles passent par le
+ * verre commun. Auparavant les trois empruntaient `GlassCard`, ce qui rendait
+ * le choix « Classique » / « Verre depoli » purement decoratif dans les
+ * reglages, sans aucun effet a l'ecran.
+ */
+@Composable
+private fun HistoryShell(
+    modifier: Modifier = Modifier,
+    glass: Boolean,
+    cornerRadius: androidx.compose.ui.unit.Dp,
+    contentPadding: PaddingValues,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    if (glass) {
+        GlassCard(modifier = modifier, cornerRadius = cornerRadius, contentPadding = contentPadding, content = content)
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            tonalElevation = 0.dp,
+        ) {
+            Box(Modifier.padding(contentPadding), content = content)
+        }
+    }
+}
+
 @Composable
 private fun HistoryEntry(
     style: String,
@@ -577,20 +612,31 @@ private fun HistoryEntry(
     onDelete: () -> Unit,
     onDeleteSeries: (() -> Unit)?,
 ) {
+    // §styles-historique : les trois styles proposes dans les reglages
+    // rendaient exactement la meme carte pour « Classique » et « Verre
+    // depoli » — seul « Affiche immersive » changeait quelque chose. Le nom
+    // existait, le changement non. Chacun a desormais sa propre mise en page,
+    // et toutes suivent l'echelle generale des cartes.
     val bootiful = style == "bootiful"
+    val frosted = style == "frosted"
+    val scale by UiTuning.cardScale.collectAsState()
     val shape = RoundedCornerShape(16.dp)
     val pct = (progress * 100f).toInt().coerceIn(0, 100)
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
+    val heroHeight = (148f * scale).dp
+    val thumbWidth = (46f * scale).dp
+    val thumbHeight = (66f * scale).dp
+    val clickable = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
+
+    HistoryShell(
+        modifier = Modifier.fillMaxWidth().then(clickable),
+        glass = bootiful || frosted,
         cornerRadius = if (bootiful) 20.dp else 18.dp,
         contentPadding = PaddingValues(if (bootiful) 10.dp else 12.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
             if (bootiful) {
                 Box(
-                    Modifier.fillMaxWidth().height(148.dp)
+                    Modifier.fillMaxWidth().height(heroHeight)
                         .clip(shape)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
@@ -627,7 +673,7 @@ private fun HistoryEntry(
                     SafeAsyncImage(
                         url = poster,
                         contentDescription = title,
-                        modifier = Modifier.size(width = 46.dp, height = 66.dp).clip(RoundedCornerShape(10.dp)),
+                        modifier = Modifier.size(width = thumbWidth, height = thumbHeight).clip(RoundedCornerShape(10.dp)),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     )
                     Spacer(Modifier.width(10.dp))

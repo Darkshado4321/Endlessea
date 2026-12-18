@@ -494,36 +494,86 @@ private fun CardPreview() {
 
 @Composable
 private fun HistoryPreview(style: String) {
+    // §styles-historique : l'apercu montrait la meme ligne pour les trois
+    // styles, avec une simple teinte de fond differente. Il annoncait donc
+    // une mise en page qui n'etait pas celle appliquee. Chaque apercu
+    // reproduit maintenant la carte reelle.
     val accent = MaterialTheme.colorScheme.primary
+    if (style == "bootiful") {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .padding(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(accent.copy(alpha = 0.35f)),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(0.45f)
+                        .height(3.dp)
+                        .background(accent),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                dev.endlesssea.app.i18n.t("Sabito et Makomo"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                dev.endlesssea.app.i18n.t("Épisode 3"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val frosted = style == "frosted"
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(
-                when (style) {
-                    "frosted" -> Color.White.copy(alpha = 0.10f)
-                    "bootiful" -> accent.copy(alpha = 0.18f)
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                if (frosted) {
+                    Color.White.copy(alpha = 0.10f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 },
             )
-            .padding(10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(width = 46.dp, height = 64.dp)
+                .size(width = 46.dp, height = 66.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(accent.copy(alpha = 0.35f)),
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(dev.endlesssea.app.i18n.t("Épisode 3"), style = MaterialTheme.typography.labelLarge, color = accent)
             Text(dev.endlesssea.app.i18n.t("Sabito et Makomo"), style = MaterialTheme.typography.bodyMedium)
             Text(
-                dev.endlesssea.app.i18n.t("19:37 restantes"),
+                dev.endlesssea.app.i18n.t("Épisode 3"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Box(Modifier.fillMaxWidth(0.45f).height(4.dp).background(accent))
+            }
         }
     }
 }
