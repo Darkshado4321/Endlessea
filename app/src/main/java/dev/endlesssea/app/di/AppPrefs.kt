@@ -1712,7 +1712,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val debandRange: StateFlow<Int> = _debandRange
     fun setDebandRange(v: Int) { val c = v.coerceIn(1, 64); p.edit().putInt("deband_range", c).apply(); _debandRange.value = c }
 
-    private val _debandGrain = MutableStateFlow(p.getInt("deband_grain", 32).coerceIn(0, 200))
+    // §grain : le lissage de degrades ajoute volontairement un bruit pour
+    // casser les aplats. A 32 il se voyait a l'oeil nu et donnait une image
+    // granuleuse, surtout sur les fonds sombres et l'animation. On redescend
+    // a une valeur discrete ; le reglage reste ouvert jusqu'a 200.
+    private val _debandGrain = MutableStateFlow(p.getInt("deband_grain", 8).coerceIn(0, 200))
     val debandGrain: StateFlow<Int> = _debandGrain
     fun setDebandGrain(v: Int) { val c = v.coerceIn(0, 200); p.edit().putInt("deband_grain", c).apply(); _debandGrain.value = c }
 

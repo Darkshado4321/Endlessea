@@ -61,13 +61,38 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     val motion = dev.endlesssea.app.ui.motion.LocalAppMotion.current
 
     val corner = (18.dp * roundnessMult.coerceIn(0f, 5f)).coerceIn(0.dp, 48.dp)
-    // §etude-anymex-dartotsu : l'affiche garde un rapport 2:3 (hauteur = 1,5 x
-    // largeur), comme le `aspect` explicite de la carte de Dartotsu. Avant,
-    // la largeur suivait `cardScale` mais la hauteur restait figee a 156 dp :
-    // l'affiche s'ecrasait ou s'etirait des que l'utilisateur changeait la
-    // taille des cartes.
-    val cardWidth = (108f * cardScale).dp
-    val posterHeight = cardWidth * 1.5f
+
+    // §tailles-de-reference : chaque style a desormais SA largeur et SA
+    // hauteur d'affiche, au lieu d'une largeur unique de 108 dp pour tous.
+    // Nos cartes etaient nettement plus etroites que la reference, d'ou la
+    // difference visible a l'oeil. Les valeurs ci-dessous sont celles d'un
+    // telephone, a l'echelle 1 ; `cardScale` les multiplie ensuite.
+    //
+    // Le style « portrait » ne derive pas sa hauteur du rapport 2:3 : il a
+    // une hauteur d'affiche propre, legerement plus courte, ce qui lui donne
+    // sa silhouette particuliere. Les autres suivent bien le 2:3.
+    val baseWidth = when (style) {
+        "portrait" -> 140f
+        "exotic" -> 125f
+        else -> 120f
+    }
+    val basePoster = when (style) {
+        "portrait" -> 162f
+        "exotic" -> 125f * 1.5f
+        else -> 120f * 1.5f
+    }
+    val cardWidth = (baseWidth * cardScale).dp
+    val posterHeight = (basePoster * cardScale).dp
+
+    // Hauteur du bandeau sous l'affiche. Elle est fixe pour que toutes les
+    // cellules d'une grille s'alignent, meme quand un titre tient sur une
+    // ligne et le voisin sur deux.
+    val captionHeight = when (style) {
+        "portrait" -> 64f
+        "exotic" -> 68f
+        "minimal_exotic" -> 38f
+        else -> 0f
+    } * cardScale
     val shape = RoundedCornerShape(corner)
     val accent = MaterialTheme.colorScheme.primary
 
@@ -222,16 +247,25 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
             }
         }
 
-        // ---- Style portrait : titre sobre sous l'affiche
-        if (style == "portrait") {
-            Text(
-                dev.endlesssea.app.i18n.t(item.title),
-                modifier = Modifier.padding(top = 6.dp, start = 2.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // ---- Bandeau sous l'affiche, a hauteur fixe.
+        // §tailles-de-reference : la hauteur ne depend plus de la longueur du
+        // titre. Deux cartes voisines gardent donc exactement la meme hauteur
+        // totale, et les rangees d'une grille cessent de se decaler.
+        if (captionHeight > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(captionHeight.dp)
+                    .padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            ) {
+                Text(
+                    dev.endlesssea.app.i18n.t(item.title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

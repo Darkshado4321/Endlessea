@@ -318,6 +318,7 @@ internal fun UpdateHubBanner(
 @Composable
 internal fun StoreRow(
     name: String,
+    modifier: Modifier = Modifier,
     line: String,
     meta: String,
     iconUrl: String?,
@@ -332,7 +333,7 @@ internal fun StoreRow(
     val hasError = !error.isNullOrBlank()
     val cardShape = RoundedCornerShape(18.dp)
     GlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .then(

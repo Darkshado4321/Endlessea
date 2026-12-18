@@ -354,517 +354,525 @@ fun ExtensionsScreen(
     val pagedCatalog = remember(catalog, visibleLimit) { catalog.take(visibleLimit) }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            // En-tête verre dépoli : titre + KPI + actions rapides
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                cornerRadius = 22.dp,
-                contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                t("Extensions"),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
-                            Text(
-                                "${state.repos.size} " + t("dépôt(s)"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        IconButton(
-                            onClick = { searchOpen = !searchOpen },
-                            modifier = Modifier.size(48.dp).testTag("ext_search_button"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Search,
-                                t("Rechercher"),
-                                tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        IconButton(
-                            onClick = { priorityOpen = true },
-                            modifier = Modifier.size(48.dp).testTag("ext_priority_button"),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Sort, t("Priorité des sources"))
-                        }
-                        IconButton(
-                            onClick = { addDialog = true },
-                            modifier = Modifier.size(48.dp).testTag("ext_add_repo_button"),
-                        ) {
-                            Icon(Icons.Filled.Add, t("Ajouter un dépôt"))
-                        }
-                        Box {
-                            IconButton(
-                                onClick = { topOverflowOpen = true },
-                                modifier = Modifier.size(48.dp).testTag("ext_overflow_button"),
-                            ) {
-                                Icon(Icons.Filled.MoreVert, t("Plus d'actions"))
-                            }
-                            DropdownMenu(expanded = topOverflowOpen, onDismissRequest = { topOverflowOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(t("Tout synchroniser")) },
-                                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
-                                    onClick = { topOverflowOpen = false; viewModel.syncAll() },
-                                    modifier = Modifier.testTag("ext_sync_all_button"),
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
-                                    leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
-                                    onClick = { topOverflowOpen = false; filePicker.launch(arrayOf("*/*")) },
-                                    modifier = Modifier.testTag("ext_file_button"),
-                                )
-                                if (installedList.any { it.canMigrateToJs }) {
-                                    DropdownMenuItem(
-                                        text = { Text(t("Migrer .json → .js")) },
-                                        leadingIcon = { Icon(Icons.Filled.Science, null) },
-                                        onClick = { topOverflowOpen = false; viewModel.convertAllJsonToJs() },
-                                        modifier = Modifier.testTag("ext_migrate_js_button"),
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(t("Extracteurs partagés")) },
-                                    leadingIcon = { Icon(Icons.Filled.Hub, null) },
-                                    onClick = {
-                                        topOverflowOpen = false
-                                        viewModel.refreshContributedExtractors()
-                                        extractorsOpen = true
-                                    },
-                                    modifier = Modifier.testTag("ext_extractors_button"),
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(t("Diagnostics des extensions")) },
-                                    leadingIcon = { Icon(Icons.Filled.Assessment, null) },
-                                    onClick = { topOverflowOpen = false; analyticsOpen = true },
-                                    modifier = Modifier.testTag("ext_analytics_button"),
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (healthChecking) t("Santé des sources (test…)") else t("Vérifier la santé des sources")) },
-                                    leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
-                                    enabled = !healthChecking,
-                                    onClick = { topOverflowOpen = false; viewModel.checkAllSourcesHealth() },
-                                    modifier = Modifier.testTag("ext_health_check_button"),
-                                )
-                                if (installedList.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text(t("Tout activer")) },
-                                        leadingIcon = { Icon(Icons.Filled.Check, null) },
-                                        onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(true) },
-                                        modifier = Modifier.testTag("ext_enable_all_button"),
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(t("Tout désactiver")) },
-                                        leadingIcon = { Icon(Icons.Filled.Close, null) },
-                                        onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(false) },
-                                        modifier = Modifier.testTag("ext_disable_all_button"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (installedList.isNotEmpty() || updatesCount > 0 || errorCount > 0) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ExtensionKpiPill(
-                                label = "$activeCount/${installedList.size} " + t("actives"),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            if (updatesCount > 0) {
-                                ExtensionKpiPill(
-                                    label = "$updatesCount MAJ",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            if (errorCount > 0) {
-                                ExtensionKpiPill(
-                                    label = "$errorCount " + t("erreur(s)"),
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (state.busy && state.batchProgress == null) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    dev.endlesssea.app.ui.components.EsLoadingIndicator()
-                }
-            }
-
-            AnimatedVisibility(
-                visible = searchOpen,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(t("Filtrer par nom, description ou ID"), maxLines = 1) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("ext_search_input"),
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotBlank()) {
-                            IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, t("Effacer")) }
-                        }
-                    },
-                )
-            }
-
-            if (updatesCount > 0 || state.batchProgress != null) {
-                UpdateHubBanner(
-                    updatesCount = updatesCount,
-                    batchProgress = state.batchProgress,
-                    onUpdateAll = { viewModel.updateAllInstalled() },
-                )
-            }
-
-            // Étagère horizontale des vues & dépôts
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ShelfCard(
-                    title = t("Installées"),
-                    count = installedList.size,
-                    selected = shelf == SHELF_INSTALLED,
-                    fallbackIcon = Icons.Filled.Extension,
-                    badge = updatesCount,
-                    hasError = errorCount > 0,
-                    tag = "ext_shelf_installed",
-                    onClick = { shelf = SHELF_INSTALLED; lang = null },
-                )
-                if (state.repos.isNotEmpty()) {
-                    val uniqueAllCount = state.repoEntries
-                        .filter { showNsfw || !it.entry.nsfw }
-                        .distinctBy { it.entry.id }
-                        .size
-                    ShelfCard(
-                        title = t("Tous les dépôts"),
-                        count = uniqueAllCount,
-                        selected = shelf == SHELF_ALL_REPOS,
-                        fallbackIcon = Icons.Filled.Public,
-                        badge = updatesCount,
-                        hasError = state.repos.any { !it.error.isNullOrBlank() },
-                        tag = "ext_shelf_all_repos",
-                        onClick = { shelf = SHELF_ALL_REPOS; lang = null },
-                    )
-                }
-                state.repos.forEachIndexed { idx, repo ->
-                    val repoEntries = entriesByRepo[repo.url].orEmpty()
-                    val repoUpdates = repoEntries.count { row ->
-                        row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
-                            row.installedVersion, row.installedVersionName,
-                            row.entry.version, row.entry.versionName,
-                            row.installedSha, row.entry.sha256,
-                        )
-                    }
-                    ShelfCard(
-                        title = repo.name,
-                        count = repoEntries.size,
-                        iconUrl = repo.iconUrl,
-                        fallbackIcon = Icons.Filled.Dns,
-                        selected = shelf == repo.url,
-                        badge = repoUpdates,
-                        dimmed = !repo.enabled,
-                        hasError = !repo.error.isNullOrBlank(),
-                        tag = "ext_shelf_repo_$idx",
-                        onClick = { shelf = repo.url; lang = null },
-                    )
-                }
-            }
-
-            // Carte contextuelle de l'étagère sélectionnée
-            if (shelf == SHELF_INSTALLED) {
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    cornerRadius = 16.dp,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(t("Installées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (autoUpdate) t("Mises à jour auto") else t("Mises à jour manuelles"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = autoUpdate, onCheckedChange = { viewModel.setAutoUpdateExtensions(it) })
-                    }
-                }
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    InstalledFilter.entries.forEach { f ->
-                        val countSuffix = when (f) {
-                            InstalledFilter.UPDATES -> if (updatesCount > 0) " ($updatesCount)" else ""
-                            InstalledFilter.ERRORS -> if (errorCount > 0) " ($errorCount)" else ""
-                            else -> ""
-                        }
-                        StoreChip(t(f.label) + countSuffix, installedFilter == f) { installedFilter = f }
-                    }
-                }
-            } else {
-                if (shelf == SHELF_ALL_REPOS) {
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 2.dp),
-                        cornerRadius = 16.dp,
-                        contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    t("Catalogue des dépôts (.js / .esx / .json)"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                            IconButton(
-                                onClick = { viewModel.syncAll() },
-                                modifier = Modifier.size(48.dp).testTag("ext_header_sync_all_btn"),
-                            ) {
-                                Icon(Icons.Filled.Refresh, t("Tout synchroniser"))
-                            }
-                        }
-                    }
-                } else if (openRepo != null) {
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 2.dp),
-                        cornerRadius = 16.dp,
-                        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    openRepo.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val syncText = when {
-                                    !openRepo.error.isNullOrBlank() -> openRepo.error
-                                    openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
-                                    else -> openRepo.url
-                                }
-                                Text(
-                                    syncText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(
-                                onClick = { viewModel.syncRepo(openRepo.url) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
-                            }
-                            val repoCopiedMsg = t("Adresse du dépôt copiée")
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
-                                    scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
-                                },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
-                            }
-                            Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
-                            IconButton(
-                                onClick = { confirmRemove = openRepo },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                    openRepo.error?.takeIf { it.isNotBlank() }?.let { repoErr ->
-                        dev.endlesssea.app.ui.components.EsErrorCard(
-                            message = repoErr,
-                            onRetry = { viewModel.syncRepo(openRepo.url) },
-                            retryLabel = t("Réessayer"),
-                        )
-                    }
-                }
-                if (allRepoCatalog.isNotEmpty()) {
-                    val availCount = allRepoCatalog.count { !installedByPkg.containsKey(it.entry.id) }
-                    val upCount = allRepoCatalog.count { row ->
-                        row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
-                            row.installedVersion, row.installedVersionName,
-                            row.entry.version, row.entry.versionName,
-                            row.installedSha, row.entry.sha256,
-                        )
-                    }
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RepoCatalogFilter.entries.forEach { f ->
-                            val suffix = when (f) {
-                                RepoCatalogFilter.AVAILABLE -> if (availCount > 0) " ($availCount)" else ""
-                                RepoCatalogFilter.UPDATES -> if (upCount > 0) " ($upCount)" else ""
-                                else -> ""
-                            }
-                            StoreChip(t(f.label) + suffix, repoCatalogFilter == f) { repoCatalogFilter = f }
-                        }
-                    }
-                }
-            }
-
-            // Barre compacte de tri, format, langue & 18+
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box {
-                    CompactUtilityButton(
-                        label = t(sortMode.label),
-                        icon = Icons.Filled.SwapVert,
-                        active = sortMode != ExtensionSort.NAME,
-                        hasDropdown = true,
-                        onClick = { sortMenuOpen = true },
-                    )
-                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                        ExtensionSort.entries.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(t(mode.label)) },
-                                trailingIcon = if (sortMode == mode) {
-                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                onClick = { sortMode = mode; sortMenuOpen = false },
-                            )
-                        }
-                    }
-                }
-
-                Box {
-                    CompactUtilityButton(
-                        label = t(formatFilter.label),
-                        icon = Icons.Filled.FilterList,
-                        active = formatFilter != PackageFormatFilter.ALL,
-                        hasDropdown = true,
-                        onClick = { formatMenuOpen = true },
-                    )
-                    DropdownMenu(expanded = formatMenuOpen, onDismissRequest = { formatMenuOpen = false }) {
-                        PackageFormatFilter.entries.forEach { pf ->
-                            DropdownMenuItem(
-                                text = { Text(t(pf.label)) },
-                                trailingIcon = if (formatFilter == pf) {
-                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                onClick = { formatFilter = pf; formatMenuOpen = false },
-                            )
-                        }
-                    }
-                }
-
-                if (langs.size > 1) {
-                    Box {
-                        CompactUtilityButton(
-                            label = lang?.uppercase() ?: t("Toutes langues"),
-                            icon = Icons.Filled.Language,
-                            active = lang != null,
-                            hasDropdown = true,
-                            onClick = { langMenuOpen = true },
-                        )
-                        DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(t("Toutes langues")) },
-                                trailingIcon = if (lang == null) {
-                                    { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                onClick = { lang = null; langMenuOpen = false },
-                            )
-                            langs.forEach { code ->
-                                DropdownMenuItem(
-                                    text = { Text(code.uppercase()) },
-                                    trailingIcon = if (lang == code) {
-                                        { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                    } else null,
-                                    onClick = { lang = code; langMenuOpen = false },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                CompactUtilityButton(
-                    label = if (showNsfw) "18+ ON" else "18+ OFF",
-                    icon = null,
-                    active = showNsfw,
-                    hasDropdown = false,
-                    onClick = { viewModel.setShowNsfw(!showNsfw) },
-                )
-            }
-
+        Box(Modifier.fillMaxSize().padding(padding)) {
             PullToRefreshBox(
                 isRefreshing = state.busy && state.batchProgress == null,
                 onRefresh = {
                     if (shelf == SHELF_INSTALLED || openRepo == null) viewModel.syncAll()
                     else viewModel.syncRepo(openRepo.url)
                 },
-                modifier = Modifier.weight(1f).fillMaxWidth().testTag("extensions_pull_refresh"),
+                modifier = Modifier.fillMaxSize().testTag("extensions_pull_refresh"),
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp, top = 8.dp),
+                    contentPadding = PaddingValues(bottom = 112.dp, top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // §defilement : l'en-tete fait desormais partie de la
+                    // liste. Pose au-dessus d'elle, il mangeait presque toute
+                    // la hauteur sur un telephone et ne laissait qu'une bande
+                    // de defilement minuscule, parfois nulle.
+                    item(key = "extensions-header") {
+                        Column(Modifier.fillMaxWidth()) {
+                    // En-tête verre dépoli : titre + KPI + actions rapides
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        cornerRadius = 22.dp,
+                        contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        t("Extensions"),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        "${state.repos.size} " + t("dépôt(s)"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { searchOpen = !searchOpen },
+                                    modifier = Modifier.size(48.dp).testTag("ext_search_button"),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Search,
+                                        t("Rechercher"),
+                                        tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { priorityOpen = true },
+                                    modifier = Modifier.size(48.dp).testTag("ext_priority_button"),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Sort, t("Priorité des sources"))
+                                }
+                                IconButton(
+                                    onClick = { addDialog = true },
+                                    modifier = Modifier.size(48.dp).testTag("ext_add_repo_button"),
+                                ) {
+                                    Icon(Icons.Filled.Add, t("Ajouter un dépôt"))
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { topOverflowOpen = true },
+                                        modifier = Modifier.size(48.dp).testTag("ext_overflow_button"),
+                                    ) {
+                                        Icon(Icons.Filled.MoreVert, t("Plus d'actions"))
+                                    }
+                                    DropdownMenu(expanded = topOverflowOpen, onDismissRequest = { topOverflowOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(t("Tout synchroniser")) },
+                                            leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                            onClick = { topOverflowOpen = false; viewModel.syncAll() },
+                                            modifier = Modifier.testTag("ext_sync_all_button"),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
+                                            leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
+                                            onClick = { topOverflowOpen = false; filePicker.launch(arrayOf("*/*")) },
+                                            modifier = Modifier.testTag("ext_file_button"),
+                                        )
+                                        if (installedList.any { it.canMigrateToJs }) {
+                                            DropdownMenuItem(
+                                                text = { Text(t("Migrer .json → .js")) },
+                                                leadingIcon = { Icon(Icons.Filled.Science, null) },
+                                                onClick = { topOverflowOpen = false; viewModel.convertAllJsonToJs() },
+                                                modifier = Modifier.testTag("ext_migrate_js_button"),
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(t("Extracteurs partagés")) },
+                                            leadingIcon = { Icon(Icons.Filled.Hub, null) },
+                                            onClick = {
+                                                topOverflowOpen = false
+                                                viewModel.refreshContributedExtractors()
+                                                extractorsOpen = true
+                                            },
+                                            modifier = Modifier.testTag("ext_extractors_button"),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(t("Diagnostics des extensions")) },
+                                            leadingIcon = { Icon(Icons.Filled.Assessment, null) },
+                                            onClick = { topOverflowOpen = false; analyticsOpen = true },
+                                            modifier = Modifier.testTag("ext_analytics_button"),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (healthChecking) t("Santé des sources (test…)") else t("Vérifier la santé des sources")) },
+                                            leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                                            enabled = !healthChecking,
+                                            onClick = { topOverflowOpen = false; viewModel.checkAllSourcesHealth() },
+                                            modifier = Modifier.testTag("ext_health_check_button"),
+                                        )
+                                        if (installedList.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text(t("Tout activer")) },
+                                                leadingIcon = { Icon(Icons.Filled.Check, null) },
+                                                onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(true) },
+                                                modifier = Modifier.testTag("ext_enable_all_button"),
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(t("Tout désactiver")) },
+                                                leadingIcon = { Icon(Icons.Filled.Close, null) },
+                                                onClick = { topOverflowOpen = false; viewModel.setAllExtensionsEnabled(false) },
+                                                modifier = Modifier.testTag("ext_disable_all_button"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (installedList.isNotEmpty() || updatesCount > 0 || errorCount > 0) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ExtensionKpiPill(
+                                        label = "$activeCount/${installedList.size} " + t("actives"),
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    if (updatesCount > 0) {
+                                        ExtensionKpiPill(
+                                            label = "$updatesCount MAJ",
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    if (errorCount > 0) {
+                                        ExtensionKpiPill(
+                                            label = "$errorCount " + t("erreur(s)"),
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.busy && state.batchProgress == null) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            dev.endlesssea.app.ui.components.EsLoadingIndicator()
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = searchOpen,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text(t("Filtrer par nom, description ou ID"), maxLines = 1) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .testTag("ext_search_input"),
+                            leadingIcon = { Icon(Icons.Filled.Search, null) },
+                            trailingIcon = {
+                                if (query.isNotBlank()) {
+                                    IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, t("Effacer")) }
+                                }
+                            },
+                        )
+                    }
+
+                    if (updatesCount > 0 || state.batchProgress != null) {
+                        UpdateHubBanner(
+                            updatesCount = updatesCount,
+                            batchProgress = state.batchProgress,
+                            onUpdateAll = { viewModel.updateAllInstalled() },
+                        )
+                    }
+
+                    // Étagère horizontale des vues & dépôts
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ShelfCard(
+                            title = t("Installées"),
+                            count = installedList.size,
+                            selected = shelf == SHELF_INSTALLED,
+                            fallbackIcon = Icons.Filled.Extension,
+                            badge = updatesCount,
+                            hasError = errorCount > 0,
+                            tag = "ext_shelf_installed",
+                            onClick = { shelf = SHELF_INSTALLED; lang = null },
+                        )
+                        if (state.repos.isNotEmpty()) {
+                            val uniqueAllCount = state.repoEntries
+                                .filter { showNsfw || !it.entry.nsfw }
+                                .distinctBy { it.entry.id }
+                                .size
+                            ShelfCard(
+                                title = t("Tous les dépôts"),
+                                count = uniqueAllCount,
+                                selected = shelf == SHELF_ALL_REPOS,
+                                fallbackIcon = Icons.Filled.Public,
+                                badge = updatesCount,
+                                hasError = state.repos.any { !it.error.isNullOrBlank() },
+                                tag = "ext_shelf_all_repos",
+                                onClick = { shelf = SHELF_ALL_REPOS; lang = null },
+                            )
+                        }
+                        state.repos.forEachIndexed { idx, repo ->
+                            val repoEntries = entriesByRepo[repo.url].orEmpty()
+                            val repoUpdates = repoEntries.count { row ->
+                                row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+                                    row.installedVersion, row.installedVersionName,
+                                    row.entry.version, row.entry.versionName,
+                                    row.installedSha, row.entry.sha256,
+                                )
+                            }
+                            ShelfCard(
+                                title = repo.name,
+                                count = repoEntries.size,
+                                iconUrl = repo.iconUrl,
+                                fallbackIcon = Icons.Filled.Dns,
+                                selected = shelf == repo.url,
+                                badge = repoUpdates,
+                                dimmed = !repo.enabled,
+                                hasError = !repo.error.isNullOrBlank(),
+                                tag = "ext_shelf_repo_$idx",
+                                onClick = { shelf = repo.url; lang = null },
+                            )
+                        }
+                    }
+
+                    // Carte contextuelle de l'étagère sélectionnée
+                    if (shelf == SHELF_INSTALLED) {
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(t("Installées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (autoUpdate) t("Mises à jour auto") else t("Mises à jour manuelles"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = autoUpdate, onCheckedChange = { viewModel.setAutoUpdateExtensions(it) })
+                            }
+                        }
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            InstalledFilter.entries.forEach { f ->
+                                val countSuffix = when (f) {
+                                    InstalledFilter.UPDATES -> if (updatesCount > 0) " ($updatesCount)" else ""
+                                    InstalledFilter.ERRORS -> if (errorCount > 0) " ($errorCount)" else ""
+                                    else -> ""
+                                }
+                                StoreChip(t(f.label) + countSuffix, installedFilter == f) { installedFilter = f }
+                            }
+                        }
+                    } else {
+                        if (shelf == SHELF_ALL_REPOS) {
+                            GlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            t("Catalogue des dépôts (.js / .esx / .json)"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${state.repos.count { it.enabled }}/${state.repos.size} " + t("dépôt(s) actif(s)"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.syncAll() },
+                                        modifier = Modifier.size(48.dp).testTag("ext_header_sync_all_btn"),
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, t("Tout synchroniser"))
+                                    }
+                                }
+                            }
+                        } else if (openRepo != null) {
+                            GlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            openRepo.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val syncText = when {
+                                            !openRepo.error.isNullOrBlank() -> openRepo.error
+                                            openRepo.lastSyncAt > 0L -> t("Synchro") + " · " + DateUtils.getRelativeTimeSpanString(openRepo.lastSyncAt)
+                                            else -> openRepo.url
+                                        }
+                                        Text(
+                                            syncText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (!openRepo.error.isNullOrBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.syncRepo(openRepo.url) },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, t("Synchroniser ce dépôt"))
+                                    }
+                                    val repoCopiedMsg = t("Adresse du dépôt copiée")
+                                    IconButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("repo", openRepo.url))
+                                            scope.launch { snackbar.showSnackbar(repoCopiedMsg) }
+                                        },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, t("Copier l'adresse"))
+                                    }
+                                    Switch(checked = openRepo.enabled, onCheckedChange = { viewModel.setRepoEnabled(openRepo.url, it) })
+                                    IconButton(
+                                        onClick = { confirmRemove = openRepo },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Filled.Delete, t("Retirer"), tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                            openRepo.error?.takeIf { it.isNotBlank() }?.let { repoErr ->
+                                dev.endlesssea.app.ui.components.EsErrorCard(
+                                    message = repoErr,
+                                    onRetry = { viewModel.syncRepo(openRepo.url) },
+                                    retryLabel = t("Réessayer"),
+                                )
+                            }
+                        }
+                        if (allRepoCatalog.isNotEmpty()) {
+                            val availCount = allRepoCatalog.count { !installedByPkg.containsKey(it.entry.id) }
+                            val upCount = allRepoCatalog.count { row ->
+                                row.installedVersion > 0 && dev.endlesssea.app.extensions.ExtensionVersions.isNewer(
+                                    row.installedVersion, row.installedVersionName,
+                                    row.entry.version, row.entry.versionName,
+                                    row.installedSha, row.entry.sha256,
+                                )
+                            }
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RepoCatalogFilter.entries.forEach { f ->
+                                    val suffix = when (f) {
+                                        RepoCatalogFilter.AVAILABLE -> if (availCount > 0) " ($availCount)" else ""
+                                        RepoCatalogFilter.UPDATES -> if (upCount > 0) " ($upCount)" else ""
+                                        else -> ""
+                                    }
+                                    StoreChip(t(f.label) + suffix, repoCatalogFilter == f) { repoCatalogFilter = f }
+                                }
+                            }
+                        }
+                    }
+
+                    // Barre compacte de tri, format, langue & 18+
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            CompactUtilityButton(
+                                label = t(sortMode.label),
+                                icon = Icons.Filled.SwapVert,
+                                active = sortMode != ExtensionSort.NAME,
+                                hasDropdown = true,
+                                onClick = { sortMenuOpen = true },
+                            )
+                            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                ExtensionSort.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(t(mode.label)) },
+                                        trailingIcon = if (sortMode == mode) {
+                                            { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                        } else null,
+                                        onClick = { sortMode = mode; sortMenuOpen = false },
+                                    )
+                                }
+                            }
+                        }
+
+                        Box {
+                            CompactUtilityButton(
+                                label = t(formatFilter.label),
+                                icon = Icons.Filled.FilterList,
+                                active = formatFilter != PackageFormatFilter.ALL,
+                                hasDropdown = true,
+                                onClick = { formatMenuOpen = true },
+                            )
+                            DropdownMenu(expanded = formatMenuOpen, onDismissRequest = { formatMenuOpen = false }) {
+                                PackageFormatFilter.entries.forEach { pf ->
+                                    DropdownMenuItem(
+                                        text = { Text(t(pf.label)) },
+                                        trailingIcon = if (formatFilter == pf) {
+                                            { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                        } else null,
+                                        onClick = { formatFilter = pf; formatMenuOpen = false },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (langs.size > 1) {
+                            Box {
+                                CompactUtilityButton(
+                                    label = lang?.uppercase() ?: t("Toutes langues"),
+                                    icon = Icons.Filled.Language,
+                                    active = lang != null,
+                                    hasDropdown = true,
+                                    onClick = { langMenuOpen = true },
+                                )
+                                DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(t("Toutes langues")) },
+                                        trailingIcon = if (lang == null) {
+                                            { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                        } else null,
+                                        onClick = { lang = null; langMenuOpen = false },
+                                    )
+                                    langs.forEach { code ->
+                                        DropdownMenuItem(
+                                            text = { Text(code.uppercase()) },
+                                            trailingIcon = if (lang == code) {
+                                                { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                            } else null,
+                                            onClick = { lang = code; langMenuOpen = false },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        CompactUtilityButton(
+                            label = if (showNsfw) "18+ ON" else "18+ OFF",
+                            icon = null,
+                            active = showNsfw,
+                            hasDropdown = false,
+                            onClick = { viewModel.setShowNsfw(!showNsfw) },
+                        )
+                    }
+                        }
+                    }
+
                     if (shelf == null && state.repos.isNotEmpty()) {
                         item { Spacer(Modifier.size(1.dp)) }
                     } else if (shelf == SHELF_INSTALLED) {

@@ -9,7 +9,7 @@ data class LiveVideoSettings(
     val targetHeight: Int = 0,
     val debandMode: Int = 0,
     val debandThreshold: Float = 48f,
-    val debandGrain: Float = 32f,
+    val debandGrain: Float = 8f,   // §grain : 32 se voyait a l'oeil nu
     val hdrToneMapMode: Int = 0,
     val hdrBoost: Float = 0f,
     val astraShadowWeight: Float = 0.4f,
