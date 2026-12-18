@@ -192,6 +192,10 @@ class JsonProviderEngine(
             }.toSet(),
             nsfw = rules.manifest.nsfw,
             iconUrl = rules.manifest.iconUrl,
+            // Sans ce champ, la recherche par lien colle ne reconnaissait pas
+            // les sources declaratives : seules les sources JS etaient
+            // rattachees a leur domaine.
+            sourceUrl = rules.manifest.baseUrl.takeIf { it.isNotBlank() },
         )
 
         override suspend fun categories(): List<HomeCategory> =

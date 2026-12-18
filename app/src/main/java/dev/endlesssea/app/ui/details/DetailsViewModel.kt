@@ -74,6 +74,12 @@ data class DetailsUiState(
     val loading: Boolean = true,
     val details: MediaDetails? = null,
     val episodes: List<Episode> = emptyList(),
+    /** §episodes-en-continu : une page d'episodes supplementaire est disponible. */
+    val canLoadMoreEpisodes: Boolean = false,
+    /** Chargement de la page d'episodes suivante en cours. */
+    val loadingMoreEpisodes: Boolean = false,
+    /** Derniere page d'episodes demandee (la page 1 vient de load()). */
+    val episodesPage: Int = 1,
     val inLibrary: Boolean = false,
     val favorite: Boolean = false,
     val error: String? = null,
@@ -325,6 +331,12 @@ class DetailsViewModel @Inject constructor(
                 loading = false, details = displayed, episodes = episodes,
                 trailerLoading = displayed.trailerUrl.isNullOrBlank(),
                 loadDurationMs = elapsedMs,
+                episodesPage = 1,
+                // On propose « charger plus » des qu'une liste existe : seule
+                // la source sait s'il y a une suite, et elle ne le dira qu'en
+                // repondant a la page 2. Une source sans pagination rend une
+                // page vide, et le bouton disparait alors de lui-meme.
+                canLoadMoreEpisodes = episodes.isNotEmpty(),
             )
             refreshLibraryFlags()
             refreshResume()
@@ -628,6 +640,54 @@ class DetailsViewModel @Inject constructor(
         val file = _uiState.value.deviceFiles.firstOrNull { it.episodeId == id || it.id == id }
             ?: _uiState.value.deviceFiles.firstOrNull()
         if (file != null) playDeviceFile(file, onReady)
+    }
+
+    /**
+     * §episodes-en-continu : ajoute la page d'episodes SUIVANTE a celle deja
+     * affichee, sans rien remplacer.
+     *
+     * Pensé pour les sites a defilement infini, ou la fiche ne sert qu'un
+     * premier lot. Les episodes deja presents sont conserves et la fusion se
+     * fait par identifiant, pour qu'un chevauchement entre deux pages ne
+     * produise pas de doublon.
+     */
+    fun loadMoreEpisodes() {
+        val st = _uiState.value
+        if (st.loadingMoreEpisodes || !st.canLoadMoreEpisodes) return
+        val url = st.details?.url?.takeIf { it.isNotBlank() } ?: return
+        if (isLocal) return
+
+        _uiState.value = st.copy(loadingMoreEpisodes = true)
+        viewModelScope.launch {
+            val nextPage = st.episodesPage + 1
+            val page = runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    registry.instance(extensionId).loadEpisodes(url, nextPage)
+                }
+            }.getOrNull()
+
+            val fetched = page?.items.orEmpty()
+            if (fetched.isEmpty()) {
+                // Rien de plus a offrir : on retire le bouton plutot que de
+                // laisser l'utilisateur appuyer dans le vide.
+                _uiState.value = _uiState.value.copy(
+                    loadingMoreEpisodes = false,
+                    canLoadMoreEpisodes = false,
+                    message = if (page == null) "Cette source ne sait pas charger plus d'épisodes" else null,
+                )
+                return@launch
+            }
+
+            val merged = (_uiState.value.episodes + fetched)
+                .distinctBy { it.id }
+                .sortedWith(compareBy({ it.season ?: 0 }, { it.number }))
+            _uiState.value = _uiState.value.copy(
+                episodes = merged,
+                episodesPage = nextPage,
+                loadingMoreEpisodes = false,
+                canLoadMoreEpisodes = page.hasNextPage,
+            )
+        }
     }
 
     private fun refreshLibraryFlags() = safeLaunch {

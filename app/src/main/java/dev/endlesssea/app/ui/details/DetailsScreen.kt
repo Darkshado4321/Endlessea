@@ -443,6 +443,30 @@ fun DetailsScreen(
                             ).joinToString(" · ").ifBlank { null },
                         )
                     }
+
+                    // §episodes-en-continu : certaines sources ne servent qu'un
+                    // premier lot d'episodes (defilement infini cote site). Ce
+                    // bouton demande la page suivante et l'AJOUTE a la liste
+                    // affichee. Il s'efface de lui-meme des que la source
+                    // n'a plus rien a rendre.
+                    if (state.canLoadMoreEpisodes && !viewModel.isLocal) {
+                        item(key = "episodes-load-more") {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (state.loadingMoreEpisodes) {
+                                    dev.endlesssea.app.ui.components.EsLoadingIndicator()
+                                } else {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = { viewModel.loadMoreEpisodes() },
+                                    ) {
+                                        Text(t("Charger plus d'épisodes"))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if (!state.loading) {
                     item {
                         dev.endlesssea.app.ui.components.EsEmptyState(

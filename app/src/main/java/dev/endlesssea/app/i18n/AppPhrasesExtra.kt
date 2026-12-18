@@ -350,6 +350,8 @@ private fun extraEnglish1(): Map<String, Map<String, String>> = mapOf(
     "D'après votre activité récente" to mapOf("en" to "From your recent activity"),
     "Rechercher dans mes extensions" to mapOf("en" to "Search my extensions"),
     "Aucun épisode pour ces filtres." to mapOf("en" to "No episode for these filters."),
+    "Charger plus d'épisodes" to mapOf("en" to "Load more episodes"),
+    "Cette source ne sait pas charger plus d'épisodes" to mapOf("en" to "This source cannot load more episodes"),
     "Afficher la pastille « Passer »" to mapOf("en" to "Show the Skip badge"),
     "Sauter le récap automatiquement" to mapOf("en" to "Skip the recap automatically"),
     "Lire avec une autre application" to mapOf("en" to "Play with another app"),

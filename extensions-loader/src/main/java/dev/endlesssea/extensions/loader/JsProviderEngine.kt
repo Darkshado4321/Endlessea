@@ -155,6 +155,34 @@ class JsProviderEngine(
         return parsePagedSearch(raw, page)
     }
 
+    /**
+     * Page suivante d'episodes, quand le script expose `loadEpisodes`.
+     *
+     * Le script peut rendre soit un tableau d'episodes, soit un objet
+     * { episodes: [...], hasNextPage: bool }. Sans la fonction, on rend une
+     * page vide : l'application comprend qu'il n'y a rien de plus a charger.
+     */
+    override suspend fun loadEpisodes(url: String, page: Int): PagedResult<Episode> {
+        // Fonction facultative : les extensions qui ne paginent pas leurs
+        // episodes ne la declarent pas, et on ne doit pas lever d'erreur.
+        val raw = evalAsyncJson(
+            awaitExpr = "typeof loadEpisodes === 'function' ? await loadEpisodes(${jsonQuote(url)}, $page) : null",
+            fallbackJson = "{}",
+        )
+        val el = runCatching { json.parseToJsonElement(raw) }.getOrNull()
+            ?: return PagedResult(emptyList(), page, hasNextPage = false)
+
+        val (arr, more) = when (el) {
+            is JsonArray -> el to null
+            is JsonObject -> (el["episodes"] as? JsonArray) to el["hasNextPage"]?.jsonPrimitive?.booleanOrNull
+            else -> null to null
+        }
+        val eps = arr?.let { parseEpisodesArray(it) }.orEmpty()
+        // Sans indication explicite de la source, on considere qu'une page
+        // pleine appelle une suite et qu'une page vide clot la liste.
+        return PagedResult(eps, page, hasNextPage = more ?: eps.isNotEmpty())
+    }
+
     override suspend fun load(url: String): MediaDetails {
         val u = jsonQuote(url)
         val raw = evalAsyncJson(

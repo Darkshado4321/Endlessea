@@ -61,6 +61,13 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     val motion = dev.endlesssea.app.ui.motion.LocalAppMotion.current
 
     val corner = (18.dp * roundnessMult.coerceIn(0f, 5f)).coerceIn(0.dp, 48.dp)
+    // §etude-anymex-dartotsu : l'affiche garde un rapport 2:3 (hauteur = 1,5 x
+    // largeur), comme le `aspect` explicite de la carte de Dartotsu. Avant,
+    // la largeur suivait `cardScale` mais la hauteur restait figee a 156 dp :
+    // l'affiche s'ecrasait ou s'etirait des que l'utilisateur changeait la
+    // taille des cartes.
+    val cardWidth = (108f * cardScale).dp
+    val posterHeight = cardWidth * 1.5f
     val shape = RoundedCornerShape(corner)
     val accent = MaterialTheme.colorScheme.primary
 
@@ -74,7 +81,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
 
     Column(
         modifier = Modifier
-            .width((108f * cardScale).dp)
+            .width(cardWidth)
             .motionReveal(item.id)
             .scale(scale)
             .combinedClickable(
@@ -86,7 +93,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     ) {
         var poster = Modifier
             .fillMaxWidth()
-            .height(156.dp)
+            .height(posterHeight)
         if (style == "exotic" && glowMult > 0f) {
             poster = poster.shadow(
                 elevation = (6.dp * glowMult).coerceAtMost(24.dp),
@@ -118,7 +125,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                     .build(),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(156.dp),
+                modifier = Modifier.fillMaxWidth().height(posterHeight),
             ) {
                 when (painter.state) {
                     is coil.compose.AsyncImagePainter.State.Error ->
@@ -126,11 +133,11 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                         // d'erreur du thème, le chargement celle de l'accent.
                         EsImagePlaceholder(
                             tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.fillMaxWidth().height(156.dp),
+                            modifier = Modifier.fillMaxWidth().height(posterHeight),
                         )
                     is coil.compose.AsyncImagePainter.State.Loading,
                     is coil.compose.AsyncImagePainter.State.Empty ->
-                        EsImagePlaceholder(modifier = Modifier.fillMaxWidth().height(156.dp))
+                        EsImagePlaceholder(modifier = Modifier.fillMaxWidth().height(posterHeight))
                     else -> SubcomposeAsyncImageContent()
                 }
             }

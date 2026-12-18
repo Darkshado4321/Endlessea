@@ -1,6 +1,7 @@
 package dev.endlesssea.extensions.api
 
 import dev.endlesssea.extensions.api.model.ExtensionInfo
+import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.ExtensionSetting
 import dev.endlesssea.extensions.api.model.FilterSet
 import dev.endlesssea.extensions.api.model.HomeCategory
@@ -44,6 +45,20 @@ interface EsExtension {
 
     /** Details sheet (spec §13): synopsis, seasons, episodes, servers… */
     suspend fun load(url: String): MediaDetails
+
+    /**
+     * Page SUIVANTE d'episodes, pour les sources qui ne servent pas toute la
+     * liste d'un coup (defilement infini, « charger plus »...).
+     *
+     * `page` commence a 2 : la page 1 est deja rendue par [load]. Les episodes
+     * rendus ici sont AJOUTES a ceux deja affiches, jamais substitues — c'est
+     * tout l'interet, pouvoir completer une liste deja remplie.
+     *
+     * Additif et compatible binairement : par defaut aucune page
+     * supplementaire n'existe, et les extensions actuelles restent valides.
+     */
+    suspend fun loadEpisodes(url: String, page: Int): PagedResult<Episode> =
+        PagedResult(emptyList(), page, hasNextPage = false)
 
     /** All playable variants for one episode/movie, grouped by server (spec §14). */
     suspend fun loadLinks(data: LinkRequest): List<VideoLink>
