@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 data class SectionMenuActions(val settings: () -> Unit = {}, val extensions: () -> Unit = {},
     val trackers: () -> Unit = {}, val calendar: () -> Unit = {},
     val history: () -> Unit = {}, val statistics: () -> Unit = {}, val suggestions: () -> Unit = {},
-    val logo: Int = dev.endlesssea.app.R.drawable.logo_wave,
+    val logo: Int = dev.endlesssea.app.R.drawable.logo_es_pellicule,
     val glassOn: Boolean = true, val toggleGlass: () -> Unit = {})
 val LocalSectionMenu = staticCompositionLocalOf { SectionMenuActions() }
 

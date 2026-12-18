@@ -95,11 +95,36 @@
 
         <!-- Selectable launcher icons. Never disable the actual activity. -->
         <activity-alias
-            android:name="dev.endlesssea.app.launcher.BlueWhite"
+            android:name="dev.endlesssea.app.launcher.EsGemini"
+            android:targetActivity="dev.endlesssea.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_logo_es_gemini"
+            android:label="Endless Sea">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="dev.endlesssea.app.launcher.EsMono"
+            android:targetActivity="dev.endlesssea.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_logo_es_mono"
+            android:label="Endless Sea">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="dev.endlesssea.app.launcher.EsPellicule"
             android:targetActivity="dev.endlesssea.app.MainActivity"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/app_logo_blue_white"
+            android:icon="@mipmap/app_logo_es_pellicule"
             android:label="Endless Sea">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -107,11 +132,24 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="dev.endlesssea.app.launcher.Glacier"
+            android:name="dev.endlesssea.app.launcher.EsEau"
             android:targetActivity="dev.endlesssea.app.MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_logo_glacier"
+            android:icon="@mipmap/app_logo_es_eau"
+            android:label="Endless Sea">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="dev.endlesssea.app.launcher.EsFeu"
+            android:targetActivity="dev.endlesssea.app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_logo_es_feu"
             android:label="Endless Sea">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -119,11 +157,11 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="dev.endlesssea.app.launcher.Cyan"
+            android:name="dev.endlesssea.app.launcher.EsGlace"
             android:targetActivity="dev.endlesssea.app.MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_logo_cyan"
+            android:icon="@mipmap/app_logo_es_glace"
             android:label="Endless Sea">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -131,11 +169,11 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="dev.endlesssea.app.launcher.Ocean"
+            android:name="dev.endlesssea.app.launcher.EsGalaxie"
             android:targetActivity="dev.endlesssea.app.MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_logo_ocean"
+            android:icon="@mipmap/app_logo_es_galaxie"
             android:label="Endless Sea">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -143,35 +181,11 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name="dev.endlesssea.app.launcher.Silver"
+            android:name="dev.endlesssea.app.launcher.EsEclair"
             android:targetActivity="dev.endlesssea.app.MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_logo_silver"
-            android:label="Endless Sea">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name="dev.endlesssea.app.launcher.Ember"
-            android:targetActivity="dev.endlesssea.app.MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/app_logo_ember"
-            android:label="Endless Sea">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name="dev.endlesssea.app.launcher.Adventure"
-            android:targetActivity="dev.endlesssea.app.MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/app_logo_adventure"
+            android:icon="@mipmap/app_logo_es_eclair"
             android:label="Endless Sea">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
