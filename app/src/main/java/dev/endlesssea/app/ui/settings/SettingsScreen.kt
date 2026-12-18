@@ -362,6 +362,48 @@ fun SettingsScreen(
                     )
                     val baseDoors = if (essentialMode && settingsQuery.isBlank()) essentialDoors else advancedDoors
                     val shown = baseDoors.filter { matchesSettingsQuery(settingsQuery, it.title, it.subtitle, it.keywords) }
+                    // §reglages-groupes : en mode complet, les categories sont
+                    // presentees par familles nommees plutot qu'en une seule
+                    // colonne de huit portes indifferenciees.
+                    if (!essentialMode) {
+                        val groups = SettingsCatalog.groupedMatching { cat ->
+                            matchesSettingsQuery(settingsQuery, cat.title, cat.description, cat.keywords)
+                        }
+                        Column(
+                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (groups.isEmpty() && directHits.isEmpty()) {
+                                Text(t("Aucun réglage"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            groups.forEach { (group, cats) ->
+                                PrefGroupHeader(t(group))
+                                cats.forEach { cat ->
+                                    val badge = when (cat.id) {
+                                        "sources" -> buildList {
+                                            if (state.repos.isNotEmpty()) add("${state.repos.size} dépôts")
+                                            if (state.extWithSettings.isNotEmpty()) add("${state.extWithSettings.size} actives")
+                                        }.joinToString(" · ").ifEmpty { null }
+                                        "library" -> "${state.genres.size} genres"
+                                        else -> null
+                                    }
+                                    SettingsCategoryDoor(
+                                        tag = cat.id,
+                                        icon = cat.icon,
+                                        title = t(cat.title),
+                                        subtitle = t(cat.description),
+                                        badge = badge,
+                                    ) {
+                                        navigateToTarget(
+                                            if (cat.id == "interface") "look" else cat.id,
+                                            if (cat.id == "look" || cat.id == "interface") "look" else "lecture",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        return@item
+                    }
                     Column(
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
