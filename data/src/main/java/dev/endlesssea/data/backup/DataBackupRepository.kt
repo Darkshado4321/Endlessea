@@ -66,7 +66,7 @@ class DataBackupRepository(
         val media = db.mediaDao().all()
         val episodes = db.episodeDao().all()
         val library = db.libraryDao().allEverywhere()
-        val history = db.watchHistoryDao().all()
+        val history = db.watchHistoryDao().allEverywhere()
         val genres = db.genreDao().all()
         val repos = if (options.includeRepos) db.repoDao().all() else emptyList()
         val extensions = if (options.includeExtensions) db.extensionDao().all() else emptyList()
@@ -195,7 +195,7 @@ class DataBackupRepository(
                     db.episodeDao().deleteAll()
                     db.mediaDao().deleteAll()
                     db.libraryDao().deleteEverywhere()
-                    db.watchHistoryDao().deleteAll()
+                    db.watchHistoryDao().deleteEverywhere()
                     db.genreDao().deleteAll()
                     db.repoDao().deleteAll()
                     db.extensionDao().deleteAll()
@@ -218,7 +218,7 @@ class DataBackupRepository(
                     val plan = CrossSourceBackupMerger.plan(
                         existingMedia = db.mediaDao().all(),
                         existingLibrary = db.libraryDao().allEverywhere(),
-                        existingHistory = db.watchHistoryDao().all(),
+                        existingHistory = db.watchHistoryDao().allEverywhere(),
                         existingLinks = db.trackerDao().allLinks(),
                         incomingMedia = bundle.media,
                         incomingEpisodes = bundle.episodes,
@@ -494,6 +494,7 @@ class DataBackupRepository(
         put("durationMs", e.durationMs)
         put("watched", e.watched)
         put("updatedAt", e.updatedAt)
+        put("profileId", e.profileId)
     }
 
     private fun jsonToHistory(o: JSONObject): WatchHistoryEntity? {
@@ -506,6 +507,7 @@ class DataBackupRepository(
             durationMs = o.optLong("durationMs", 0L),
             watched = o.optBoolean("watched", false),
             updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            profileId = o.optString("profileId").takeIf { it.isNotBlank() } ?: "default",
         )
     }
 

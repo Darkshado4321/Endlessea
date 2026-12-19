@@ -80,29 +80,47 @@ interface LibraryDao {
 
 @Dao
 interface WatchHistoryDao {
+    /**
+     * §profils — reprise, progression et nettoyages sont filtrés par profil.
+     * Les variantes `...Everywhere` sont réservées à la sauvegarde de l'appareil.
+     */
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId ORDER BY updatedAt DESC")
+    fun observeAll(profileId: String): Flow<List<WatchHistoryEntity>>
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId ORDER BY updatedAt DESC")
+    suspend fun all(profileId: String): List<WatchHistoryEntity>
     @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
-    fun observeAll(): Flow<List<WatchHistoryEntity>>
-    @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
-    suspend fun all(): List<WatchHistoryEntity>
-    @Query("DELETE FROM watch_history WHERE episodeId = :id") suspend fun deleteEpisode(id: String)
-    @Query("DELETE FROM watch_history WHERE mediaId = :id") suspend fun deleteMedia(id: String)
-    @Query("DELETE FROM watch_history WHERE watched = 1 OR (durationMs > 0 AND positionMs * 1.0 / durationMs >= 0.95)") suspend fun deleteCompleted(): Int
-    @Query("DELETE FROM watch_history WHERE updatedAt < :before") suspend fun deleteOlderThan(before: Long): Int
-    @Query("DELETE FROM watch_history") suspend fun deleteAll(): Int
+    suspend fun allEverywhere(): List<WatchHistoryEntity>
+    @Query("DELETE FROM watch_history WHERE profileId = :profileId AND episodeId = :id")
+    suspend fun deleteEpisode(profileId: String, id: String)
+    @Query("DELETE FROM watch_history WHERE profileId = :profileId AND mediaId = :id")
+    suspend fun deleteMedia(profileId: String, id: String)
+    @Query(
+        "DELETE FROM watch_history WHERE profileId = :profileId AND " +
+            "(watched = 1 OR (durationMs > 0 AND positionMs * 1.0 / durationMs >= 0.95))",
+    )
+    suspend fun deleteCompleted(profileId: String): Int
+    @Query("DELETE FROM watch_history WHERE profileId = :profileId AND updatedAt < :before")
+    suspend fun deleteOlderThan(profileId: String, before: Long): Int
+    @Query("DELETE FROM watch_history WHERE profileId = :profileId") suspend fun deleteAll(profileId: String): Int
+    @Query("DELETE FROM watch_history") suspend fun deleteEverywhere(): Int
 
     @Upsert suspend fun upsert(entry: WatchHistoryEntity)
     @androidx.room.Transaction
     @Upsert suspend fun upsertAll(entries: List<WatchHistoryEntity>)
-    @Query("SELECT * FROM watch_history WHERE episodeId = :id") suspend fun byEpisode(id: String): WatchHistoryEntity?
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND episodeId = :id")
+    suspend fun byEpisode(profileId: String, id: String): WatchHistoryEntity?
     /** "Continue watching": started, not finished (spec §10). */
-    @Query("SELECT * FROM watch_history WHERE watched = 0 AND positionMs > 0 ORDER BY updatedAt DESC LIMIT :limit")
-    fun observeContinueWatching(limit: Int = 12): Flow<List<WatchHistoryEntity>>
+    @Query(
+        "SELECT * FROM watch_history WHERE profileId = :profileId AND watched = 0 AND positionMs > 0 " +
+            "ORDER BY updatedAt DESC LIMIT :limit",
+    )
+    fun observeContinueWatching(profileId: String, limit: Int = 12): Flow<List<WatchHistoryEntity>>
     /** Progression de fiche : épisodes terminés d'un média (§fiche-immersive). */
-    @Query("SELECT COUNT(*) FROM watch_history WHERE mediaId = :mediaId AND watched = 1")
-    suspend fun watchedCount(mediaId: String): Int
+    @Query("SELECT COUNT(*) FROM watch_history WHERE profileId = :profileId AND mediaId = :mediaId AND watched = 1")
+    suspend fun watchedCount(profileId: String, mediaId: String): Int
 
-    @Query("SELECT * FROM watch_history WHERE mediaId = :mediaId")
-    fun observeForMedia(mediaId: String): Flow<List<WatchHistoryEntity>>
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND mediaId = :mediaId")
+    fun observeForMedia(profileId: String, mediaId: String): Flow<List<WatchHistoryEntity>>
 
     /**
      * §bibliotheque-statuts (conversation 6) : état de visionnage de TOUTES les
@@ -112,13 +130,16 @@ interface WatchHistoryDao {
     @Query(
         "SELECT mediaId, " +
             "SUM(CASE WHEN watched = 1 THEN 1 ELSE 0 END) AS watchedCount, " +
-            "COUNT(*) AS total FROM watch_history GROUP BY mediaId",
+            "COUNT(*) AS total FROM watch_history WHERE profileId = :profileId GROUP BY mediaId",
     )
-    suspend fun statsAll(): List<MediaWatchStat>
+    suspend fun statsAll(profileId: String): List<MediaWatchStat>
 
     /** Reprendre sur une fiche : dernier épisode commencé non terminé de ce média. */
-    @Query("SELECT * FROM watch_history WHERE mediaId = :mediaId AND watched = 0 AND positionMs > 0 ORDER BY updatedAt DESC LIMIT 1")
-    suspend fun resumeForMedia(mediaId: String): WatchHistoryEntity?
+    @Query(
+        "SELECT * FROM watch_history WHERE profileId = :profileId AND mediaId = :mediaId " +
+            "AND watched = 0 AND positionMs > 0 ORDER BY updatedAt DESC LIMIT 1",
+    )
+    suspend fun resumeForMedia(profileId: String, mediaId: String): WatchHistoryEntity?
 }
 
 /** État de visionnage d'une fiche (onglets « En cours » / « Terminé »). */

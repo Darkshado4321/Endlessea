@@ -69,14 +69,20 @@ data class LibraryEntity(
     val profileId: String = ProfileEntity.DEFAULT_ID,
 )
 
-@Entity(tableName = "watch_history", indices = [Index("updatedAt")])
+/** §profils — reprise et progression propres à chaque profil. */
+@Entity(
+    tableName = "watch_history",
+    primaryKeys = ["profileId", "episodeId"],
+    indices = [Index("updatedAt"), Index("profileId")],
+)
 data class WatchHistoryEntity(
-    @PrimaryKey val episodeId: String,
+    val episodeId: String,
     val mediaId: String,
     val positionMs: Long,
     val durationMs: Long,
     val watched: Boolean = false,          // ≥ 90 % auto-marked
     val updatedAt: Long = System.currentTimeMillis(),
+    val profileId: String = ProfileEntity.DEFAULT_ID,
 )
 
 @Entity(tableName = "download_tasks", indices = [Index("status"), Index("priority")])

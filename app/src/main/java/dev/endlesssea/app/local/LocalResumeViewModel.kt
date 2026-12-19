@@ -36,7 +36,7 @@ class LocalResumeViewModel @Inject constructor(
                         ?: error("Fichier introuvable")
                     val cached = LocalLibraryCache.files.value
                     val cachedByUri = cached.associateBy { it.uri }
-                    val saved = history.byEpisode(uri)
+                    val saved = history.byEpisode(prefs.activeProfileId.value, uri)
                     val folder = cached.firstOrNull { it.uri == uri }?.parentUri?.takeIf { it.isNotBlank() }
                         ?: saved?.mediaId?.takeIf { it.startsWith("local:") }?.removePrefix("local:")?.takeIf { it.isNotBlank() }
                         ?: parentDocument(document)

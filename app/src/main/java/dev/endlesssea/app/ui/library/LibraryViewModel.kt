@@ -202,7 +202,9 @@ class LibraryViewModel @Inject constructor(
     private val savedStateHandle: androidx.lifecycle.SavedStateHandle,
 ) : ViewModel() {
 
-    val localHistory = historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val localHistory = prefs.activeProfileId
+        .flatMapLatest { historyDao.observeAll(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** §presentations-modulaires : presentation choisie pour la bibliotheque. */
     val librarySkin: StateFlow<String> = prefs.sectionSkins
         .map { it[dev.endlesssea.app.ui.skins.SectionSkins.SECTION_LIBRARY] ?: "shelf" }
@@ -216,11 +218,11 @@ class LibraryViewModel @Inject constructor(
 
     fun markLocalFolderWatched(folderUri: String, files: List<LocalVideoUi>) = safeLaunch {
         historyDao.upsertAll(files.map { file ->
-            val old = historyDao.byEpisode(file.uri)
+            val old = historyDao.byEpisode(prefs.activeProfileId.value, file.uri)
             dev.endlesssea.data.db.WatchHistoryEntity(
                 episodeId = file.uri, mediaId = dev.endlesssea.app.local.LocalMediaIds.series(folderUri),
                 positionMs = old?.positionMs ?: 0L, durationMs = file.durationMs ?: old?.durationMs ?: 0L,
-                watched = true,
+                watched = true, profileId = prefs.activeProfileId.value,
             )
         })
     }
@@ -228,10 +230,11 @@ class LibraryViewModel @Inject constructor(
     fun markDownloadedWatched(files: List<DownloadedEpisodeUi>) = safeLaunch {
         historyDao.upsertAll(files.map { file ->
             val id = file.episodeId ?: file.uri
-            val old = historyDao.byEpisode(id)
+            val old = historyDao.byEpisode(prefs.activeProfileId.value, id)
             dev.endlesssea.data.db.WatchHistoryEntity(
                 episodeId = id, mediaId = file.mediaId.orEmpty(), positionMs = old?.positionMs ?: 0L,
                 durationMs = file.durationMs.takeIf { it > 0L } ?: old?.durationMs ?: 0L, watched = true,
+                profileId = prefs.activeProfileId.value,
             )
         })
     }
@@ -311,16 +314,19 @@ class LibraryViewModel @Inject constructor(
         }
         // §multi-sources : statistiques de visionnage (une requête groupée)
         safeLaunch {
-            historyDao.observeAll().collect { rows ->
+            prefs.activeProfileId.flatMapLatest { historyDao.observeAll(it) }.collect { rows ->
                 historyRows = rows
-                rawStats = runCatching { historyDao.statsAll() }.getOrDefault(emptyList()).associateBy { it.mediaId }
+                rawStats = runCatching { historyDao.statsAll(prefs.activeProfileId.value) }
+                    .getOrDefault(emptyList()).associateBy { it.mediaId }
                 applyFilter()
             }
         }
         // §bibliotheque-sections : « Reprendre la lecture » (progression réelle,
         // < 95 % — un épisode presque fini n'encombre pas la rangée).
         safeLaunch {
-            historyDao.observeContinueWatching(12).collect { entries -> buildContinue(entries) }
+            prefs.activeProfileId
+                .flatMapLatest { historyDao.observeContinueWatching(it, 12) }
+                .collect { entries -> buildContinue(entries) }
         }
     }
 

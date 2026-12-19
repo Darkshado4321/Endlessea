@@ -196,11 +196,13 @@ object CrossSourceBackupMerger {
             }
         }
 
-        val histByEp = existingHistory.associateBy { it.episodeId }
+        // §profils : même raison que pour la bibliothèque — la progression se
+        // fusionne par (profil, épisode), jamais par épisode seul.
+        val histByEp = existingHistory.associateBy { it.profileId to it.episodeId }
         val mergedHistory = incomingHistory.map { inc ->
             val targetMediaId = mediaIdMap[inc.mediaId] ?: inc.mediaId
             val remapped = if (targetMediaId == inc.mediaId) inc else inc.copy(mediaId = targetMediaId)
-            val cur = histByEp[remapped.episodeId]
+            val cur = histByEp[remapped.profileId to remapped.episodeId]
             if (cur == null) {
                 remapped
             } else {

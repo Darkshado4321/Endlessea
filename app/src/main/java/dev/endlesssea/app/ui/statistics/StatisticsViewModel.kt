@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.flow.flatMapLatest
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
     private val trackerRepository: TrackerRepository,
@@ -41,7 +43,10 @@ class StatisticsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
                 // Both Room flows are long-lived: sequential collect calls never reach the UI update.
-                combine(trackerRepository.links, historyDao.observeAll()) { links, history ->
+                combine(
+                    trackerRepository.links,
+                    prefs.activeProfileId.flatMapLatest { historyDao.observeAll(it) },
+                ) { links, history ->
                     val byService = links.groupBy { it.service }.mapValues { (_, entries) ->
                         ServiceStats(entries.sumOf { it.progress }, entries.size)
                     }

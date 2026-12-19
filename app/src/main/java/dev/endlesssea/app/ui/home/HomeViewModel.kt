@@ -168,7 +168,9 @@ class HomeViewModel @Inject constructor(
             }
         }
         safeLaunch {
-            historyDao.observeContinueWatching(12).collect { history ->
+            prefs.activeProfileId
+                .flatMapLatest { historyDao.observeContinueWatching(it, 12) }
+                .collect { history ->
                 val items = latestContinueEntries(history).mapNotNull { h ->
                     val progress = if (h.durationMs > 0) {
                         (h.positionMs.toFloat() / h.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -308,7 +310,7 @@ class HomeViewModel @Inject constructor(
 
     /** Supprime uniquement l'entrée d'historique sélectionnée, sans toucher au fichier média. */
     fun deleteHistoryEntry(episodeId: String) {
-        viewModelScope.launch { historyDao.deleteEpisode(episodeId) }
+        viewModelScope.launch { historyDao.deleteEpisode(prefs.activeProfileId.value, episodeId) }
     }
 
     // ---------- Contenu réel des extensions (ce qui donne vie à l'accueil)

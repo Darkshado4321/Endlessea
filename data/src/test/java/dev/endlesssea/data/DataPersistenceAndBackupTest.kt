@@ -142,17 +142,17 @@ class DataPersistenceAndBackupTest {
             ),
         )
 
-        val stats = db.watchHistoryDao().statsAll()
+        val stats = db.watchHistoryDao().statsAll("default")
         assertThat(stats).hasSize(1)
         assertThat(stats.single().watchedCount).isEqualTo(1)
         assertThat(stats.single().total).isEqualTo(2)
-        assertThat(db.watchHistoryDao().watchedCount(mediaId)).isEqualTo(1)
+        assertThat(db.watchHistoryDao().watchedCount("default", mediaId)).isEqualTo(1)
 
-        val resume = db.watchHistoryDao().resumeForMedia(mediaId)
+        val resume = db.watchHistoryDao().resumeForMedia("default", mediaId)
         assertThat(resume?.episodeId).isEqualTo("$mediaId:S1:E2")
         assertThat(resume?.positionMs).isEqualTo(420_000L)
 
-        val continueList = db.watchHistoryDao().observeContinueWatching().first()
+        val continueList = db.watchHistoryDao().observeContinueWatching("default").first()
         assertThat(continueList.map { it.episodeId }).containsExactly("$mediaId:S1:E2")
     }
 
@@ -240,7 +240,7 @@ class DataPersistenceAndBackupTest {
         db.episodeDao().deleteAll()
         db.mediaDao().deleteAll()
         db.libraryDao().deleteEverywhere()
-        db.watchHistoryDao().deleteAll()
+        db.watchHistoryDao().deleteEverywhere()
         db.genreDao().deleteAll()
         db.repoDao().deleteAll()
         db.extensionDao().deleteAll()
@@ -276,11 +276,11 @@ class DataPersistenceAndBackupTest {
 
         backupRepo.restore(json, merge = true).getOrThrow()
 
-        val e1After = db.watchHistoryDao().byEpisode("$mediaId:S1:E1")!!
+        val e1After = db.watchHistoryDao().byEpisode("default", "$mediaId:S1:E1")!!
         assertThat(e1After.watched).isTrue()
         assertThat(e1After.updatedAt).isEqualTo(9999L)
 
-        val e2After = db.watchHistoryDao().byEpisode("$mediaId:S1:E2")!!
+        val e2After = db.watchHistoryDao().byEpisode("default", "$mediaId:S1:E2")!!
         assertThat(e2After.watched).isTrue()
         assertThat(e2After.updatedAt).isEqualTo(8000L)
 
@@ -398,6 +398,28 @@ class DataPersistenceAndBackupTest {
         db.libraryDao().remove("enfants", "ext:solo")
         assertThat(db.libraryDao().contains("enfants", "ext:solo")).isFalse()
         assertThat(db.libraryDao().contains("default", "ext:solo")).isTrue()
+
+        // §profils : la reprise d'un épisode est propre à chaque profil.
+        db.watchHistoryDao().upsert(
+            WatchHistoryEntity("ext:solo:S1:E1", "ext:solo", positionMs = 300L, durationMs = 1000L),
+        )
+        db.watchHistoryDao().upsert(
+            WatchHistoryEntity(
+                "ext:solo:S1:E1", "ext:solo", positionMs = 900L, durationMs = 1000L,
+                watched = true, profileId = "enfants",
+            ),
+        )
+        assertThat(db.watchHistoryDao().byEpisode("default", "ext:solo:S1:E1")?.positionMs).isEqualTo(300L)
+        assertThat(db.watchHistoryDao().byEpisode("enfants", "ext:solo:S1:E1")?.positionMs).isEqualTo(900L)
+        assertThat(db.watchHistoryDao().watchedCount("default", "ext:solo")).isEqualTo(0)
+        assertThat(db.watchHistoryDao().watchedCount("enfants", "ext:solo")).isEqualTo(1)
+        // Celui du profil « enfants » est terminé : il ne doit pas figurer dans sa reprise.
+        assertThat(db.watchHistoryDao().observeContinueWatching("enfants").first()).isEmpty()
+        assertThat(db.watchHistoryDao().observeContinueWatching("default").first().map { it.episodeId })
+            .contains("ext:solo:S1:E1")
+
+        assertThat(db.watchHistoryDao().deleteAll("enfants")).isEqualTo(1)
+        assertThat(db.watchHistoryDao().byEpisode("default", "ext:solo:S1:E1")).isNotNull()
     }
 
     @Test

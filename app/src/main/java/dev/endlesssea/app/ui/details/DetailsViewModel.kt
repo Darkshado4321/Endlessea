@@ -45,6 +45,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.flow.flatMapLatest
 
 /** §29 Watchlist : statuts de suivi (chaînés aux chips de la fiche + filtre bibliothèque). */
 val WATCH_STATUSES = listOf("NONE", "WISHLIST", "WATCHING", "COMPLETED", "DROPPED")
@@ -105,6 +106,7 @@ data class DetailsUiState(
     val loadDurationMs: Long? = null,
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -217,7 +219,9 @@ class DetailsViewModel @Inject constructor(
         }
         safeLaunch { trackers.links.collect { list -> _trackerLink.value = list.firstOrNull { it.mediaId == mediaId } } }
         safeLaunch {
-            historyDao.observeForMedia(mediaId).collect { rows ->
+            prefs.activeProfileId
+                .flatMapLatest { historyDao.observeForMedia(it, mediaId) }
+                .collect { rows ->
                 watchedEpisodeIds.value = rows.filter { it.watched }.map { it.episodeId }.toSet()
                 watchedCount.value = watchedEpisodeIds.value.size
             }
@@ -271,8 +275,9 @@ class DetailsViewModel @Inject constructor(
                 fillMissingEpisodeCatalog(localDetailsModel, episodes)
                 enrichFromTmdb(localDetailsModel)
                 refreshTitleExtras()
-                watchedCount.value = historyDao.watchedCount(mediaId)
-                resumeEpisodeId.value = historyDao.resumeForMedia(mediaId)?.episodeId
+                watchedCount.value = historyDao.watchedCount(prefs.activeProfileId.value, mediaId)
+                resumeEpisodeId.value =
+                    historyDao.resumeForMedia(prefs.activeProfileId.value, mediaId)?.episodeId
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _uiState.value = _uiState.value.copy(loading = false, error = "Dossier inaccessible : ${e.message}") }
             return@safeLaunch
@@ -301,8 +306,10 @@ class DetailsViewModel @Inject constructor(
         refreshTracker()
         // §progression-immersive : compteur d'épisodes terminés (carte « Watching progress »)
         safeLaunch(Dispatchers.IO) {
-            watchedCount.value = runCatching { historyDao.watchedCount(mediaId) }.getOrDefault(0)
-            resumeEpisodeId.value = runCatching { historyDao.resumeForMedia(mediaId)?.episodeId }.getOrNull()
+            val profileId = prefs.activeProfileId.value
+            watchedCount.value = runCatching { historyDao.watchedCount(profileId, mediaId) }.getOrDefault(0)
+            resumeEpisodeId.value =
+                runCatching { historyDao.resumeForMedia(profileId, mediaId)?.episodeId }.getOrNull()
         }
         val remote = runCatching {
             withContext(Dispatchers.IO) {
@@ -610,7 +617,8 @@ class DetailsViewModel @Inject constructor(
 
     /** Met à jour l'épisode à lancer : reprise en cours, sinon le suivant non vu. */
     private fun refreshResume() = safeLaunch {
-        val history = runCatching { historyDao.observeForMedia(mediaId).first() }.getOrDefault(emptyList())
+        val history = runCatching { historyDao.observeForMedia(prefs.activeProfileId.value, mediaId).first() }
+            .getOrDefault(emptyList())
         val episodes = _uiState.value.episodes
         val fromCatalog = episodes.map {
             PlayableEpisode(it.id, it.season, it.number)
@@ -1231,14 +1239,15 @@ class DetailsViewModel @Inject constructor(
         val episodes = _uiState.value.episodes.filter { it.id in episodeIds }
         if (episodes.isEmpty()) return@safeLaunch
         historyDao.upsertAll(episodes.map { ep ->
-            val old = historyDao.byEpisode(ep.id)
+            val old = historyDao.byEpisode(prefs.activeProfileId.value, ep.id)
             dev.endlesssea.data.db.WatchHistoryEntity(
                 episodeId = ep.id, mediaId = mediaId,
                 positionMs = old?.positionMs ?: 0L,
                 durationMs = ep.durationMs ?: old?.durationMs ?: 0L, watched = true,
+                profileId = prefs.activeProfileId.value,
             )
         })
-        watchedCount.value = historyDao.watchedCount(mediaId)
+        watchedCount.value = historyDao.watchedCount(prefs.activeProfileId.value, mediaId)
         if (resumeEpisodeId.value?.let { it in episodeIds } == true) resumeEpisodeId.value = null
         refreshResume()
     }
@@ -1247,12 +1256,13 @@ class DetailsViewModel @Inject constructor(
         val episodes = _uiState.value.episodes.filter { it.id in episodeIds }
         if (episodes.isEmpty()) return@safeLaunch
         historyDao.upsertAll(episodes.map { ep ->
-            val old = historyDao.byEpisode(ep.id)
+            val old = historyDao.byEpisode(prefs.activeProfileId.value, ep.id)
             dev.endlesssea.data.db.WatchHistoryEntity(
                 episodeId = ep.id, mediaId = mediaId,
                 positionMs = 0L,
                 durationMs = ep.durationMs ?: old?.durationMs ?: 0L,
                 watched = false,
+                profileId = prefs.activeProfileId.value,
             )
         })
         refreshResume()
@@ -1783,7 +1793,7 @@ class DetailsViewModel @Inject constructor(
 
     fun toggleEpisodeWatched(episodeId: String) = safeLaunch {
         val episode = _uiState.value.episodes.firstOrNull { it.id == episodeId } ?: return@safeLaunch
-        val old = historyDao.byEpisode(episodeId)
+        val old = historyDao.byEpisode(prefs.activeProfileId.value, episodeId)
         val next = old?.watched != true
         historyDao.upsert(
             dev.endlesssea.data.db.WatchHistoryEntity(
@@ -1792,6 +1802,7 @@ class DetailsViewModel @Inject constructor(
                 positionMs = if (next) old?.durationMs ?: episode.durationMs ?: 1L else 0L,
                 durationMs = episode.durationMs ?: old?.durationMs ?: 0L,
                 watched = next,
+                profileId = prefs.activeProfileId.value,
             ),
         )
         if (next && resumeEpisodeId.value == episodeId) resumeEpisodeId.value = null

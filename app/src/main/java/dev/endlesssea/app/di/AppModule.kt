@@ -205,10 +205,32 @@ object AppModule {
         }
     }
 
+    /** v13 → v14 : `watch_history` rattaché à un profil (reprise et progression). */
+    private val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `watch_history_new` (" +
+                    "`episodeId` TEXT NOT NULL, `mediaId` TEXT NOT NULL, `positionMs` INTEGER NOT NULL, " +
+                    "`durationMs` INTEGER NOT NULL, `watched` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "`profileId` TEXT NOT NULL, PRIMARY KEY(`profileId`, `episodeId`))",
+            )
+            db.execSQL(
+                "INSERT OR REPLACE INTO `watch_history_new` " +
+                    "(`episodeId`, `mediaId`, `positionMs`, `durationMs`, `watched`, `updatedAt`, `profileId`) " +
+                    "SELECT `episodeId`, `mediaId`, `positionMs`, `durationMs`, `watched`, `updatedAt`, 'default' " +
+                    "FROM `watch_history`",
+            )
+            db.execSQL("DROP TABLE `watch_history`")
+            db.execSQL("ALTER TABLE `watch_history_new` RENAME TO `watch_history`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_watch_history_updatedAt` ON `watch_history` (`updatedAt`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_watch_history_profileId` ON `watch_history` (`profileId`)")
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()

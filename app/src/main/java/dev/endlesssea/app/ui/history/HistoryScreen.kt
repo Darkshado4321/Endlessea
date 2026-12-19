@@ -37,7 +37,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.flatMapLatest
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val dao: WatchHistoryDao,
@@ -61,7 +63,8 @@ class HistoryViewModel @Inject constructor(
         // One Room observer feeds both the list and labels. Previously the screen opened
         // two full-table flows and issued one media query per distinct title on every update.
         safeLaunch {
-            dao.observeAll()
+            prefs.activeProfileId
+                .flatMapLatest { dao.observeAll(it) }
                 .map { rows -> resolveSnapshot(rows) }
                 .catch { error ->
                     android.util.Log.e("HistoryViewModel", "Impossible de charger l’historique", error)
@@ -115,14 +118,16 @@ class HistoryViewModel @Inject constructor(
     fun setRecord(v: Boolean) = prefs.setRecordHistory(v)
     fun setCardStyle(v: String) = prefs.setHistoryCardStyle(v)
     val cardStyle = prefs.historyCardStyle
-    fun deleteEpisode(id: String) = safeLaunch { dao.deleteEpisode(id) }
-    fun deleteMedia(id: String) = safeLaunch { dao.deleteMedia(id) }
+    fun deleteEpisode(id: String) = safeLaunch { dao.deleteEpisode(prefs.activeProfileId.value, id) }
+    fun deleteMedia(id: String) = safeLaunch { dao.deleteMedia(prefs.activeProfileId.value, id) }
     fun clear(action: String) = safeLaunch {
+        // §profils : un nettoyage n'efface jamais l'historique d'un autre profil.
+        val profileId = prefs.activeProfileId.value
         when (action) {
-            "all" -> dao.deleteAll()
-            "completed" -> dao.deleteCompleted()
+            "all" -> dao.deleteAll(profileId)
+            "completed" -> dao.deleteCompleted(profileId)
             else -> action.toLongOrNull()?.takeIf { it in listOf(7L, 30L, 90L) }?.let {
-                dao.deleteOlderThan(System.currentTimeMillis() - it * 86_400_000L)
+                dao.deleteOlderThan(profileId, System.currentTimeMillis() - it * 86_400_000L)
             }
         }
     }

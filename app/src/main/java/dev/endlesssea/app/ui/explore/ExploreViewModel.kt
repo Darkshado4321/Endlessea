@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import dev.endlesssea.app.extensions.bySourcePriority
 import javax.inject.Inject
+import kotlinx.coroutines.flow.flatMapLatest
 
 data class ExploreRowUi(
     val title: String,
@@ -45,6 +46,7 @@ data class ExploreUiState(
 )
 
 /** Explore (spec §11) : pour chaque extension activée, une rangée de son catalogue principal. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     private val registry: ExtensionRegistry,
@@ -67,7 +69,10 @@ class ExploreViewModel @Inject constructor(
     init {
         refresh()
         safeLaunch {
-            kotlinx.coroutines.flow.combine(historyDao.observeAll(), uiState) { history, state ->
+            kotlinx.coroutines.flow.combine(
+                prefs.activeProfileId.flatMapLatest { historyDao.observeAll(it) },
+                uiState,
+            ) { history, state ->
                 history to state
             }.collect { (history, state) ->
                 val recent = history.map { it.mediaId }.distinct().take(12)

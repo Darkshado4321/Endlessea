@@ -21,6 +21,7 @@ class OfflineResumeViewModel @Inject constructor(
     private val downloadsDao: DownloadsDao,
     private val historyDao: WatchHistoryDao,
     private val episodeDao: EpisodeDao,
+    private val prefs: dev.endlesssea.app.di.AppPrefs,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     fun play(mediaId: String, preferredEpisodeId: String? = null, onMissing: () -> Unit) {
@@ -60,7 +61,7 @@ class OfflineResumeViewModel @Inject constructor(
                 onMissing()
                 return@safeLaunch
             }
-            val history = runCatching { historyDao.observeForMedia(mediaId).first() }.getOrDefault(emptyList())
+            val history = runCatching { historyDao.observeForMedia(prefs.activeProfileId.value, mediaId).first() }.getOrDefault(emptyList())
             val next = nextDownloadedEpisode(episodes, history) ?: episodes.first()
             playDownloaded(context, episodes, next)
         }

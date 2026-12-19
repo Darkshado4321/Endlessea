@@ -876,7 +876,7 @@ class PlayerViewModel @Inject constructor(
         recoveryStore.save(recoveryIdentity?.let { (id, episode) ->
             PlaybackRecoveryState(id, episode, title, recoveryPositionMs?.coerceAtLeast(0L) ?: 0L)
         })
-        val history = episodeId?.let { historyDao.byEpisode(it) }
+        val history = episodeId?.let { historyDao.byEpisode(prefs.activeProfileId.value, it) }
         val resumeMs = recoveryPositionMs?.coerceAtLeast(0L)
             ?: history?.takeUnless { it.watched }?.positionMs?.coerceAtLeast(0L)
             ?: 0L
@@ -943,7 +943,7 @@ class PlayerViewModel @Inject constructor(
         val i = PlayerLaunchStore.queueIndex
         _uiState.value = _uiState.value.copy(
             playlist = q.map { item ->
-                val saved = item.episodeId?.let { historyDao.byEpisode(it) }
+                val saved = item.episodeId?.let { historyDao.byEpisode(prefs.activeProfileId.value, it) }
                 item.copy(positionMs = saved?.positionMs ?: item.positionMs,
                     durationMs = saved?.durationMs?.takeIf { it > 0L } ?: item.durationMs, watched = saved?.watched ?: item.watched)
             },
@@ -1707,6 +1707,7 @@ class PlayerViewModel @Inject constructor(
                 positionMs = pos,
                 durationMs = dur,
                 watched = watched,
+                profileId = prefs.activeProfileId.value,
             )
         )
         // §suivi (conversation 11) : à 90 % de lecture, l'épisode est coché sur
