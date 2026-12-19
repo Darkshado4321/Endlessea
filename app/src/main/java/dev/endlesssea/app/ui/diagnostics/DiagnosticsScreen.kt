@@ -202,8 +202,9 @@ fun DiagnosticsScreen(
             }
         }
 
+        // §defilement : meme cas, sous la barre de titre et ses actions.
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

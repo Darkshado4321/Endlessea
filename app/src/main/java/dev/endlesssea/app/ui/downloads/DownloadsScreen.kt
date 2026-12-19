@@ -367,8 +367,12 @@ fun DownloadsScreen(
             }
         }
 
+        // §defilement : derniere enfant d'une Column deja occupee par l'en-tete,
+        // la rangee d'onglets et la barre d'actions. Avec fillMaxSize() elle
+        // reclamait toute la hauteur en plus de ses freres, donc le bas de la
+        // liste tombait hors de l'ecran. weight(1f) lui donne la place restante.
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
