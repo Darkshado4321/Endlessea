@@ -869,6 +869,13 @@ class DetailsViewModel @Inject constructor(
             details.externalIds["imdb"].isNullOrBlank()
         if (!needsMeta && !needsIds) return
         safeLaunch(Dispatchers.IO) {
+            // §fiches-nsfw : les six autres chemins d'enrichissement passent
+            // deja par isSourceNsfw(), celui-ci etait le seul a l'ignorer. Le
+            // titre d'une scene adulte n'existe evidemment pas sur AniList ou
+            // TMDB, mais la recherche par titre rendait quand meme le
+            // « meilleur » resultat approchant : on collait une affiche et un
+            // synopsis d'anime sans rapport sur la fiche.
+            if (isSourceNsfw()) return@safeLaunch
             val publicMeta = dev.endlesssea.app.tracking.MetadataEnricher.resolve(
                 http = http,
                 title = details.title,
