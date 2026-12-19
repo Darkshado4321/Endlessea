@@ -87,6 +87,15 @@ fun DetailsScreen(
     autoResume: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    // §verre-dynamique : on publie la banniere du titre affiche pour que le
+    // fond en verre puisse la reprendre (uniquement si l'option est active,
+    // la resolution se fait cote MainActivity).
+    androidx.compose.runtime.LaunchedEffect(state.details?.bannerUrl, state.details?.posterUrl) {
+        dev.endlesssea.app.ui.components.GlassBackgroundSource.publishBanner(
+            state.details?.bannerUrl ?: state.details?.posterUrl,
+        )
+    }
     val sourceName by viewModel.sourceNameState.collectAsState()
     val watchedIds by viewModel.watchedEpisodeIds.collectAsState()
     val filler by viewModel.insights.filler.collectAsState()

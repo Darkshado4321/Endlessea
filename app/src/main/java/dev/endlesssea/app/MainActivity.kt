@@ -438,7 +438,17 @@ class MainActivity : ComponentActivity() {
                     ?: "Endless Sea"
 
                 // ---- Fond d'écran personnalisé (image choisie dans Réglages), assombri pour la lisibilité
-                val bgImage by prefs.bgImageUri.collectAsState()
+                // §verre-dynamique : l'image choisie reste prioritaire ; a
+                // defaut, et seulement si l'utilisateur l'a demande, on prend
+                // la banniere du dernier titre consulte (ordre de Dartotsu).
+                val bgImageChosen by prefs.bgImageUri.collectAsState()
+                val followBanner by prefs.glassBgFollowBanner.collectAsState()
+                val currentBanner by dev.endlesssea.app.ui.components.GlassBackgroundSource.currentBanner.collectAsState()
+                val bgImage = dev.endlesssea.app.ui.components.GlassBackgroundSource.resolve(
+                    custom = bgImageChosen,
+                    followBanner = followBanner,
+                    banner = currentBanner,
+                )
                 val bgDim by prefs.bgDim.collectAsState()
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                     if (showLiquid && bgImage == null) {

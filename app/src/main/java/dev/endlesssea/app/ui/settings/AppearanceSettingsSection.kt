@@ -722,6 +722,22 @@ private fun BackgroundAndLiquidCard(
                     TextButton(onClick = { viewModel.setBgImage(null) }) { Text(t("Retirer")) }
                 }
             }
+            // §verre-dynamique : n'a de sens que sans image choisie, puisque
+            // l'image choisie reste prioritaire. On n'affiche donc l'option
+            // que dans ce cas, plutot qu'un interrupteur sans effet visible.
+            if (state.bgImageUri == null) {
+                val followBanner by viewModel.glassBgFollowBanner.collectAsState()
+                SettingsSwitchRow(
+                    title = t("Fond suivant le titre consulté"),
+                    subtitle = t(
+                        "À défaut d'image choisie, l'arrière-plan reprend la " +
+                            "bannière du dernier titre ouvert.",
+                    ),
+                    checked = followBanner,
+                    tag = "glass_bg_follow_banner_switch",
+                    onCheckedChange = viewModel::setGlassBgFollowBanner,
+                )
+            }
             if (state.bgImageUri != null) {
                 Text("Assombrissement : ${state.bgDim} %", style = MaterialTheme.typography.bodyMedium)
                 Slider(

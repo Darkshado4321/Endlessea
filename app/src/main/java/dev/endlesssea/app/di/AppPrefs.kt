@@ -675,6 +675,19 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _bgImageUri.value = uri
     }
 
+    /**
+     * §verre-dynamique : a defaut d'image choisie, utiliser la banniere du
+     * dernier titre consulte comme fond (comportement de Dartotsu).
+     * Desactive par defaut : on ne change pas l'aspect sans que l'utilisateur
+     * l'ait demande.
+     */
+    private val _glassBgFollowBanner = MutableStateFlow(p.getBoolean("glass_bg_follow_banner", false))
+    val glassBgFollowBanner: StateFlow<Boolean> = _glassBgFollowBanner
+    fun setGlassBgFollowBanner(v: Boolean) {
+        p.edit().putBoolean("glass_bg_follow_banner", v).apply()
+        _glassBgFollowBanner.value = v
+    }
+
     /** Assombrissement de l'image de fond (%) pour garder le texte lisible. */
     private val _bgDim = MutableStateFlow(p.getInt("bg_dim", 35))
     val bgDim: StateFlow<Int> = _bgDim
