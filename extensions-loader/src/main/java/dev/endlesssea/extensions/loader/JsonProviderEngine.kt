@@ -290,21 +290,30 @@ class JsonProviderEngine(
             val base = res.finalUrl.ifBlank { rules.manifest.baseUrl }
             val doc = Jsoup.parse(res.body, base)
 
-            val title = rule.title?.let { doc.selectFirstChain(it)?.text()?.trim() }
-                ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
-                ?: doc.title().ifBlank { url }
+            // §entites-html : les attributs `content` et `title` ne sont PAS
+            // decodes par l'analyseur, contrairement au texte d'un noeud. Un
+            // titre venant d'une balise meta arrivait donc tel quel :
+            // « L&#39;Attaque des Titans ». Le moteur JS decodait deja ; le
+            // moteur JSON ne le faisait nulle part.
+            val title = HtmlEntities.decodeRequired(
+                rule.title?.let { doc.selectFirstChain(it)?.text()?.trim() }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: doc.title().ifBlank { url },
+            )
 
             val poster = rule.poster?.let { extractImageUrl(doc, it) }
                 ?: doc.selectFirst("meta[property=og:image]")?.absUrl("content")?.takeIf { it.isNotBlank() }
 
             val banner = rule.banner?.let { extractImageUrl(doc, it) } ?: poster
 
-            val synopsis = rule.synopsis?.let { doc.selectFirstChain(it)?.text()?.trim() }
-                ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("meta[property=og:description], meta[name=description]")
-                    ?.attr("content")?.trim()?.takeIf { it.isNotBlank() }
+            val synopsis = HtmlEntities.decode(
+                rule.synopsis?.let { doc.selectFirstChain(it)?.text()?.trim() }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: doc.selectFirst("meta[property=og:description], meta[name=description]")
+                        ?.attr("content")?.trim()?.takeIf { it.isNotBlank() },
+            )
 
             val genres = rule.genres?.let { sel ->
                 doc.selectChain(sel).map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
@@ -330,9 +339,11 @@ class JsonProviderEngine(
                     val epData = el.absUrlOrAttr(rule.episodeUrl) ?: el.absUrl("href").takeIf { it.isNotBlank() }
                         ?: return@mapIndexedNotNull null
                     if (!seenEpisodeData.add(epData)) return@mapIndexedNotNull null
-                    val epTitle = rule.episodeTitle?.let { el.selectFirstChain(it)?.text()?.trim() }
-                        ?.takeIf { it.isNotBlank() }
-                        ?: el.text().trim().takeIf { it.isNotBlank() }
+                    val epTitle = HtmlEntities.decode(
+                        rule.episodeTitle?.let { el.selectFirstChain(it)?.text()?.trim() }
+                            ?.takeIf { it.isNotBlank() }
+                            ?: el.text().trim().takeIf { it.isNotBlank() },
+                    )
                     val numText = rule.episodeNumber?.let { el.selectFirstChain(it)?.text() }
                         ?: el.attr("data-episode").takeIf { it.isNotBlank() }
                         ?: epTitle
@@ -457,9 +468,11 @@ class JsonProviderEngine(
         private fun parseSearchItems(doc: Document, rule: SearchRule): List<SearchItem> =
             doc.selectChain(rule.items).mapNotNull { el ->
                 val titleEl = el.selectFirstChain(rule.title)
-                val title = titleEl?.text()?.trim()?.takeIf { it.isNotBlank() }
-                    ?: titleEl?.attr("title")?.trim()?.takeIf { it.isNotBlank() }
-                    ?: titleEl?.attr("alt")?.trim()?.takeIf { it.isNotBlank() }
+                val title = HtmlEntities.decode(
+                    titleEl?.text()?.trim()?.takeIf { it.isNotBlank() }
+                        ?: titleEl?.attr("title")?.trim()?.takeIf { it.isNotBlank() }
+                        ?: titleEl?.attr("alt")?.trim()?.takeIf { it.isNotBlank() },
+                )
                     ?: return@mapNotNull null
                 val itemUrl = el.absUrlOrAttr(rule.itemUrl)
                     ?: el.selectFirst("a[href]")?.absUrl("href")?.takeIf { it.isNotBlank() }
