@@ -15,10 +15,25 @@ class ThemeProviderTest {
             }
     }
 
-    @Test fun onlyTheEssentialPlayerThemeIsRegistered() {
-        assertEquals(listOf("cinema"), ThemeProvider.all.keys.toList())
+    /**
+     * Le contrat a change : le registre portait un seul habillage, il en
+     * porte desormais deux. On verifie que chaque identifiant inscrit rend
+     * bien SON habillage — une table ou deux cles pointeraient sur le meme
+     * objet redonnerait le faux choix d'avant.
+     */
+    @Test fun registeredPlayerThemesResolveToTheirOwnLayout() {
+        assertEquals(listOf("cinema", "epure"), ThemeProvider.all.keys.toList())
         assertSame(CinemaTheme, ThemeProvider.of("cinema"))
+        assertSame(EpureTheme, ThemeProvider.of("epure"))
         assertEquals("cinema", ThemeProvider.migrate("cinema"))
+        assertEquals("epure", ThemeProvider.migrate("epure"))
+        ThemeProvider.all.forEach { (id, theme) -> assertEquals(id, theme.id) }
+    }
+
+    /** Deux habillages ne doivent pas porter le meme libelle affiche. */
+    @Test fun playerThemeLabelsAreDistinct() {
+        val labels = ThemeProvider.all.values.map { it.label }
+        assertEquals(labels.size, labels.toSet().size)
     }
 
     @Test fun legacyBackupIdsRemainRecognizedAndUnknownIdsDoNot() {
