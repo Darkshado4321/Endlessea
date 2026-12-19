@@ -376,7 +376,7 @@ fun LibraryScreen(
                 }
             }
             LazyVerticalGrid(
-                GridCells.Adaptive(104.dp),
+                GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth(compact = true)),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

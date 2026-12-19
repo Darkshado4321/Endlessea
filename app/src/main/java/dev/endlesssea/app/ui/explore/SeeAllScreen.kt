@@ -160,7 +160,7 @@ fun SeeAllScreen(
             }
             else -> LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Adaptive(140.dp),
+                columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

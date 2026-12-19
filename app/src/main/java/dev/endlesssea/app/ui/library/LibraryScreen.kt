@@ -301,7 +301,7 @@ fun LegacyLibraryScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive((110f * dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState().value).dp),
+                columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth(compact = true)),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
                 verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),

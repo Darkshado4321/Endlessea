@@ -491,18 +491,12 @@ fun SearchScreen(
         // le defilement semblait bloque. Meme cause que sur l'ecran des
         // extensions. `weight(1f)` lui donne l'espace restant, pas davantage.
         //
-        // La largeur de colonne reprend aussi celle des cartes (140/125/120
-        // selon le style) au lieu d'un 108 fige qui ne correspondait plus.
-        val cardStyleNow by dev.endlesssea.app.ui.components.UiTuning.cardStyle.collectAsState()
-        val cardScaleNow by dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState()
+        // La largeur de colonne vient de CardMetrics, comme pour toutes les
+        // autres grilles : une cellule fait la largeur de la carte qu'elle
+        // contient, quel que soit le style et l'echelle choisis.
         val cardGapNow by dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState()
-        val columnWidth = when (cardStyleNow) {
-            "portrait" -> 140f
-            "exotic" -> 125f
-            else -> 120f
-        } * cardScaleNow
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(columnWidth.dp),
+            columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
             contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(cardGapNow.dp),
             verticalArrangement = Arrangement.spacedBy(cardGapNow.dp),

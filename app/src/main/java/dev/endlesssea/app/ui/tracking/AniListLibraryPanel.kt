@@ -143,7 +143,7 @@ internal fun AniListLibraryPanel(
             )
         }
         LazyVerticalGrid(
-            GridCells.Adaptive(140.dp),
+            GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),

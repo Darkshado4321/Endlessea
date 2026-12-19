@@ -71,11 +71,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     // Le style « portrait » ne derive pas sa hauteur du rapport 2:3 : il a
     // une hauteur d'affiche propre, legerement plus courte, ce qui lui donne
     // sa silhouette particuliere. Les autres suivent bien le 2:3.
-    val baseWidth = when (style) {
-        "portrait" -> 140f
-        "exotic" -> 125f
-        else -> 120f
-    }
+    val baseWidth = CardMetrics.baseWidth(style)
     val basePoster = when (style) {
         "portrait" -> 162f
         "exotic" -> 125f * 1.5f

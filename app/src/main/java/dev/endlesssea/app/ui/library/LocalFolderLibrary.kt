@@ -64,7 +64,7 @@ internal fun LocalFolderLibrary(
                 else "Aucun dossier vidéo ici. Ajoutez un dossier contenant vos séries ou vos films.",
                 modifier = Modifier.padding(24.dp))
         }
-        LazyVerticalGrid(columns = GridCells.Adaptive(130.dp), modifier = Modifier.weight(1f),
+        LazyVerticalGrid(columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()), modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 90.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(cards, key = { it.id }) { card ->

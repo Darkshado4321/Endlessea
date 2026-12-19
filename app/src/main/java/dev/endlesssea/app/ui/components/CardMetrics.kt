@@ -1,0 +1,52 @@
+package dev.endlesssea.app.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Source unique de la largeur d'une carte média.
+ *
+ * §largeurs-de-colonne : la largeur d'une carte était recalculée à la main
+ * dans chaque écran, avec une constante différente à chaque fois — 104, 110,
+ * 120, 130, 140. Ces nombres avaient été choisis à des moments différents et
+ * ne correspondaient plus au style de carte choisi par l'utilisateur : passer
+ * la carte en « Portrait net » (140 dp) dans une grille déclarée à 120 dp
+ * faisait déborder les cellules, et le réglage d'échelle n'était honoré que
+ * dans deux écrans sur huit.
+ *
+ * Désormais [MediaCard] et toutes les grilles lisent la même fonction, donc
+ * une cellule de grille fait toujours exactement la largeur de la carte
+ * qu'elle contient.
+ */
+object CardMetrics {
+
+    /**
+     * Largeur de référence d'une carte, à l'échelle 1, pour un style donné.
+     * Le style « portrait » est plus large car il porte un bandeau de titre
+     * sous l'affiche ; les styles à titre en surimpression sont plus étroits.
+     */
+    fun baseWidth(style: String): Float = when (style) {
+        "portrait" -> 140f
+        "exotic" -> 125f
+        else -> 120f
+    }
+
+    /**
+     * Largeur de colonne à passer à `GridCells.Adaptive`, pour le style et
+     * l'échelle courants.
+     *
+     * @param compact réduit la largeur pour les écrans « calmes », qui
+     *   assument une densité plus forte. Le style et l'échelle restent
+     *   respectés : c'est une densité relative, pas une constante figée.
+     */
+    @Composable
+    fun columnWidth(compact: Boolean = false): Dp {
+        val style by UiTuning.cardStyle.collectAsState()
+        val scale by UiTuning.cardScale.collectAsState()
+        val factor = if (compact) 0.86f else 1f
+        return (baseWidth(style) * scale * factor).dp
+    }
+}
