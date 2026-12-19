@@ -483,12 +483,30 @@ fun SearchScreen(
             )
         }
 
+        // §defilement-recherche : la grille demandait `fillMaxSize()` alors
+        // qu'elle est le dernier enfant d'une Column deja occupee par la barre
+        // de recherche, les bandeaux d'erreur, les tendances et l'historique.
+        // Elle reclamait donc TOUTE la hauteur du parent, poussant son propre
+        // bas hors de l'ecran : les dernieres fiches etaient inatteignables et
+        // le defilement semblait bloque. Meme cause que sur l'ecran des
+        // extensions. `weight(1f)` lui donne l'espace restant, pas davantage.
+        //
+        // La largeur de colonne reprend aussi celle des cartes (140/125/120
+        // selon le style) au lieu d'un 108 fige qui ne correspondait plus.
+        val cardStyleNow by dev.endlesssea.app.ui.components.UiTuning.cardStyle.collectAsState()
+        val cardScaleNow by dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState()
+        val cardGapNow by dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState()
+        val columnWidth = when (cardStyleNow) {
+            "portrait" -> 140f
+            "exotic" -> 125f
+            else -> 120f
+        } * cardScaleNow
         LazyVerticalGrid(
-            columns = GridCells.Adaptive((108f * dev.endlesssea.app.ui.components.UiTuning.cardScale.collectAsState().value).dp),
+            columns = GridCells.Adaptive(columnWidth.dp),
             contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
-            verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
-            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(cardGapNow.dp),
+            verticalArrangement = Arrangement.spacedBy(cardGapNow.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             if (state.query.isBlank() && sourceItems.isNotEmpty()) {
                 item(key = "search_sources_direct_header", span = { GridItemSpan(maxLineSpan) }) {
