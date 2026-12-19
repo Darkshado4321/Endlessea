@@ -72,27 +72,34 @@ internal fun AppearanceSettingsContent(
     lookPart: String,
     onSelectPart: (String) -> Unit,
     onPickBgImage: () -> Unit,
+    // « Interface & disposition » est devenue une porte a part entiere dans le
+    // catalogue : quand on y entre, l'onglet est deja decide, afficher la
+    // rangee de puces reviendrait a proposer de quitter l'ecran ou l'on vient
+    // d'entrer. Les portes qui fixent leur partie passent donc showTabs=false.
+    showTabs: Boolean = true,
 ) {
     val uiLanguage by viewModel.uiLanguage.collectAsState()
     val appLogo by viewModel.appLogo.collectAsState()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("look" to "Look & Thème", "layout" to "Disposition", "language" to "Langue")
-                .forEach { (id, label) ->
-                    FilterChip(
-                        selected = lookPart == id,
-                        onClick = { onSelectPart(id) },
-                        modifier = Modifier.testTag("look_tab_$id"),
-                        label = { Text(t(label), maxLines = 1, softWrap = false) },
-                    )
-                }
+        if (showTabs) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("look" to "Look & Thème", "language" to "Langue")
+                    .forEach { (id, label) ->
+                        FilterChip(
+                            selected = lookPart == id,
+                            onClick = { onSelectPart(id) },
+                            modifier = Modifier.testTag("look_tab_$id"),
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        )
+                    }
+            }
         }
 
         when (lookPart) {

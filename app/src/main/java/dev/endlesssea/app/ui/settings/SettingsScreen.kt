@@ -122,7 +122,8 @@ fun SettingsScreen(
     }
 
     val doorTitle = when (openCategoryFull) {
-        "look" -> "Interface & Thème"
+        "look" -> "Thème & couleurs"
+        "interface" -> "Interface & disposition"
         "playback" -> "Lecteur, HDR & Image"
         "downloads" -> "Téléchargements & Réseau"
         "library" -> "Bibliothèque & Historique"
@@ -138,6 +139,12 @@ fun SettingsScreen(
         when (doorId) {
             "trackers" -> onOpenTrackers()
             else -> {
+                // Un resultat de recherche vise une partie precise. « layout »
+                // vit desormais derriere la porte « interface », pas « look ».
+                if (doorId == "look" && subPart == "layout") {
+                    openCategoryFull = "interface"
+                    return
+                }
                 if (doorId == "look") lookPart = subPart
                 if (doorId == "playback") playPart = subPart
                 openCategoryFull = doorId
@@ -396,9 +403,11 @@ fun SettingsScreen(
                                         subtitle = t(cat.description),
                                         badge = badge,
                                     ) {
+                                        // « interface » a maintenant son propre
+                                        // ecran : plus de redirection vers « look ».
                                         navigateToTarget(
-                                            if (cat.id == "interface") "look" else cat.id,
-                                            if (cat.id == "look" || cat.id == "interface") "look" else "lecture",
+                                            cat.id,
+                                            if (cat.id == "look") "look" else "lecture",
                                         )
                                     }
                                 }
@@ -442,9 +451,19 @@ fun SettingsScreen(
 
             when (openCategoryFull) {
                 "look" -> item {
-                    AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }) {
+                    AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }, {
                         bgImagePicker.launch("image/*")
-                    }
+                    })
+                }
+                "interface" -> item {
+                    AppearanceSettingsContent(
+                        viewModel,
+                        state,
+                        lookPart = "layout",
+                        onSelectPart = {},
+                        onPickBgImage = { bgImagePicker.launch("image/*") },
+                        showTabs = false,
+                    )
                 }
                 "playback" -> item {
                     PlayerSettingsContent(viewModel, state, playPart, { playPart = it }, { showSpeedDialog = true }, { showSkipDialog = true })
