@@ -81,6 +81,44 @@ object SettingsSearchIndex {
         SettingSearchEntry("trackers_11", "Trackers : LocalList, AniList, MAL, Kitsu, Trakt, TMDB…", "Comptes & suivi", "trackers", "trackers", "locallist anilist mal myanimelist kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb"),
         SettingSearchEntry("security_privacy", "Code PIN, blocage captures, contenu 18+, analytique Opt-In & reset", "Confidentialité & Maintenance", "data", "data", "pin verrouillage capture nsfw 18+ analytique opt-in diagnostics stats extension vider cache reset"),
         SettingSearchEntry("data_backup", "Sauvegarde et restauration JSON (bibliothèque, historique, sources)", "Confidentialité & Maintenance", "data", "data", "sauvegarde backup export import json restaurer fusionner bibliotheque historique"),
+
+        // Téléchargements — réglages unitaires
+        SettingSearchEntry("dl_wifi_only", "Wi-Fi uniquement pour les téléchargements", "Téléchargements & Réseau", "downloads", "downloads", "wifi uniquement donnees mobiles cellulaire reseau telechargement"),
+        SettingSearchEntry("dl_pause_mobile", "Suspendre la file sur données mobiles", "Téléchargements & Réseau", "downloads", "downloads", "suspendre pause file donnees mobiles cellulaire forfait"),
+        SettingSearchEntry("dl_data_saver", "Économie de données (une connexion par fichier)", "Téléchargements & Réseau", "downloads", "downloads", "economie donnees data saver connexion unique bande passante segment"),
+        SettingSearchEntry("dl_battery_opt", "Optimisation batterie & réveils en arrière-plan", "Téléchargements & Réseau", "downloads", "downloads", "batterie optimisation reveil arriere plan demarrage doze"),
+        SettingSearchEntry("dl_charging_only", "Uniquement pendant la charge (requiresCharging)", "Téléchargements & Réseau", "downloads", "downloads", "charge chargeur secteur branche requirescharging"),
+        SettingSearchEntry("dl_storage_low", "Exiger un stockage suffisant (requiresStorageNotLow)", "Téléchargements & Réseau", "downloads", "downloads", "stockage espace disque faible plein requiresstoragenotlow"),
+        SettingSearchEntry("dl_battery_low", "Suspendre si batterie faible (requiresBatteryNotLow)", "Téléchargements & Réseau", "downloads", "downloads", "batterie faible suspendre requiresbatterynotlow"),
+        SettingSearchEntry("dl_window", "Planifier une fenêtre horaire de téléchargement", "Téléchargements & Réseau", "downloads", "downloads", "fenetre horaire planifier nuit heure creuse programmer"),
+        SettingSearchEntry("dl_delete_watched", "Supprimer automatiquement après visionnage", "Téléchargements & Réseau", "downloads", "downloads", "supprimer automatique apres visionnage espace libere termine"),
+        SettingSearchEntry("dl_captcha_auto", "Ouvrir automatiquement les vérifications anti-robot", "Téléchargements & Réseau", "downloads", "downloads", "captcha anti-robot cloudflare verification challenge"),
+
+        // Bibliothèque — réglages unitaires
+        SettingSearchEntry("lib_resume_banner", "Bandeau Reprendre sur la fiche", "Bibliothèque & Historique", "library", "library", "reprendre resume bandeau progression fiche continuer"),
+        SettingSearchEntry("lib_mark_watched", "Marquer automatiquement les épisodes vus", "Bibliothèque & Historique", "library", "library", "marquer vu automatique episode progression"),
+        SettingSearchEntry("lib_sync_trackers", "Synchroniser la progression vers les trackers", "Bibliothèque & Historique", "library", "library", "synchroniser progression tracker anilist mal simkl"),
+        SettingSearchEntry("lib_local_history", "Fichiers locaux dans l'historique", "Bibliothèque & Historique", "library", "library", "fichier local historique lecture hors ligne"),
+        SettingSearchEntry("lib_hidden_files", "Afficher les fichiers cachés", "Bibliothèque & Historique", "library", "library", "fichier cache masque point dotfile explorateur"),
+        SettingSearchEntry("lib_airing_alerts", "Alertes de sortie d'épisodes", "Bibliothèque & Historique", "library", "library", "alerte notification sortie episode diffusion airing"),
+
+        // Extensions & dépôts
+        SettingSearchEntry("ext_auto_update", "Mise à jour auto des extensions sur Wi-Fi", "Extensions & Dépôts", "sources", "sources", "mise a jour automatique extension wifi arriere plan"),
+        SettingSearchEntry("ext_nsfw", "Afficher ou masquer les sources 18+", "Extensions & Dépôts", "sources", "sources", "nsfw adulte 18+ masquer afficher source sensible"),
+        SettingSearchEntry("ext_unhide", "Tout réafficher (sources masquées)", "Extensions & Dépôts", "sources", "sources", "reafficher masquer source cachee restaurer"),
+
+        // Confidentialité & maintenance — réglages unitaires
+        SettingSearchEntry("data_screenshots", "Bloquer les captures d'écran", "Confidentialité & Maintenance", "data", "data", "capture ecran screenshot bloquer flag secure confidentialite"),
+        SettingSearchEntry("data_auto_update", "Mise à jour automatique de l'application", "Confidentialité & Maintenance", "data", "data", "mise a jour application version nouvelle avertir"),
+        SettingSearchEntry("data_auto_backup", "Sauvegarde automatique (interne + Documents)", "Confidentialité & Maintenance", "data", "data", "sauvegarde automatique documents interne periodique"),
+        SettingSearchEntry("data_backup_folder", "Dossier de sauvegarde personnalisé", "Confidentialité & Maintenance", "data", "data", "dossier sauvegarde personnalise saf emplacement"),
+        SettingSearchEntry("data_diagnostics", "Diagnostics, journal d'erreurs & traces en direct", "Confidentialité & Maintenance", "data", "data", "diagnostic journal erreur log plantage crash trace realme"),
+        SettingSearchEntry("data_export_diag", "Exporter les diagnostics (.txt)", "Confidentialité & Maintenance", "data", "data", "exporter diagnostic txt journal appareil fichier"),
+        SettingSearchEntry("data_debug_overlay", "Overlay debug flottant", "Confidentialité & Maintenance", "data", "data", "overlay debug flottant developpeur fps"),
+        SettingSearchEntry("data_clear_cache", "Vider les caches", "Confidentialité & Maintenance", "data", "data", "vider cache nettoyer espace image memoire"),
+        SettingSearchEntry("data_clear_partial", "Supprimer les téléchargements incomplets", "Confidentialité & Maintenance", "data", "data", "supprimer incomplet partiel telechargement echoue nettoyer"),
+        SettingSearchEntry("data_reset", "Revenir aux paramètres par défaut", "Confidentialité & Maintenance", "data", "data", "reinitialiser reset defaut usine effacer reglages"),
+        SettingSearchEntry("data_source_code", "Code de l'application & extensions sur GitHub", "Confidentialité & Maintenance", "about", "about", "github code source depot licence open source"),
         SettingSearchEntry("about_diag", "Mises à jour GitHub & journal technique", "À propos & Diagnostic", "about", "about", "mise a jour github journal log erreur diagnostic version"),
     )
 
