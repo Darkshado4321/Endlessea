@@ -163,7 +163,7 @@ interface PlayerTheme {
 object ThemeProvider {
     val all: Map<String, PlayerTheme> = linkedMapOf(
         CinemaTheme.id to CinemaTheme,
-        EssentialTheme.id to EssentialTheme,
+        EpureTheme.id to EpureTheme,
     )
     fun of(id: String?): PlayerTheme = all[id] ?: CinemaTheme
 

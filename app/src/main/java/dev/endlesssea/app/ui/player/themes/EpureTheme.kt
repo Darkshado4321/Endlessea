@@ -27,7 +27,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Habillage « Essentiel » du lecteur.
+ * Habillage « Épuré » du lecteur.
+ *
+ * Attention au nommage : l'habillage historique porte l'identifiant
+ * `cinema` mais s'affiche sous le libelle « Essentiel ». Celui-ci devait
+ * donc prendre un autre nom pour que les deux puces de reglage ne portent
+ * pas le meme texte.
  *
  * §habillages-lecteur : l'interface [PlayerTheme] existait deja et etait
  * prevue pour plusieurs habillages, mais le registre n'en contenait qu'un
@@ -45,10 +50,10 @@ import androidx.compose.ui.unit.dp
  * automatiquement les reglages d'epaisseur de barre, de taille de pastille
  * et d'opacite deja existants.
  */
-object EssentialTheme : PlayerTheme {
+object EpureTheme : PlayerTheme {
 
-    override val id: String = "essentiel"
-    override val label: String = "Essentiel"
+    override val id: String = "epure"
+    override val label: String = "Épuré"
 
     /** Voile discret : on veut voir l'image, pas l'habillage. */
     override val scrim: Float = 0.28f

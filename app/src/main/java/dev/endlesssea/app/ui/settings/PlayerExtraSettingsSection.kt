@@ -268,7 +268,7 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
             Text(
                 t(
                     when (playerTheme) {
-                        "essentiel" -> "Commandes réduites à l'essentiel, voile léger, barre fine. " +
+                        "epure" -> "Commandes réduites à l'essentiel, voile léger, barre fine. " +
                             "Les fonctions avancées restent dans les feuilles de réglages."
                         else -> "Habillage complet : rangée d'outils, pastilles d'information et " +
                             "surfaces vitrées."

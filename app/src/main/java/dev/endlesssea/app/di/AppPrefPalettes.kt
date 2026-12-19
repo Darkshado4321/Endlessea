@@ -148,19 +148,20 @@ object AppPrefPalettes {
     )
     const val DEFAULT_ACCENT = "bleu"
 
-    /** Unique habillage actif du lecteur. Les anciens identifiants restent reconnus pour migrer les sauvegardes. */
+    /**
+     * Habillages de lecteur reellement implementes (voir ThemeProvider).
+     * Les anciens identifiants restent reconnus pour migrer les sauvegardes.
+     */
     val PLAYER_THEMES = linkedMapOf(
         "cinema" to Pair(0xFF73B7FFL, "Essentiel"),
+        "epure" to Pair(0xFF9AD0A8L, "Épuré"),
     )
     private val LEGACY_PLAYER_THEME_IDS = setOf(
         "default", "zen", "orbit", "compactbar", "neonframe", "split", "floating",
     )
 
-    fun isKnownPlayerTheme(id: String): Boolean = id == "cinema" || id in LEGACY_PLAYER_THEME_IDS
-
-    @Suppress("UNUSED_PARAMETER")
-    /** Habillages de lecteur reellement implementes (voir ThemeProvider). */
-    val PLAYER_THEMES = listOf("cinema", "essentiel")
+    fun isKnownPlayerTheme(id: String): Boolean =
+        PLAYER_THEMES.containsKey(id) || id in LEGACY_PLAYER_THEME_IDS
 
     /**
      * Les anciens identifiants d'habillage, retires, retombent sur Cinema.
@@ -168,7 +169,7 @@ object AppPrefPalettes {
      * preference existait mais aucune autre valeur ne pouvait survivre.
      */
     fun migratePlayerTheme(old: String?): String =
-        if (old in PLAYER_THEMES) old!! else "cinema"
+        if (old != null && PLAYER_THEMES.containsKey(old)) old else "cinema"
 
     /** Styles de carte média proposés dans la page Interface. */
     val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern", "list", "cover")
