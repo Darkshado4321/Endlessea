@@ -20,6 +20,24 @@ modifications progressives testées ».
   profil**. C'est le second point de cloisonnement à traiter.
 - Aucun écran, entité ou service de profil n'existe aujourd'hui.
 
+## 1 bis. Faux départ déjà présent dans le dépôt (supprimé)
+
+`core/profiles/UserProfileManager.kt` existait, avec son test. Il **n'était injecté
+nulle part et n'était affiché par aucun écran** : liste de profils en
+`MutableStateFlow`, donc perdue à chaque redémarrage, `pinProtected` réduit à un
+booléen sans code, aucun cloisonnement de données. Le conserver en parallèle du
+système persistant aurait créé deux sources de vérité sur la même notion.
+
+Il a donc été supprimé, mais deux de ses idées sont reprises :
+
+- `enabledExtensions` — les extensions autorisées peuvent différer d'un profil à
+  l'autre (un profil enfant sans sources adultes) ;
+- `themeId` — un thème par profil.
+
+Ces deux réglages ne vont **pas** dans la table `profiles` : ce sont des
+préférences, elles arriveront naturellement avec les préférences par profil
+(étape 6) et n'exigeront alors aucune migration de schéma.
+
 ## 2. Modèle retenu
 
 Une entité `profiles` et une colonne `profileId` sur les seules tables personnelles.
