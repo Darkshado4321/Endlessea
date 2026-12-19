@@ -121,6 +121,33 @@ d'interface) restent dans un fichier `prefs_device` partagé, liste explicite et
 
 Chaque étape est poussée séparément et validée par la CI avant la suivante.
 
+## 6 bis. Avancement réel
+
+| Étape | État | Commit |
+|---|---|---|
+| 1. Table `profiles`, DAO, migration 10→11 | fait, CI verte | `1d1d990` |
+| — suppression du faux départ `UserProfileManager` | fait, CI verte | `0dad44a` |
+| 2. `ProfileRepository`, profil actif, PIN haché | fait, CI verte | `33d5027` / `0dad44a` |
+| 3a. `search_history` cloisonné (migration 11→12) | fait, CI verte | `a5c6bc2` |
+| 3b. `library` (10 requêtes) | à faire | |
+| 3c. `watch_history` (12 requêtes) | à faire | |
+| 3d. `download_tasks` (22 requêtes) | à faire | |
+| 3e. `tracker_accounts` / `tracker_links`, `skip_buttons` | à faire | |
+| 4. Écrans (sélection, création, avatar, couleur) | à faire | |
+| 5. Verrouillage par code | à faire | |
+| 6. Préférences par profil (`prefs_<profileId>`) | à faire | |
+
+**L'interface n'arrive qu'après le cloisonnement complet.** Tant qu'aucun écran ne
+permet de créer un second profil, un cloisonnement partiel ne trompe personne ;
+l'inverse — un sélecteur de profils qui ne cloisonne rien — serait une
+fonctionnalité fictive, ce que le cadrage interdit.
+
+Le motif appliqué à `search_history` sert de gabarit pour les tables suivantes :
+clé primaire composite, migration par recréation de table avec recopie au profil
+par défaut, méthodes DAO filtrées pour l'application et méthodes `...Everywhere`
+réservées à la sauvegarde, `profileId` conservé dans le JSON de sauvegarde, et un
+test qui vérifie qu'un profil ne voit ni n'efface les données de l'autre.
+
 ## 7. Risques identifiés
 
 - **Une requête DAO oubliée** laisse fuiter les données d'un profil vers un autre. Parade :
