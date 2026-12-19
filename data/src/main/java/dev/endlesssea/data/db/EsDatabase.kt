@@ -20,14 +20,18 @@ import androidx.room.RoomDatabase
         TrackerAccountEntity::class,
         TrackerLinkEntity::class,
         SearchHistoryEntity::class,
+        ProfileEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class EsDatabase : RoomDatabase() {
     /** §megaskip — segments mis en cache + boutons de saut personnalisés. */
     abstract fun skipDao(): SkipDao
     abstract fun searchHistoryDao(): SearchHistoryDao
+
+    /** §profils — sélection et gestion des profils d'utilisation. */
+    abstract fun profileDao(): ProfileDao
 
     abstract fun mediaDao(): MediaDao
     abstract fun episodeDao(): EpisodeDao

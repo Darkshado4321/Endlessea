@@ -133,10 +133,33 @@ object AppModule {
         }
     }
 
+    /**
+     * v10 → v11 : table `profiles` et profil « Moi » par défaut.
+     *
+     * Aucune autre table n'est modifiée à cette étape : les données existantes
+     * restent exactement où elles sont, et l'application se comporte comme avant.
+     */
+    private val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `profiles` (" +
+                    "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `avatarUri` TEXT, " +
+                    "`accentColor` INTEGER, `pinHash` TEXT, `pinSalt` TEXT, " +
+                    "`nsfwAllowed` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                    "`position` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "INSERT OR IGNORE INTO `profiles` " +
+                    "(`id`, `name`, `avatarUri`, `accentColor`, `pinHash`, `pinSalt`, `nsfwAllowed`, `createdAt`, `position`) " +
+                    "VALUES ('default', 'Moi', NULL, NULL, NULL, NULL, 0, " + System.currentTimeMillis() + ", 0)",
+            )
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()
@@ -148,6 +171,7 @@ object AppModule {
     @Provides fun provideRepoDao(db: EsDatabase): RepoDao = db.repoDao()
     @Provides fun provideExtensionDao(db: EsDatabase): ExtensionDao = db.extensionDao()
     @Provides fun provideSkipDao(db: EsDatabase): dev.endlesssea.data.db.SkipDao = db.skipDao()
+    @Provides fun provideProfileDao(db: EsDatabase): dev.endlesssea.data.db.ProfileDao = db.profileDao()
     @Provides fun provideSearchHistoryDao(db: EsDatabase): dev.endlesssea.data.db.SearchHistoryDao = db.searchHistoryDao()
 
     /** §suivi (conversation 11) : comptes et rattachements des services. */
