@@ -269,7 +269,9 @@ fun SettingsScreen(
                                 if (idx > 0) SettingsDivider()
                                 SettingsActionRow(
                                     title = hit.title,
-                                    subtitle = hit.categoryLabel,
+                                    // §recherche-reglages : on dit d'ou vient
+                                    // le reglage, pas seulement son nom.
+                                    subtitle = SettingsCatalog.breadcrumb(hit.doorId),
                                     tag = "settings_search_hit_${hit.id}",
                                     onClick = { navigateToTarget(hit.doorId, hit.subPart) },
                                 )

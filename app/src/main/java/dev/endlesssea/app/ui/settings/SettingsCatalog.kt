@@ -138,4 +138,26 @@ internal object SettingsCatalog {
             val items = inGroup(group).filter(keep)
             if (items.isEmpty()) null else group to items
         }
+
+    /**
+     * Famille d'une categorie, par son identifiant de porte.
+     *
+     * §recherche-reglages : un resultat de recherche doit dire OU se trouve le
+     * reglage, sinon l'utilisateur le modifie sans savoir d'ou il vient et ne
+     * saura pas le retrouver. La reference affiche « page - section » sous
+     * chaque resultat ; on affiche de meme « famille · categorie ».
+     */
+    fun groupForDoor(doorId: String): String? =
+        categories.firstOrNull { it.id == doorId }?.group
+
+    /** Titre lisible de la categorie, par son identifiant de porte. */
+    fun titleForDoor(doorId: String): String? =
+        categories.firstOrNull { it.id == doorId }?.title
+
+    /** Chemin affichable d'un reglage : « famille · categorie ». */
+    fun breadcrumb(doorId: String): String =
+        listOfNotNull(groupForDoor(doorId), titleForDoor(doorId))
+            .distinct()
+            .joinToString(" · ")
+            .ifBlank { doorId }
 }

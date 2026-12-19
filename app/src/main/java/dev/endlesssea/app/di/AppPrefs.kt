@@ -183,7 +183,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     fun setImmersiveMode(v: Boolean) { _immersiveMode.value = v; p.edit().putBoolean("immersive_mode", v).apply() }
 
     // ---- §barre-dynamique : « pill » = onglet sélectionné avec libellé, autres icônes seules
-    private val _navBarStyle = MutableStateFlow(p.getString("nav_bar_style", "dynamic") ?: "dynamic")
+    // §barre-de-reference : la pilule flottante devient le style par defaut.
+    private val _navBarStyle = MutableStateFlow(p.getString("nav_bar_style", "reference") ?: "reference")
     val navBarStyle: StateFlow<String> = _navBarStyle
     fun setNavBarStyle(v: String) { _navBarStyle.value = v; p.edit().putString("nav_bar_style", v).apply() }
 
