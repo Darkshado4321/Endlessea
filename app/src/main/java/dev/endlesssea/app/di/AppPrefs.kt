@@ -1335,6 +1335,28 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _interfaceStyle.value = safe
     }
 
+    /**
+     * §presentations-modulaires : presentation choisie pour chaque section.
+     *
+     * Une seule entree de preferences par section, cle
+     * `section_skin_<section>`, normalisee par le registre pour qu'une
+     * valeur devenue inconnue (presentation retiree) retombe proprement sur
+     * le defaut au lieu d'afficher un ecran vide.
+     */
+    private val _sectionSkins = MutableStateFlow(
+        dev.endlesssea.app.ui.skins.SectionSkins.sections.associate { section ->
+            section.id to section.normalize(p.getString(dev.endlesssea.app.ui.skins.SectionSkins.prefKey(section.id), null))
+        },
+    )
+    val sectionSkins: StateFlow<Map<String, String>> = _sectionSkins
+
+    fun setSectionSkin(sectionId: String, skinId: String) {
+        val section = dev.endlesssea.app.ui.skins.SectionSkins.section(sectionId) ?: return
+        val safe = section.normalize(skinId)
+        p.edit().putString(dev.endlesssea.app.ui.skins.SectionSkins.prefKey(sectionId), safe).apply()
+        _sectionSkins.value = _sectionSkins.value.toMutableMap().apply { put(sectionId, safe) }
+    }
+
     /** Style des cartes d'historique : "regular" | "frosted" | "bootiful". */
     private val _historyCardStyle = MutableStateFlow(p.getString("history_card_style", "bootiful") ?: "bootiful")
     val historyCardStyle: StateFlow<String> = _historyCardStyle

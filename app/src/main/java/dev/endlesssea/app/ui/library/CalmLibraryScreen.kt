@@ -44,6 +44,20 @@ fun LibraryScreen(
     initialDestination: String = "ALL",
     viewModel: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
+    // §presentations-modulaires : aiguillage vers la presentation choisie.
+    // Les deux ecrans partagent le meme LibraryViewModel, donc aucune donnee
+    // n'est rechargee et aucune fonctionnalite n'est perdue en changeant.
+    val skin by viewModel.librarySkin.collectAsState()
+    if (skin == "tabs") {
+        LegacyLibraryScreen(
+            onMediaClick = onMediaClick,
+            onLocalFolderClick = onLocalFolderClick,
+            onDownloadedFolderClick = onDownloadedFolderClick,
+            viewModel = viewModel,
+        )
+        return
+    }
+
     val state by viewModel.uiState.collectAsState()
     val categories by viewModel.customCategories.collectAsState()
     val directories by viewModel.localDirectories.collectAsState()

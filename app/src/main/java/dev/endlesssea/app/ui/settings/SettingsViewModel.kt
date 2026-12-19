@@ -229,6 +229,9 @@ class SettingsViewModel @Inject constructor(
     fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
     val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle
     fun setCarouselStyle(v: String) = prefs.setCarouselStyle(v)
+    /** §presentations-modulaires : presentation retenue par section. */
+    val sectionSkins: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = prefs.sectionSkins
+    fun setSectionSkin(sectionId: String, skinId: String) = prefs.setSectionSkin(sectionId, skinId)
     val glowMultiplier: kotlinx.coroutines.flow.StateFlow<Float> = prefs.glowMultiplier
     fun setGlowMultiplier(v: Float) = prefs.setGlowMultiplier(v)
     val radiusMultiplier: kotlinx.coroutines.flow.StateFlow<Float> = prefs.radiusMultiplier

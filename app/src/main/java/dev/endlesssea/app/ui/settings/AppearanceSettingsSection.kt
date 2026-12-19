@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.i18n.LanguageSettingsRow
@@ -112,6 +113,7 @@ internal fun AppearanceSettingsContent(
                 }
             }
             "layout" -> {
+                SectionSkinsCard(viewModel)
                 UiSettingsSection(viewModel, state, "layout")
                 ExperienceSettings(viewModel, "layout")
                 StartTabAndBarOrderCard(viewModel, state)
@@ -856,6 +858,59 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
                 onValueChange = { viewModel.setBarMargin(it.toInt()) },
                 valueRange = 0f..64f,
             )
+        }
+    }
+}
+
+/**
+ * §presentations-modulaires : choix de la presentation, section par section.
+ *
+ * On n'affiche que les sections qui ont reellement plusieurs presentations
+ * implementees ; une section a choix unique n'a pas a encombrer l'ecran avec
+ * un reglage sans effet.
+ */
+@Composable
+private fun SectionSkinsCard(viewModel: SettingsViewModel) {
+    val chosen by viewModel.sectionSkins.collectAsState()
+    SettingsGlassCard {
+        SettingsSectionTitle("Présentation par section")
+        dev.endlesssea.app.ui.skins.SectionSkins.sections.forEachIndexed { idx, section ->
+            if (idx > 0) SettingsDivider()
+            val current = section.normalize(chosen[section.id])
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(
+                    t(section.title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    t(section.description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    section.skins.forEach { skin ->
+                        FilterChip(
+                            selected = current == skin.id,
+                            onClick = { viewModel.setSectionSkin(section.id, skin.id) },
+                            modifier = Modifier.testTag("section_skin_${section.id}_${skin.id}"),
+                            label = { Text(t(skin.title), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                section.skins.firstOrNull { it.id == current }?.let { skin ->
+                    Text(
+                        t(skin.description) + "  —  " + t("inspiré de") + " " + skin.inspiration,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -202,6 +203,15 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
 
     val localHistory = historyDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** §presentations-modulaires : presentation choisie pour la bibliotheque. */
+    val librarySkin: StateFlow<String> = prefs.sectionSkins
+        .map { it[dev.endlesssea.app.ui.skins.SectionSkins.SECTION_LIBRARY] ?: "shelf" }
+        .stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.Eagerly,
+            prefs.sectionSkins.value[dev.endlesssea.app.ui.skins.SectionSkins.SECTION_LIBRARY] ?: "shelf",
+        )
+
     val forYouPlace = prefs.forYouPlace
 
     fun markLocalFolderWatched(folderUri: String, files: List<LocalVideoUi>) = safeLaunch {
