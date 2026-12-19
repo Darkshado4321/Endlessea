@@ -660,6 +660,7 @@ class DataBackupRepository(
         put("seconds", e.seconds)
         put("position", e.position)
         put("enabled", e.enabled)
+        put("profileId", e.profileId)
     }
 
     private fun jsonToSkipButton(o: JSONObject): SkipButtonEntity? {
@@ -670,6 +671,7 @@ class DataBackupRepository(
             seconds = o.optInt("seconds", 85).coerceIn(1, 3600),
             position = o.optInt("position", 0),
             enabled = o.optBoolean("enabled", true),
+            profileId = o.optString("profileId").takeIf { it.isNotBlank() } ?: "default",
         )
     }
 

@@ -6,6 +6,7 @@ import dev.endlesssea.data.db.SkipDao
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,10 +23,12 @@ import javax.inject.Singleton
  * Les boutons personnalisés vivent dans une table dédiée et restent toujours
  * disponibles, même totalement hors-ligne.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Singleton
 class SkipRepository @Inject constructor(
     private val dao: SkipDao,
     private val providers: SkipProviders,
+    private val prefs: dev.endlesssea.app.di.AppPrefs,
 ) {
 
     companion object {
@@ -33,11 +36,14 @@ class SkipRepository @Inject constructor(
         private const val TTL_MS = 30L * 24L * 60L * 60L * 1000L
     }
 
+    // §profils : les boutons de saut appartiennent au profil qui les a créés.
     fun observeButtons(): Flow<List<CustomSkipButton>> =
-        dao.observeButtons().map { list -> list.map { it.toDomain() } }
+        prefs.activeProfileId
+            .flatMapLatest { profileId -> dao.observeButtons(profileId) }
+            .map { list -> list.map { it.toDomain() } }
 
     suspend fun buttons(): List<CustomSkipButton> =
-        dao.enabledButtons().map { it.toDomain() }
+        dao.enabledButtons(prefs.activeProfileId.value).map { it.toDomain() }
 
     /**
      * Segments du média courant. [forceRefresh] ignore le cache (geste manuel
@@ -110,12 +116,14 @@ class SkipRepository @Inject constructor(
 
     suspend fun addButton(label: String, seconds: Int) {
         val clean = label.trim().ifBlank { "Saut personnalisé" }
-        val next = (dao.enabledButtons().maxOfOrNull { it.position } ?: 0) + 1
+        val profileId = prefs.activeProfileId.value
+        val next = (dao.enabledButtons(profileId).maxOfOrNull { it.position } ?: 0) + 1
         dao.upsertButton(
             SkipButtonEntity(
                 label = clean.take(24),
                 seconds = seconds.coerceIn(1, 3600),
                 position = next,
+                profileId = profileId,
             ),
         )
     }
@@ -127,10 +135,11 @@ class SkipRepository @Inject constructor(
             seconds = button.seconds.coerceIn(1, 3600),
             position = button.position,
             enabled = button.enabled,
+            profileId = prefs.activeProfileId.value,
         ),
     )
 
-    suspend fun deleteButton(id: Long) = dao.deleteButton(id)
+    suspend fun deleteButton(id: Long) = dao.deleteButton(prefs.activeProfileId.value, id)
 
     suspend fun clearCache() = dao.clear()
 

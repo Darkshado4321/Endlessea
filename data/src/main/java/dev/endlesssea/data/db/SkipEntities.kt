@@ -30,7 +30,7 @@ data class SkipCacheEntity(
  * §megaskip — boutons de saut PERSONNALISÉS (CRUD complet, hors-ligne).
  * Exemples : « +85 s », « Opening », « Filler », « Passer le résumé ».
  */
-@Entity(tableName = "skip_buttons")
+@Entity(tableName = "skip_buttons", indices = [Index("profileId")])
 data class SkipButtonEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val label: String,
@@ -38,4 +38,10 @@ data class SkipButtonEntity(
     val seconds: Int,
     val position: Int = 0,
     val enabled: Boolean = true,
+    /**
+     * §profils — la clé primaire reste l'identifiant auto-généré : il est déjà
+     * unique, inutile de la rendre composite. Seule une colonne de propriété
+     * est ajoutée, ce qui permet une migration par simple ALTER TABLE.
+     */
+    val profileId: String = ProfileEntity.DEFAULT_ID,
 )

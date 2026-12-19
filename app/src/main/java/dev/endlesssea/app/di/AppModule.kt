@@ -227,10 +227,21 @@ object AppModule {
         }
     }
 
+    /**
+     * v14 → v15 : boutons de saut rattachés à un profil. La clé primaire est
+     * auto-générée donc inchangée : un simple ajout de colonne suffit.
+     */
+    private val MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `skip_buttons` ADD COLUMN `profileId` TEXT NOT NULL DEFAULT 'default'")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_buttons_profileId` ON `skip_buttons` (`profileId`)")
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()

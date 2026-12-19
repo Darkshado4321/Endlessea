@@ -420,6 +420,20 @@ class DataPersistenceAndBackupTest {
 
         assertThat(db.watchHistoryDao().deleteAll("enfants")).isEqualTo(1)
         assertThat(db.watchHistoryDao().byEpisode("default", "ext:solo:S1:E1")).isNotNull()
+
+        // §profils : les boutons de saut personnalisés appartiennent à leur profil.
+        db.skipDao().upsertButton(SkipButtonEntity(label = "Opening", seconds = 85, position = 0))
+        db.skipDao().upsertButton(
+            SkipButtonEntity(label = "Resume", seconds = 30, position = 0, profileId = "enfants"),
+        )
+        assertThat(db.skipDao().observeButtons("default").first().map { it.label }).containsExactly("Opening")
+        assertThat(db.skipDao().observeButtons("enfants").first().map { it.label }).containsExactly("Resume")
+        val kidButtonId = db.skipDao().observeButtons("enfants").first().single().id
+        // Un identifiant deviné depuis un autre profil ne supprime rien.
+        db.skipDao().deleteButton("default", kidButtonId)
+        assertThat(db.skipDao().observeButtons("enfants").first()).hasSize(1)
+        db.skipDao().deleteButton("enfants", kidButtonId)
+        assertThat(db.skipDao().observeButtons("enfants").first()).isEmpty()
     }
 
     @Test

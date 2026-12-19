@@ -249,16 +249,17 @@ interface SkipDao {
     @Query("DELETE FROM skip_cache")
     suspend fun clear()
 
-    @Query("SELECT * FROM skip_buttons ORDER BY position, id")
-    fun observeButtons(): Flow<List<SkipButtonEntity>>
+    @Query("SELECT * FROM skip_buttons WHERE profileId = :profileId ORDER BY position, id")
+    fun observeButtons(profileId: String): Flow<List<SkipButtonEntity>>
 
-    @Query("SELECT * FROM skip_buttons WHERE enabled = 1 ORDER BY position, id")
-    suspend fun enabledButtons(): List<SkipButtonEntity>
+    @Query("SELECT * FROM skip_buttons WHERE profileId = :profileId AND enabled = 1 ORDER BY position, id")
+    suspend fun enabledButtons(profileId: String): List<SkipButtonEntity>
 
     @Upsert suspend fun upsertButton(button: SkipButtonEntity): Long
 
-    @Query("DELETE FROM skip_buttons WHERE id = :id")
-    suspend fun deleteButton(id: Long)
+    /** La suppression vérifie le profil : un identifiant deviné ne suffit pas. */
+    @Query("DELETE FROM skip_buttons WHERE id = :id AND profileId = :profileId")
+    suspend fun deleteButton(profileId: String, id: Long)
 
     @Query("SELECT * FROM skip_buttons ORDER BY position, id")
     suspend fun allButtons(): List<SkipButtonEntity>
