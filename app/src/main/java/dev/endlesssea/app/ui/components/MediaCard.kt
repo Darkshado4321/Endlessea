@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +93,11 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     } * cardScale
     val shape = RoundedCornerShape(corner)
     val accent = MaterialTheme.colorScheme.primary
+
+    if (style == "list") {
+        MediaCardListRow(item = item, onClick = onClick, onLongClick = onLongClick, shape = shape)
+        return
+    }
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -202,7 +209,10 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
             }
 
             // ---- Titre en surimpression (Modern / Minimal Exotic) + bandeau vif (Exotic)
-            if (style != "portrait") {
+            // « cover » n'affiche volontairement aucun titre : c'est tout son
+            // interet, une planche d'affiches nues (mode CoverOnlyGrid
+            // d'Aniyomi).
+            if (style != "portrait" && style != "cover") {
                 val exoticFg = dev.endlesssea.app.ui.theme.contrastForeground(accent)
                 Box(
                     Modifier
@@ -283,5 +293,97 @@ private fun Pill(text: String, modifier: Modifier = Modifier, accent: Color) {
             fontWeight = FontWeight.Bold,
             color = textColor,
         )
+    }
+}
+
+/**
+ * Mode « Liste » : une rangee par titre, affiche miniature a gauche.
+ *
+ * §modes-affichage : transpose le mode `List` d'Aniyomi
+ * (`LibraryDisplayMode`). Il manquait a notre jeu de styles, qui ne
+ * proposait que des grilles. Utile quand les titres sont longs : la grille
+ * les tronque, la liste les montre en entier.
+ */
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun MediaCardListRow(
+    item: SearchItemUi,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    shape: androidx.compose.ui.graphics.Shape,
+) {
+    val cardScale by UiTuning.cardScale.collectAsState()
+    val posterW = (52f * cardScale).dp
+    val posterH = (78f * cardScale).dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .motionReveal(item.id)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(posterW)
+                .height(posterH)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            coil.compose.SubcomposeAsyncImage(
+                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                    .data(EsImages.safeImageUrl(item.posterUrl))
+                    .size(162, 234)
+                    .memoryCacheKey(item.posterUrl)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(posterH),
+            ) {
+                when (painter.state) {
+                    is coil.compose.AsyncImagePainter.State.Error ->
+                        EsImagePlaceholder(
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth().height(posterH),
+                        )
+                    is coil.compose.AsyncImagePainter.State.Loading,
+                    is coil.compose.AsyncImagePainter.State.Empty ->
+                        EsImagePlaceholder(modifier = Modifier.fillMaxWidth().height(posterH))
+                    else -> SubcomposeAsyncImageContent()
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                dev.endlesssea.app.i18n.t(item.title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val line = listOfNotNull(
+                item.subtitle?.takeIf { it.isNotBlank() },
+                item.rating?.let { "%.1f".format(it) },
+            ).joinToString(" · ")
+            if (line.isNotBlank()) {
+                Text(
+                    line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (DownloadedRegistry.ids.collectAsState().value.contains(item.id)) {
+            Text(
+                dev.endlesssea.app.i18n.t("⤓"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
     }
 }

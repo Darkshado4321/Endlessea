@@ -29,6 +29,10 @@ object CardMetrics {
      * sous l'affiche ; les styles à titre en surimpression sont plus étroits.
      */
     fun baseWidth(style: String): Float = when (style) {
+        // Le mode liste occupe toute la largeur : une valeur superieure a la
+        // largeur d'un telephone force GridCells.Adaptive a une seule colonne,
+        // tout en laissant deux colonnes sur une tablette large.
+        "list" -> 560f
         "portrait" -> 140f
         "exotic" -> 125f
         else -> 120f

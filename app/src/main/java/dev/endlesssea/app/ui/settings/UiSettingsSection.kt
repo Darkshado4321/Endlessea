@@ -289,6 +289,8 @@ private val CARD_STYLE_OPTIONS = listOf(
     Triple("exotic", "Vitrine", "Carte bordée, halo coloré et bandeau d'action vif."),
     Triple("minimal_exotic", "Vitrine épurée", "Carte bordée, titre sur dégradé bas, sans bandeau."),
     Triple("modern", "Moderne", "Affiche pleine, titre en surimpression sur dégradé sombre."),
+    Triple("list", "Liste", "Une rangée par titre, affiche miniature à gauche, titre complet."),
+    Triple("cover", "Affiches seules", "Planche d'affiches nues, sans aucun titre."),
 )
 private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.second }
 

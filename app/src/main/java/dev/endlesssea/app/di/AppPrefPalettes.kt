@@ -171,7 +171,7 @@ object AppPrefPalettes {
         if (old in PLAYER_THEMES) old!! else "cinema"
 
     /** Styles de carte média proposés dans la page Interface. */
-    val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern")
+    val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern", "list", "cover")
 
     /** Anciennes valeurs (0.12-) → style équivalent actuel. */
     fun migrateCardStyle(v: String?): String = when (v) {
