@@ -129,10 +129,11 @@ Chaque étape est poussée séparément et validée par la CI avant la suivante.
 | — suppression du faux départ `UserProfileManager` | fait, CI verte | `0dad44a` |
 | 2. `ProfileRepository`, profil actif, PIN haché | fait, CI verte | `33d5027` / `0dad44a` |
 | 3a. `search_history` cloisonné (migration 11→12) | fait, CI verte | `a5c6bc2` |
-| 3b. `library` (10 requêtes) | à faire | |
-| 3c. `watch_history` (12 requêtes) | à faire | |
-| 3d. `download_tasks` (22 requêtes) | à faire | |
-| 3e. `tracker_accounts` / `tracker_links`, `skip_buttons` | à faire | |
+| 3b. `library` + jointure `observeLibraryMedia` (migration 12→13) | fait, CI verte | `6d8adea` |
+| 3c. `watch_history` (migration 13→14) | fait, CI verte | `f6eb751` |
+| 3e. `skip_buttons` (migration 14→15, simple ALTER) | poussé, CI en cours | `13c4948` |
+| 3d. `download_tasks` (22 requêtes) | à faire — **attention** : le moteur de téléchargement doit continuer à voir **toutes** les tâches ; seules les requêtes d'affichage se filtrent | |
+| 3f. `tracker_accounts` / `tracker_links` | à faire | |
 | 4. Écrans (sélection, création, avatar, couleur) | à faire | |
 | 5. Verrouillage par code | à faire | |
 | 6. Préférences par profil (`prefs_<profileId>`) | à faire | |
@@ -150,6 +151,10 @@ test qui vérifie qu'un profil ne voit ni n'efface les données de l'autre.
 
 ## 7. Risques identifiés
 
+- **Le fusionneur de sauvegardes indexait par `mediaId` / `episodeId` seuls.** Corrigé
+  en `(profileId, mediaId)` et `(profileId, episodeId)` : sans cela, restaurer une
+  sauvegarde contenant deux profils ayant le même titre en écrasait un avec l'autre.
+  Ce bug ne se voyait pas à la compilation.
 - **Une requête DAO oubliée** laisse fuiter les données d'un profil vers un autre. Parade :
   un test qui énumère les méthodes des DAO personnels et vérifie la présence de
   `profileId` dans leur requête.
