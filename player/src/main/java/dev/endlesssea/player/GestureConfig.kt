@@ -33,4 +33,12 @@ data class GestureConfig(
     val pinchZoomEnabled: Boolean = true,
     /** Glisser vertical activé. */
     val verticalSwipeEnabled: Boolean = true,
+    /** Action du double appui dans le tiers gauche de l'écran. */
+    val doubleTapLeft: TapAction = TapAction.SEEK,
+    /** Action du double appui au centre de l'écran. */
+    val doubleTapCenter: TapAction = TapAction.PLAY_PAUSE,
+    /** Action du double appui dans le tiers droit de l'écran. */
+    val doubleTapRight: TapAction = TapAction.SEEK,
+    /** Action de l'appui long maintenu. */
+    val holdAction: HoldAction = HoldAction.SPEED,
 )

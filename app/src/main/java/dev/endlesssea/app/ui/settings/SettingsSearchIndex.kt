@@ -37,6 +37,7 @@ object SettingsSearchIndex {
         // Player: lecture
         SettingSearchEntry("megaskip", "MegaSkip & saut automatique (AniSkip / IntroDB)", "Lecteur, HDR & Image", "playback", "lecture", "megaskip aniskip introdb theintrodb intro outro recap generique", rowTag = "player_custom_skip_row"),
         SettingSearchEntry("player_gestures", "Gestes, luminosité, orientation & statistiques", "Lecteur, HDR & Image", "playback", "lecture", "geste luminosite pinch zoom orientation stats"),
+        SettingSearchEntry("player_tap_actions", "Actions du double appui et de l'appui long", "Lecteur, HDR & Image", "playback", "lecture", "double tap appui long geste zone gauche droite centre capture ecran episode suivant vitesse", rowTag = "gesture_dt_left_seek"),
         SettingSearchEntry("player_speed", "Vitesse par défaut & lecture privée", "Lecteur, HDR & Image", "playback", "lecture", "vitesse reprise resume prive confirmer", rowTag = "player_default_speed_row"),
 
         // Player: decodeur

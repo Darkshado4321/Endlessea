@@ -599,7 +599,19 @@ fun PlayerScreen(
 
     val pinchZoomOn by viewModel.pinchZoomEnabled.collectAsState()
     val swapVB by viewModel.swapVolumeBrightness.collectAsState()
-    val gestures = GestureConfig(skipSeconds = state.skipSeconds, brightnessOnLeft = !swapVB, pinchZoomEnabled = pinchZoomOn)
+    val dtLeft by viewModel.doubleTapLeft.collectAsState()
+    val dtCenter by viewModel.doubleTapCenter.collectAsState()
+    val dtRight by viewModel.doubleTapRight.collectAsState()
+    val holdPref by viewModel.longPressAction.collectAsState()
+    val gestures = GestureConfig(
+        skipSeconds = state.skipSeconds,
+        brightnessOnLeft = !swapVB,
+        pinchZoomEnabled = pinchZoomOn,
+        doubleTapLeft = TapAction.of(dtLeft, TapAction.SEEK),
+        doubleTapCenter = TapAction.of(dtCenter, TapAction.PLAY_PAUSE),
+        doubleTapRight = TapAction.of(dtRight, TapAction.SEEK),
+        holdAction = HoldAction.of(holdPref, HoldAction.SPEED),
+    )
 
     Box(
         Modifier
@@ -747,9 +759,25 @@ fun PlayerScreen(
                                     val side = when { frac < 0.34f -> -1; frac > 0.66f -> 1; else -> 0 }
                                     val burst = taps.tap(SystemClock.uptimeMillis(), side)
                                     singleTap?.cancel()
-                                    if (burst && side == 0) viewModel.togglePlayPause()
-                                    else if (burst) viewModel.jumpBy(side * state.skipSeconds)
-                                    else singleTap = launch {
+                                    if (burst) {
+                                        when (
+                                            when (side) {
+                                                -1 -> currentGestures.doubleTapLeft
+                                                1 -> currentGestures.doubleTapRight
+                                                else -> currentGestures.doubleTapCenter
+                                            }
+                                        ) {
+                                            TapAction.NONE -> {}
+                                            // Au centre un saut n'a pas de direction : on n'invente rien.
+                                            TapAction.SEEK -> if (side != 0) viewModel.jumpBy(side * state.skipSeconds)
+                                            TapAction.PLAY_PAUSE -> viewModel.togglePlayPause()
+                                            TapAction.EPISODE -> {
+                                                val target = state.playlistIndex + (if (side == -1) -1 else 1)
+                                                if (target in state.playlist.indices) viewModel.playPlaylistIndex(target)
+                                            }
+                                            TapAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef)
+                                        }
+                                    } else singleTap = launch {
                                         delay(viewConfiguration.doubleTapTimeoutMillis); taps.reset(); viewModel.toggleControls()
                                     }
                                 }
@@ -757,10 +785,16 @@ fun PlayerScreen(
                             onLongPress = {
                                 singleTap?.cancel(); taps.reset()
                                 if (!state.locked) {
-                                    speedBeforeBoost = exo.playbackParameters.speed
-                                    viewModel.engine.setTemporarySpeed(gestures.longPressSpeed)
-                                    speedBoost = true
-                                    speedBoostText = "Vitesse ×%.0f".format(gestures.longPressSpeed)
+                                    when (currentGestures.holdAction) {
+                                        HoldAction.NONE -> {}
+                                        HoldAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef)
+                                        HoldAction.SPEED -> {
+                                            speedBeforeBoost = exo.playbackParameters.speed
+                                            viewModel.engine.setTemporarySpeed(gestures.longPressSpeed)
+                                            speedBoost = true
+                                            speedBoostText = "Vitesse ×%.0f".format(gestures.longPressSpeed)
+                                        }
+                                    }
                                 }
                             },
                             onPress = {

@@ -633,6 +633,16 @@ class SettingsViewModel @Inject constructor(
     fun setSwapVolumeBrightness(v: Boolean) { prefs.setSwapVolumeBrightness(v) }
     fun setPlayerStats(v: Boolean) { prefs.setPlayerStats(v) }
 
+    /** §gestes-lecteur : actions assignables (double appui par zone, appui long). */
+    val doubleTapLeft: StateFlow<String> = prefs.doubleTapLeft
+    val doubleTapCenter: StateFlow<String> = prefs.doubleTapCenter
+    val doubleTapRight: StateFlow<String> = prefs.doubleTapRight
+    val longPressAction: StateFlow<String> = prefs.longPressAction
+    fun setDoubleTapLeft(v: String) { prefs.setDoubleTapLeft(v) }
+    fun setDoubleTapCenter(v: String) { prefs.setDoubleTapCenter(v) }
+    fun setDoubleTapRight(v: String) { prefs.setDoubleTapRight(v) }
+    fun setLongPressAction(v: String) { prefs.setLongPressAction(v) }
+
     /** Boutons de saut personnalisés (table locale — disponibles hors-ligne). */
     val skipButtons: kotlinx.coroutines.flow.Flow<List<dev.endlesssea.app.skip.CustomSkipButton>> =
         skipRepository.observeButtons()

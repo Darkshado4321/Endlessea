@@ -1314,6 +1314,10 @@ class PlayerViewModel @Inject constructor(
     /** §gestes-lecteur : pincer pour zoomer · inverseur volume/luminosité. */
     val pinchZoomEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> get() = prefs.pinchZoom
     val swapVolumeBrightness: kotlinx.coroutines.flow.StateFlow<Boolean> get() = prefs.swapVolumeBrightness
+    val doubleTapLeft: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.doubleTapLeft
+    val doubleTapCenter: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.doubleTapCenter
+    val doubleTapRight: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.doubleTapRight
+    val longPressAction: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.longPressAction
     fun setPinchZoom(v: Boolean) = prefs.setPinchZoom(v)
     fun setSwapVolumeBrightness(v: Boolean) = prefs.setSwapVolumeBrightness(v)
 

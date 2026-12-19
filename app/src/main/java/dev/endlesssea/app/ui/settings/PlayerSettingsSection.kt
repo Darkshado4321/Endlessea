@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.details.AudioLanguageChoices
+import dev.endlesssea.player.HoldAction
+import dev.endlesssea.player.TapAction
 import dev.endlesssea.player.probeMedia3AudioCapabilities
 
 @Composable
@@ -113,6 +115,10 @@ private fun PlayerControlsAndSkipPart(
     val skipButtons by viewModel.skipButtons.collectAsState(initial = emptyList())
     val pinchZoom by viewModel.pinchZoom.collectAsState()
     val swapVb by viewModel.swapVolumeBrightness.collectAsState()
+    val dtLeft by viewModel.doubleTapLeft.collectAsState()
+    val dtCenter by viewModel.doubleTapCenter.collectAsState()
+    val dtRight by viewModel.doubleTapRight.collectAsState()
+    val holdAction by viewModel.longPressAction.collectAsState()
     val playerStats by viewModel.playerStats.collectAsState()
     val orient by viewModel.playerOrientation.collectAsState()
     val playConfirm by viewModel.playConfirm.collectAsState()
@@ -241,6 +247,42 @@ private fun PlayerControlsAndSkipPart(
         SettingsDivider()
         SettingsSwitchRow(title = "Inverser volume et luminosité", subtitle = "Droite = luminosité, gauche = volume", checked = swapVb, onCheckedChange = viewModel::setSwapVolumeBrightness)
         SettingsDivider()
+        GestureActionPicker(
+            title = "Double appui à gauche",
+            subtitle = "Zone gauche de l'écran, deux appuis rapides.",
+            options = TapAction.entries.map { it.id to it.label },
+            selected = dtLeft,
+            tagPrefix = "gesture_dt_left",
+            onSelect = viewModel::setDoubleTapLeft,
+        )
+        SettingsDivider()
+        GestureActionPicker(
+            title = "Double appui au centre",
+            subtitle = "« Sauter » n'a pas de direction au centre : cette zone l'ignore.",
+            options = TapAction.entries.map { it.id to it.label },
+            selected = dtCenter,
+            tagPrefix = "gesture_dt_center",
+            onSelect = viewModel::setDoubleTapCenter,
+        )
+        SettingsDivider()
+        GestureActionPicker(
+            title = "Double appui à droite",
+            subtitle = "Zone droite de l'écran, deux appuis rapides.",
+            options = TapAction.entries.map { it.id to it.label },
+            selected = dtRight,
+            tagPrefix = "gesture_dt_right",
+            onSelect = viewModel::setDoubleTapRight,
+        )
+        SettingsDivider()
+        GestureActionPicker(
+            title = "Appui long maintenu",
+            subtitle = "Action déclenchée tant que le doigt reste posé.",
+            options = HoldAction.entries.map { it.id to it.label },
+            selected = holdAction,
+            tagPrefix = "gesture_longpress",
+            onSelect = viewModel::setLongPressAction,
+        )
+        SettingsDivider()
         SettingsSwitchRow(title = "Statistiques de lecture", subtitle = "Résolution, débit, codec, HDR, FPS et images perdues", checked = playerStats, onCheckedChange = viewModel::setPlayerStats)
         SettingsDivider()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -249,6 +291,35 @@ private fun PlayerControlsAndSkipPart(
             Slider(value = thick.toFloat(), onValueChange = { viewModel.setProgressThickness(it.toInt()) }, valueRange = 2f..14f, steps = 11)
         }
         SettingsSwitchRow(title = "Bouts arrondis", subtitle = "Extrémités arrondies sur la barre de lecture", checked = rounded, onCheckedChange = viewModel::setProgressRounded)
+    }
+}
+
+/**
+ * §gestes-lecteur : sélecteur d'action pour une zone d'appui. Les options sont
+ * les actions réellement exécutées par le lecteur (voir `TapAction`/`HoldAction`).
+ */
+@Composable
+private fun GestureActionPicker(
+    title: String,
+    subtitle: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    tagPrefix: String,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(t(title), style = MaterialTheme.typography.bodyLarge)
+        Text(t(subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (id, label) ->
+                FilterChip(
+                    selected = selected == id,
+                    onClick = { onSelect(id) },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("${tagPrefix}_$id"),
+                )
+            }
+        }
     }
 }
 

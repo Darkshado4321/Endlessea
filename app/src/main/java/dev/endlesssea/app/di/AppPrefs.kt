@@ -1487,6 +1487,27 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val swapVolumeBrightness: StateFlow<Boolean> = _swapVolumeBrightness
     fun setSwapVolumeBrightness(v: Boolean) { p.edit().putBoolean("gesture_swap_vb", v).apply(); _swapVolumeBrightness.value = v }
 
+    /**
+     * §gestes-lecteur : action de chaque zone de double appui et de l'appui long.
+     * Valeurs = identifiants de `TapAction` / `HoldAction` (module player) ; les
+     * défauts reproduisent le comportement historique.
+     */
+    private val _doubleTapLeft = MutableStateFlow(p.getString("gesture_dt_left", "seek") ?: "seek")
+    val doubleTapLeft: StateFlow<String> = _doubleTapLeft
+    fun setDoubleTapLeft(v: String) { p.edit().putString("gesture_dt_left", v).apply(); _doubleTapLeft.value = v }
+
+    private val _doubleTapCenter = MutableStateFlow(p.getString("gesture_dt_center", "playpause") ?: "playpause")
+    val doubleTapCenter: StateFlow<String> = _doubleTapCenter
+    fun setDoubleTapCenter(v: String) { p.edit().putString("gesture_dt_center", v).apply(); _doubleTapCenter.value = v }
+
+    private val _doubleTapRight = MutableStateFlow(p.getString("gesture_dt_right", "seek") ?: "seek")
+    val doubleTapRight: StateFlow<String> = _doubleTapRight
+    fun setDoubleTapRight(v: String) { p.edit().putString("gesture_dt_right", v).apply(); _doubleTapRight.value = v }
+
+    private val _longPressAction = MutableStateFlow(p.getString("gesture_longpress", "speed") ?: "speed")
+    val longPressAction: StateFlow<String> = _longPressAction
+    fun setLongPressAction(v: String) { p.edit().putString("gesture_longpress", v).apply(); _longPressAction.value = v }
+
     /** §suivi : marquer automatiquement l'épisode suivant comme vu sur les services. */
     private val _autoMarkWatched = MutableStateFlow(p.getBoolean("tracker_auto_mark", true))
     val autoMarkWatched: StateFlow<Boolean> = _autoMarkWatched
