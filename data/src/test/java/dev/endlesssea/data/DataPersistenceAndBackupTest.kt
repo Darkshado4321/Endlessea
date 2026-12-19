@@ -118,8 +118,8 @@ class DataPersistenceAndBackupTest {
                 status = "WATCHING",
             ),
         )
-        assertThat(db.libraryDao().contains(mediaId)).isTrue()
-        assertThat(db.mediaDao().observeLibraryMedia().first().map { it.id }).containsExactly(mediaId)
+        assertThat(db.libraryDao().contains("default", mediaId)).isTrue()
+        assertThat(db.mediaDao().observeLibraryMedia("default").first().map { it.id }).containsExactly(mediaId)
 
         db.watchHistoryDao().upsertAll(
             listOf(
@@ -239,7 +239,7 @@ class DataPersistenceAndBackupTest {
         // Wipe everything then replace-restore
         db.episodeDao().deleteAll()
         db.mediaDao().deleteAll()
-        db.libraryDao().deleteAll()
+        db.libraryDao().deleteEverywhere()
         db.watchHistoryDao().deleteAll()
         db.genreDao().deleteAll()
         db.repoDao().deleteAll()
@@ -383,6 +383,21 @@ class DataPersistenceAndBackupTest {
         db.searchHistoryDao().clearAll("enfants")
         assertThat(db.searchHistoryDao().all("enfants")).isEmpty()
         assertThat(db.searchHistoryDao().all("default").map { it.query }).containsExactly("bleach")
+
+        // §profils : même média, deux profils — deux entrées de bibliothèque distinctes.
+        db.libraryDao().upsert(LibraryEntity(mediaId = "ext:solo", category = "ANIME", status = "WATCHING"))
+        db.libraryDao().upsert(
+            LibraryEntity(mediaId = "ext:solo", category = "ANIME", status = "COMPLETED", profileId = "enfants"),
+        )
+        assertThat(db.libraryDao().all("default").map { it.status }).containsExactly("WATCHING")
+        assertThat(db.libraryDao().all("enfants").map { it.status }).containsExactly("COMPLETED")
+        assertThat(db.libraryDao().allEverywhere()).hasSize(2)
+        assertThat(db.libraryDao().contains("enfants", "ext:solo")).isTrue()
+        assertThat(db.libraryDao().contains("invite", "ext:solo")).isFalse()
+
+        db.libraryDao().remove("enfants", "ext:solo")
+        assertThat(db.libraryDao().contains("enfants", "ext:solo")).isFalse()
+        assertThat(db.libraryDao().contains("default", "ext:solo")).isTrue()
     }
 
     @Test
@@ -415,8 +430,8 @@ class DataPersistenceAndBackupTest {
 
         // Existing rows MUST remain completely untouched when corrupt payloads fail
         assertThat(db.mediaDao().byId(existingId)?.title).isEqualTo("Titre Conservé")
-        assertThat(db.libraryDao().contains(existingId)).isTrue()
-        assertThat(db.libraryDao().all()).hasSize(1)
+        assertThat(db.libraryDao().contains("default", existingId)).isTrue()
+        assertThat(db.libraryDao().allEverywhere()).hasSize(1)
     }
 
     @Test
@@ -459,7 +474,7 @@ class DataPersistenceAndBackupTest {
             "https://repo.existing/index.json",
             "https://repo.new/index.json",
         )
-        assertThat(db.mediaDao().observeLibraryMedia().first().map { it.id }).containsExactly(keepId)
+        assertThat(db.mediaDao().observeLibraryMedia("default").first().map { it.id }).containsExactly(keepId)
         assertThat(db.searchHistoryDao().allEverywhere().map { it.query }).containsExactly("frieren")
     }
 }

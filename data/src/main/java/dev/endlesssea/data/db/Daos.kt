@@ -18,9 +18,16 @@ interface MediaDao {
     @Query("SELECT * FROM media ORDER BY cachedAt DESC LIMIT :limit")
     fun recent(limit: Int = 20): Flow<List<MediaEntity>>
 
-    /** Observe metadata changes as well as library membership, without per-card SQL queries. */
-    @Query("SELECT media.* FROM media INNER JOIN library ON library.mediaId = media.id ORDER BY library.addedAt DESC")
-    fun observeLibraryMedia(): Flow<List<MediaEntity>>
+    /**
+     * Observe metadata changes as well as library membership, without per-card SQL queries.
+     * §profils : la jointure est filtrée, sinon la grille d'un profil afficherait
+     * les titres d'un autre.
+     */
+    @Query(
+        "SELECT media.* FROM media INNER JOIN library ON library.mediaId = media.id " +
+            "WHERE library.profileId = :profileId ORDER BY library.addedAt DESC",
+    )
+    fun observeLibraryMedia(profileId: String): Flow<List<MediaEntity>>
 
     /** §métadonnées-éditées : écrase le titre/affiche perso d'une source téléchargée. */
     @Query("UPDATE media SET customTitle = :title, customCoverUri = :coverUri WHERE id = :id")
@@ -41,25 +48,34 @@ interface EpisodeDao {
 
 @Dao
 interface LibraryDao {
-    @Query("SELECT * FROM library ORDER BY addedAt DESC")
-    fun observeAll(): Flow<List<LibraryEntity>>
+    /**
+     * §profils — tout ce que l'application affiche ou modifie est filtré par
+     * profil. Les variantes `...Everywhere` ne servent qu'à la sauvegarde de
+     * l'appareil entier ; leur nom doit rendre un appel depuis un écran suspect.
+     */
+    @Query("SELECT * FROM library WHERE profileId = :profileId ORDER BY addedAt DESC")
+    fun observeAll(profileId: String): Flow<List<LibraryEntity>>
     @Upsert suspend fun upsert(entry: LibraryEntity)
-    @Query("DELETE FROM library WHERE mediaId = :mediaId") suspend fun remove(mediaId: String)
-    @Query("SELECT * FROM library WHERE category = :category ORDER BY addedAt DESC")
-    fun observeByCategory(category: String): Flow<List<LibraryEntity>>
-    @Query("SELECT * FROM library WHERE favorite = 1 ORDER BY addedAt DESC")
-    fun observeFavorites(): Flow<List<LibraryEntity>>
-    @Query("SELECT EXISTS(SELECT 1 FROM library WHERE mediaId = :mediaId)")
-    suspend fun contains(mediaId: String): Boolean
-    @Query("SELECT * FROM library WHERE mediaId = :mediaId")
-    suspend fun byMediaId(mediaId: String): LibraryEntity?
+    @Query("DELETE FROM library WHERE profileId = :profileId AND mediaId = :mediaId")
+    suspend fun remove(profileId: String, mediaId: String)
+    @Query("SELECT * FROM library WHERE profileId = :profileId AND category = :category ORDER BY addedAt DESC")
+    fun observeByCategory(profileId: String, category: String): Flow<List<LibraryEntity>>
+    @Query("SELECT * FROM library WHERE profileId = :profileId AND favorite = 1 ORDER BY addedAt DESC")
+    fun observeFavorites(profileId: String): Flow<List<LibraryEntity>>
+    @Query("SELECT EXISTS(SELECT 1 FROM library WHERE profileId = :profileId AND mediaId = :mediaId)")
+    suspend fun contains(profileId: String, mediaId: String): Boolean
+    @Query("SELECT * FROM library WHERE profileId = :profileId AND mediaId = :mediaId")
+    suspend fun byMediaId(profileId: String, mediaId: String): LibraryEntity?
     /** Watchlist §29 : met à jour le statut de suivi d'un titre en bibliothèque. */
-    @Query("UPDATE library SET status = :status WHERE mediaId = :mediaId")
-    suspend fun setStatus(mediaId: String, status: String)
+    @Query("UPDATE library SET status = :status WHERE profileId = :profileId AND mediaId = :mediaId")
+    suspend fun setStatus(profileId: String, mediaId: String, status: String)
+    @Query("SELECT * FROM library WHERE profileId = :profileId ORDER BY addedAt DESC")
+    suspend fun all(profileId: String): List<LibraryEntity>
     @Query("SELECT * FROM library ORDER BY addedAt DESC")
-    suspend fun all(): List<LibraryEntity>
+    suspend fun allEverywhere(): List<LibraryEntity>
     @Upsert suspend fun upsertAll(entries: List<LibraryEntity>)
-    @Query("DELETE FROM library") suspend fun deleteAll()
+    @Query("DELETE FROM library WHERE profileId = :profileId") suspend fun deleteAll(profileId: String)
+    @Query("DELETE FROM library") suspend fun deleteEverywhere()
 }
 
 @Dao

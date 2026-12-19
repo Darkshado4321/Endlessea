@@ -65,7 +65,7 @@ class DataBackupRepository(
     ): String = withContext(Dispatchers.IO) {
         val media = db.mediaDao().all()
         val episodes = db.episodeDao().all()
-        val library = db.libraryDao().all()
+        val library = db.libraryDao().allEverywhere()
         val history = db.watchHistoryDao().all()
         val genres = db.genreDao().all()
         val repos = if (options.includeRepos) db.repoDao().all() else emptyList()
@@ -194,7 +194,7 @@ class DataBackupRepository(
                 if (!merge) {
                     db.episodeDao().deleteAll()
                     db.mediaDao().deleteAll()
-                    db.libraryDao().deleteAll()
+                    db.libraryDao().deleteEverywhere()
                     db.watchHistoryDao().deleteAll()
                     db.genreDao().deleteAll()
                     db.repoDao().deleteAll()
@@ -217,7 +217,7 @@ class DataBackupRepository(
                 } else {
                     val plan = CrossSourceBackupMerger.plan(
                         existingMedia = db.mediaDao().all(),
-                        existingLibrary = db.libraryDao().all(),
+                        existingLibrary = db.libraryDao().allEverywhere(),
                         existingHistory = db.watchHistoryDao().all(),
                         existingLinks = db.trackerDao().allLinks(),
                         incomingMedia = bundle.media,
@@ -467,6 +467,9 @@ class DataBackupRepository(
         put("customGenresJson", e.customGenresJson)
         put("sortOverride", e.sortOverride)
         put("status", e.status)
+        // §profils : conserver le propriétaire, sinon une restauration verserait
+        // la bibliothèque de tous les profils dans le profil par défaut.
+        put("profileId", e.profileId)
     }
 
     private fun jsonToLibrary(o: JSONObject): LibraryEntity? {
@@ -479,6 +482,8 @@ class DataBackupRepository(
             customGenresJson = o.optNullableString("customGenresJson"),
             sortOverride = o.optNullableString("sortOverride"),
             status = o.optString("status", "NONE"),
+            // Sauvegarde antérieure aux profils : tout revient au profil par défaut.
+            profileId = o.optString("profileId").takeIf { it.isNotBlank() } ?: "default",
         )
     }
 

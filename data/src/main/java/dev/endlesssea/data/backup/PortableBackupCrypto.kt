@@ -178,10 +178,13 @@ object CrossSourceBackupMerger {
             if (mappedMediaId == ep.mediaId) ep else ep.copy(mediaId = mappedMediaId)
         }
 
-        val libByMedia = existingLibrary.associateBy { it.mediaId }
+        // §profils : la clé de fusion est (profil, média). Indexée sur le seul
+        // mediaId, la fusion écraserait l'entrée d'un profil avec celle d'un autre
+        // dès que deux profils ont le même titre en bibliothèque.
+        val libByMedia = existingLibrary.associateBy { it.profileId to it.mediaId }
         val mergedLibrary = incomingLibrary.map { inc ->
             val targetMediaId = mediaIdMap[inc.mediaId] ?: inc.mediaId
-            val cur = libByMedia[targetMediaId]
+            val cur = libByMedia[inc.profileId to targetMediaId]
             if (cur == null) {
                 inc.copy(mediaId = targetMediaId)
             } else {

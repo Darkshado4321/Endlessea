@@ -14,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -89,6 +90,7 @@ data class HomeUiState(
  * Contenu réel = catalogues des extensions activées (getMainPage) +
  * sections locales (reprise, favoris, cache récent).
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val mediaDao: MediaDao,
@@ -249,10 +251,13 @@ class HomeViewModel @Inject constructor(
             }
         }
         safeLaunch {
-            libraryDao.observeFavorites().collect { favs ->
-                val items = favs.mapNotNull { f -> mediaDao.byId(f.mediaId)?.toUi() }
-                _uiState.value = _uiState.value.copy(favorites = items)
-            }
+            // §profils : les favoris affichés suivent le profil actif.
+            prefs.activeProfileId
+                .flatMapLatest { profileId -> libraryDao.observeFavorites(profileId) }
+                .collect { favs ->
+                    val items = favs.mapNotNull { f -> mediaDao.byId(f.mediaId)?.toUi() }
+                    _uiState.value = _uiState.value.copy(favorites = items)
+                }
         }
     }
 
@@ -579,7 +584,13 @@ class HomeViewModel @Inject constructor(
                 rating = item.rating,
             )))
         }
-        libraryDao.upsert(dev.endlesssea.data.db.LibraryEntity(mediaId = mediaId, category = "ANIME"))
+        libraryDao.upsert(
+            dev.endlesssea.data.db.LibraryEntity(
+                mediaId = mediaId,
+                category = "ANIME",
+                profileId = prefs.activeProfileId.value,
+            ),
+        )
         if (item != null) {
             val next = listOf(item) + _uiState.value.pinned.filterNot { it.id == item.id }
             _uiState.update { it.copy(pinned = next.take(12)) }

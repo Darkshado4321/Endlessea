@@ -51,9 +51,14 @@ data class EpisodeEntity(
     val data: String,                      // opaque provider payload
 )
 
-@Entity(tableName = "library")
+/** §profils — bibliothèque propre à chaque profil (clé primaire composite). */
+@Entity(
+    tableName = "library",
+    primaryKeys = ["profileId", "mediaId"],
+    indices = [Index("profileId")],
+)
 data class LibraryEntity(
-    @PrimaryKey val mediaId: String,       // FK media.id (kept soft to survive extension removal)
+    val mediaId: String,                   // FK media.id (kept soft to survive extension removal)
     val category: String,                  // LibraryCategory
     val favorite: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
@@ -61,6 +66,7 @@ data class LibraryEntity(
     val sortOverride: String? = null,
     /** Watchlist §29 : NONE / WISHLIST / WATCHING / COMPLETED / DROPPED. */
     val status: String = "NONE",
+    val profileId: String = ProfileEntity.DEFAULT_ID,
 )
 
 @Entity(tableName = "watch_history", indices = [Index("updatedAt")])

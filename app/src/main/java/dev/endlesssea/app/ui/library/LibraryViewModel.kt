@@ -257,9 +257,18 @@ class LibraryViewModel @Inject constructor(
 
     init {
         safeLaunch {
-            category.flatMapLatest { cat ->
-                when (cat) { "ALL" -> libraryDao.observeAll(); "FAV" -> libraryDao.observeFavorites(); else -> libraryDao.observeByCategory(cat) }
-            }.combine(mediaDao.observeLibraryMedia()) { entries, media -> entries to media.associateBy { it.id } }
+            // §profils : la grille se recharge aussi bien au changement d'onglet
+            // qu'au changement de profil.
+            category.combine(prefs.activeProfileId) { cat, profileId -> cat to profileId }
+                .flatMapLatest { (cat, profileId) ->
+                    when (cat) {
+                        "ALL" -> libraryDao.observeAll(profileId)
+                        "FAV" -> libraryDao.observeFavorites(profileId)
+                        else -> libraryDao.observeByCategory(profileId, cat)
+                    }.combine(mediaDao.observeLibraryMedia(profileId)) { entries, media ->
+                        entries to media.associateBy { it.id }
+                    }
+                }
                 .collect { (entries, mediaById) ->
                 rawStatuses = entries.associate { it.mediaId to it.status }
                 val allMedia = (mediaById.values + runCatching { mediaDao.recent(200).first() }.getOrDefault(emptyList()))
@@ -1113,7 +1122,7 @@ class LibraryViewModel @Inject constructor(
      */
     fun removeFromLibrary(mediaId: String) {
         safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
-            libraryDao.remove(mediaId)
+            libraryDao.remove(prefs.activeProfileId.value, mediaId)
             rawItems = rawItems.filterNot { it.id == mediaId }
             applyFilter()
         }

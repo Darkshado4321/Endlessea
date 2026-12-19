@@ -708,9 +708,10 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun refreshLibraryFlags() = safeLaunch {
-        val inLib = libraryDao.contains(mediaId)
-        val fav = libraryDao.observeFavorites().first().any { it.mediaId == mediaId }
-        val status = if (inLib) libraryDao.byMediaId(mediaId)?.status ?: "NONE" else "NONE"
+        val profileId = prefs.activeProfileId.value
+        val inLib = libraryDao.contains(profileId, mediaId)
+        val fav = libraryDao.observeFavorites(profileId).first().any { it.mediaId == mediaId }
+        val status = if (inLib) libraryDao.byMediaId(profileId, mediaId)?.status ?: "NONE" else "NONE"
         _uiState.value = _uiState.value.copy(inLibrary = inLib, favorite = fav, libraryStatus = status)
     }
 
@@ -719,11 +720,15 @@ class DetailsViewModel @Inject constructor(
         if (status !in WATCH_STATUSES) return@safeLaunch
         if (!_uiState.value.inLibrary) {
             libraryDao.upsert(
-                LibraryEntity(mediaId = mediaId, category = _uiState.value.details?.type?.name ?: "ANIME"),
+                LibraryEntity(
+                    mediaId = mediaId,
+                    category = _uiState.value.details?.type?.name ?: "ANIME",
+                    profileId = prefs.activeProfileId.value,
+                ),
             )
             _uiState.value = _uiState.value.copy(inLibrary = true)
         }
-        libraryDao.setStatus(mediaId, status)
+        libraryDao.setStatus(prefs.activeProfileId.value, mediaId, status)
         _uiState.value = _uiState.value.copy(libraryStatus = status)
     }
 
@@ -791,7 +796,9 @@ class DetailsViewModel @Inject constructor(
             if (!want && has) prefs.setCategoryItems(name, items - mediaId)
         }
         if (!_uiState.value.inLibrary) {
-            libraryDao.upsert(LibraryEntity(mediaId = mediaId, category = fallbackCategory))
+            libraryDao.upsert(
+                LibraryEntity(mediaId = mediaId, category = fallbackCategory, profileId = prefs.activeProfileId.value),
+            )
         }
         _uiState.value = _uiState.value.copy(
             inLibrary = true,
@@ -805,9 +812,11 @@ class DetailsViewModel @Inject constructor(
 
     fun toggleLibrary(category: String) = safeLaunch {
         if (_uiState.value.inLibrary) {
-            libraryDao.remove(mediaId)
+            libraryDao.remove(prefs.activeProfileId.value, mediaId)
         } else {
-            libraryDao.upsert(LibraryEntity(mediaId = mediaId, category = category))
+            libraryDao.upsert(
+                LibraryEntity(mediaId = mediaId, category = category, profileId = prefs.activeProfileId.value),
+            )
         }
         _uiState.value = _uiState.value.copy(
             inLibrary = !_uiState.value.inLibrary, favorite = if (_uiState.value.inLibrary) false else _uiState.value.favorite,
@@ -1419,6 +1428,7 @@ class DetailsViewModel @Inject constructor(
                 mediaId = mediaId,
                 category = _uiState.value.details?.type?.name ?: "ANIME",
                 favorite = fav,
+                profileId = prefs.activeProfileId.value,
             ),
         )
         _uiState.value = _uiState.value.copy(

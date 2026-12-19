@@ -47,6 +47,7 @@ internal data class AniListLibraryState(
 internal class AniListLibraryViewModel @Inject constructor(
     private val repository: TrackerRepository,
     private val mediaDao: MediaDao,
+    private val prefs: dev.endlesssea.app.di.AppPrefs,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -92,7 +93,7 @@ internal class AniListLibraryViewModel @Inject constructor(
             }
         }
         safeLaunch {
-            mediaDao.observeLibraryMedia().collect { list ->
+            mediaDao.observeLibraryMedia(prefs.activeProfileId.value).collect { list ->
                 _state.value = _state.value.copy(
                     targets = list.map { SearchItemUi(it.id, it.customTitle ?: it.title, it.customCoverUri ?: it.posterUrl) },
                 )

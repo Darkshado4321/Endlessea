@@ -94,7 +94,7 @@ class DataV2EncryptionAndMergeTest {
         assertThat(preview.extensionSettingsCount).isEqualTo(1)
 
         var restoredExtSettings: Map<String, Map<String, String>> = emptyMap()
-        db.libraryDao().deleteAll()
+        db.libraryDao().deleteEverywhere()
         backupRepo.restore(
             rawInput = encrypted,
             merge = false,
@@ -102,7 +102,7 @@ class DataV2EncryptionAndMergeTest {
             onRestoreExtensionSettings = { map, _ -> restoredExtSettings = map },
         ).getOrThrow()
 
-        assertThat(db.libraryDao().contains("ext.fr:dandadan")).isTrue()
+        assertThat(db.libraryDao().contains("default", "ext.fr:dandadan")).isTrue()
         assertThat(restoredExtSettings["ext.fr"]?.get("mirror")).isEqualTo("cdn2")
     }
 
@@ -130,7 +130,7 @@ class DataV2EncryptionAndMergeTest {
 
         val plan = CrossSourceBackupMerger.plan(
             existingMedia = db.mediaDao().all(),
-            existingLibrary = db.libraryDao().all(),
+            existingLibrary = db.libraryDao().allEverywhere(),
             existingHistory = emptyList(),
             existingLinks = db.trackerDao().allLinks(),
             incomingMedia = listOf(
