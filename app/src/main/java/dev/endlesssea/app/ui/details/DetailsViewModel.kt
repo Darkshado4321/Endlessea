@@ -181,6 +181,23 @@ class DetailsViewModel @Inject constructor(
     private val _titleExtras = MutableStateFlow(dev.endlesssea.app.tracking.TitleExtras())
     val titleExtras: StateFlow<dev.endlesssea.app.tracking.TitleExtras> = _titleExtras
 
+    /** §presentations-modulaires : presentation choisie pour la fiche. */
+    val detailsSkin: kotlinx.coroutines.flow.StateFlow<String> = prefs.sectionSkins
+        .map { chosen ->
+            dev.endlesssea.app.ui.skins.SectionSkins
+                .section(dev.endlesssea.app.ui.skins.SectionSkins.SECTION_DETAILS)
+                ?.normalize(chosen[dev.endlesssea.app.ui.skins.SectionSkins.SECTION_DETAILS])
+                ?: "ambiance"
+        }
+        .stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.Eagerly,
+            dev.endlesssea.app.ui.skins.SectionSkins
+                .section(dev.endlesssea.app.ui.skins.SectionSkins.SECTION_DETAILS)
+                ?.normalize(prefs.sectionSkins.value[dev.endlesssea.app.ui.skins.SectionSkins.SECTION_DETAILS])
+                ?: "ambiance",
+        )
+
     /** Paquet d'extension associé (préfixe avant le premier « : »). */
     private val extensionId = mediaId.substringBefore(":")
     fun extensionPackage(): String = extensionId

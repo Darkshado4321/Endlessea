@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -93,7 +94,17 @@ import kotlinx.coroutines.withContext
 internal fun DetailsHeroBackdrop(
     details: MediaDetails?,
     posterGlow: Color,
+    /**
+     * §presentations-modulaires : « ambiance » (defaut) noie toute la page
+     * dans la banniere floutee ; « banniere » la montre nette en haut, a
+     * hauteur fixe, puis la fond vers le fond de page.
+     */
+    skin: String = "ambiance",
 ) {
+    if (skin == "banniere") {
+        DetailsSharpBannerBackdrop(details = details)
+        return
+    }
     // §fiche-ignore-le-theme — le fond de la fiche etait peint avec des couleurs
     // ecrites en dur (0xFF0A1720, degrade 0x..0B1821) : ni le noir pur AMOLED ni
     // la palette choisie ne s'y appliquaient. Tout derive desormais du theme.
@@ -693,4 +704,49 @@ internal fun downloadPoster(context: Context, title: String, url: String) {
 
 internal fun openExternal(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
+
+
+/**
+ * En-tete « Banniere nette », transpose de l'ecran de detail de Zangetsu
+ * (`lib/features/detail/detail_screen.dart`).
+ *
+ * Metriques relevees dans la source : la banniere occupe `largeur x 1.25`,
+ * bornee entre 380 et 560 dp (`_heroFor`), et son bas est fondu vers le fond
+ * de page (`_HeroFade`) pour que le texte qui suit reste lisible sans voile
+ * sur toute la hauteur.
+ *
+ * Difference assumee avec « ambiance » : ici l'image n'est ni floutee ni
+ * assombrie sur toute la page. On voit la banniere telle quelle, et le reste
+ * de la fiche se lit sur le fond du theme.
+ */
+@Composable
+private fun DetailsSharpBannerBackdrop(details: MediaDetails?) {
+    val base = MaterialTheme.colorScheme.background
+    BoxWithConstraints(Modifier.fillMaxSize().background(base)) {
+        val heroHeight = (maxWidth * 1.25f).coerceIn(380.dp, 560.dp)
+        (details?.bannerUrl ?: details?.posterUrl)?.let { img ->
+            Box(Modifier.fillMaxWidth().height(heroHeight)) {
+                SafeAsyncImage(
+                    url = img,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                // Fondu du bas de la banniere vers le fond : sans lui, la
+                // coupure nette entre l'image et la page se voit beaucoup.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight * 0.45f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, base.copy(alpha = 0.86f), base),
+                            ),
+                        ),
+                )
+            }
+        }
+    }
 }

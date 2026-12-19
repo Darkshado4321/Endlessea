@@ -19,6 +19,7 @@ object SectionSkins {
 
     /** Identifiants de section, stables : ils servent de clé de préférence. */
     const val SECTION_LIBRARY = "library"
+    const val SECTION_DETAILS = "details"
 
     /**
      * Une présentation possible pour une section.
@@ -67,6 +68,27 @@ object SectionSkins {
                     description = "Une rangée d'onglets par catégorie, catégories " +
                         "personnelles au même niveau que les natives.",
                     inspiration = "Aniyomi / CloudStream",
+                ),
+            ),
+        ),
+        Section(
+            id = SECTION_DETAILS,
+            title = "Page de détails",
+            description = "En-tête de la fiche : affiche, bannière et titre",
+            skins = listOf(
+                Skin(
+                    id = "ambiance",
+                    title = "Ambiance",
+                    description = "Bannière floutée sur toute la page, halos colorés " +
+                        "tirés de l'affiche. La fiche baigne dans les couleurs du titre.",
+                    inspiration = "Endless Sea",
+                ),
+                Skin(
+                    id = "banniere",
+                    title = "Bannière nette",
+                    description = "Bannière nette en haut, à hauteur fixe, fondue " +
+                        "vers le fond de page. Le reste de la fiche reste lisible.",
+                    inspiration = "Zangetsu",
                 ),
             ),
         ),

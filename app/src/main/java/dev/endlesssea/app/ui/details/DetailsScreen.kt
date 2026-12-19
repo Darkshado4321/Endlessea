@@ -223,7 +223,8 @@ fun DetailsScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPaneTablet = maxWidth >= 840.dp
-        DetailsHeroBackdrop(details = state.details, posterGlow = posterGlow)
+        val detailsSkin by viewModel.detailsSkin.collectAsState()
+        DetailsHeroBackdrop(details = state.details, posterGlow = posterGlow, skin = detailsSkin)
 
         PullToRefreshBox(
             isRefreshing = refreshing,
