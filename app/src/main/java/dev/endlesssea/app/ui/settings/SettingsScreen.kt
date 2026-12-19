@@ -135,7 +135,19 @@ fun SettingsScreen(
 
     BackHandler(enabled = openCategoryFull != null) { openCategoryFull = null }
 
-    fun navigateToTarget(doorId: String, subPart: String) {
+    // §surlignage-recherche : tag de la ligne a faire clignoter en arrivant
+    // sur la page. On l'eteint au bout de 3 s pour que le fond ne reste pas
+    // colore si l'utilisateur reste sur la page.
+    var highlightTag by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlightTag) {
+        if (highlightTag != null) {
+            kotlinx.coroutines.delay(3_000)
+            highlightTag = null
+        }
+    }
+
+    fun navigateToTarget(doorId: String, subPart: String, rowTag: String? = null) {
+        highlightTag = rowTag
         when (doorId) {
             "trackers" -> onOpenTrackers()
             else -> {
@@ -152,6 +164,7 @@ fun SettingsScreen(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsHighlight provides highlightTag) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().motionReveal(openCategoryFull),
@@ -280,7 +293,7 @@ fun SettingsScreen(
                                     // le reglage, pas seulement son nom.
                                     subtitle = SettingsCatalog.breadcrumb(hit.doorId),
                                     tag = "settings_search_hit_${hit.id}",
-                                    onClick = { navigateToTarget(hit.doorId, hit.subPart) },
+                                    onClick = { navigateToTarget(hit.doorId, hit.subPart, hit.rowTag) },
                                 )
                             }
                         }
@@ -491,6 +504,7 @@ fun SettingsScreen(
         }
 
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+    }
     }
 
     SettingsDialogsOverlay(

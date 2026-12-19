@@ -1,5 +1,9 @@
 package dev.endlesssea.app.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.repeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -230,6 +234,39 @@ internal fun SettingsCategoryDoor(
     }
 }
 
+/**
+ * Tag de la ligne a mettre en evidence apres un saut depuis la recherche.
+ *
+ * §surlignage-recherche : un resultat de recherche ouvrait la bonne page,
+ * puis abandonnait l'utilisateur devant une liste longue, a lui de retrouver
+ * la ligne a l'oeil. Cloudstream fait clignoter brievement la ligne visee ;
+ * on reprend ce principe. Le tag transite par un CompositionLocal plutot que
+ * par un parametre, pour que les neuf sections en profitent sans toucher a
+ * aucune d'elles : seules les deux lignes partagees ci-dessous le lisent.
+ */
+internal val LocalSettingsHighlight = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/**
+ * Fond clignotant d'une ligne visee : cinq battements de 200 ms vers
+ * onBackground a 12 %, puis retour au transparent.
+ */
+@Composable
+private fun highlightBackground(tag: String?): Color {
+    val wanted = LocalSettingsHighlight.current
+    val isTarget = tag != null && tag == wanted
+    val lit = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+    val color by animateColorAsState(
+        targetValue = if (isTarget) lit else Color.Transparent,
+        animationSpec = if (isTarget) {
+            repeatable(5, tween(200), RepeatMode.Reverse)
+        } else {
+            tween(200)
+        },
+        label = "settingsHighlight",
+    )
+    return color
+}
+
 @Composable
 internal fun SettingsActionRow(
     title: String,
@@ -237,10 +274,12 @@ internal fun SettingsActionRow(
     tag: String? = null,
     onClick: () -> Unit,
 ) {
+    val highlight = highlightBackground(tag)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .background(highlight)
             .motionClickable(onClick = onClick)
             .sizeIn(minHeight = 56.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -280,10 +319,12 @@ internal fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val alpha = if (enabled) 1f else 0.48f
+    val highlight = highlightBackground(tag)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .background(highlight)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .sizeIn(minHeight = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
