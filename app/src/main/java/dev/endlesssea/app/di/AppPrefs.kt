@@ -1508,6 +1508,19 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val longPressAction: StateFlow<String> = _longPressAction
     fun setLongPressAction(v: String) { p.edit().putString("gesture_longpress", v).apply(); _longPressAction.value = v }
 
+    /**
+     * §profils : identifiant du profil actif. Clé **globale à l'appareil** — elle
+     * doit rester hors de toute préférence cloisonnée, sinon on ne saurait plus
+     * quel profil ouvrir au démarrage.
+     */
+    private val _activeProfileId = MutableStateFlow(p.getString("active_profile_id", "default") ?: "default")
+    val activeProfileId: StateFlow<String> = _activeProfileId
+    fun setActiveProfileId(v: String) {
+        val safe = v.ifBlank { "default" }
+        p.edit().putString("active_profile_id", safe).apply()
+        _activeProfileId.value = safe
+    }
+
     /** §suivi : marquer automatiquement l'épisode suivant comme vu sur les services. */
     private val _autoMarkWatched = MutableStateFlow(p.getBoolean("tracker_auto_mark", true))
     val autoMarkWatched: StateFlow<Boolean> = _autoMarkWatched
