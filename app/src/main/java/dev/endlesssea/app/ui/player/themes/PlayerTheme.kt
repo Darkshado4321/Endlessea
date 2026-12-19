@@ -161,7 +161,12 @@ interface PlayerTheme {
 
 /** Seul habillage maintenu : les anciens identifiants sont migrés vers Essentiel. */
 object ThemeProvider {
-    val all: Map<String, PlayerTheme> = linkedMapOf("cinema" to CinemaTheme)
+    val all: Map<String, PlayerTheme> = linkedMapOf(
+        CinemaTheme.id to CinemaTheme,
+        EssentialTheme.id to EssentialTheme,
+    )
     fun of(id: String?): PlayerTheme = all[id] ?: CinemaTheme
-    fun migrate(old: String?): String = old?.takeIf { it == "cinema" } ?: "cinema"
+
+    /** Un identifiant devenu inconnu retombe sur Cinema plutot que sur rien. */
+    fun migrate(old: String?): String = all[old]?.id ?: CinemaTheme.id
 }

@@ -1018,7 +1018,10 @@ fun PlayerScreen(
         val thumbSize by viewModel.seekThumb.collectAsState()
         val bufferThick by viewModel.seekBuffer.collectAsState()
         val hideThumb by viewModel.seekHideThumb.collectAsState()
-        val activeTheme = ThemeProvider.of(null)
+        // §habillages-lecteur : on lisait `of(null)`, donc le choix persiste
+        // dans les preferences n'etait jamais applique.
+        val playerThemeId by viewModel.playerTheme.collectAsState()
+        val activeTheme = ThemeProvider.of(playerThemeId)
 
         val sleepBadgeText = when {
             sleepTimerState.stopAtEndOfItem -> "Fin ép."

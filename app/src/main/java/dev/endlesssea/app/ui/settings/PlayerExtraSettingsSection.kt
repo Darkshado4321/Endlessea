@@ -248,6 +248,38 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         }
     }
 
+    // §habillages-lecteur : le choix d'habillage etait persiste mais jamais
+    // relu par le lecteur, et un seul habillage existait. Les deux sont
+    // desormais reels, donc le reglage a un effet visible.
+    SettingsSectionTitle("Habillage des commandes")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val playerTheme by viewModel.playerTheme.collectAsState()
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                dev.endlesssea.app.ui.player.themes.ThemeProvider.all.values.forEach { theme ->
+                    FilterChip(
+                        selected = playerTheme == theme.id,
+                        onClick = { viewModel.setPlayerTheme(theme.id) },
+                        modifier = Modifier.testTag("player_theme_${theme.id}"),
+                        label = { Text(t(theme.label), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+            Text(
+                t(
+                    when (playerTheme) {
+                        "essentiel" -> "Commandes réduites à l'essentiel, voile léger, barre fine. " +
+                            "Les fonctions avancées restent dans les feuilles de réglages."
+                        else -> "Habillage complet : rangée d'outils, pastilles d'information et " +
+                            "surfaces vitrées."
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
     SettingsSectionTitle("Sous-titres : ASS & fournisseurs")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1181,6 +1181,8 @@ class PlayerViewModel @Inject constructor(
     fun movePlayerTool(id: String, delta: Int) {
         prefs.setPlayerToolOrder(dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(prefs.playerToolOrder.value, id, delta))
     }
+    /** §habillages-lecteur : habillage choisi pour les commandes. */
+    val playerTheme: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.playerTheme
     val progressThickness: kotlinx.coroutines.flow.StateFlow<Int> get() = prefs.progressThickness
     val progressRounded: kotlinx.coroutines.flow.StateFlow<Boolean> get() = prefs.progressRounded
     val playerFramingMode: kotlinx.coroutines.flow.StateFlow<Int> get() = prefs.playerFramingMode
