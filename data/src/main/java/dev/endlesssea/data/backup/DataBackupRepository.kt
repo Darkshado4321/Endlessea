@@ -71,7 +71,7 @@ class DataBackupRepository(
         val repos = if (options.includeRepos) db.repoDao().all() else emptyList()
         val extensions = if (options.includeExtensions) db.extensionDao().all() else emptyList()
         val trackerLinks = db.trackerDao().allLinks()
-        val searchHistory = db.searchHistoryDao().all()
+        val searchHistory = db.searchHistoryDao().allEverywhere()
         val skipButtons = if (options.includeSkipButtons) db.skipDao().allButtons() else emptyList()
 
         val root = JSONObject().apply {
@@ -200,7 +200,7 @@ class DataBackupRepository(
                     db.repoDao().deleteAll()
                     db.extensionDao().deleteAll()
                     db.trackerDao().deleteAllLinks()
-                    db.searchHistoryDao().clearAll()
+                    db.searchHistoryDao().clearEverywhere()
                     db.skipDao().deleteAllButtons()
 
                     if (bundle.media.isNotEmpty()) {
@@ -632,11 +632,19 @@ class DataBackupRepository(
     private fun searchToJson(e: SearchHistoryEntity) = JSONObject().apply {
         put("query", e.query)
         put("timestamp", e.timestamp)
+        // §profils : sans cette clé, une restauration reverserait l'historique de
+        // tous les profils dans le profil par défaut.
+        put("profileId", e.profileId)
     }
 
     private fun jsonToSearchHistory(o: JSONObject): SearchHistoryEntity? {
         val q = o.optString("query").takeIf { it.isNotBlank() } ?: return null
-        return SearchHistoryEntity(query = q, timestamp = o.optLong("timestamp", System.currentTimeMillis()))
+        return SearchHistoryEntity(
+            query = q,
+            timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+            // Sauvegarde antérieure aux profils : tout appartient au profil par défaut.
+            profileId = o.optString("profileId").takeIf { it.isNotBlank() } ?: "default",
+        )
     }
 
     private fun skipButtonToJson(e: SkipButtonEntity) = JSONObject().apply {

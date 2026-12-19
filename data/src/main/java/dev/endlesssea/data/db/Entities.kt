@@ -165,8 +165,18 @@ data class ExtensionEntity(
     val lastError: String? = null,         // journal des erreurs (spec §17)
 )
 
-@Entity(tableName = "search_history", indices = [Index("timestamp")])
+/**
+ * §profils — première table cloisonnée. La clé primaire devient composite :
+ * sans `profileId` dans la clé, deux profils ne pourraient pas avoir cherché
+ * le même terme.
+ */
+@Entity(
+    tableName = "search_history",
+    primaryKeys = ["profileId", "query"],
+    indices = [Index("timestamp"), Index("profileId")],
+)
 data class SearchHistoryEntity(
-    @PrimaryKey val query: String,
+    val query: String,
     val timestamp: Long = System.currentTimeMillis(),
+    val profileId: String = ProfileEntity.DEFAULT_ID,
 )

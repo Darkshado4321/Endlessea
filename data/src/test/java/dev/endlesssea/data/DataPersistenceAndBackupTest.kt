@@ -245,7 +245,7 @@ class DataPersistenceAndBackupTest {
         db.repoDao().deleteAll()
         db.extensionDao().deleteAll()
         db.trackerDao().deleteAllLinks()
-        db.searchHistoryDao().clearAll()
+        db.searchHistoryDao().clearEverywhere()
         db.skipDao().deleteAllButtons()
 
         var restoredPrefs: Map<String, Any?> = emptyMap()
@@ -369,9 +369,20 @@ class DataPersistenceAndBackupTest {
 
         db.searchHistoryDao().upsert(SearchHistoryEntity("naruto", 10L))
         db.searchHistoryDao().upsert(SearchHistoryEntity("bleach", 20L))
-        assertThat(db.searchHistoryDao().observeRecent(10).first().map { it.query }).containsExactly("bleach", "naruto").inOrder()
-        db.searchHistoryDao().deleteQuery("naruto")
-        assertThat(db.searchHistoryDao().all().map { it.query }).containsExactly("bleach")
+        assertThat(db.searchHistoryDao().observeRecent("default", 10).first().map { it.query })
+            .containsExactly("bleach", "naruto").inOrder()
+        db.searchHistoryDao().deleteQuery("default", "naruto")
+        assertThat(db.searchHistoryDao().all("default").map { it.query }).containsExactly("bleach")
+
+        // §profils : un autre profil ne voit pas — et n'efface pas — l'historique du premier.
+        db.searchHistoryDao().upsert(SearchHistoryEntity("bleach", 30L, profileId = "enfants"))
+        db.searchHistoryDao().upsert(SearchHistoryEntity("pokemon", 31L, profileId = "enfants"))
+        assertThat(db.searchHistoryDao().all("default").map { it.query }).containsExactly("bleach")
+        assertThat(db.searchHistoryDao().all("enfants").map { it.query })
+            .containsExactly("pokemon", "bleach").inOrder()
+        db.searchHistoryDao().clearAll("enfants")
+        assertThat(db.searchHistoryDao().all("enfants")).isEmpty()
+        assertThat(db.searchHistoryDao().all("default").map { it.query }).containsExactly("bleach")
     }
 
     @Test
@@ -449,6 +460,6 @@ class DataPersistenceAndBackupTest {
             "https://repo.new/index.json",
         )
         assertThat(db.mediaDao().observeLibraryMedia().first().map { it.id }).containsExactly(keepId)
-        assertThat(db.searchHistoryDao().all().map { it.query }).containsExactly("frieren")
+        assertThat(db.searchHistoryDao().allEverywhere().map { it.query }).containsExactly("frieren")
     }
 }

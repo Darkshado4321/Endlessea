@@ -156,10 +156,34 @@ object AppModule {
         }
     }
 
+    /**
+     * v11 → v12 : `search_history` rattaché à un profil.
+     *
+     * SQLite ne sait pas modifier une clé primaire : la table est recréée et son
+     * contenu recopié au profil par défaut, donc **aucune recherche n'est perdue**.
+     */
+    private val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `search_history_new` (" +
+                    "`query` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `profileId` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`profileId`, `query`))",
+            )
+            db.execSQL(
+                "INSERT OR REPLACE INTO `search_history_new` (`query`, `timestamp`, `profileId`) " +
+                    "SELECT `query`, `timestamp`, 'default' FROM `search_history`",
+            )
+            db.execSQL("DROP TABLE `search_history`")
+            db.execSQL("ALTER TABLE `search_history_new` RENAME TO `search_history`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_timestamp` ON `search_history` (`timestamp`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_history_profileId` ON `search_history` (`profileId`)")
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()

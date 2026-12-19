@@ -275,11 +275,20 @@ interface ExtensionDao {
 
 @Dao
 interface SearchHistoryDao {
-    @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 25): Flow<List<SearchHistoryEntity>>
+    /**
+     * §profils — toutes les lectures et suppressions « utilisateur » sont
+     * filtrées par profil. Les méthodes sans filtre existent uniquement pour la
+     * sauvegarde / restauration, qui porte sur l'appareil entier : leur nom le
+     * dit (`...Everywhere`) pour qu'un appel depuis un écran saute aux yeux.
+     */
+    @Query("SELECT * FROM search_history WHERE profileId = :profileId ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecent(profileId: String, limit: Int = 25): Flow<List<SearchHistoryEntity>>
+
+    @Query("SELECT * FROM search_history WHERE profileId = :profileId ORDER BY timestamp DESC")
+    suspend fun all(profileId: String): List<SearchHistoryEntity>
 
     @Query("SELECT * FROM search_history ORDER BY timestamp DESC")
-    suspend fun all(): List<SearchHistoryEntity>
+    suspend fun allEverywhere(): List<SearchHistoryEntity>
 
     @Upsert
     suspend fun upsert(entry: SearchHistoryEntity)
@@ -287,9 +296,12 @@ interface SearchHistoryDao {
     @Upsert
     suspend fun upsertAll(entries: List<SearchHistoryEntity>)
 
-    @Query("DELETE FROM search_history WHERE query = :query")
-    suspend fun deleteQuery(query: String)
+    @Query("DELETE FROM search_history WHERE profileId = :profileId AND query = :query")
+    suspend fun deleteQuery(profileId: String, query: String)
+
+    @Query("DELETE FROM search_history WHERE profileId = :profileId")
+    suspend fun clearAll(profileId: String)
 
     @Query("DELETE FROM search_history")
-    suspend fun clearAll()
+    suspend fun clearEverywhere()
 }

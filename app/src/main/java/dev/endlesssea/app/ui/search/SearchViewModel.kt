@@ -60,7 +60,9 @@ class SearchViewModel @Inject constructor(
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
 ) : ViewModel() {
 
-    val searchHistory: StateFlow<List<String>> = searchHistoryDao.observeRecent(25)
+    // §profils : l'historique suit le profil actif et se recharge à la bascule.
+    val searchHistory: StateFlow<List<String>> = prefs.activeProfileId
+        .flatMapLatest { profileId -> searchHistoryDao.observeRecent(profileId, 25) }
         .map { rows -> rows.map { it.query } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -183,7 +185,13 @@ class SearchViewModel @Inject constructor(
         val clean = query.trim()
         if (clean.length < 2) return
         safeLaunch {
-            searchHistoryDao.upsert(SearchHistoryEntity(query = clean, timestamp = System.currentTimeMillis()))
+            searchHistoryDao.upsert(
+                SearchHistoryEntity(
+                    query = clean,
+                    timestamp = System.currentTimeMillis(),
+                    profileId = prefs.activeProfileId.value,
+                ),
+            )
         }
         if (query != _uiState.value.query) {
             onQueryChange(clean)
@@ -191,11 +199,11 @@ class SearchViewModel @Inject constructor(
     }
 
     fun removeHistoryQuery(query: String) {
-        safeLaunch { searchHistoryDao.deleteQuery(query) }
+        safeLaunch { searchHistoryDao.deleteQuery(prefs.activeProfileId.value, query) }
     }
 
     fun clearSearchHistory() {
-        safeLaunch { searchHistoryDao.clearAll() }
+        safeLaunch { searchHistoryDao.clearAll(prefs.activeProfileId.value) }
     }
 
     /** Active/désactive un type de média (ANIME/MOVIE/SERIES) et relance la recherche. */
@@ -263,7 +271,15 @@ class SearchViewModel @Inject constructor(
     ): Pair<List<SearchItemUi>, Map<String, String>> = coroutineScope {
         val trimmed = query.trim()
         if (trimmed.length >= 2) {
-            launch { searchHistoryDao.upsert(SearchHistoryEntity(query = trimmed, timestamp = System.currentTimeMillis())) }
+            launch {
+                searchHistoryDao.upsert(
+                    SearchHistoryEntity(
+                        query = trimmed,
+                        timestamp = System.currentTimeMillis(),
+                        profileId = prefs.activeProfileId.value,
+                    ),
+                )
+            }
         }
         val results = mutableListOf<Triple<dev.endlesssea.extensions.api.model.SearchItem, String, String>>()
         val errors = mutableMapOf<String, String>()
