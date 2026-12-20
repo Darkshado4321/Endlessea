@@ -76,6 +76,7 @@ fun HomeScreen(
     var providerSheetOpen by remember { mutableStateOf(false) }
     val carouselStyle by UiTuning.carouselStyle.collectAsState()
     val healthReports by viewModel.healthReports.collectAsState()
+    val sectionPrefs by viewModel.sectionPrefs.collectAsState()
     val sectionMenu = LocalSectionMenu.current
 
     val providerRequest by HomeUiBus.providerSheetRequest.collectAsState()
@@ -177,11 +178,14 @@ fun HomeScreen(
             // l'ecran dedie, qui sera enrichi (oeuvres similaires, meme studio,
             // personnages et doubleurs).
 
-            val visibleRows = when {
+            val builtRows = when {
                 state.sourceFilter == "LOCAL" -> state.localRows
                 state.sourceFilter == "ALL" -> state.remoteRows + state.localRows
                 else -> state.remoteRows.filter { it.sourcePkg == state.sourceFilter }
             }
+            // §accueil : l'ordre, le masquage et le renommage choisis par
+            // l'utilisateur s'appliquent ici, apres la construction des rangees.
+            val visibleRows = HomeSectionPrefs.apply(builtRows, sectionPrefs)
             visibleRows.forEach { row ->
                 item(key = "row-${row.sourcePkg}-${row.category}") {
                     MediaRow(
@@ -190,6 +194,7 @@ fun HomeScreen(
                         onMediaClick = onMediaClick,
                         iconUrl = row.iconUrl,
                         onSeeAll = if (row.sourcePkg == "LOCAL") null else { { onSeeAll(row.sourcePkg, row.category) } },
+                        onHide = { viewModel.hideSection(HomeSectionPrefs.keyOf(row)) },
                     )
                 }
             }

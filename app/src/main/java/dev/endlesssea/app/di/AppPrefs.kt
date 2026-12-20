@@ -1375,6 +1375,46 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _sectionSkins.value = _sectionSkins.value.toMutableMap().apply { put(sectionId, safe) }
     }
 
+    /**
+     * §accueil : preferences par rangee d'accueil (ordre, masquage, renommage).
+     *
+     * Serialisees en JSON sous une seule cle : le nombre de rangees depend des
+     * extensions installees, une cle par champ serait ingerable.
+     */
+    private val _homeSectionPrefs = MutableStateFlow(
+        dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null)),
+    )
+    val homeSectionPrefs: StateFlow<Map<String, dev.endlesssea.app.ui.home.HomeSectionPref>> = _homeSectionPrefs
+
+    fun setHomeSectionPrefs(value: Map<String, dev.endlesssea.app.ui.home.HomeSectionPref>) {
+        p.edit().putString("home_section_prefs", dev.endlesssea.app.ui.home.HomeSectionPrefs.toJson(value)).apply()
+        _homeSectionPrefs.value = value
+    }
+
+    /** Masque ou reaffiche une rangee d'accueil. */
+    fun setHomeSectionEnabled(key: String, enabled: Boolean) {
+        val current = _homeSectionPrefs.value
+        val pref = current[key] ?: dev.endlesssea.app.ui.home.HomeSectionPref(key = key)
+        setHomeSectionPrefs(current + (key to pref.copy(enabled = enabled)))
+    }
+
+    /** Renomme une rangee d'accueil ; une chaine vide retablit le titre d'origine. */
+    fun setHomeSectionTitle(key: String, title: String) {
+        val current = _homeSectionPrefs.value
+        val pref = current[key] ?: dev.endlesssea.app.ui.home.HomeSectionPref(key = key)
+        setHomeSectionPrefs(current + (key to pref.copy(customTitle = title.trim())))
+    }
+
+    /** Deplace une rangee d'accueil parmi les rangees visibles. */
+    fun moveHomeSection(visibleKeys: List<String>, key: String, targetIndex: Int) {
+        setHomeSectionPrefs(
+            dev.endlesssea.app.ui.home.HomeSectionPrefs.reorder(visibleKeys, _homeSectionPrefs.value, key, targetIndex),
+        )
+    }
+
+    /** Retablit l'accueil d'origine. */
+    fun resetHomeSectionPrefs() = setHomeSectionPrefs(emptyMap())
+
     /** Style des cartes d'historique : "regular" | "frosted" | "bootiful". */
     private val _historyCardStyle = MutableStateFlow(p.getString("history_card_style", "bootiful") ?: "bootiful")
     val historyCardStyle: StateFlow<String> = _historyCardStyle
@@ -1982,6 +2022,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _barMargin.value = p.getInt("bar_margin", 16)
         _floatingBar.value = p.getBoolean("floating_bar", true)
         _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
+        _homeSectionPrefs.value = dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null))
         _wifiOnly.value = p.getBoolean("wifi_only", true)
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)

@@ -35,7 +35,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -317,6 +319,11 @@ fun MediaRow(
     onMediaClick: (String) -> Unit,
     iconUrl: String? = null,
     onSeeAll: (() -> Unit)? = null,
+    /**
+     * §accueil : masquer cette rangee. `null` = rangee non masquable (local,
+     * apercu), ce qui evite d'offrir une action sans effet.
+     */
+    onHide: (() -> Unit)? = null,
 ) {
     Column {
         Row(
@@ -369,6 +376,28 @@ fun MediaRow(
             if (onSeeAll != null) {
                 TextButton(onClick = onSeeAll) {
                     Text(t("Tout voir"), color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            // §accueil : masquage de la rangee depuis l'accueil. Volontairement
+            // discret — une icone sans libelle — pour ne pas alourdir l'en-tete.
+            if (onHide != null) {
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = t("Options de la section"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(t("Masquer cette section")) },
+                            leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) },
+                            onClick = { menuOpen = false; onHide() },
+                        )
+                    }
                 }
             }
         }

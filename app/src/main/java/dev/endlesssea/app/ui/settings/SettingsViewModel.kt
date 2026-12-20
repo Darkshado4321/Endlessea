@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -709,6 +712,15 @@ class SettingsViewModel @Inject constructor(
         if (v == 720 || v == 1080) prefs.setVideoRender("texture")
     }
     val forYouPlace: StateFlow<String> = prefs.forYouPlace
+
+    /** §accueil : sections masquees, pour pouvoir les retablir. */
+    val hiddenHomeSections: StateFlow<List<dev.endlesssea.app.ui.home.HomeSectionPref>> =
+        prefs.homeSectionPrefs
+            .map { all -> all.values.filterNot { it.enabled }.sortedBy { it.key } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun showHomeSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = true)
+    fun resetHomeSections() = prefs.resetHomeSectionPrefs()
     fun setForYouPlace(v: String) = prefs.setForYouPlace(v)
 
     /** §thermique : garde-fou de chauffe. */

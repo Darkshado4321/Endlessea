@@ -185,6 +185,41 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[carouselStyle] ?: "Classique") { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            // §accueil : rattrapage des sections masquees depuis l'accueil.
+            // Sans cet ecran, masquer une section serait irreversible.
+            val hiddenSections by viewModel.hiddenHomeSections.collectAsState()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(dev.endlesssea.app.i18n.t("Sections de l'accueil"), style = MaterialTheme.typography.bodyLarge)
+                if (hiddenSections.isEmpty()) {
+                    Text(
+                        dev.endlesssea.app.i18n.t("Aucune section masquée."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    hiddenSections.forEach { pref ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                pref.customTitle.ifBlank { pref.key },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            androidx.compose.material3.TextButton(onClick = { viewModel.showHomeSection(pref.key) }) {
+                                Text(dev.endlesssea.app.i18n.t("Réafficher"), maxLines = 1)
+                            }
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = { viewModel.resetHomeSections() }) {
+                        Text(dev.endlesssea.app.i18n.t("Rétablir l'accueil d'origine"), maxLines = 1)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             val forYouPlace by viewModel.forYouPlace.collectAsState()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(dev.endlesssea.app.i18n.t("Pour vous"), style = MaterialTheme.typography.bodyLarge)

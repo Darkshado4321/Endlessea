@@ -105,6 +105,22 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     val healthReports = healthMonitor.reports
 
+    /** §accueil : preferences par rangee (ordre, masquage, renommage). */
+    val sectionPrefs = prefs.homeSectionPrefs
+
+    /** Masque une rangee depuis l'accueil lui-meme. */
+    fun hideSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = false)
+
+    /** Renomme une rangee ; une chaine vide retablit le titre d'origine. */
+    fun renameSection(key: String, title: String) = prefs.setHomeSectionTitle(key, title)
+
+    /** Deplace une rangee parmi les rangees actuellement visibles. */
+    fun moveSection(visibleKeys: List<String>, key: String, targetIndex: Int) =
+        prefs.moveHomeSection(visibleKeys, key, targetIndex)
+
+    /** Retablit l'accueil d'origine. */
+    fun resetSections() = prefs.resetHomeSectionPrefs()
+
     /**
      * §anti-plantage : une extension tierce qui lève une exception (ou un
      * AbstractMethodError sur un vieux .esx) remontait jusqu'au scope du
