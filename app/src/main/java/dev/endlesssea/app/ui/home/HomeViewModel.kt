@@ -103,7 +103,6 @@ class HomeViewModel @Inject constructor(
     healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
-    val forYouPlace = prefs.forYouPlace
     val healthReports = healthMonitor.reports
 
     /**

@@ -189,12 +189,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(dev.endlesssea.app.i18n.t("Pour vous"), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    dev.endlesssea.app.i18n.t("Afficher cette rangée sur l'accueil, dans la bibliothèque, ou les deux."),
+                    dev.endlesssea.app.i18n.t("Afficher cette rangée dans la bibliothèque."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("home" to "Accueil", "library" to "Bibliothèque", "both" to "Les deux").forEach { (id, label) ->
+                    listOf("library" to "Bibliothèque", "off" to "Masquer").forEach { (id, label) ->
                         androidx.compose.material3.FilterChip(
                             selected = forYouPlace == id,
                             onClick = { viewModel.setForYouPlace(id) },

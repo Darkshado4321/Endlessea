@@ -369,10 +369,15 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     fun setBarLift(v: Int) { val c = v.coerceIn(0, 64); p.edit().putInt("bar_lift", c).apply(); _barLift.value = c }
 
     /** Où afficher la rangée Pour vous : home, library, both. */
-    private val _forYouPlace = MutableStateFlow(p.getString("for_you_place", "home") ?: "home")
+    /**
+     * §accueil : « Pour vous » ne s'affiche plus sur l'accueil. Les valeurs
+     * historiques « home » et « both » sont donc ramenees a « library » ;
+     * seules « library » et « off » subsistent.
+     */
+    private val _forYouPlace = MutableStateFlow(normalizeForYouPlace(p.getString("for_you_place", "library")))
     val forYouPlace: StateFlow<String> = _forYouPlace
     fun setForYouPlace(v: String) {
-        val safe = if (v in setOf("home", "library", "both")) v else "home"
+        val safe = normalizeForYouPlace(v)
         p.edit().putString("for_you_place", safe).apply(); _forYouPlace.value = safe
     }
 
@@ -1976,7 +1981,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             ?.takeIf { it.isNotEmpty() } ?: ALL_TAB_ROUTES
         _barMargin.value = p.getInt("bar_margin", 16)
         _floatingBar.value = p.getBoolean("floating_bar", true)
-        _forYouPlace.value = p.getString("for_you_place", "home")?.takeIf { it in setOf("home", "library", "both") } ?: "home"
+        _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
         _wifiOnly.value = p.getBoolean("wifi_only", true)
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
@@ -2057,4 +2062,18 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         dev.endlesssea.core.net.EsNet.customDohUrl = _customDohUrl.value
         net.syncNetGlobals()
     }
+}
+
+/**
+ * §accueil : emplacement de la rangee « Pour vous ».
+ *
+ * Fonction de niveau fichier (et non methode) pour pouvoir etre appelee depuis
+ * un initialiseur de propriete sans dependre de l'etat de l'instance.
+ *
+ * Les anciennes valeurs « home » et « both » datent de l'epoque ou la rangee
+ * figurait sur l'accueil ; elles sont ramenees a « library ».
+ */
+internal fun normalizeForYouPlace(value: String?): String = when (value) {
+    "off" -> "off"
+    else -> "library"
 }

@@ -74,9 +74,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var providerSheetOpen by remember { mutableStateOf(false) }
-    var forYouOpen by remember { mutableStateOf(false) }
     val carouselStyle by UiTuning.carouselStyle.collectAsState()
-    val forYouPlace by viewModel.forYouPlace.collectAsState()
     val healthReports by viewModel.healthReports.collectAsState()
     val sectionMenu = LocalSectionMenu.current
 
@@ -174,17 +172,10 @@ fun HomeScreen(
                 }
             }
 
-            val forYouItems = state.remoteRows.flatMap { it.items }.distinctBy { it.id }.take(20)
-            if ((forYouPlace == "home" || forYouPlace == "both") && forYouItems.isNotEmpty() && state.sourceFilter != "LOCAL") {
-                item(key = "home_foryou") {
-                    MediaRow(
-                        title = "Pour vous",
-                        items = forYouItems,
-                        onMediaClick = onMediaClick,
-                        onSeeAll = { forYouOpen = true },
-                    )
-                }
-            }
+            // §accueil : la rangee « Pour vous » a ete retiree de l'accueil a la
+            // demande de l'utilisateur. Les suggestions restent accessibles par
+            // l'ecran dedie, qui sera enrichi (oeuvres similaires, meme studio,
+            // personnages et doubleurs).
 
             val visibleRows = when {
                 state.sourceFilter == "LOCAL" -> state.localRows
@@ -254,38 +245,6 @@ fun HomeScreen(
                         }
                     }
                     Spacer(Modifier.height(24.dp))
-                }
-            }
-        }
-
-        if (forYouOpen) {
-            val mixed = state.remoteRows.flatMap { it.items }.distinctBy { it.id }.take(40)
-            ModalBottomSheet(onDismissRequest = { forYouOpen = false }) {
-                Text(
-                    t("Pour vous"),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    maxLines = 1,
-                )
-                Text(
-                    t("Suggestions de toutes les extensions, pas d'une seule source."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(560.dp),
-                ) {
-                    gridItems(mixed, key = { it.id }) { item ->
-                        MediaCard(
-                            item = item,
-                            onClick = { forYouOpen = false; onMediaClick(item.id) },
-                        )
-                    }
                 }
             }
         }
