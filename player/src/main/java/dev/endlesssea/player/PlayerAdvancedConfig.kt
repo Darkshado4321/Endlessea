@@ -298,6 +298,58 @@ object PlayerRenderPolicy {
 }
 
 object HdrToysConfigGenerator {
+    /**
+     * §image — options mpv sous forme de paires, à poser une par une.
+     *
+     * AUDIT : `LibMpvPlayerBridge` appelle `setOptionString("config", "no")`,
+     * donc libmpv ne lit **aucun** fichier de configuration. Le contenu de
+     * [buildPlayerConf] n'était affiché qu'en aperçu dans les réglages et
+     * n'atteignait jamais le lecteur : tone mapping, deband, netteté et
+     * shaders HDR étaient réglables sans aucun effet sur l'image.
+     *
+     * Cette fonction rend les mêmes réglages sous une forme que le pont peut
+     * appliquer directement. Elle est pure, donc vérifiable par des tests,
+     * et reste alignée sur [buildPlayerConf] — un test compare les deux.
+     *
+     * Les clés `vf-add` et `include` sont volontairement exclues : la
+     * première n'est pas une option mais une commande de filtre, la seconde
+     * n'a plus de sens sans fichier de configuration.
+     */
+    fun buildMpvOptions(
+        config: PlayerRenderConfig,
+        backend: ResolvedRenderBackend,
+    ): List<Pair<String, String>> = buildList {
+        add("profile" to config.profile.id)
+        add("hwdec" to backend.effectiveDecoder.confValue.ifBlank { if (config.tryHwDec) "auto-copy" else "no" })
+        add("vo" to backend.voBackend)
+        if (!config.mediacodecEmbed) {
+            add("gpu-api" to backend.gpuApi)
+            if (backend.openglPboDisabled) add("opengl-pbo" to "no")
+            if (backend.gpuApi == "vulkan") add("vulkan-frame-import" to config.vulkanFrameImport.id)
+        }
+        if (config.keepVideoFrameBetweenFiles) add("keep-open" to "yes")
+        add("dovi-profile7" to config.doviProfile7.id)
+        when (backend.debandEffective) {
+            DebandMode.NONE -> add("deband" to "no")
+            // gradfun est un filtre video, pas une option : il ne peut pas
+            // etre pose par setOptionString et reste du ressort du conf.
+            DebandMode.CPU -> Unit
+            DebandMode.GPU -> {
+                add("deband" to "yes")
+                add("deband-iterations" to config.debandIterations.toString())
+                add("deband-threshold" to config.debandThreshold.toString())
+                add("deband-range" to config.debandRange.toString())
+                add("deband-grain" to config.debandGrain.toString())
+            }
+        }
+        add("tone-mapping" to config.nativeToneMapping.id)
+        if (config.targetPeak > 0) add("target-peak" to config.targetPeak.toString())
+        add("hdr-compute-peak" to if (config.hdrComputePeak) "yes" else "no")
+        add("gamut-mapping-mode" to config.gamutMappingMode.id)
+        if (config.inverseToneMapping) add("inverse-tone-mapping" to "yes")
+        if (config.mpvSharpen > 0.01f) add("sharpen" to "%.2f".format(config.mpvSharpen))
+    }
+
     fun buildPlayerConf(config: PlayerRenderConfig, backend: ResolvedRenderBackend): String = buildString {
         appendLine("profile=${config.profile.id}")
         appendLine("hwdec=${backend.effectiveDecoder.confValue.ifBlank { if (config.tryHwDec) "auto-copy" else "no" }}")

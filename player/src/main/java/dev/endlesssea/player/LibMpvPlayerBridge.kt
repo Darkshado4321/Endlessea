@@ -62,7 +62,18 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
         } || link.streamType != StreamType.DASH
     }
 
-    fun initializeIfNeeded(config: PlayerRenderConfig, fontsDir: String? = null): Boolean {
+    /**
+     * @param renderOptions options d'image a poser avant `init`
+     *   (voir `HdrToysConfigGenerator.buildMpvOptions`).
+     * @param shaderPaths shaders de remasterisation DEJA installes sur le
+     *   disque, dans l'ordre d'application.
+     */
+    fun initializeIfNeeded(
+        config: PlayerRenderConfig,
+        fontsDir: String? = null,
+        renderOptions: List<Pair<String, String>> = emptyList(),
+        shaderPaths: List<String> = emptyList(),
+    ): Boolean {
         if (!isAvailable()) return false
         if (initialized) return true
         val clazz = mpvClass ?: return false
@@ -76,6 +87,20 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
             setOptionString("sub-ass-force-margins", "no")
             setOptionString("embeddedfonts", "yes")
             fontsDir?.takeIf { it.isNotBlank() }?.let { setOptionString("sub-fonts-dir", it) }
+            // §image : AUDIT — « config=no » ci-dessus empeche libmpv de lire
+            // le moindre fichier de configuration. Les reglages d'image
+            // (tone mapping, deband, nettete) etaient donc generes, affiches
+            // en apercu dans les reglages, et jamais appliques. On les pose
+            // maintenant un par un, seule voie qui fonctionne avec config=no.
+            renderOptions.forEach { (key, value) ->
+                runCatching { setOptionString(key, value) }
+            }
+            // Chaine de remasterisation : les shaders doivent etre des
+            // fichiers sur le disque, libmpv ne sait pas lire dans un APK.
+            if (shaderPaths.isNotEmpty()) {
+                val chain = RemasterPreset.glslShadersOption(shaderPaths)
+                if (chain.isNotEmpty()) runCatching { setOptionString("glsl-shaders", chain) }
+            }
             clazz.getMethod("init").invoke(null)
             initialized = true
             true
