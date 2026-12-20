@@ -18,7 +18,7 @@ effective du code source cloné ; les autres sont encore à faire.
 | Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | partiel |
 | Aniyomi | cloné | Kotlin | **Directement** | non |
 | AniZen | cloné | Kotlin | **Directement** | non |
-| Nuvio | `tapframe/NuvioStreaming` | **React Native** | conceptuel | non |
+| Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | partiel |
 | AnymeX | Flutter | conceptuel | non |
 | Dartotsu | Flutter | conceptuel | non |
 | Stremio | web / addons | conceptuel | non |
@@ -124,7 +124,84 @@ manque réellement :
 
 ---
 
-## 4. À lire ensuite
+## 4. Nuvio — sections d'accueil configurables (cahier des charges §1)
+
+**Correction d'un constat antérieur : Nuvio n'est pas une application React
+Native.** C'est un projet **Compose Multiplatform en Kotlin**
+(`composeApp/src/commonMain/kotlin/com/nuvio/app/`), avec MPVKit et
+libass-android — exactement notre pile. Son code est **directement
+transposable**, pas seulement conceptuellement. C'est la référence la plus
+proche de nous sur l'accueil.
+
+Fichiers lus : `features/home/HomeCatalogDefinitions.kt`,
+`features/home/HomeCatalogSettingsRepository.kt`.
+
+### Le modèle de données
+
+Chaque rangée d'accueil est une **définition** dérivée des extensions
+installées, et non une liste écrite en dur :
+
+```
+HomeCatalogDefinition(
+    key = "<manifestId>:<type>:<catalogId>",   // identité stable
+    defaultTitle, catalogName, addonName,       // titres et provenance
+    type, catalogId, supportsPagination,        // capacités
+    descriptorSignature,                        // empreinte de la config
+    genre,                                      // genre imposé par le manifeste
+)
+```
+
+À côté, une **préférence utilisateur** par rangée, sérialisée en JSON :
+
+```
+HomeCatalogSettingsItem(
+    key, defaultTitle, addonName,
+    customTitle = "",        // §1 : renommer une section
+    enabled = true,          // §1 : masquer une section
+    heroSourceEnabled = true,// la section alimente-t-elle le carrousel ?
+    order = 0,               // §1 : ordre libre
+    isPinnedToTop, canReorder, isCollection, collectionId, addonKey,
+)
+```
+
+Les cinq points du §1 — **choix, ordre, ajout, suppression, masquage** — sont
+donc couverts par `enabled` + `order` + `customTitle`, l'« ajout » venant de
+l'installation d'une extension qui déclare de nouveaux catalogues.
+
+### Les idées à retenir
+
+1. **Séparer la définition de la préférence.** La définition est recalculée à
+   chaque démarrage depuis les extensions ; la préférence est persistée par
+   `key`. Désinstaller puis réinstaller une extension **ne perd pas** l'ordre
+   ni les sections masquées.
+2. **`descriptorSignature` / `cacheKey = "$key|$descriptorSignature"`.** Une
+   empreinte de la configuration du catalogue : si le manifeste change, la clé
+   de cache change et le contenu périmé est abandonné automatiquement. Élégant,
+   et directement utile à notre `CatalogPageCache` (TTL de 90 s aujourd'hui,
+   purement temporel, sans notion de changement de configuration).
+3. **`signature` sur l'état d'interface** : une chaîne concaténant tous les
+   réglages, qui sert à détecter un changement réel et éviter une
+   recomposition ou une écriture inutile.
+4. **`followAddonsOrder`** : un mode où l'ordre des sections suit celui des
+   extensions, et où `canReorder` passe à `false`. Le réglage manuel est
+   désactivé proprement au lieu d'être ignoré silencieusement.
+5. **`supportsPagination` par catalogue** : le défilement infini n'est tenté
+   que sur les catalogues qui le déclarent. C'est la base du §1
+   « défilement infini façon Nuvio ».
+6. **`HERO_SOURCE_SELECTION_LIMIT = 2`** : le carrousel ne se nourrit que de
+   deux sections au maximum, pour rester rapide.
+
+### Écart avec notre code
+
+Nos rangées d'accueil viennent de `state.remoteRows` / `state.localRows`, sans
+modèle de préférence par rangée : pas de renommage, pas d'ordre libre, pas de
+masquage individuel. `SectionSkins.kt` ne gère que l'apparence, pas la
+composition. **C'est le chantier principal du §1**, et il doit précéder les
+travaux d'apparence, car il définit la structure que les thèmes habilleront.
+
+---
+
+## 5. À lire ensuite
 
 - **Nuvio** — défilement infini et gestion des sections d'accueil (§1).
 - **AnymeX** — carrousels et cartes historiques (§1).
@@ -134,14 +211,15 @@ manque réellement :
 
 ---
 
-## 5. Constats sur notre propre code (vérifiés)
+## 6. Constats sur notre propre code (vérifiés)
 
 | Sujet | Constat | Cahier |
 |---|---|---|
 | Nom de dossier au lieu du nom du film | **corrigé** par `LocalTitleGuess` | §10 |
 | Type « anime » pour un film isolé | **corrigé** dans `LocalMediaType.infer` | §10 |
 | Recherche multi-extensions | **déjà en place**, manque le regroupement par origine | §6 |
-| Téléchargements simultanés | plafond **`coerceIn(1, 10)`** dans `AppPrefs`, interface n'offrant que **1 à 4** ; la cible est 64+ | §8 |
-| Section « Pour vous » | existe : `Screen.ForYou`, route `<branch>/forYou`, 3 points d'entrée dans `NavGraph.kt` | §1 |
-| Bouton réglages de l'accueil | `HomeTopBar.kt:122` | §6 |
+| Téléchargements simultanés | **porté à 64**, avec plafond de connexions et paliers mémoire ; dispatcher OkHttp élargi | §8 |
+| Section « Pour vous » | **retirée de l'accueil** ; écran Suggestions conservé pour le §7 | §1 |
+| Bouton réglages de l'accueil | **remplacé par la recherche** ; réglages conservés dans le menu de section | §6 |
 | Traitement d'image du lecteur | `LiveVideoSettings.kt`, `SharpenEffect.kt`, shaders mpv — **à auditer avant de conclure quoi que ce soit** | §2 |
+| Composition des rangées d'accueil | aucune préférence par rangée (ni ordre, ni masquage, ni renommage) — **chantier §1 à ouvrir** | §1 |
