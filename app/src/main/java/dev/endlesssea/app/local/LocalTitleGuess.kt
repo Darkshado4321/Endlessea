@@ -31,13 +31,22 @@ object LocalTitleGuess {
     )
 
     /** Étiquettes de publication à retirer d'un nom. */
+    /**
+     * Étiquettes de publication à retirer d'un nom.
+     *
+     * Deux subtilités : le nom du groupe de publication est collé au codec
+     * (« x264-GROUPE ») et doit partir avec lui ; les pistes audio portent un
+     * nombre de canaux séparé (« DDP5 1 ») qu'il faut absorber, sinon un « 1 »
+     * orphelin reste dans le titre.
+     */
     private val NOISE = Regex(
         """(?ix)
         (?:^|[\s._\-\[(])
         (?:
           \d{3,4}p | \d{3,4}i | 4k | uhd | hdr10\+? | hdr | dolby ?vision | dv |
-          x264 | x265 | h\.?264 | h\.?265 | hevc | avc | av1 | xvid | divx |
-          aac(?:\d(?:\.\d)?)? | ac3 | eac3 | ddp?\d(?:\.\d)? | dts(?:-hd)? | truehd | flac | opus | mp3 |
+          (?: x264 | x265 | h\.?264 | h\.?265 | hevc | avc | av1 | xvid | divx )(?:-\w+)? |
+          (?: aac | ac3 | eac3 | ddp? | dts(?:-hd)? | truehd )(?:[ ._-]?\d(?:[ ._-]\d)?)? |
+          flac | opus | mp3 |
           web-?dl | web-?rip | blu-?ray | br-?rip | bd-?rip | hd-?tv | dvd-?rip | hdrip | camrip | remux |
           multi | vostfr | vf | vo | vf2 | vfq | truefrench | french | english | subfrench | dual(?:-?audio)? |
           10bits? | 8bits? | 60fps | repack | proper | extended | uncut | remastered
