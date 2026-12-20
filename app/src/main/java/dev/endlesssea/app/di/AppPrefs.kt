@@ -588,6 +588,17 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private fun playbackRoot() = runCatching { org.json.JSONObject(p.getString("playback_memory", "{}")) }.getOrDefault(org.json.JSONObject())
 
     // ---------------------------------------------------------------- cartes
+    /**
+     * §personnalisation : reglages fins de la carte (CardStyleSpec), en JSON.
+     * Vide = le prereglage du style choisi s'applique tel quel.
+     */
+    private val _cardSpecJson = MutableStateFlow(p.getString("card_spec_json", "") ?: "")
+    val cardSpecJson: StateFlow<String> = _cardSpecJson
+    fun setCardSpecJson(json: String) {
+        val c = json.trim()
+        p.edit().putString("card_spec_json", c).apply(); _cardSpecJson.value = c
+    }
+
     private val _cardStyle = MutableStateFlow(migrateCardStyle(p.getString("card_style", "portrait")))
     val cardStyle: StateFlow<String> = _cardStyle
     fun setCardStyle(v: String) {

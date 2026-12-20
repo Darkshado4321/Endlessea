@@ -168,6 +168,7 @@ class MainActivity : ComponentActivity() {
             val interfaceStyle by prefs.interfaceStyle.collectAsState()
             val showRowSourceIcons by prefs.showRowSourceIcons.collectAsState()
             val autoTranslate by prefs.autoTranslate.collectAsState()
+            val cardSpecJson by prefs.cardSpecJson.collectAsState()
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw, hiddenSources, hideNsfwCatalog,
                 captchaAutoOpen,
@@ -175,7 +176,7 @@ class MainActivity : ComponentActivity() {
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
-                showRowSourceIcons, autoTranslate,
+                showRowSourceIcons, autoTranslate, cardSpecJson,
             ) {
                 val tint: Long? = if (accentGlassLink) effectiveAccentArgb else null
                 dev.endlesssea.app.ui.components.UiTuning.update(
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updatePosterShape(posterShape, seasonPosterShape, localPosterShape)
                 dev.endlesssea.app.ui.components.UiTuning.updateShowRowSourceIcons(showRowSourceIcons)
                 dev.endlesssea.app.ui.components.UiTuning.updateAutoTranslate(autoTranslate)
+                dev.endlesssea.app.ui.components.UiTuning.updateCardSpecJson(cardSpecJson)
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
                 dev.endlesssea.extensions.loader.AppEnv.hiddenCatalogSources = hiddenSources
                 dev.endlesssea.extensions.loader.AppEnv.hideNsfwCatalog = hideNsfwCatalog

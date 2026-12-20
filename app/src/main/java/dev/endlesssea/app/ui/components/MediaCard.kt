@@ -62,7 +62,11 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     val cardScale by UiTuning.cardScale.collectAsState()
     val motion = dev.endlesssea.app.ui.motion.LocalAppMotion.current
 
-    val corner = (18.dp * roundnessMult.coerceIn(0f, 5f)).coerceIn(0.dp, 48.dp)
+    // L'arrondi combine le reglage global et celui de la carte. Le
+    // multiplicateur du prereglage vaut 1, donc le rendu est inchange tant
+    // que l'utilisateur n'y touche pas.
+    val corner = (18.dp * roundnessMult.coerceIn(0f, 5f) * UiTuning.cardSpecFor(style).roundness)
+        .coerceIn(0.dp, 48.dp)
 
     // §tailles-de-reference : chaque style a desormais SA largeur et SA
     // hauteur d'affiche, au lieu d'une largeur unique de 108 dp pour tous.
@@ -73,24 +77,18 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     // Le style « portrait » ne derive pas sa hauteur du rapport 2:3 : il a
     // une hauteur d'affiche propre, legerement plus courte, ce qui lui donne
     // sa silhouette particuliere. Les autres suivent bien le 2:3.
-    val baseWidth = CardMetrics.baseWidth(style)
-    val basePoster = when (style) {
-        "portrait" -> 162f
-        "exotic" -> 125f * 1.5f
-        else -> 120f * 1.5f
-    }
-    val cardWidth = (baseWidth * cardScale).dp
-    val posterHeight = (basePoster * cardScale).dp
+    // §personnalisation : ces nombres viennent desormais de CardStyleSpec,
+    // qui part du prereglage et applique par-dessus les reglages de
+    // l'utilisateur. Les prereglages reprennent les valeurs d'origine, donc
+    // sans reglage l'affichage est strictement identique a l'ancien.
+    val spec = UiTuning.cardSpecFor(style)
+    val cardWidth = (spec.width * cardScale).dp
+    val posterHeight = (spec.posterHeight * cardScale).dp
 
     // Hauteur du bandeau sous l'affiche. Elle est fixe pour que toutes les
     // cellules d'une grille s'alignent, meme quand un titre tient sur une
     // ligne et le voisin sur deux.
-    val captionHeight = when (style) {
-        "portrait" -> 64f
-        "exotic" -> 68f
-        "minimal_exotic" -> 38f
-        else -> 0f
-    } * cardScale
+    val captionHeight = spec.captionHeight * cardScale
     val shape = RoundedCornerShape(corner)
     val accent = MaterialTheme.colorScheme.primary
 
@@ -268,7 +266,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                     dev.endlesssea.app.i18n.t(item.title),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = spec.titleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

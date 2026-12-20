@@ -3,6 +3,7 @@ package dev.endlesssea.app.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -50,7 +51,13 @@ object CardMetrics {
     fun columnWidth(compact: Boolean = false): Dp {
         val style by UiTuning.cardStyle.collectAsState()
         val scale by UiTuning.cardScale.collectAsState()
+        // §personnalisation : la cellule doit suivre la MEME largeur que la
+        // carte. Sans cette lecture du reglage fin, regler la largeur de la
+        // carte la ferait deborder de sa cellule — exactement le defaut que
+        // ce fichier a ete cree pour corriger.
+        val specJson by UiTuning.cardSpecJson.collectAsState()
+        val width = remember(style, specJson) { UiTuning.cardSpecFor(style).width }
         val factor = if (compact) 0.86f else 1f
-        return (baseWidth(style) * scale * factor).dp
+        return (width * scale * factor).dp
     }
 }

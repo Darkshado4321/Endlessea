@@ -62,6 +62,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     val enableAnimation by viewModel.enableAnimation.collectAsState()
     val translucentNav by viewModel.translucentNav.collectAsState()
     val cardStyle = state.cardStyle
+    val cardSpecJson = state.cardSpecJson
     val historyStyle by viewModel.historyCardStyle.collectAsState()
     val carouselStyle by viewModel.carouselStyle.collectAsState()
     val navStyle by viewModel.navBarStyle.collectAsState()
@@ -133,6 +134,49 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         Slider(cardScale, { viewModel.setCardScale(it) }, valueRange = 0.75f..1.6f)
         Text("Écart entre les fiches : ${cardGap} dp", style = MaterialTheme.typography.bodyMedium)
         Slider(cardGap.toFloat(), { viewModel.setCardGap(it.toInt()) }, valueRange = 4f..28f)
+
+        // §personnalisation : reglage fin de la carte, par-dessus le
+        // prereglage du style choisi. Tant qu'on n'y touche pas, l'affichage
+        // est exactement celui d'avant.
+        val spec = dev.endlesssea.app.ui.components.CardStyleSpec.fromJson(cardSpecJson)
+            .let { if (it.preset == cardStyle) it else dev.endlesssea.app.ui.components.CardStyleSpec.forPreset(cardStyle) }
+        fun push(next: dev.endlesssea.app.ui.components.CardStyleSpec) {
+            viewModel.setCardSpecJson(next.sanitized().toJson())
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            dev.endlesssea.app.i18n.t("Réglage fin de la carte"),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            dev.endlesssea.app.i18n.t("S'applique au style choisi. « Rétablir » revient au préréglage."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text("${dev.endlesssea.app.i18n.t("Largeur")} : ${spec.width.toInt()} dp", style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            spec.width,
+            { push(spec.copy(width = it)) },
+            valueRange = dev.endlesssea.app.ui.components.CardStyleSpec.MIN_WIDTH..
+                (if (cardStyle == "list") dev.endlesssea.app.ui.components.CardStyleSpec.MAX_WIDTH else 260f),
+        )
+        Text("${dev.endlesssea.app.i18n.t("Hauteur de l'affiche")} : ${spec.posterHeight.toInt()} dp", style = MaterialTheme.typography.bodyMedium)
+        Slider(spec.posterHeight, { push(spec.copy(posterHeight = it)) }, valueRange = 60f..320f)
+        Text("${dev.endlesssea.app.i18n.t("Hauteur du bandeau")} : ${spec.captionHeight.toInt()} dp", style = MaterialTheme.typography.bodyMedium)
+        Slider(spec.captionHeight, { push(spec.copy(captionHeight = it)) }, valueRange = 0f..120f)
+        Text("${dev.endlesssea.app.i18n.t("Lignes du titre")} : ${spec.titleLines}", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1, 2, 3).forEach { n ->
+                androidx.compose.material3.FilterChip(
+                    selected = spec.titleLines == n,
+                    onClick = { push(spec.copy(titleLines = n)) },
+                    label = { Text("$n", maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        TextButton(onClick = { viewModel.setCardSpecJson("") }) {
+            Text(dev.endlesssea.app.i18n.t("Rétablir le préréglage"))
+        }
 
         // ------------------------------------------------------------- COMMUN
         Section("Commun")

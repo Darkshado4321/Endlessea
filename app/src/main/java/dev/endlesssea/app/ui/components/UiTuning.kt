@@ -112,6 +112,30 @@ object UiTuning {
     val glassEnabled: StateFlow<Boolean> = _glassEnabled
     /** 0.75 = fiches plus petites, 1.6 = plus grandes. */
     val cardScale: StateFlow<Float> = _cardScale
+
+    /**
+     * §personnalisation : reglages fins de la carte, au format JSON
+     * (voir [CardStyleSpec]). Vide = on suit le prereglage du style.
+     */
+    private val _cardSpecJson = MutableStateFlow("")
+    val cardSpecJson: StateFlow<String> = _cardSpecJson
+
+    fun updateCardSpecJson(json: String) { _cardSpecJson.value = json }
+
+    /**
+     * Carte effective pour un style donne.
+     *
+     * Le reglage fin n'est retenu que s'il porte sur le style actuellement
+     * choisi : sans cette garde, regler finement la carte « Liste » puis
+     * repasser en « Portrait net » appliquerait au portrait une largeur de
+     * 560 dp, et la grille n'afficherait plus qu'une colonne.
+     */
+    fun cardSpecFor(style: String): CardStyleSpec {
+        val raw = _cardSpecJson.value
+        if (raw.isBlank()) return CardStyleSpec.forPreset(style)
+        val parsed = CardStyleSpec.fromJson(raw)
+        return if (parsed.preset == style) parsed else CardStyleSpec.forPreset(style)
+    }
     /** Écart entre les fiches, en dp. */
     val cardGap: StateFlow<Int> = _cardGap
     /** Rapproche le dessin du logo, qui a beaucoup de marge dans son image. */

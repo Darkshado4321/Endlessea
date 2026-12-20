@@ -66,6 +66,8 @@ data class SettingsUiState(
     val fontId: String = "system",
     val dnsMode: String = "system",
     val cardStyle: String = "detail",
+    /** §personnalisation : reglages fins de la carte (CardStyleSpec), en JSON. */
+    val cardSpecJson: String = "",
     val barTabs: Set<String> = AppPrefs.DEFAULT_TABS,
     val tabOrder: List<String> = AppPrefs.ALL_TAB_ROUTES,
     val barMargin: Int = 16,
@@ -300,6 +302,7 @@ class SettingsViewModel @Inject constructor(
         safeLaunch { prefs.logoTint.collect { v -> set { copy(logoTint = v) } } }
         safeLaunch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
         safeLaunch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
+        safeLaunch { prefs.cardSpecJson.collect { v -> set { copy(cardSpecJson = v) } } }
         safeLaunch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
         safeLaunch { prefs.tabOrder.collect { v -> set { copy(tabOrder = v) } } }
         safeLaunch { prefs.skipSeconds.collect { v -> set { copy(skipSeconds = v) } } }
@@ -442,6 +445,9 @@ class SettingsViewModel @Inject constructor(
 
     /** Thème courant au format JSON, à retoucher puis réimporter. */
     fun exportCurrentThemeJson(): String = themeManager.exportCurrentTheme()
+
+    /** §personnalisation : enregistre les reglages fins de la carte. */
+    fun setCardSpecJson(json: String) { prefs.setCardSpecJson(json) }
 
     fun saveCustomTheme(name: String) {
         val saved = themeManager.saveCustomTheme(name)
