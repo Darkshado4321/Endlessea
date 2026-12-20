@@ -954,7 +954,11 @@ class LibraryViewModel @Inject constructor(
         val covers = prefs.localFileMetadataSnapshot()
         return indexFolders(files, managed, { it.uri }, { it.parentUri }).map { folder ->
             val meta = folderMetadata(folder.uri)
-            val rawTitle = meta.title?.takeIf { it.isNotBlank() } ?: folder.episodes.first().folderName
+            val rawTitle = meta.title?.takeIf { it.isNotBlank() }
+                ?: dev.endlesssea.app.local.LocalTitleGuess.forFolder(
+                    folderName = folder.episodes.first().folderName,
+                    fileNames = folder.episodes.map { it.name },
+                )
             val shared = sharedMediaByKey[dev.endlesssea.core.util.FileNames.normalizedKey(rawTitle)]
             val resolvedPoster = covers["folder:${folder.uri}"]?.coverUri
                 ?: meta.coverUri
@@ -967,7 +971,10 @@ class LibraryViewModel @Inject constructor(
                 title = meta.title?.takeIf { it.isNotBlank() } ?: shared?.customTitle ?: shared?.title ?: rawTitle,
                 posterUrl = resolvedPoster,
                 bannerUrl = shared?.bannerUrl,
-                subtitle = "${folder.episodes.size} épisodes · Local",
+                subtitle = when (folder.episodes.size) {
+                    1 -> "Fichier local"
+                    else -> "${folder.episodes.size} épisodes · Local"
+                },
             )
         }.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
     }

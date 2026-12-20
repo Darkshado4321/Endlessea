@@ -10,6 +10,16 @@ class LocalMediaTypeTest {
         assertEquals(LocalMediaType.ANIME, LocalMediaType.infer(listOf("One Piece 03.mkv")))
     }
 
+    @Test fun aLoneFileWithoutEpisodeMarkIsAMovieNotAOneEpisodeAnime() {
+        assertEquals(LocalMediaType.MOVIE, LocalMediaType.infer(listOf("Interstellar.2014.1080p.mkv")))
+        assertEquals(LocalMediaType.MOVIE, LocalMediaType.infer(listOf("Nausicaa 1984.mkv")))
+        // Mais plusieurs fichiers numérotés restent une série animée.
+        assertEquals(
+            LocalMediaType.ANIME,
+            LocalMediaType.infer(listOf("One Piece 03.mkv", "One Piece 04.mkv")),
+        )
+    }
+
     @Test fun unknownProviderTypesNormalizeToEditableOtherChoice() {
         assertEquals(LocalMediaType.OTHER, LocalMediaType.normalize("OVA"))
         assertEquals(LocalMediaType.MOVIE, LocalMediaType.normalize("movie"))

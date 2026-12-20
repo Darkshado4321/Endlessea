@@ -60,7 +60,14 @@ class LocalDetailsRepository @Inject constructor(
                 matchedTitle = ep?.title, matchedSeason = ep?.season, matchedNumber = ep?.number)
         }.distinctBy { it.uri }
         val sorted = files.firstOrNull()?.let { localPlaybackQueue(files, it) }.orEmpty()
-        val title = previous?.customTitle ?: previous?.title ?: meta.title ?: sorted.firstOrNull()?.folderName ?: LocalNames.pretty(folder)
+        // §bibliotheque-locale : un film isolé ne doit pas hériter du nom de son
+        // dossier (« Téléchargements »). LocalTitleGuess choisit entre le nom du
+        // dossier et celui du fichier selon le contenu réel du dossier.
+        val guessedTitle = LocalTitleGuess.forFolder(
+            folderName = sorted.firstOrNull()?.folderName ?: LocalNames.pretty(folder),
+            fileNames = sorted.map { it.name },
+        )
+        val title = previous?.customTitle ?: previous?.title ?: meta.title ?: guessedTitle
         val base = previous ?: MediaEntity(id = id, extensionId = "local", type = mediaType, title = title,
             titleKey = FileNames.normalizedKey(title), synopsis = meta.description,
             externalIdsJson = org.json.JSONObject().put("local_generated", true)
