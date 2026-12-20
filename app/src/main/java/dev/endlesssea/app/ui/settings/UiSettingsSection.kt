@@ -1,5 +1,6 @@
 package dev.endlesssea.app.ui.settings
 
+import dev.endlesssea.app.ui.styles.StyleFamilies
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -170,7 +171,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         // ------------------------------------------- MISE EN PAGE & STYLES
         Section("Mise en page & styles")
         GroupCard {
-            NavRow("", "Style des cartes", CARD_STYLE_LABELS[cardStyle] ?: "Portrait net") { dialog = "card" }
+            NavRow("", "Style des cartes", CARD_STYLE_LABELS[StyleFamilies.CARDS.normalize(cardStyle)].orEmpty()) { dialog = "card" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             val posterShape by viewModel.posterShape.collectAsState()
             val seasonPosterShape by viewModel.seasonPosterShape.collectAsState()
@@ -183,7 +184,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Affiche immersive") { dialog = "history" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[carouselStyle] ?: "Classique") { dialog = "carousel" }
+            NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[StyleFamilies.CAROUSEL.normalize(carouselStyle)].orEmpty()) { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §accueil : rattrapage des sections masquees depuis l'accueil.
             // Sans cet ecran, masquer une section serait irreversible.
@@ -307,11 +308,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         "navStyle" -> ChoiceDialog(
             title = "Style de la barre",
             preview = { NavPreview(navStyle) },
-            options = listOf(
-                Triple("classic", "Classique", "Pilule avec icône et libellé."),
-                Triple("dynamic", "Pilule dynamique", "L'onglet actif s'étire avec son libellé, les autres restent en icône."),
-                Triple("reference", "Pilule flottante", "Barre étroite centrée sur 85 % de la largeur, onglet actif nettement élargi, transition avec rebond."),
-            ),
+            options = NAVBAR_OPTIONS,
             selected = navStyle,
             onSelect = viewModel::setNavBarStyle,
             onClose = { dialog = null },
@@ -319,29 +316,19 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     }
 }
 
-private val CARD_STYLE_OPTIONS = listOf(
-    Triple("portrait", "Portrait net", "Affiche verticale nette, note en pastille en bas à droite."),
-    Triple("exotic", "Vitrine", "Carte bordée, halo coloré et bandeau d'action vif."),
-    Triple("minimal_exotic", "Vitrine épurée", "Carte bordée, titre sur dégradé bas, sans bandeau."),
-    Triple("modern", "Moderne", "Affiche pleine, titre en surimpression sur dégradé sombre."),
-    Triple("list", "Liste", "Une rangée par titre, affiche miniature à gauche, titre complet."),
-    Triple("cover", "Affiches seules", "Planche d'affiches nues, sans aucun titre."),
-)
+// §personnalisation : ces listes etaient recopiees ici ET dans AppPrefs.
+// Elles derivent maintenant du registre, source unique. Ajouter un style ne
+// demande plus de modifier cet ecran.
+private val CARD_STYLE_OPTIONS = with(StyleFamilies) { StyleFamilies.CARDS.asChoiceOptions() }
 private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.second }
 
-private val HISTORY_OPTIONS = listOf(
-    Triple("regular", "Classique", "Titre, progression et date, mise en page sobre."),
-    Triple("frosted", "Verre dépoli", "Conteneur en verre translucide sur fond coloré doux."),
-    Triple("bootiful", "Affiche immersive", "Mise en page immersive, l'affiche d'abord."),
-)
+private val HISTORY_OPTIONS = with(StyleFamilies) { StyleFamilies.HISTORY.asChoiceOptions() }
 private val HISTORY_LABELS = HISTORY_OPTIONS.associate { it.first to it.second }
 
-private val CAROUSEL_OPTIONS = listOf(
-    Triple("classic", "Classique", "Bannière pleine largeur, détails compacts et synopsis court."),
-    Triple("portrait", "Portrait", "Cartes d'affiches verticales qui défilent."),
-    Triple("affiches", "Affiches", "Une grande affiche au centre, la suivante dépasse sur le côté."),
-)
+private val CAROUSEL_OPTIONS = with(StyleFamilies) { StyleFamilies.CAROUSEL.asChoiceOptions() }
 private val CAROUSEL_LABELS = CAROUSEL_OPTIONS.associate { it.first to it.second }
+
+private val NAVBAR_OPTIONS = with(StyleFamilies) { StyleFamilies.NAVBAR.asChoiceOptions() }
 
 // --------------------------------------------------------------- briques
 

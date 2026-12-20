@@ -24,6 +24,37 @@ class StyleRegistryTest {
     }
 
     @Test
+    fun `history and navbar families match their persisted identifiers`() {
+        // Valeurs acceptees jusqu'ici par AppPrefs.setHistoryCardStyle.
+        assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful").inOrder()
+        assertThat(StyleFamilies.HISTORY.normalize(null)).isEqualTo("bootiful")
+        // setNavBarStyle ne validait rien : le registre doit refuser l'inconnu.
+        assertThat(StyleFamilies.NAVBAR.ids).containsExactly("classic", "dynamic", "reference").inOrder()
+        assertThat(StyleFamilies.NAVBAR.normalize("n'importe quoi")).isEqualTo("classic")
+    }
+
+    @Test
+    fun `labels shown to users are unchanged`() {
+        // Ces textes etaient deja affiches avant le registre. Les modifier
+        // changerait l'interface sous les yeux des utilisateurs et casserait
+        // les traductions : le test les verrouille.
+        assertThat(StyleFamilies.CARDS.definition("portrait").label).isEqualTo("Portrait net")
+        assertThat(StyleFamilies.CARDS.definition("exotic").label).isEqualTo("Vitrine")
+        assertThat(StyleFamilies.CARDS.definition("cover").label).isEqualTo("Affiches seules")
+        assertThat(StyleFamilies.HISTORY.definition("bootiful").label).isEqualTo("Affiche immersive")
+        assertThat(StyleFamilies.NAVBAR.definition("reference").label).isEqualTo("Pilule flottante")
+    }
+
+    @Test
+    fun `choice options keep the registry order`() {
+        with(StyleFamilies) {
+            val options = StyleFamilies.CARDS.asChoiceOptions()
+            assertThat(options.map { it.first }).isEqualTo(StyleFamilies.CARDS.ids)
+            assertThat(options.all { it.second.isNotEmpty() && it.third.isNotEmpty() }).isTrue()
+        }
+    }
+
+    @Test
     fun `the carousel family uses the persisted identifiers`() {
         // La preference enregistre « classic », pas « classique ».
         assertThat(StyleFamilies.CAROUSEL.ids).containsExactly("classic", "portrait", "affiches").inOrder()

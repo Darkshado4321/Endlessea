@@ -110,20 +110,27 @@ class StyleRegistry(
  */
 object StyleFamilies {
 
-    /** Cartes de média. Reprend les six styles existants, descriptions ajoutées. */
+    /**
+     * Cartes de média.
+     *
+     * Libellés et descriptions repris **mot pour mot** de l'ancien
+     * `CARD_STYLE_OPTIONS` de `UiSettingsSection`. Les reformuler aurait
+     * change le texte sous les yeux des utilisateurs et invalide les
+     * traductions existantes, pour un gain nul.
+     */
     val CARDS = StyleRegistry(
         familyId = "card",
         defaultId = "portrait",
         styles = listOf(
-            StyleDefinition("portrait", "Affiche", "Affiche verticale classique, titre en dessous."),
-            StyleDefinition("exotic", "Exotique", "Coins très arrondis et ombre portée marquée."),
-            StyleDefinition("minimal_exotic", "Exotique sobre", "Comme Exotique, sans l'ombre ni les badges."),
-            StyleDefinition("modern", "Moderne", "Titre et note posés sur l'affiche, sur un voile."),
-            StyleDefinition("list", "Liste", "Une ligne par titre, vignette à gauche.", badge = "Dense"),
-            StyleDefinition("cover", "Couverture", "Grande image, texte minimal."),
+            StyleDefinition("portrait", "Portrait net", "Affiche verticale nette, note en pastille en bas à droite."),
+            StyleDefinition("exotic", "Vitrine", "Carte bordée, halo coloré et bandeau d'action vif."),
+            StyleDefinition("minimal_exotic", "Vitrine épurée", "Carte bordée, titre sur dégradé bas, sans bandeau."),
+            StyleDefinition("modern", "Moderne", "Affiche pleine, titre en surimpression sur dégradé sombre."),
+            StyleDefinition("list", "Liste", "Une rangée par titre, affiche miniature à gauche, titre complet.", badge = "Dense"),
+            StyleDefinition("cover", "Affiches seules", "Planche d'affiches nues, sans aucun titre."),
         ),
-        // Valeurs d'avant 0.12 encore presentes chez des utilisateurs :
-        // reprises telles quelles de AppPrefPalettes.migrateCardStyle, pour
+        // Valeurs d'avant 0.12 encore présentes chez des utilisateurs :
+        // reprises à l'identique de AppPrefPalettes.migrateCardStyle, pour
         // que les deux chemins ne divergent jamais.
         aliases = mapOf(
             "detail" to "portrait",
@@ -133,19 +140,53 @@ object StyleFamilies {
         ),
     )
 
+    /** Cartes de l'historique de lecture. */
+    val HISTORY = StyleRegistry(
+        familyId = "history",
+        defaultId = "bootiful",
+        styles = listOf(
+            StyleDefinition("regular", "Classique", "Titre, progression et date, mise en page sobre."),
+            StyleDefinition("frosted", "Verre dépoli", "Conteneur en verre translucide sur fond coloré doux."),
+            StyleDefinition("bootiful", "Affiche immersive", "Mise en page immersive, l'affiche d'abord."),
+        ),
+    )
+
     /** Carrousel de tête de l'accueil. */
     val CAROUSEL = StyleRegistry(
         familyId = "carousel",
         defaultId = "classic",
         styles = listOf(
-            StyleDefinition("classic", "Classique", "Bannière pleine largeur avec résumé compact.", badge = "AnymeX"),
-            StyleDefinition("portrait", "Portrait", "Affiches verticales défilant côte à côte.", badge = "AnymeX"),
-            StyleDefinition("affiches", "Aperçu", "Affiche centrale mise en avant, voisines entrevues."),
+            StyleDefinition("classic", "Classique", "Bannière pleine largeur, détails compacts et synopsis court."),
+            StyleDefinition("portrait", "Portrait", "Cartes d'affiches verticales qui défilent."),
+            StyleDefinition("affiches", "Affiches", "Une grande affiche au centre, la suivante dépasse sur le côté."),
+        ),
+    )
+
+    /**
+     * Barre de navigation.
+     *
+     * `AppPrefs.setNavBarStyle` n'opérait **aucune** validation : n'importe
+     * quelle chaîne était enregistrée telle quelle. Passer par le registre
+     * ferme ce trou.
+     */
+    val NAVBAR = StyleRegistry(
+        familyId = "navbar",
+        defaultId = "classic",
+        styles = listOf(
+            StyleDefinition("classic", "Classique", "Pilule avec icône et libellé."),
+            StyleDefinition("dynamic", "Pilule dynamique", "L'onglet actif s'étire avec son libellé, les autres restent en icône."),
+            StyleDefinition("reference", "Pilule flottante", "Barre étroite centrée sur 85 % de la largeur, onglet actif nettement élargi, transition avec rebond."),
         ),
     )
 
     /** Toutes les familles connues, pour les écrans de réglage génériques. */
-    val all: List<StyleRegistry> = listOf(CARDS, CAROUSEL)
+    val all: List<StyleRegistry> = listOf(CARDS, HISTORY, CAROUSEL, NAVBAR)
 
     fun byId(familyId: String): StyleRegistry? = all.firstOrNull { it.familyId == familyId }
+
+    /**
+     * Options au format attendu par `ChoiceDialog` : (id, libellé, description).
+     */
+    fun StyleRegistry.asChoiceOptions(): List<Triple<String, String, String>> =
+        styles.map { Triple(it.id, it.label, it.description) }
 }

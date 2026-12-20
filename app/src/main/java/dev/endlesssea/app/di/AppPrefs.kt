@@ -186,7 +186,13 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     // §barre-de-reference : la pilule flottante devient le style par defaut.
     private val _navBarStyle = MutableStateFlow(p.getString("nav_bar_style", "reference") ?: "reference")
     val navBarStyle: StateFlow<String> = _navBarStyle
-    fun setNavBarStyle(v: String) { _navBarStyle.value = v; p.edit().putString("nav_bar_style", v).apply() }
+    // §personnalisation : aucune validation ici auparavant — n'importe
+    // quelle chaine etait enregistree et la barre retombait sur un rendu
+    // par defaut silencieux. Le registre la ramene a une valeur connue.
+    fun setNavBarStyle(v: String) {
+        val c = dev.endlesssea.app.ui.styles.StyleFamilies.NAVBAR.normalize(v)
+        _navBarStyle.value = c; p.edit().putString("nav_bar_style", c).apply()
+    }
 
     fun setBarMargin(dp: Int) {
         val c = dp.coerceIn(0, 64); p.edit().putInt("bar_margin", c).apply(); _barMargin.value = c
@@ -585,7 +591,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val _cardStyle = MutableStateFlow(migrateCardStyle(p.getString("card_style", "portrait")))
     val cardStyle: StateFlow<String> = _cardStyle
     fun setCardStyle(v: String) {
-        val c = if (v in CARD_STYLES) v else "portrait"
+        val c = dev.endlesssea.app.ui.styles.StyleFamilies.CARDS.normalize(v)
         p.edit().putString("card_style", c).apply(); _cardStyle.value = c
     }
 
@@ -1432,7 +1438,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val _historyCardStyle = MutableStateFlow(p.getString("history_card_style", "bootiful") ?: "bootiful")
     val historyCardStyle: StateFlow<String> = _historyCardStyle
     fun setHistoryCardStyle(v: String) {
-        val c = if (v in setOf("regular", "frosted", "bootiful")) v else "bootiful"
+        val c = dev.endlesssea.app.ui.styles.StyleFamilies.HISTORY.normalize(v)
         p.edit().putString("history_card_style", c).apply(); _historyCardStyle.value = c
     }
 
@@ -1440,7 +1446,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val _carouselStyle = MutableStateFlow(p.getString("carousel_style", "classic") ?: "classic")
     val carouselStyle: StateFlow<String> = _carouselStyle
     fun setCarouselStyle(v: String) {
-        val c = if (v in setOf("classic", "portrait", "affiches")) v else "classic"
+        val c = dev.endlesssea.app.ui.styles.StyleFamilies.CAROUSEL.normalize(v)
         p.edit().putString("carousel_style", c).apply(); _carouselStyle.value = c
     }
 
