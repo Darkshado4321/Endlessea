@@ -131,7 +131,7 @@ fun HomeScreen(
                 HomeTopBar(
                     activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
                     extensionCount = state.sources.size,
-                    onOpenSettings = onOpenSettings,
+                    onOpenSearch = onSearch,
                     onOpenMenu = { providerSheetOpen = true },
                 )
             }

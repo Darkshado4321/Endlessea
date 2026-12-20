@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +42,7 @@ import dev.endlesssea.app.ui.components.SectionMenuButton
 fun HomeTopBar(
     activeExtensionName: String?,
     extensionCount: Int = 0,
-    onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenMenu: () -> Unit,
 ) {
     GlassCard(
@@ -114,13 +114,15 @@ fun HomeTopBar(
                 }
             }
 
+            // §recherche : la barre d'accueil ouvre la recherche, pas les reglages.
+            // Les reglages restent accessibles par le menu de section, a gauche.
             IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.size(48.dp).testTag("home_settings_button"),
+                onClick = onOpenSearch,
+                modifier = Modifier.size(48.dp).testTag("home_search_button"),
             ) {
                 Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = t("Réglages"),
+                    Icons.Filled.Search,
+                    contentDescription = t("Rechercher"),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
