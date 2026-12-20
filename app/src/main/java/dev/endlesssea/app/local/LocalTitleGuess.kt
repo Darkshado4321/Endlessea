@@ -38,14 +38,20 @@ object LocalTitleGuess {
      * (« x264-GROUPE ») et doit partir avec lui ; les pistes audio portent un
      * nombre de canaux séparé (« DDP5 1 ») qu'il faut absorber, sinon un « 1 »
      * orphelin reste dans le titre.
+     *
+     * ATTENTION : en Java/Kotlin, [RegexOption.COMMENTS] ignore les espaces
+     * **y compris à l'intérieur des classes de caractères** — contrairement à
+     * Python ou Perl. Un `[ ._-]` écrit ici devient silencieusement `[._-]` et
+     * cesse de reconnaître l'espace. Toujours écrire `\s`, jamais un espace
+     * littéral, dans les classes de ce motif.
      */
     private val NOISE = Regex(
         """(?ix)
         (?:^|[\s._\-\[(])
         (?:
-          \d{3,4}p | \d{3,4}i | 4k | uhd | hdr10\+? | hdr | dolby ?vision | dv |
+          \d{3,4}p | \d{3,4}i | 4k | uhd | hdr10\+? | hdr | dolby\s?vision | dv |
           (?: x264 | x265 | h\.?264 | h\.?265 | hevc | avc | av1 | xvid | divx )(?:-\w+)? |
-          (?: aac | ac3 | eac3 | ddp? | dts(?:-hd)? | truehd )(?:[ ._-]?\d(?:[ ._-]\d)?)? |
+          (?: aac | ac3 | eac3 | ddp? | dts(?:-hd)? | truehd )(?:[\s._-]?\d(?:[\s._-]\d)?)? |
           flac | opus | mp3 |
           web-?dl | web-?rip | blu-?ray | br-?rip | bd-?rip | hd-?tv | dvd-?rip | hdrip | camrip | remux |
           multi | vostfr | vf | vo | vf2 | vfq | truefrench | french | english | subfrench | dual(?:-?audio)? |
