@@ -46,6 +46,15 @@ class EndlessSeaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // §captcha : contexte et notification discrete pour la resolution
+        // invisible. Poses ici pour que les taches de fond en disposent meme
+        // quand aucune activite n'est ouverte.
+        CaptchaCoordinator.appContext = applicationContext
+        CaptchaCoordinator.notifier = { challenge ->
+            dev.endlesssea.app.captcha.CaptchaNotifier.notify(applicationContext, challenge)
+        }
+        dev.endlesssea.app.captcha.CaptchaNotifier.ensureChannel(applicationContext)
+
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.bind(downloadEngine, database.downloadsDao())
         dev.endlesssea.downloader.DownloadWorkerBridge.bind(downloadEngine)
         val policy = prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)

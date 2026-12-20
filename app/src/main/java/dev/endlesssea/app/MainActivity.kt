@@ -96,6 +96,10 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // §captcha : tant que cette activite est ouverte, l'utilisateur
+        // attend un resultat a l'ecran ; les taches de fond, elles, ne
+        // doivent jamais voler le premier plan.
+        CaptchaCoordinator.userInitiatedProvider = { true }
         CaptchaCoordinator.attach { challengeIntent ->
             challengeIntent.setClass(
                 this,
@@ -674,7 +678,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) CaptchaCoordinator.detach()
+        if (isFinishing) {
+            CaptchaCoordinator.userInitiatedProvider = { false }
+            CaptchaCoordinator.detach()
+        }
         super.onDestroy()
     }
 

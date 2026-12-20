@@ -1,6 +1,8 @@
 package dev.endlesssea.app
 
 import android.content.Intent
+import dev.endlesssea.app.captcha.CaptchaPolicy
+import dev.endlesssea.app.captcha.HeadlessCaptchaSolver
 import dev.endlesssea.extensions.api.captcha.CaptchaContract
 import dev.endlesssea.extensions.api.error.SourceException
 import kotlinx.coroutines.CompletableDeferred
@@ -52,7 +54,67 @@ object CaptchaCoordinator {
         pending?.complete(solved)
     }
 
+    /**
+     * Contexte applicatif, pour la resolution invisible. Pose au demarrage.
+     */
+    @Volatile
+    var appContext: android.content.Context? = null
+
+    /**
+     * Vrai quand l'utilisateur attend un resultat a l'ecran. Les taches de
+     * fond passent false : elles ne doivent jamais voler le premier plan.
+     */
+    @Volatile
+    var userInitiatedProvider: () -> Boolean = { true }
+
+    /** Sources mises en sourdine pour les verifications. */
+    @Volatile
+    var mutedSources: Set<String> = emptySet()
+
+    /** Notification discrete, posee par l'application au demarrage. */
+    @Volatile
+    var notifier: ((SourceException.CaptchaRequired) -> Unit)? = null
+
     suspend fun solve(challenge: SourceException.CaptchaRequired): Boolean = gate.withLock {
+        // §captcha : modele Kotatsu — on tente d'abord la resolution
+        // invisible. Beaucoup de protections se passent toutes seules, et
+        // afficher une page que l'utilisateur n'a pas demandee est le
+        // comportement que cette section du cahier demande de supprimer.
+        val host = runCatching { java.net.URI(challenge.pageUrl).host }.getOrNull()
+        val muted = host != null && host in mutedSources
+        var action = CaptchaPolicy.decide(
+            CaptchaPolicy.Context(
+                userInitiated = runCatching { userInitiatedProvider() }.getOrDefault(true),
+                headlessAttempted = false,
+                sourceMuted = muted,
+                autoOpenEnabled = autoOpenEnabled,
+            ),
+        )
+        if (action == CaptchaPolicy.Action.IGNORE) return@withLock false
+        if (action == CaptchaPolicy.Action.HEADLESS) {
+            val ctx = appContext
+            if (ctx != null) {
+                val solvedQuietly = runCatching {
+                    HeadlessCaptchaSolver.tryResolve(ctx, challenge.pageUrl, challenge.headers)
+                }.getOrDefault(false)
+                if (solvedQuietly) return@withLock true
+            }
+            action = CaptchaPolicy.decide(
+                CaptchaPolicy.Context(
+                    userInitiated = runCatching { userInitiatedProvider() }.getOrDefault(true),
+                    headlessAttempted = true,
+                    sourceMuted = muted,
+                    autoOpenEnabled = autoOpenEnabled,
+                ),
+            )
+        }
+        if (action == CaptchaPolicy.Action.NOTIFY) {
+            // On previent sans rien ouvrir : l'appel echoue, l'utilisateur
+            // decide s'il veut s'en occuper.
+            runCatching { notifier?.invoke(challenge) }
+            return@withLock false
+        }
+
         val launch = starter ?: return@withLock false
         val confirm = confirmHandler
         if (confirm != null) {
