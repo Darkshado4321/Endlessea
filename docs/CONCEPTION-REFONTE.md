@@ -156,14 +156,14 @@ imposent le reste.
 | 2 | §8 plafond 64 | bug de réglage | **fait** |
 | 3 | §1 « Pour vous », §6 bouton recherche | demandes directes | **fait** |
 | 4 | §1 sections configurables | structure que tout le reste habille | **fait** |
-| 5 | §9 captchas discrets | bug perçu, indépendant | à faire |
-| 6 | §8 limite par hôte + résolutions en continu | complète le §8 | à faire |
-| 7 | `StyleRegistry` | **prérequis** du §12 et du §13 | à faire |
-| 8 | §12 thème unifié + import JSON + suivi de couverture | dépend du 7 | à faire |
-| 9 | §12 carte paramétrique | dépend du 7 | à faire |
-| 10 | §2 audit du traitement d'image | à auditer avant de conclure | à faire |
-| 11 | §6 regroupement par origine, §7 suggestions | interface, dépend du 7 | à faire |
-| 12 | §5 personnages et doubleurs | brique neuve, indépendante | à faire |
+| 5 | §9 captchas discrets | bug perçu, indépendant | **fait** (`bb142fe`) |
+| 6 | §8 limite par hôte + résolutions en continu | complète le §8 | **fait** (`732d2f3`) |
+| 7 | `StyleRegistry` | **prérequis** du §12 et du §13 | **fait** (`95eb899`, `96f3f72`) |
+| 8 | §12 import JSON de thème | dépend du 7 | **fait** (`548c5c1`) ; suivi de couverture non fait |
+| 9 | §12 carte paramétrique | dépend du 7 | **fait** (`34358c3`) |
+| 10 | §2 audit du traitement d'image | à auditer avant de conclure | **fait** (`f133caa`) — chaîne mpv inopérante, voir `AUDIT-IMAGE.md` ; réglages désactivés (`99524de`) |
+| 11 | §6 tourniquet des sources, §7 suggestions | interface, dépend du 7 | **fait** (`d7ab651`, `7867933`) |
+| 12 | §5 personnages et doubleurs | brique neuve, indépendante | **fait** (`694dd2e`) |
 | 13 | §3 fiches, §4 épisodes et arcs, §11 musique | dépendent du 7 et du 8 | à faire |
 
 **Le rang 7 est le point de bascule** : tant que les styles ne passent pas par

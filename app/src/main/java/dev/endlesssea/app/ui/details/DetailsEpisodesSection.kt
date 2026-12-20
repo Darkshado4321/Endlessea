@@ -426,9 +426,16 @@ internal fun EpisodeRangeChips(
     totalEpisodes: Int,
     selectedRangeIndex: Int?,
     onSelectRange: (Int?) -> Unit,
+    /**
+     * §episodes : numeros reellement affiches, dans l'ordre. L'etiquette
+     * etait auparavant calculee sur la POSITION (idx*25+1), ce qui annonce
+     * « 26-50 » sur une tranche contenant les episodes 112 a 136.
+     */
+    episodeNumbers: List<Double?> = emptyList(),
 ) {
     if (totalEpisodes <= EPISODE_RANGE_PAGE_SIZE) return
     val rangeCount = (totalEpisodes + EPISODE_RANGE_PAGE_SIZE - 1) / EPISODE_RANGE_PAGE_SIZE
+    val labels = EpisodeRanges.build(episodeNumbers, EPISODE_RANGE_PAGE_SIZE).map { it.label }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -470,7 +477,7 @@ internal fun EpisodeRangeChips(
                 modifier = Modifier.testTag("episode_range_$idx"),
             ) {
                 Text(
-                    "$start–$end",
+                    labels.getOrNull(idx) ?: "$start–$end",
                     style = MaterialTheme.typography.labelLarge,
                     color = if (active) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),

@@ -391,6 +391,11 @@ fun DetailsScreen(
                                 totalEpisodes = allSerieEpisodes.size,
                                 selectedRangeIndex = selectedEpisodeRange,
                                 onSelectRange = { selectedEpisodeRange = it },
+                                episodeNumbers = allSerieEpisodes.map { ep ->
+                                    // Episode.number est un Float : conversion
+                                    // explicite, sinon le type ne colle pas.
+                                    ep.number.takeIf { it.isFinite() }?.toDouble()
+                                },
                             )
                         }
                     }
