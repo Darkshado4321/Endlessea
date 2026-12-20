@@ -25,6 +25,15 @@ data class CharacterProfile(
     val favourites: Int = 0,
     val appearances: List<CharacterAppearance> = emptyList(),
     val voiceActor: String? = null,
+    /**
+     * §personnes : vrai quand la fiche decrit une PERSONNE (doubleur,
+     * interprete, auteur) et non un personnage. Zangetsu unifie les deux
+     * sous un seul modele, ce qui rend la navigation croisee gratuite :
+     * personnage -> sa voix -> les autres roles de cette voix.
+     */
+    val isPerson: Boolean = false,
+    /** Metier, quand il est connu : « Doubleur », « Realisateur »... */
+    val occupation: String? = null,
     val error: String? = null,
     val loading: Boolean = false,
 )
@@ -234,6 +243,85 @@ class CharacterLookup(private val http: OkHttpClient) {
             favourites = c.optInt("favourites"),
             appearances = appearances,
         )
+    }
+
+    /**
+     * §personnes : fiche d'une PERSONNE (doubleur, interprete, auteur).
+     *
+     * Zangetsu ne filtre deliberement pas `media` par type : un doubleur
+     * d'animation a souvent des roles en manga audio ou en jeu, et filtrer
+     * renvoie des fiches vides. On garde donc tout.
+     */
+    suspend fun personProfile(name: String): CharacterProfile = withContext(Dispatchers.IO) {
+        runCatching { parseStaff(post(staffQuery(name)), name) }
+            .getOrNull()
+            ?: CharacterProfile(name = name, isPerson = true, error = "Fiche indisponible")
+    }
+
+    internal fun parseStaff(body: String, name: String): CharacterProfile {
+        val page = JSONObject(body).optJSONObject("data")?.optJSONObject("Page")
+            ?: return CharacterProfile(name = name, isPerson = true, error = "Réponse inattendue d'AniList")
+        val list = page.optJSONArray("staff")
+        if (list == null || list.length() == 0) {
+            return CharacterProfile(name = name, isPerson = true, error = "Aucune fiche trouvée pour cette personne")
+        }
+        val st = list.optJSONObject(0)
+            ?: return CharacterProfile(name = name, isPerson = true, error = "Aucune fiche trouvée")
+        val nameObj = st.optJSONObject("name")
+        val nodes = st.optJSONObject("characterMedia")?.optJSONArray("nodes")
+            ?: st.optJSONObject("staffMedia")?.optJSONArray("nodes")
+        val works = buildList {
+            for (i in 0 until (nodes?.length() ?: 0)) {
+                val m = nodes?.optJSONObject(i) ?: continue
+                val titles = m.optJSONObject("title")
+                val label = listOfNotNull(
+                    titles?.optString("english")?.takeIf { it.isNotBlank() && it != "null" },
+                    titles?.optString("romaji")?.takeIf { it.isNotBlank() && it != "null" },
+                ).firstOrNull() ?: continue
+                add(
+                    CharacterAppearance(
+                        title = label,
+                        coverUrl = m.optJSONObject("coverImage")?.optString("large")?.takeIf { it.isNotBlank() && it != "null" },
+                        year = m.optInt("seasonYear").takeIf { it > 0 },
+                        format = m.optString("format").takeIf { it.isNotBlank() && it != "null" },
+                    ),
+                )
+            }
+        }.distinctBy { it.title }
+
+        return CharacterProfile(
+            name = nameObj?.optString("full")?.takeIf { it.isNotBlank() && it != "null" } ?: name,
+            nativeName = nameObj?.optString("native")?.takeIf { it.isNotBlank() && it != "null" },
+            imageUrl = st.optJSONObject("image")?.optString("large")?.takeIf { it.isNotBlank() && it != "null" },
+            description = st.optString("description").orEmpty().cleanAniListMarkup(),
+            favourites = st.optInt("favourites"),
+            appearances = works,
+            isPerson = true,
+            // primaryOccupations est un TABLEAU chez AniList : un optString
+            // direct rendrait le JSON brut « ["Voice Actor"] » a l'ecran.
+            occupation = st.optJSONArray("primaryOccupations")
+                ?.optString(0)
+                ?.takeIf { it.isNotBlank() && it != "null" },
+        )
+    }
+
+    private fun staffQuery(name: String): String {
+        val safe = JSONObject.quote(name)
+        return """
+            query { Page(perPage: 3) { staff(search: $safe, sort: SEARCH_MATCH) {
+                name { full native }
+                image { large }
+                description(asHtml: false)
+                favourites
+                primaryOccupations
+                characterMedia(perPage: 24, sort: POPULARITY_DESC) { nodes {
+                    title { romaji english native }
+                    coverImage { large }
+                    seasonYear
+                    format
+                } }
+            } } }
+        """.trimIndent()
     }
 
     private fun query(name: String): String {

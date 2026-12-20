@@ -777,7 +777,39 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun closeCharacter() { _characterProfile.value = null }
+    /**
+     * §personnes : ouvre la fiche de la PERSONNE qui prete sa voix.
+     *
+     * Le nom du doubleur etait affiche en texte inerte. Chez Zangetsu, les
+     * personnages et les personnes partagent un meme modele, ce qui rend la
+     * navigation croisee gratuite : un personnage mene a sa voix, qui mene
+     * a ses autres roles.
+     */
+    fun openVoiceActor(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        // On empile le personnage courant pour pouvoir y revenir : ne jamais
+        // retirer un point d'entree sans prevoir le chemin de retour.
+        previousCharacter = _characterProfile.value
+        _characterProfile.value = dev.endlesssea.app.people.CharacterProfile(
+            name = clean,
+            isPerson = true,
+            loading = true,
+        )
+        safeLaunch {
+            _characterProfile.value = characterLookup.personProfile(clean).copy(loading = false)
+        }
+    }
+
+    /** Fiche depuis laquelle on a ouvert une personne, pour y revenir. */
+    private var previousCharacter: dev.endlesssea.app.people.CharacterProfile? = null
+
+    fun closeCharacter() {
+        // Retour au personnage s'il y en avait un, sinon fermeture.
+        val back = previousCharacter
+        previousCharacter = null
+        _characterProfile.value = back
+    }
 
     // --- Categories de bibliotheque (modele Aniyomi) ------------------------
 

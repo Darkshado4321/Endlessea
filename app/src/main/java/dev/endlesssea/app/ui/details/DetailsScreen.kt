@@ -566,6 +566,7 @@ fun DetailsScreen(
                 viewModel.closeCharacter()
                 onSearchRelated(title)
             },
+            onOpenVoiceActor = viewModel::openVoiceActor,
         )
     }
 

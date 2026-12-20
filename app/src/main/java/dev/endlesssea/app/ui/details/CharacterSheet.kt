@@ -58,6 +58,8 @@ internal fun CharacterSheet(
     profile: CharacterProfile,
     onDismiss: () -> Unit,
     onOpenTitle: (String) -> Unit,
+    /** §personnes : ouvre la fiche de la voix. */
+    onOpenVoiceActor: (String) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expanded by remember { mutableStateOf(false) }
@@ -102,13 +104,26 @@ internal fun CharacterSheet(
                     profile.nativeName?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    profile.occupation?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     profile.voiceActor?.let {
+                        // §personnes : le nom etait un texte inerte. Il mene
+                        // desormais a la fiche de la personne et a ses autres
+                        // roles ; le retour ramene a ce personnage.
                         Text(
                             // « Voix » n'a de sens qu'en animation : pour une
                             // serie en prises de vues reelles c'est l'interprete.
                             t(if (profile.appearances.any { a -> a.format == "FILM" || a.format == "SERIE" }) "Interprété par : " else "Voix : ") + it,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .testTag("character_voice_actor")
+                                .clickable { onOpenVoiceActor(it) },
                         )
                     }
                     if (profile.favourites > 0) {
