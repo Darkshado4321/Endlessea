@@ -32,6 +32,7 @@ object SettingsSearchIndex {
         SettingSearchEntry("floating_bar", "Barre de navigation flottante & onglets", "Interface & Thème", "look", "layout", "barre flottante onglet demarrage start tab"),
         SettingSearchEntry("interface_style", "Style d'interface global (Endless Sea / Épuré M3 / Minimal)", "Interface & Thème", "look", "look", "style interface epure material 3 minimal sans encombrement"),
         SettingSearchEntry("card_style", "Style des cartes, historique & carrousel", "Interface & Thème", "look", "layout", "carte portrait vitrine moderne affiche carrousel pour vous"),
+        SettingSearchEntry("search_order", "Alterner les sources dans la recherche", "Extensions & dépôts", "sources", "sources", "recherche resultat ordre alterner tourniquet source groupe multi extensions", rowTag = "settings_search_interleave"),
         SettingSearchEntry("card_spec", "Réglage fin de la carte (largeur, affiche, titre)", "Interface & Thème", "look", "layout", "carte largeur hauteur affiche bandeau titre lignes arrondi personnalise parametrique dartotsu"),
         SettingSearchEntry("imported_theme", "Thème importé depuis un fichier JSON", "Interface & Thème", "look", "look", "theme json import importer fichier couleur palette personnalise exporter dartotsu", rowTag = "appearance_imported_theme_card"),
         SettingSearchEntry("ui_language", "Langue de l'application", "Interface & Thème", "look", "language", "langue francais english espanol traduction"),

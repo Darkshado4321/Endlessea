@@ -592,6 +592,17 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * §personnalisation : reglages fins de la carte (CardStyleSpec), en JSON.
      * Vide = le prereglage du style choisi s'applique tel quel.
      */
+    /**
+     * §recherche : ordre d'affichage des resultats multi-extensions.
+     * INTERLEAVED (tourniquet, defaut) ou GROUPED (bloc par source).
+     */
+    private val _searchResultOrder = MutableStateFlow(p.getString("search_result_order", "INTERLEAVED") ?: "INTERLEAVED")
+    val searchResultOrder: StateFlow<String> = _searchResultOrder
+    fun setSearchResultOrder(v: String) {
+        val c = dev.endlesssea.app.ui.search.SearchOrdering.Mode.of(v).name
+        p.edit().putString("search_result_order", c).apply(); _searchResultOrder.value = c
+    }
+
     private val _cardSpecJson = MutableStateFlow(p.getString("card_spec_json", "") ?: "")
     val cardSpecJson: StateFlow<String> = _cardSpecJson
     fun setCardSpecJson(json: String) {

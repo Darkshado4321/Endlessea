@@ -329,7 +329,20 @@ class SearchViewModel @Inject constructor(
                             results += remapped
                             results.toList()
                         }
-                        _uiState.value = _uiState.value.copy(loading = true, results = snapshot.toUi())
+                        // Le meme ordre s'applique a la publication
+                        // incrementale : sans cela, les resultats sauteraient
+                        // de place une fois toutes les sources rentrees.
+                        val liveOrder = prefs.sourcePriority.value
+                        val liveRanks = snapshot.associate { (_, hitPkg, hitName) ->
+                            hitPkg to dev.endlesssea.app.extensions.sourceRank(liveOrder, hitPkg, hitName)
+                        }
+                        val ordered = SearchOrdering.apply(
+                            mode = SearchOrdering.Mode.of(prefs.searchResultOrder.value),
+                            items = snapshot,
+                            sourceOf = { (_, hitPkg, _) -> hitPkg },
+                            rankOf = { hitPkg -> liveRanks[hitPkg] ?: Int.MAX_VALUE },
+                        )
+                        _uiState.value = _uiState.value.copy(loading = true, results = ordered.toUi())
                     }
                     .onFailure { e ->
                         analytics.recordUsage(
@@ -346,8 +359,21 @@ class SearchViewModel @Inject constructor(
             }
         }.forEach { it.await() }
         // items triés par arrivée ; la dédup est DÉJÀ faite par extension.
+        // §recherche : par defaut, tourniquet entre les sources plutot que
+        // bloc par bloc. Une source prolixe ne repousse plus les autres hors
+        // de l'ecran, ce qui etait tout l'interet d'une recherche
+        // multi-extensions.
         val order = prefs.sourcePriority.value
-        results.sortedBy { (_, pkg, name) -> dev.endlesssea.app.extensions.sourceRank(order, pkg, name) }.toUi() to errors
+        val mode = SearchOrdering.Mode.of(prefs.searchResultOrder.value)
+        val ranks = results.associate { (_, hitPkg, hitName) ->
+            hitPkg to dev.endlesssea.app.extensions.sourceRank(order, hitPkg, hitName)
+        }
+        SearchOrdering.apply(
+            mode = mode,
+            items = results.toList(),
+            sourceOf = { (_, pkg, _) -> pkg },
+            rankOf = { pkg -> ranks[pkg] ?: Int.MAX_VALUE },
+        ).toUi() to errors
     }
 
 

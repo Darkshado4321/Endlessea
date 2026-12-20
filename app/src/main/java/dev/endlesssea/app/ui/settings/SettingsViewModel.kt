@@ -68,6 +68,8 @@ data class SettingsUiState(
     val cardStyle: String = "detail",
     /** §personnalisation : reglages fins de la carte (CardStyleSpec), en JSON. */
     val cardSpecJson: String = "",
+    /** §recherche : ordre d'affichage des resultats multi-extensions. */
+    val searchResultOrder: String = "INTERLEAVED",
     val barTabs: Set<String> = AppPrefs.DEFAULT_TABS,
     val tabOrder: List<String> = AppPrefs.ALL_TAB_ROUTES,
     val barMargin: Int = 16,
@@ -303,6 +305,7 @@ class SettingsViewModel @Inject constructor(
         safeLaunch { prefs.dnsMode.collect { v -> set { copy(dnsMode = v) } } }
         safeLaunch { prefs.cardStyle.collect { v -> set { copy(cardStyle = v) } } }
         safeLaunch { prefs.cardSpecJson.collect { v -> set { copy(cardSpecJson = v) } } }
+        safeLaunch { prefs.searchResultOrder.collect { v -> set { copy(searchResultOrder = v) } } }
         safeLaunch { prefs.barTabs.collect { v -> set { copy(barTabs = v) } } }
         safeLaunch { prefs.tabOrder.collect { v -> set { copy(tabOrder = v) } } }
         safeLaunch { prefs.skipSeconds.collect { v -> set { copy(skipSeconds = v) } } }
@@ -448,6 +451,16 @@ class SettingsViewModel @Inject constructor(
 
     /** §personnalisation : enregistre les reglages fins de la carte. */
     fun setCardSpecJson(json: String) { prefs.setCardSpecJson(json) }
+
+    /** §recherche : tourniquet entre sources, ou bloc par source. */
+    fun setSearchInterleaved(enabled: Boolean) {
+        val mode = if (enabled) {
+            dev.endlesssea.app.ui.search.SearchOrdering.Mode.INTERLEAVED
+        } else {
+            dev.endlesssea.app.ui.search.SearchOrdering.Mode.GROUPED
+        }
+        prefs.setSearchResultOrder(mode.name)
+    }
 
     fun saveCustomTheme(name: String) {
         val saved = themeManager.saveCustomTheme(name)

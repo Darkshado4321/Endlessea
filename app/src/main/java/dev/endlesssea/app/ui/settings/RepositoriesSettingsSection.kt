@@ -199,6 +199,17 @@ internal fun RepositoriesSettingsContent(
                 tag = "settings_ext_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
             )
+            SettingsDivider()
+            // §recherche : ordre d'affichage des resultats multi-sources.
+            SettingsSwitchRow(
+                title = "Alterner les sources dans la recherche",
+                subtitle = "Une fiche de chaque source à tour de rôle, au lieu de tout " +
+                    "le lot de la première source puis le suivant",
+                checked = dev.endlesssea.app.ui.search.SearchOrdering.Mode.of(state.searchResultOrder) ==
+                    dev.endlesssea.app.ui.search.SearchOrdering.Mode.INTERLEAVED,
+                tag = "settings_search_interleave",
+                onCheckedChange = viewModel::setSearchInterleaved,
+            )
         }
 
         // §filtre-catalogue : choisir quelles extensions apparaissent.

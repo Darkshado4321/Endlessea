@@ -215,6 +215,8 @@ private fun extraEnglish0(): Map<String, Map<String, String>> = mapOf(
     "Tâches simultanées" to mapOf("en" to "Parallel tasks"),
     "Tâches par source" to mapOf("en" to "Tasks per source"),
     "Thème importé" to mapOf("en" to "Imported theme"),
+    "Alterner les sources dans la recherche" to mapOf("en" to "Alternate sources in search"),
+    "Une fiche de chaque source à tour de rôle, au lieu de tout le lot de la première source puis le suivant" to mapOf("en" to "One result from each source in turn, instead of the whole batch from the first source then the next"),
     "Réglage fin de la carte" to mapOf("en" to "Fine card tuning"),
     "S'applique au style choisi. « Rétablir » revient au préréglage." to mapOf("en" to "Applies to the chosen style. Reset returns to the preset."),
     "Largeur" to mapOf("en" to "Width"),
