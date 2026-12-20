@@ -45,8 +45,10 @@ object EpisodeRanges {
             val end = minOf(start + pageSize, numbers.size) - 1
             val slice = numbers.subList(start, end + 1).filterNotNull()
             val label = when {
-                // Aucun numero connu : on retombe sur les positions, en le
-                // disant par un intitule neutre plutot qu'un faux numero.
+                // Aucun numero connu : on retombe sur les positions. Le cas
+                // d'un seul element doit se replier comme ailleurs, sinon la
+                // derniere tranche s'ecrit « 3–3 » au lieu de « 3 ».
+                slice.isEmpty() && start == end -> "${start + 1}"
                 slice.isEmpty() -> "${start + 1}–${end + 1}"
                 slice.size == 1 || slice.min() == slice.max() -> format(slice.min())
                 else -> "${format(slice.min())}–${format(slice.max())}"
