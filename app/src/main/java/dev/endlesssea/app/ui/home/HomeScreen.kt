@@ -263,7 +263,32 @@ fun ForYouScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    val items = state.remoteRows.flatMap { it.items }.distinctBy { it.id }
+    // §suggestions : cet ecran affichait le catalogue A PLAT — la page
+    // d'accueil sans ses titres de rangees, rien de personnel malgre son
+    // nom. Les titres sont desormais classes par affinite avec ce que
+    // l'utilisateur regarde et met en favori.
+    val items = remember(state.remoteRows, state.recent, state.favorites, state.continueWatching) {
+        val pool = state.remoteRows.flatMap { it.items }.distinctBy { it.id }
+        val profile = SuggestionEngine.buildTasteProfile(
+            watchedGenres = state.recent.map { it.genres },
+            favoriteGenres = state.favorites.map { it.genres },
+        )
+        // Ne jamais proposer ce qui est deja vu, en favori ou en cours.
+        val seen = buildSet {
+            addAll(state.recent.map { it.id })
+            addAll(state.favorites.map { it.id })
+            addAll(state.continueWatching.map { it.mediaId })
+        }
+        val ranked = SuggestionEngine.rank(
+            candidates = pool.map {
+                SuggestionEngine.Candidate(id = it.id, genres = it.genres, rating = it.rating)
+            },
+            profile = profile,
+            excludeIds = seen,
+        )
+        val byId = pool.associateBy { it.id }
+        ranked.mapNotNull { byId[it.id] }
+    }
     Column(Modifier.fillMaxSize()) {
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

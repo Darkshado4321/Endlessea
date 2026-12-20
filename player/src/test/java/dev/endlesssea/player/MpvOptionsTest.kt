@@ -27,6 +27,10 @@ class MpvOptionsTest {
         anime4kAllowed = true,
         debandEffective = deband,
         openglPboDisabled = pboDisabled,
+        purpleScreenWarning = false,
+        subtitlesAndOsdDisabled = false,
+        vulkanSupported = true,
+        reason = "test",
     )
 
     private fun options(
