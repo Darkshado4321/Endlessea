@@ -13,7 +13,7 @@ cohérente ».
 
 ## 1. Le motif commun aux neuf applications
 
-En lisant huit bases de code différentes, **le même motif revient partout**,
+En lisant neuf bases de code différentes, **le même motif revient partout**,
 quelle que soit la technologie :
 
 > Un élément d'interface n'est pas écrit en dur. Il est décrit par une
@@ -28,6 +28,7 @@ quelle que soit la technologie :
 | Cloudstream | `APIRepository` | `providersActive` | 5 mises en page de résultat |
 | Aniyomi | `AnimeDownload` | `DownloadPreferences` | — |
 | Zangetsu | `PersonProfile` | — | — |
+| AniZen | tâche de téléchargement | débit adaptatif AIMD | — |
 
 **C'est la colonne vertébrale de la refonte.** Les douze sections du cahier
 des charges ne sont pas douze chantiers indépendants : ce sont douze

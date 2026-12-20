@@ -18,21 +18,32 @@ effective du code source cloné ; les autres sont encore à faire.
 | Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | ✅ recherche |
 | Aniyomi | `aniyomiorg/aniyomi` | Kotlin | **Directement** | ✅ file de téléchargement |
 | Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | ✅ sections d'accueil |
-| AniZen | `AniZenApp/AniZen` | — | **impossible** | ⚠️ aucun code publié |
+| AniZen | `salmanbappi/AniZen` | Kotlin | **Directement** | ✅ reprise après échec réseau |
 | AnymeX | `RyanYuuki/AnymeX` | Flutter | conceptuel | ✅ carrousels |
 | Dartotsu | `aayush2622/Dartotsu` | Flutter | conceptuel | ✅ thèmes et cartes |
 | Zangetsu | `Spyou/Zangetsu` | Flutter | conceptuel | ✅ personnages et doubleurs |
 | Stremio | `Stremio/stremio-web` | JS / React | conceptuel | ❌ reste à lire |
 
-**⚠️ AniZen n'a pas de code source public.** Le dépôt `AniZenApp/AniZen` ne
-contient qu'un `README`, une icône et dix captures d'écran : l'application est
-distribuée en APK seul. **Son code ne peut donc pas être lu**, contrairement à
-ce que demandait le cahier des charges. Seules ses captures sont exploitables,
-et elles montrent un accueil à barre de recherche proéminente (sans bouton de
-réglages, ce qui conforte le §6) et un lecteur très dépouillé.
+**Correction d'un constat de cette étude.** J'ai d'abord écrit qu'AniZen
+n'avait pas de code public : `AniZenApp/AniZen` ne contient qu'un `README`,
+une icône et dix captures. **C'était une vitrine, pas le dépôt du code.** Le
+code est publié sous `salmanbappi/AniZen`, en Kotlin, et a bien été lu.
+
+Leçon retenue, applicable aux autres lectures : **un dépôt au nom évident
+peut n'être qu'une page de présentation.** Conclure « pas de code public »
+sur ce seul indice est prématuré.
+
+Ce que sa lecture a apporté : une reprise après échec réseau de type AIMD —
+le débit est **divisé par deux** à chaque échec, puis **augmenté de 1** après
+une série de douze succès. C'est la référence retenue pour le §8. Ses
+captures restent par ailleurs exploitables : accueil à barre de recherche
+proéminente sans bouton de réglages, ce qui conforte le §6.
 
 Correction d'un constat antérieur : **aucun de ces dépôts n'est indisponible**.
 Seul `rebelonion/Dantotsu` reste inaccessible.
+
+**Neuf des dix applications ont donc été lues dans leur code.** Il ne reste
+que Stremio (`stremio-web`, JS/React).
 
 Rappel méthodologique : les clones vivent dans `/tmp` et **ne survivent pas
 d'une séance à l'autre**. Tout ce qui est appris doit atterrir ici.
