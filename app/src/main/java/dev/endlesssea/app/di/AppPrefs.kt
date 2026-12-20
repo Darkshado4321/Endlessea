@@ -215,7 +215,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     private val _parallelTasks = MutableStateFlow(p.getInt("tasks", 2))
     val parallelTasks: StateFlow<Int> = _parallelTasks
-    fun setParallelTasks(v: Int) { val c = v.coerceIn(1, 10); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
+    fun setParallelTasks(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARALLEL_TASKS); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
 
     // ---------------------------------------------------------------- mises à jour
     private val _updateAutoCheck = MutableStateFlow(p.getBoolean("update_auto_check", true))

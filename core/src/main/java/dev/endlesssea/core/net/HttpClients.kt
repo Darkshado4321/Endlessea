@@ -74,13 +74,16 @@ object HttpClients {
         // (et 64 au total) — la résolution des serveurs d'un épisode, qui tape
         // souvent 10-20 URLs du même domaine, se retrouvait sérialisée. On élargit
         // le dispatcher et le pool, et on échoue plus vite sur un hôte mort.
+        // §telechargements : l'utilisateur peut demander jusqu'a 64 telechargements
+        // simultanes, souvent servis par le MEME hote. Un plafond par hote de 32
+        // les aurait silencieusement serialises : le reglage aurait paru inerte.
         val dispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 128
-            maxRequestsPerHost = 32
+            maxRequests = 256
+            maxRequestsPerHost = 64
         }
         val builder = OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectionPool(okhttp3.ConnectionPool(48, 5, TimeUnit.MINUTES))
+            .connectionPool(okhttp3.ConnectionPool(96, 5, TimeUnit.MINUTES))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)

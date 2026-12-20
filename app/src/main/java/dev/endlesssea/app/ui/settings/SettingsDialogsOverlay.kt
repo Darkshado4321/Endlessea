@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package dev.endlesssea.app.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
@@ -121,8 +122,13 @@ internal fun SettingsDialogsOverlay(
                         }
                     }
                     Text(t("Tâches simultanées"), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 3, 4).forEach { n ->
+                    // §telechargements : jusqu'a 64 taches simultanees. Les paliers
+                    // hauts restent soumis aux garde-fous memoire du moteur.
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(1, 2, 4, 8, 16, 32, 64).forEach { n ->
                             FilterChip(selected = state.parallelTasks == n, onClick = { viewModel.setParallelTasks(n) }, label = { Text("$n", maxLines = 1, softWrap = false) })
                         }
                     }
