@@ -13,15 +13,23 @@ effective du code source cloné ; les autres sont encore à faire.
 
 | Application | Dépôt | Technologie | Transposable ? | Lu |
 |---|---|---|---|---|
-| Kotatsu | `KotatsuApp/Kotatsu` | Kotlin / Android natif | **Directement** | partiel |
-| Kotatsu Redo | `kotatsu-redo/kotatsu-redo` (branche `devel` uniquement) | Kotlin | **Directement** | non |
-| Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | partiel |
-| Aniyomi | cloné | Kotlin | **Directement** | non |
-| AniZen | cloné | Kotlin | **Directement** | non |
-| Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | partiel |
-| AnymeX | Flutter | conceptuel | non |
-| Dartotsu | `aayush2622/Dartotsu` | Flutter | conceptuel | partiel |
-| Stremio | web / addons | conceptuel | non |
+| Kotatsu | `KotatsuApp/Kotatsu` | Kotlin / Android natif | **Directement** | ✅ captchas |
+| Kotatsu Redo | `kotatsu-redo/kotatsu-redo` (branche `devel`) | Kotlin | **Directement** | ✅ survol |
+| Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | ✅ recherche |
+| Aniyomi | `aniyomiorg/aniyomi` | Kotlin | **Directement** | ✅ file de téléchargement |
+| Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | ✅ sections d'accueil |
+| AniZen | `AniZenApp/AniZen` | — | **impossible** | ⚠️ aucun code publié |
+| AnymeX | `RyanYuuki/AnymeX` | Flutter | conceptuel | ✅ carrousels |
+| Dartotsu | `aayush2622/Dartotsu` | Flutter | conceptuel | ✅ thèmes et cartes |
+| Zangetsu | `Spyou/Zangetsu` | Flutter | conceptuel | ✅ personnages et doubleurs |
+| Stremio | `Stremio/stremio-web` | JS / React | conceptuel | ❌ reste à lire |
+
+**⚠️ AniZen n'a pas de code source public.** Le dépôt `AniZenApp/AniZen` ne
+contient qu'un `README`, une icône et dix captures d'écran : l'application est
+distribuée en APK seul. **Son code ne peut donc pas être lu**, contrairement à
+ce que demandait le cahier des charges. Seules ses captures sont exploitables,
+et elles montrent un accueil à barre de recherche proéminente (sans bouton de
+réglages, ce qui conforte le §6) et un lecteur très dépouillé.
 
 Correction d'un constat antérieur : **aucun de ces dépôts n'est indisponible**.
 Seul `rebelonion/Dantotsu` reste inaccessible.
@@ -279,7 +287,131 @@ Notre `GlassStyle` est un objet séparé du thème : à rapprocher.
 
 ---
 
-## 6. À lire ensuite
+## 6. Aniyomi — la file de téléchargement (cahier des charges §8)
+
+Fichier lu : `data/download/anime/AnimeDownloader.kt`.
+
+**Constat qui contredit frontalement le §8**, et il faut le dire clairement :
+la référence la plus mature du domaine ne télécharge **qu'un épisode à la fois
+par source**, et au plus **trois sources en parallèle** :
+
+```kotlin
+val activeDownloads = queue.asSequence()
+    .filter { it.status.value <= State.DOWNLOADING.value }
+    .groupBy { it.source }
+    .toList().take(3)                    // 3 sources en parallèle
+    .map { (_, downloads) -> downloads.first() }   // 1 téléchargement par source
+```
+
+Son réglage `numberOfDownloads()` vaut **1 par défaut**.
+
+C'est un choix délibéré : ouvrir soixante connexions vers le même hôte fait
+répondre 429, bannir l'adresse, ou simplement effondrer le débit par
+connexion. Le total ne va pas plus vite — il va souvent moins vite, et il
+casse la source pour tout le monde.
+
+**Conséquence pour nous.** Notre plafond de 64 est désormais en place, mais il
+faut le rendre *intelligent* plutôt que brut : 64 tâches **réparties entre
+sources différentes** est raisonnable, 64 tâches **sur la même source** ne
+l'est pas. La suite du §8 devrait donc introduire une limite par hôte
+(par exemple 2 à 4), indépendante du total — c'est ce qui permet de tenir la
+promesse « 64 simultanés » sans se faire bannir.
+
+Autres idées à reprendre :
+
+- **`supervisorScope` + `collectLatest`** : les tâches qui sortent de la liste
+  active sont annulées, celles qui entrent sont lancées. La file est
+  déclarative, pas impérative.
+- **Reprise sur erreur** : le flux se suspend jusqu'à ce qu'un téléchargement
+  passe en `ERROR`, puis recalcule la liste active. Une source morte ne bloque
+  pas les autres.
+- Les téléchargements terminés **restent dans la file** (filtrés à
+  l'affichage), ce qui évite de perdre la trace d'un échec.
+
+---
+
+## 7. Zangetsu — personnages et doubleurs (cahier des charges §5)
+
+Fichier lu : `lib/core/metadata/people_service.dart`.
+
+Le §5 est **entièrement couvert** par un seul modèle unifié :
+
+```
+PersonProfile(name, nativeName, photo, description, subtitle,
+              works: List<PersonWork>, related: List<PersonRef>)
+PersonWork(title, romaji, cover, subtitle, malId, anilistId, isReading)
+```
+
+Le même type sert au **personnage** et au **doubleur** : `works` porte les
+œuvres, `related` porte les liens croisés (pour un personnage : ses doubleurs ;
+pour un doubleur : ses rôles). La **navigation croisée** demandée au §5 tombe
+donc toute seule, sans écran spécifique de chaque côté.
+
+Tout vient d'**une seule requête GraphQL AniList** par personne : nom complet
+et natif, image, description, 25 œuvres triées par popularité, et les
+doubleurs japonais joints aux œuvres. Un repli TMDB existe pour les personnes
+hors catalogue anime.
+
+**Avertissement laissé dans leur code, à ne pas reproduire** :
+
+> *No type filter: a manga character's appearances ARE manga, and pinning this
+> to ANIME left every reading character empty.*
+
+Autrement dit : ne pas filtrer les œuvres par type, sous peine de vider la
+fiche des personnages de manga. Chez nous, l'équivalent serait de filtrer sur
+le type de l'extension d'origine — à éviter.
+
+---
+
+## 8. AnymeX — registre de styles de carrousel (cahier des charges §1, §12, §13)
+
+Fichiers lus : `widgets/common/carousel/carousel_style_registry.dart`,
+`themes/base_big_carousel.dart`.
+
+Le patron est un **registre**, pas un `when` :
+
+```
+CarouselStyleDefinition(id, name, description, builder)
+CarouselStyleRegistry.styles = [ classic, portrait, … ]
+CarouselStyleRegistry.byIndex(i)      // avec normalizeIndex()
+```
+
+Trois qualités à reprendre telles quelles :
+
+1. **Ajouter un style = ajouter une entrée.** Aucun code d'appel à modifier.
+   C'est la condition pour tenir le §13 (« plusieurs interfaces inspirées des
+   références, mélangeables ») sans que l'accueil devienne un `when` de
+   quarante branches.
+2. **`normalizeIndex()`** retombe sur le style 0 si l'index enregistré est hors
+   bornes. Supprimer un style ne plante pas l'application des utilisateurs qui
+   l'avaient choisi — notre `migrateCardStyle` joue déjà ce rôle pour les
+   cartes, à généraliser.
+3. **Chaque style porte une `description`** affichée dans les réglages. Choisir
+   un style ne se fait pas à l'aveugle.
+
+Une classe de base abstraite (`BaseBigCarousel`) porte le comportement commun
+(contrôleur, nettoyage de la description, couleurs), les styles n'implémentant
+que le rendu. À rapprocher de nos `PlayerTheme` et `SectionSkins`, qui suivent
+déjà cet esprit mais sans registre unifié.
+
+---
+
+## 9. Kotatsu Redo — pont de thème (cahier des charges §12)
+
+Survol de `main/ui/nav/ComposeThemeBridge.kt` et `FloatingNavTheme.kt`.
+
+`composeColorSchemeFromTheme(context, isDark)` convertit le thème **XML** de
+l'application en `ColorScheme` **Compose**. Kotatsu Redo migre progressivement
+ses écrans vers Compose en gardant **une seule source de vérité** pour les
+couleurs. Nous sommes déjà tout-Compose, donc l'enseignement est indirect :
+c'est la confirmation qu'un thème doit avoir **une source unique**, et que les
+surcouches (verre, navigation flottante) doivent la **dériver** plutôt que
+redéfinir leurs couleurs — ce que nos 33 dégradés en dur dans 16 fichiers ne
+respectent pas encore.
+
+---
+
+## 10. À lire ensuite
 
 - **Nuvio** — défilement infini et gestion des sections d'accueil (§1).
 - **AnymeX** — carrousels et cartes historiques (§1).
@@ -289,7 +421,7 @@ Notre `GlassStyle` est un objet séparé du thème : à rapprocher.
 
 ---
 
-## 7. Constats sur notre propre code (vérifiés)
+## 11. Constats sur notre propre code (vérifiés)
 
 | Sujet | Constat | Cahier |
 |---|---|---|
