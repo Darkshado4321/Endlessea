@@ -51,6 +51,9 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
             MpvNativeInstaller.loadInstalled(appContext)
         }
         nativeReady = ok
+        // §image : la presence des natifs conditionne l'activation des
+        // reglages d'image, qui sans eux n'ont aucun effet.
+        MpvRuntimeStatus.markNativesPresent(ok)
         return ok
     }
 
@@ -103,6 +106,10 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
             }
             clazz.getMethod("init").invoke(null)
             initialized = true
+            // §image : l'ecran de reglages s'aligne sur cet etat. Tant que
+            // cette ligne n'est pas atteinte, les reglages d'image sont
+            // presentes comme inactifs plutot que faussement reglables.
+            MpvRuntimeStatus.markInitialized(true)
             true
         }.onFailure { err ->
             EsLog.e(
@@ -113,6 +120,7 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
                 recoverable = true,
             )
             initialized = false
+            MpvRuntimeStatus.markInitialized(false)
         }.getOrDefault(false)
     }
 

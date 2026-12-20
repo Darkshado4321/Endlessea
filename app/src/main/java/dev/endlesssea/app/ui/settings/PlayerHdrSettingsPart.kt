@@ -268,6 +268,30 @@ internal fun PlayerDecoderAndEnginePart(viewModel: SettingsViewModel) {
     }
 }
 
+/**
+ * §image : bandeau affiche en tete des reglages qui n'agissent QUE par
+ * libmpv. L'audit (docs/AUDIT-IMAGE.md) a montre qu'ils etaient reglables
+ * sans aucun effet tant que le moteur n'est pas actif.
+ */
+@Composable
+private fun MpvRequiredBanner(active: Boolean) {
+    if (active) return
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                t("Réglages inactifs"),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                t(dev.endlesssea.player.MpvRuntimeStatus.explanation()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
     val deband by viewModel.debanding.collectAsState()
@@ -277,6 +301,9 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
     val grain by viewModel.debandGrain.collectAsState()
     val mediacodecEmbed by viewModel.mediacodecEmbed.collectAsState()
     val requestedDecoder by viewModel.requestedDecoder.collectAsState()
+
+    // §image : ces reglages passent par la conf mpv.
+    val mpvActive = dev.endlesssea.player.MpvRuntimeStatus.isActive
 
     val target by viewModel.upscaleTarget.collectAsState()
     val guard by viewModel.thermalGuard.collectAsState()
@@ -288,6 +315,7 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
     val sharp by viewModel.videoSharp.collectAsState()
     val temp by viewModel.videoTemp.collectAsState()
 
+    MpvRequiredBanner(mpvActive)
     SettingsSectionTitle("Deband (lissage des dégradés 8-bit)")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -304,7 +332,7 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
                     val blockedCpu = mode == DebandMode.CPU && requestedDecoder == RequestedDecoder.HW_PLUS.id
                     FilterChip(
                         selected = deband == mode.id,
-                        enabled = !mediacodecEmbed && !blockedCpu,
+                        enabled = mpvActive && !mediacodecEmbed && !blockedCpu,
                         onClick = { viewModel.setDebanding(mode.id) },
                         modifier = Modifier.testTag("deband_mode_${mode.id}"),
                         label = { Text(t(mode.label), maxLines = 1, softWrap = false) },
@@ -314,13 +342,13 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
             if (deband == DebandMode.GPU.id) {
                 SettingsDivider()
                 Text("Itérations : $iterations", style = MaterialTheme.typography.labelMedium)
-                Slider(value = iterations.toFloat(), onValueChange = { viewModel.setDebandIterations(it.toInt()) }, valueRange = 0f..16f, steps = 15)
+                Slider(value = iterations.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandIterations(it.toInt()) }, valueRange = 0f..16f, steps = 15)
                 Text("Seuil : $threshold", style = MaterialTheme.typography.labelMedium)
-                Slider(value = threshold.toFloat(), onValueChange = { viewModel.setDebandThreshold(it.toInt()) }, valueRange = 0f..200f)
+                Slider(value = threshold.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandThreshold(it.toInt()) }, valueRange = 0f..200f)
                 Text("Portée : $range", style = MaterialTheme.typography.labelMedium)
-                Slider(value = range.toFloat(), onValueChange = { viewModel.setDebandRange(it.toInt()) }, valueRange = 1f..64f)
+                Slider(value = range.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandRange(it.toInt()) }, valueRange = 1f..64f)
                 Text("Grain : $grain", style = MaterialTheme.typography.labelMedium)
-                Slider(value = grain.toFloat(), onValueChange = { viewModel.setDebandGrain(it.toInt()) }, valueRange = 0f..200f)
+                Slider(value = grain.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandGrain(it.toInt()) }, valueRange = 0f..200f)
             }
         }
     }
@@ -342,7 +370,8 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
             Text(t("Renforcement des contours CAS : %d %%").format((sharpen * 100).toInt()), style = MaterialTheme.typography.labelLarge)
             Slider(value = sharpen, onValueChange = viewModel::setVideoSharpen, valueRange = 0f..2f)
             Text("Netteté shader (mpv sharpen) : ${"%.2f".format(mpvSharpen)}", style = MaterialTheme.typography.labelLarge)
-            Slider(value = mpvSharpen, onValueChange = viewModel::setMpvSharpen, valueRange = 0f..2f)
+            // §image : « mpv sharpen » porte bien son nom — sans mpv, rien.
+            Slider(value = mpvSharpen, enabled = mpvActive, onValueChange = viewModel::setMpvSharpen, valueRange = 0f..2f)
         }
         SettingsDivider()
         SettingsSwitchRow(
@@ -391,6 +420,7 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
     val astraEv by viewModel.astraExposureValue.collectAsState()
     val astraShadow by viewModel.astraShadowWeight.collectAsState()
     val inverseTm by viewModel.inverseToneMapping.collectAsState()
+    val mpvActive = dev.endlesssea.player.MpvRuntimeStatus.isActive
 
     SettingsSectionTitle("Sortie écran HDR")
     SettingsGlassCard {
@@ -416,6 +446,8 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
         SettingsSwitchRow(title = "Liquid Glass en HDR", subtitle = "Conserve les effets de verre liquide en mode HDR", checked = liquidHdr, onCheckedChange = viewModel::setLiquidGlassInHdr)
     }
 
+    // §image : la chaine hdr-toys passe entierement par libmpv.
+    MpvRequiredBanner(mpvActive)
     SettingsSectionTitle("Shaders hdr-toys & Tone mapping ASTRA")
     SettingsGlassCard {
         SettingsSwitchRow(
@@ -423,6 +455,7 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
             subtitle = "Chaîne GLSL hdr-toys (PQ/HLG, ASTRA, Bottosson)",
             checked = enableHdrToys,
             tag = "enable_hdr_toys_switch",
+            enabled = mpvActive,
             onCheckedChange = viewModel::setEnableHdrToys,
         )
         SettingsDivider()
@@ -430,13 +463,13 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
             Text(t("Tone mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysToneMapper.entries.forEach { tm ->
-                    FilterChip(selected = toysTone == tm.id, onClick = { viewModel.setHdrToysToneMapping(tm.id) }, label = { Text(tm.label, maxLines = 1, softWrap = false) })
+                    FilterChip(selected = toysTone == tm.id, enabled = mpvActive, onClick = { viewModel.setHdrToysToneMapping(tm.id) }, label = { Text(tm.label, maxLines = 1, softWrap = false) })
                 }
             }
             Text(t("Gamut mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysGamutMapper.entries.forEach { gm ->
-                    FilterChip(selected = toysGamut == gm.id, onClick = { viewModel.setHdrToysGamutMapping(gm.id) }, label = { Text(gm.label, maxLines = 1, softWrap = false) })
+                    FilterChip(selected = toysGamut == gm.id, enabled = mpvActive, onClick = { viewModel.setHdrToysGamutMapping(gm.id) }, label = { Text(gm.label, maxLines = 1, softWrap = false) })
                 }
             }
             if (toysTone == HdrToysToneMapper.ASTRA.id) {
@@ -447,6 +480,9 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
                 // composer un texte de configuration reaffiche dans cet ecran.
                 // Seules l'exposition et le poids des ombres parviennent
                 // reellement au nuancier (LiveVideoSettings).
+                // Ces deux curseurs-ci NE passent PAS par mpv : ils
+                // alimentent le nuancier OpenGL (LiveVideoSettings) et
+                // agissent donc reellement. Ils restent actifs.
                 Text("ASTRA — Valeur d'exposition (EV) : ${"%.1f".format(astraEv)}", style = MaterialTheme.typography.labelMedium)
                 Slider(value = astraEv, onValueChange = viewModel::setAstraExposureValue, valueRange = -12f..12f)
                 Text("ASTRA — Poids des ombres : ${"%.2f".format(astraShadow)}", style = MaterialTheme.typography.labelMedium)
