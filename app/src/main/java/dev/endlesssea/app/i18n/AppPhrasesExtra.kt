@@ -213,6 +213,8 @@ private fun extraEnglish0(): Map<String, Map<String, String>> = mapOf(
     "Titre de l'épisode" to mapOf("en" to "Episode title"),
     "Pincer pour zoomer" to mapOf("en" to "Pinch to zoom"),
     "Tâches simultanées" to mapOf("en" to "Parallel tasks"),
+    "Tâches par source" to mapOf("en" to "Tasks per source"),
+    "Au-delà, un même site répond souvent par une erreur." to mapOf("en" to "Beyond that, a single site often replies with an error."),
     "Taille de la barre" to mapOf("en" to "Bar size"),
     "Aperçu de la barre" to mapOf("en" to "Bar preview"),
     "Image dans l'image" to mapOf("en" to "Picture in picture"),

@@ -287,6 +287,11 @@ object AppModule {
                     requestedParts = prefs.partsPerTask.value,
                     dataSaver = prefs.dataSaver.value,
                     availableMemoryBytes = memory.availMem,
+                    requestedPerSource = prefs.tasksPerSource.value,
+                    // §telechargements : AniZen retombe a 8 segments par fichier
+                    // sur un appareil declare « peu de memoire » par le systeme.
+                    lowRamDevice = context.getSystemService(android.app.ActivityManager::class.java)
+                        ?.isLowRamDevice == true,
                 )
             },
             sidecarPublisher = { task, file, fileName ->

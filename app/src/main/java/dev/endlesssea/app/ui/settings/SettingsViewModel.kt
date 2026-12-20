@@ -52,6 +52,8 @@ data class SettingsUiState(
     val wifiOnly: Boolean = true,
     val partsPerTask: Int = 4,
     val parallelTasks: Int = 2,
+    /** §telechargements : taches simultanees sur une meme source. */
+    val tasksPerSource: Int = dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE,
     val dataSaver: Boolean = false,
     val defaultSpeed: Float = 1f,
     val autoResume: Boolean = true,
@@ -277,6 +279,7 @@ class SettingsViewModel @Inject constructor(
         safeLaunch { prefs.partsPerTask.collect { v -> set { copy(partsPerTask = v) } } }
         safeLaunch { prefs.dataSaver.collect { v -> set { copy(dataSaver = v) } } }
         safeLaunch { prefs.parallelTasks.collect { v -> set { copy(parallelTasks = v) } } }
+        safeLaunch { prefs.tasksPerSource.collect { v -> set { copy(tasksPerSource = v) } } }
         safeLaunch { prefs.defaultSpeed.collect { v -> set { copy(defaultSpeed = v) } } }
         safeLaunch { prefs.autoResume.collect { v -> set { copy(autoResume = v) } } }
         safeLaunch {
@@ -388,6 +391,7 @@ class SettingsViewModel @Inject constructor(
     }
     fun setPartsPerTask(v: Int) { prefs.setPartsPerTask(v); toastState("$v segments par fichier") }
     fun setParallelTasks(v: Int) { prefs.setParallelTasks(v); toastState("$v tâche(s) simultanée(s)") }
+    fun setTasksPerSource(v: Int) { prefs.setTasksPerSource(v); toastState("$v tâche(s) par source") }
     fun setDefaultSpeed(v: Float) { prefs.setDefaultSpeed(v); toastState("Vitesse par défaut : ${v}×") }
     fun setAutoResume(v: Boolean) {
         prefs.setAutoResume(v)

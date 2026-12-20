@@ -211,7 +211,20 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     private val _partsPerTask = MutableStateFlow(p.getInt("parts", 4))
     val partsPerTask: StateFlow<Int> = _partsPerTask
-    fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, 32); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
+    fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARTS_PER_TASK); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
+
+    /**
+     * §telechargements : taches simultanees sur une MEME source.
+     *
+     * Independant du plafond global : 64 telechargements repartis entre
+     * sources est raisonnable, 64 sur la meme source fait repondre 429.
+     */
+    private val _tasksPerSource = MutableStateFlow(p.getInt("tasks_per_source", dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE))
+    val tasksPerSource: StateFlow<Int> = _tasksPerSource
+    fun setTasksPerSource(v: Int) {
+        val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARALLEL_TASKS)
+        p.edit().putInt("tasks_per_source", c).apply(); _tasksPerSource.value = c
+    }
 
     private val _parallelTasks = MutableStateFlow(p.getInt("tasks", 2))
     val parallelTasks: StateFlow<Int> = _parallelTasks

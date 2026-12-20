@@ -466,10 +466,16 @@ class DownloadManager(
                     while (true) {
                         try {
                             runTask(taskId)
+                            // §telechargements : l'hote a tenu, on tente de
+                            // relever sa limite (lentement, apres une serie).
+                            noteHostSuccess(host)
                             break
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            // §telechargements : l'hote a refuse ou coupe — on
+                            // divise sa limite par deux avant de reessayer.
+                            noteHostFailure(host)
                             val task = dao.byId(taskId)
                             if (task?.status != DownloadStatus.QUEUED.name || attempt >= 6) {
                                 if (task?.status == DownloadStatus.QUEUED.name) {
@@ -987,8 +993,16 @@ class DownloadManager(
     private suspend fun acquireSlot(host: String) {
         while (true) {
             val saver = isBatterySaverActive()
-            val max = if (saver) 1 else parallelism().tasks.coerceIn(1, 10)
-            val perHost = if (saver) 1 else MAX_TASKS_PER_HOST
+            val limits = parallelism()
+            // §telechargements : le plafond etait fige a 10, ce qui rendait le
+            // reglage « 64 taches » inoperant au-dela de 10. Il suit desormais
+            // le calcul de effectiveDownloadParallelism, qui tient deja compte
+            // de la memoire, du mode economie et du total de connexions.
+            val max = if (saver) 1 else limits.tasks.coerceIn(1, MAX_PARALLEL_TASKS)
+            // La limite par hote reste la vraie protection contre les 429 ; le
+            // controleur AIMD l'abaisse encore tout seul si l'hote proteste.
+            val learned = hostConcurrency.effectiveLimit(host, limits.perSource)
+            val perHost = if (saver) 1 else learned.coerceAtLeast(1)
             val acquired = synchronized(slotLock) {
                 val used = hostSlots[host] ?: 0
                 if (activeSlots < max && (host.isEmpty() || used < perHost)) {
@@ -1001,6 +1015,19 @@ class DownloadManager(
             kotlinx.coroutines.delay(if (saver) 900L else 250L)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
         }
+    }
+
+    /** §telechargements : limite par hote apprise en marche (AIMD, facon AniZen). */
+    private val hostConcurrency = HostConcurrencyController()
+
+    /** Signale au controleur qu'un hote a refuse ou coupe la connexion. */
+    internal fun noteHostFailure(host: String) {
+        if (host.isNotEmpty()) hostConcurrency.recordFailure(host, parallelism().perSource)
+    }
+
+    /** Signale au controleur qu'un transfert s'est bien passe sur cet hote. */
+    internal fun noteHostSuccess(host: String) {
+        if (host.isNotEmpty()) hostConcurrency.recordSuccess(host, parallelism().perSource)
     }
 
     private fun releaseSlot(host: String) {

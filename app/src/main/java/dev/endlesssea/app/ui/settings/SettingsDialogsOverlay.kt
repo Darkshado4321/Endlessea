@@ -116,8 +116,13 @@ internal fun SettingsDialogsOverlay(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 4, 8, 16).forEach { n ->
+                    // §telechargements : c'est ICI que vivent les « 64 » d'AniZen
+                    // (MAX_CONNS_PER_EPISODE = 64), et non dans le nombre de fichiers.
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(1, 2, 4, 8, 16, 32, 64).forEach { n ->
                             FilterChip(selected = state.partsPerTask == n, onClick = { viewModel.setPartsPerTask(n) }, label = { Text("$n", maxLines = 1, softWrap = false) })
                         }
                     }
@@ -130,6 +135,20 @@ internal fun SettingsDialogsOverlay(
                     ) {
                         listOf(1, 2, 4, 8, 16, 32, 64).forEach { n ->
                             FilterChip(selected = state.parallelTasks == n, onClick = { viewModel.setParallelTasks(n) }, label = { Text("$n", maxLines = 1, softWrap = false) })
+                        }
+                    }
+                    Text(t("Tâches par source"), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        t("Au-delà, un même site répond souvent par une erreur."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(1, 2, 3, 4, 8, 16).forEach { n ->
+                            FilterChip(selected = state.tasksPerSource == n, onClick = { viewModel.setTasksPerSource(n) }, label = { Text("$n", maxLines = 1, softWrap = false) })
                         }
                     }
                 }
