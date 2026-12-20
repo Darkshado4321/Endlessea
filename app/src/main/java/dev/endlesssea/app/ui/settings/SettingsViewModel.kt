@@ -223,6 +223,8 @@ class SettingsViewModel @Inject constructor(
         )
     }
     val usePosterColor = prefs.usePosterColor
+    val followCoverTheme = prefs.followCoverTheme
+    fun setFollowCoverTheme(v: Boolean) = prefs.setFollowCoverTheme(v)
     fun setUsePosterColor(v: Boolean) = prefs.setUsePosterColor(v)
     val bloom = prefs.bloom
     fun setBloom(v: Boolean) = prefs.setBloom(v)

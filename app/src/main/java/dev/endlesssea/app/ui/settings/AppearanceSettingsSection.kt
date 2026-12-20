@@ -823,6 +823,7 @@ private fun BackgroundAndLiquidCard(
 @Composable
 private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiState) {
     val posterColor by viewModel.usePosterColor.collectAsState()
+    val followCover by viewModel.followCoverTheme.collectAsState()
     val bloom by viewModel.bloom.collectAsState()
     val immersive by viewModel.immersiveMode.collectAsState()
     val grain by viewModel.grain.collectAsState()
@@ -860,6 +861,13 @@ private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiSt
             subtitle = "La fiche s'illumine de la dominante colorée de l'affiche",
             checked = posterColor,
             onCheckedChange = viewModel::setUsePosterColor,
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = "Thème suivant l'affiche",
+            subtitle = "Toute l'interface reprend la couleur de l'affiche consultée, et revient à la vôtre en quittant la fiche",
+            checked = followCover,
+            onCheckedChange = viewModel::setFollowCoverTheme,
         )
         SettingsDivider()
         SettingsSwitchRow(

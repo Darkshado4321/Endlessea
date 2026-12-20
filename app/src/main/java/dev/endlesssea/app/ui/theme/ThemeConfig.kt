@@ -50,6 +50,16 @@ data class ThemeConfig(
      * soit exact et que le fichier d'origine reste lisible.
      */
     val customThemeJson: String = "",
+    /**
+     * §3 : couleur tiree de l'affiche en cours de consultation, quand
+     * l'option « suivre la couverture » est active et qu'une couleur
+     * exploitable a ete trouvee.
+     *
+     * Ce champ n'est **pas persiste** : il depend de l'ecran affiche a
+     * l'instant, pas d'un reglage. Au prochain demarrage, le theme repart
+     * donc du choix de l'utilisateur, jamais d'une affiche vue la veille.
+     */
+    val followCoverArgb: Int? = null,
 ) {
     val isCustomAccent: Boolean
         get() = accentKey == CUSTOM_ACCENT_KEY && customAccentArgb != null

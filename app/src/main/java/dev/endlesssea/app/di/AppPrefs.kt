@@ -367,6 +367,20 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val hideFloatingBar: StateFlow<Boolean> = _hideFloatingBar
     fun setHideFloatingBar(v: Boolean) { p.edit().putBoolean("hide_floating_bar", v).apply(); _hideFloatingBar.value = v }
 
+    /**
+     * §3 : le theme suit les couleurs de l'affiche consultee.
+     *
+     * Eteint par defaut. C'est un changement de comportement tres visible —
+     * toute l'interface change de couleur en ouvrant une fiche — et un
+     * defaut different surprendrait les utilisateurs existants.
+     */
+    private val _followCoverTheme = MutableStateFlow(p.getBoolean("follow_cover_theme", false))
+    val followCoverTheme: StateFlow<Boolean> = _followCoverTheme
+    fun setFollowCoverTheme(v: Boolean) {
+        p.edit().putBoolean("follow_cover_theme", v).apply()
+        _followCoverTheme.value = v
+    }
+
     /** Faux = barre ancrée en bas, de la couleur du thème. */
     private val _floatingBar = MutableStateFlow(p.getBoolean("floating_bar", true))
     val floatingBar: StateFlow<Boolean> = _floatingBar
@@ -2062,6 +2076,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             ?.takeIf { it.isNotEmpty() } ?: ALL_TAB_ROUTES
         _barMargin.value = p.getInt("bar_margin", 16)
         _floatingBar.value = p.getBoolean("floating_bar", true)
+        _followCoverTheme.value = p.getBoolean("follow_cover_theme", false)
         _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
         _homeSectionPrefs.value = dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null))
         _wifiOnly.value = p.getBoolean("wifi_only", true)

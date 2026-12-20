@@ -145,8 +145,20 @@ fun EndlessSeaTheme(
     } else {
         null
     }
+    // §3 : la couleur de l'affiche consultee, si un ecran en declare une et
+    // que l'utilisateur a active l'option. La porte est posee au point de
+    // declaration (CoverThemeController.FollowCover) : quand l'option est
+    // eteinte, aucune couleur n'est jamais empilee et ce qui suit reste
+    // inerte. Le theme n'a donc pas besoin de lire les preferences lui-meme.
+    CoverThemeController.Settle()
+    val coverArgb = CoverThemeController.appliedArgb
+    val configWithCover = if (coverArgb == null) {
+        themeConfig
+    } else {
+        themeConfig.copy(followCoverArgb = coverArgb)
+    }
     val accessible = resolveEndlessSeaColorScheme(
-        config = themeConfig,
+        config = configWithCover,
         systemDark = systemDark,
         dynamicBaseScheme = dynamicBase,
     )
@@ -242,7 +254,21 @@ internal fun resolveEndlessSeaColorScheme(
     // l'accent l'écraserait aussitôt, et l'import semblerait sans effet.
     // L'accent ne reprend la main que si l'utilisateur en a explicitement
     // choisi un, ce qui reste un arbitrage volontaire de sa part.
-    val styled = if (imported && !config.isCustomAccent) {
+    // §3 : une couleur tiree de l'affiche prime sur tout le reste du choix
+    // d'accent. L'utilisateur a active « suivre la couverture » en sachant ce
+    // qu'il demandait ; la laisser derriere un theme importe rendrait
+    // l'option muette sur les appareils concernes, exactement le defaut deja
+    // rencontre avec l'accent applique apres l'import.
+    val cover = config.followCoverArgb
+    val styled = if (cover != null) {
+        applyAccentWithContrast(
+            colors = importedScheme,
+            accentArgb = (cover.toLong() and 0x00FFFFFFL) or 0xFF000000L,
+            dark = dark,
+            style = config.paletteStyle,
+            contrastLevel = config.contrastLevel,
+        )
+    } else if (imported && !config.isCustomAccent) {
         importedScheme
     } else if (dynamicBaseScheme != null && !config.isCustomAccent && config.paletteStyle == PaletteStyle.TONAL_SPOT) {
         importedScheme

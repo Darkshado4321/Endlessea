@@ -149,6 +149,14 @@ class DetailsViewModel @Inject constructor(
     /** §use-poster-color : teinte émotionnelle extraite de l'affiche (Réglages → Thème). */
     val usePosterColor = prefs.usePosterColor
 
+    /**
+     * §3 : distinct de [usePosterColor], qui ne colore que le halo derriere
+     * l'affiche. Celui-ci fait suivre **tout le theme**. Deux reglages
+     * separes parce que ce sont deux effets d'ampleur tres differente, et
+     * que le halo est actif par defaut depuis longtemps.
+     */
+    val followCoverTheme = prefs.followCoverTheme
+
     val serverOrder = prefs.serverOrder
 
     /** §serveur-principal : fenetre de selection en attente, null si aucune. */

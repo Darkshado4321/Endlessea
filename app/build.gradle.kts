@@ -142,6 +142,8 @@ dependencies {
     ksp(libs.dagger.hilt.compiler)
 
     implementation(libs.io.coil)
+    // §3 : extraction de la couleur dominante d'une affiche.
+    implementation(libs.androidx.palette)
     implementation(libs.io.coil.video)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

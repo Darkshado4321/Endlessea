@@ -103,6 +103,7 @@ fun DetailsScreen(
     val privateOn by viewModel.privatePlayback.collectAsState()
     val linked by viewModel.trackerLink.collectAsState()
     val usePosterColor by viewModel.usePosterColor.collectAsState()
+    val followCoverTheme by viewModel.followCoverTheme.collectAsState()
     val scheduleStartHour by viewModel.scheduleStartHour.collectAsState()
     val scheduleEndHour by viewModel.scheduleEndHour.collectAsState()
     val scheduleHoursLabel = "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
@@ -213,6 +214,15 @@ fun DetailsScreen(
     }
 
     var posterGlowExtract by remember { mutableStateOf<Color?>(null) }
+    // §3 : cette fiche declare sa couverture. La pile de CoverThemeController
+    // fait revenir le theme de l'ecran precedent quand on la quitte ; la
+    // porte « followCoverTheme » est posee ici, donc rien n'est empile tant
+    // que l'option est eteinte.
+    dev.endlesssea.app.ui.theme.CoverThemeController.FollowCover(
+        ownerId = "details/$mediaId",
+        imageUrl = state.details?.posterUrl,
+        enabled = followCoverTheme,
+    )
     LaunchedEffect(state.details?.posterUrl, usePosterColor) {
         posterGlowExtract = if (usePosterColor) extractPosterColor(context, state.details?.posterUrl) else null
     }
