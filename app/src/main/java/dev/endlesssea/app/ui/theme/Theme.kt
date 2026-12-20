@@ -225,11 +225,30 @@ internal fun resolveEndlessSeaColorScheme(
         else -> SeaLight.withPalette(AppPalettes.byId(config.paletteId), dark = false, amoled = false)
     }
 
-    val styled = if (dynamicBaseScheme != null && !config.isCustomAccent && config.paletteStyle == PaletteStyle.TONAL_SPOT) {
+    // §personnalisation : le thème importé se substitue au schéma de base,
+    // EN AMONT de l'éclaircissement et du contrôle de contraste. Un fichier
+    // mal fichu ne peut donc pas produire du texte illisible.
+    // Un JSON devenu invalide est ignoré en silence : il ne doit jamais
+    // empêcher l'application de s'afficher.
+    val imported = config.customThemeJson.isNotBlank()
+    val importedScheme = if (!imported) {
         baseScheme
     } else {
+        runCatching { CustomJsonTheme.apply(config.customThemeJson, baseScheme).scheme }
+            .getOrDefault(baseScheme)
+    }
+
+    // Un thème importé décrit déjà sa couleur primaire. Lui réappliquer
+    // l'accent l'écraserait aussitôt, et l'import semblerait sans effet.
+    // L'accent ne reprend la main que si l'utilisateur en a explicitement
+    // choisi un, ce qui reste un arbitrage volontaire de sa part.
+    val styled = if (imported && !config.isCustomAccent) {
+        importedScheme
+    } else if (dynamicBaseScheme != null && !config.isCustomAccent && config.paletteStyle == PaletteStyle.TONAL_SPOT) {
+        importedScheme
+    } else {
         applyAccentWithContrast(
-            colors = baseScheme,
+            colors = importedScheme,
             accentArgb = config.effectiveAccentArgb(),
             dark = dark,
             style = config.paletteStyle,

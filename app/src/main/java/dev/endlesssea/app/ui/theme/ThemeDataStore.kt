@@ -191,6 +191,34 @@ class ThemeDataStore internal constructor(
         persist { it[KEY_FONT_ID] = safe }
     }
 
+    /**
+     * §personnalisation : applique un thème JSON importé.
+     *
+     * Le texte est **validé avant d'être enregistré** : un fichier refusé
+     * remonte une [ThemeImportException] à l'appelant, qui peut l'afficher,
+     * plutôt que d'être persisté puis ignoré en silence à chaque démarrage.
+     * Une chaîne vide retire le thème importé.
+     */
+    fun applyImportedTheme(json: String): ThemeImportResult? {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) {
+            updateState { copy(customThemeJson = "") }
+            persist { it[KEY_IMPORTED_THEME_JSON] = "" }
+            return null
+        }
+        // Lève si le fichier est inexploitable : l'appelant doit le savoir.
+        val result = CustomJsonTheme.apply(trimmed, androidx.compose.material3.darkColorScheme())
+        updateState { copy(customThemeJson = trimmed) }
+        persist { it[KEY_IMPORTED_THEME_JSON] = trimmed }
+        return result
+    }
+
+    /** Retire le thème importé et revient à l'ambiance choisie. */
+    fun clearImportedTheme() {
+        updateState { copy(customThemeJson = "") }
+        persist { it[KEY_IMPORTED_THEME_JSON] = "" }
+    }
+
     fun setCustomThemesJson(json: String) {
         _customThemesJson.value = json
         persist { it[KEY_CUSTOM_THEMES_JSON] = json }
@@ -234,6 +262,7 @@ class ThemeDataStore internal constructor(
             prefs[KEY_UI_BRIGHTNESS] = normalized.uiBrightness
             prefs[KEY_TEXT_OUTLINE] = normalized.textOutline
             prefs[KEY_FONT_ID] = normalized.fontId
+            prefs[KEY_IMPORTED_THEME_JSON] = normalized.customThemeJson
         }
     }
 
@@ -292,6 +321,7 @@ class ThemeDataStore internal constructor(
             uiBrightness = (this[KEY_UI_BRIGHTNESS] ?: 18).coerceIn(0, 40),
             textOutline = this[KEY_TEXT_OUTLINE] ?: true,
             fontId = (this[KEY_FONT_ID] ?: "system").takeIf { it in SUPPORTED_FONTS } ?: "system",
+            customThemeJson = this[KEY_IMPORTED_THEME_JSON].orEmpty(),
         )
     }
 
@@ -311,6 +341,8 @@ class ThemeDataStore internal constructor(
         private val KEY_TEXT_OUTLINE = booleanPreferencesKey("text_outline")
         private val KEY_FONT_ID = stringPreferencesKey("font_id")
         private val KEY_CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
+        // §personnalisation : thème importé par l'utilisateur (CustomJsonTheme).
+        private val KEY_IMPORTED_THEME_JSON = stringPreferencesKey("imported_theme_json")
 
         internal fun readLegacySeed(legacy: SharedPreferences): ThemeConfig {
             val rawAccent = legacy.getString("accent", AppPrefs.DEFAULT_ACCENT)

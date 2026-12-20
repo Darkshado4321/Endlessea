@@ -411,6 +411,38 @@ class SettingsViewModel @Inject constructor(
             },
         )
     }
+    /**
+     * §personnalisation : import d'un thème JSON.
+     *
+     * Le message rend compte de ce qui a ete repris ET de ce qui a ete
+     * ecarte : un import partiellement applique sans rien dire laisserait
+     * l'utilisateur chercher pourquoi « ca n'a pas marche ».
+     */
+    fun importThemeJson(json: String) {
+        val result = runCatching { themeManager.applyImportedTheme(json) }
+        result.onSuccess { r ->
+            when {
+                r == null -> toastState("Thème importé retiré")
+                r.rejected.isEmpty() -> toastState("Thème appliqué : ${r.appliedCount} couleur(s)")
+                else -> toastState(
+                    "Thème appliqué : ${r.appliedCount} couleur(s), " +
+                        "${r.rejected.size} ignorée(s) (${r.rejected.keys.take(3).joinToString(", ")})",
+                )
+            }
+        }.onFailure { e ->
+            toastState(e.message ?: "Thème illisible")
+        }
+    }
+
+    /** Retire le thème importé et revient à l'ambiance choisie. */
+    fun clearImportedTheme() {
+        themeManager.clearImportedTheme()
+        toastState("Thème importé retiré")
+    }
+
+    /** Thème courant au format JSON, à retoucher puis réimporter. */
+    fun exportCurrentThemeJson(): String = themeManager.exportCurrentTheme()
+
     fun saveCustomTheme(name: String) {
         val saved = themeManager.saveCustomTheme(name)
         toastState(if (saved != null) "Thème « ${saved.name} » enregistré" else "Nom du thème invalide")

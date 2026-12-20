@@ -173,6 +173,7 @@ private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
 private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiState) {
     val themeConfig by viewModel.themeConfig.collectAsState()
     val customThemes by viewModel.customThemes.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val isDarkNow = themeConfig.themeMode == AppPrefs.THEME_DARK ||
         themeConfig.themeMode == AppPrefs.THEME_AMOLED ||
@@ -529,6 +530,75 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
             checked = outline,
             onCheckedChange = viewModel::setTextOutline,
         )
+    }
+
+    // §personnalisation : import d'un thème décrit en JSON (modèle Dartotsu).
+    SettingsExpandableCard(
+        title = "Thème importé",
+        subtitle = if (themeConfig.customThemeJson.isBlank()) {
+            "Appliquer un fichier de couleurs JSON"
+        } else {
+            "Un thème importé est actif"
+        },
+        tag = "appearance_imported_theme_card",
+        initiallyExpanded = false,
+    ) {
+        var themeText by remember { mutableStateOf("") }
+        val pickTheme = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                val read = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        input.readBytes().decodeToString()
+                    }
+                }.getOrNull()
+                if (read.isNullOrBlank()) {
+                    viewModel.toastState("Fichier illisible")
+                } else {
+                    themeText = read
+                    viewModel.importThemeJson(read)
+                }
+            }
+        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Un fichier JSON décrivant des couleurs, par exemple " +
+                    "{ \"primary\": \"#4F8DF7\" }. Les couleurs absentes gardent " +
+                    "celles de l'ambiance choisie, et le contrôle de contraste " +
+                    "reste appliqué.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickTheme.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                    Text("Choisir un fichier")
+                }
+                OutlinedButton(onClick = { themeText = viewModel.exportCurrentThemeJson() }) {
+                    Text("Exporter l'actuel")
+                }
+            }
+            OutlinedTextField(
+                value = themeText,
+                onValueChange = { themeText = it },
+                label = { Text("Thème JSON") },
+                modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 120.dp),
+                minLines = 4,
+                maxLines = 10,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { viewModel.importThemeJson(themeText) },
+                    enabled = themeText.isNotBlank(),
+                ) { Text("Appliquer") }
+                if (themeConfig.customThemeJson.isNotBlank()) {
+                    TextButton(onClick = {
+                        themeText = ""
+                        viewModel.clearImportedTheme()
+                    }) { Text("Retirer") }
+                }
+            }
+        }
     }
 
     SettingsExpandableCard(

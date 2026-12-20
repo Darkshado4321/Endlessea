@@ -43,6 +43,13 @@ data class ThemeConfig(
     val uiBrightness: Int = 18,
     val textOutline: Boolean = true,
     val fontId: String = "system",
+    /**
+     * §personnalisation : thème importé par l'utilisateur, au format JSON
+     * (voir [CustomJsonTheme]). Vide quand aucun thème n'est importé.
+     * Conservé sous forme de texte pour que l'aller-retour export/import
+     * soit exact et que le fichier d'origine reste lisible.
+     */
+    val customThemeJson: String = "",
 ) {
     val isCustomAccent: Boolean
         get() = accentKey == CUSTOM_ACCENT_KEY && customAccentArgb != null

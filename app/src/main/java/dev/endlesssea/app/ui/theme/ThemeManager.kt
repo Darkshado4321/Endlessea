@@ -190,6 +190,22 @@ class ThemeManager internal constructor(
     fun setTextOutline(enabled: Boolean) = themeDataStore.setTextOutline(enabled)
     fun setFontId(fontId: String) = themeDataStore.setFontId(fontId)
 
+    /**
+     * §personnalisation : applique un thème JSON importé.
+     * Lève [ThemeImportException] si le fichier est inexploitable.
+     */
+    fun applyImportedTheme(json: String): ThemeImportResult? = themeDataStore.applyImportedTheme(json)
+
+    /** Retire le thème importé. */
+    fun clearImportedTheme() = themeDataStore.clearImportedTheme()
+
+    /** Thème courant sérialisé en JSON, pour l'exporter et le retoucher. */
+    fun exportCurrentTheme(systemDark: Boolean = true): String =
+        CustomJsonTheme.export(
+            resolveEndlessSeaColorScheme(themeConfig.value, systemDark = systemDark),
+            name = "Endlessea",
+        )
+
     suspend fun resetTheme() {
         themeDataStore.resetTheme()
         syncLegacyPrefs?.invoke(themeDataStore.themeConfig.value)
