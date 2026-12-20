@@ -20,7 +20,7 @@ effective du code source cloné ; les autres sont encore à faire.
 | AniZen | cloné | Kotlin | **Directement** | non |
 | Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | partiel |
 | AnymeX | Flutter | conceptuel | non |
-| Dartotsu | Flutter | conceptuel | non |
+| Dartotsu | `aayush2622/Dartotsu` | Flutter | conceptuel | partiel |
 | Stremio | web / addons | conceptuel | non |
 
 Correction d'un constat antérieur : **aucun de ces dépôts n'est indisponible**.
@@ -201,7 +201,85 @@ travaux d'apparence, car il définit la structure que les thèmes habilleront.
 
 ---
 
-## 5. À lire ensuite
+## 5. Dartotsu — thèmes et cartes paramétriques (cahier des charges §12 et §3)
+
+Fichiers lus : `lib/Core/ThemeManager/` (CustomJsonTheme, FollowCoverTheme,
+GlassTheme, CardStyleController) et `lib/Model/CardStyle.dart`.
+
+Flutter : transposition conceptuelle, mais les idées sont directement
+applicables à Compose.
+
+### 5.1 Thème décrit en JSON — `CustomJsonTheme`
+
+Un fichier `theme.json` externe décrit **tout le `ColorScheme`** : `primary`,
+`onPrimary`, `primaryContainer`, `secondary`, `tertiary`, `error`, `surface`,
+`outline`, `inverseSurface`, `shadow`, `surfaceTint`, `scrim`… Chaque couleur
+est lue avec un **repli sur le schéma par défaut** si elle manque ou est
+illisible (`#RRGGBB` accepté, complété en `FFRRGGBB`).
+
+Deux conséquences qui nous intéressent pour le §12 :
+
+- un thème devient un **fichier partageable** : l'utilisateur peut exporter,
+  importer, échanger ses thèmes sans que nous ayons à prévoir une interface
+  pour chaque couleur ;
+- un thème **partiel** reste valide. C'est ce qui rend l'« extrêmement
+  personnalisable » tenable : on ne force personne à définir 30 couleurs.
+
+Chez nous, la chaîne `buildScheme → baseScheme → applyAccentWithContrast →
+lift → enforceAccessibilityContrast` produit le schéma par calcul, à partir
+d'une couleur d'accent. L'import JSON viendrait **en amont**, comme source de
+`baseScheme`, sans toucher à la garantie de contraste — à conserver
+absolument, un thème importé ne doit pas rendre le texte illisible.
+
+### 5.2 Thème suivant la couverture — `FollowCoverTheme`
+
+Le thème de l'application suit les couleurs de l'affiche en cours de
+consultation. Deux détails de conception valent d'être copiés :
+
+1. **Une pile de propriétaires** (`_owners`), pas une variable globale. Chaque
+   écran déclare sa couverture ; seul le **sommet de la pile** décide. En
+   quittant un écran, le thème revient à celui de l'écran précédent au lieu de
+   rester bloqué sur la dernière affiche vue.
+2. **Un amortissement de 450 ms** (`_settle`) avant d'appliquer la nouvelle
+   couleur. Sans lui, faire défiler une liste ferait clignoter toute
+   l'interface. Un `now = true` permet l'application immédiate quand on
+   dépile.
+
+Réponse directe au §3 « thèmes appliqués aux fiches ».
+
+### 5.3 Carte paramétrique — `CardStyle`
+
+Là où nous avons **six styles figés** (`CARD_STYLES = portrait, exotic,
+minimal_exotic, modern, list, cover`), Dartotsu décrit la carte par
+**quatorze champs indépendants** :
+
+```
+preset, mode (normal | onCard | inCard), size (small | medium | large | custom),
+customScale, aspect, radius, titleLines, compact,
+progress (pill | bar | outside | none),
+scoreCorner / airingCorner / unreadCorner (none | auto | 4 coins),
+airingDot, unreadCounter
+```
+
+Le `preset` n'est qu'un **point de départ nommé** : l'utilisateur part de
+« poster » puis modifie ce qu'il veut. C'est exactement la demande du §12
+(« dimensions, espacements, dispositions, styles ») et c'est **plus riche que
+notre `CardMetrics`**, qui ne porte qu'une largeur par style.
+
+Détail d'implémentation à retenir : `CardStyleController.apply()` compare la
+sérialisation avant d'écrire et n'incrémente `epoch` qu'en cas de changement
+réel — même principe que la `signature` de Nuvio, pour éviter les
+recompositions inutiles. Et un `reset()` ramène au préréglage.
+
+### 5.4 `GlassTheme` comme extension de thème
+
+Le verre est une **extension du thème** (`ThemeExtension`) avec un `lerp`,
+donc il s'anime avec le reste quand on change de thème, au lieu de sauter.
+Notre `GlassStyle` est un objet séparé du thème : à rapprocher.
+
+---
+
+## 6. À lire ensuite
 
 - **Nuvio** — défilement infini et gestion des sections d'accueil (§1).
 - **AnymeX** — carrousels et cartes historiques (§1).
@@ -211,7 +289,7 @@ travaux d'apparence, car il définit la structure que les thèmes habilleront.
 
 ---
 
-## 6. Constats sur notre propre code (vérifiés)
+## 7. Constats sur notre propre code (vérifiés)
 
 | Sujet | Constat | Cahier |
 |---|---|---|
@@ -222,4 +300,6 @@ travaux d'apparence, car il définit la structure que les thèmes habilleront.
 | Section « Pour vous » | **retirée de l'accueil** ; écran Suggestions conservé pour le §7 | §1 |
 | Bouton réglages de l'accueil | **remplacé par la recherche** ; réglages conservés dans le menu de section | §6 |
 | Traitement d'image du lecteur | `LiveVideoSettings.kt`, `SharpenEffect.kt`, shaders mpv — **à auditer avant de conclure quoi que ce soit** | §2 |
-| Composition des rangées d'accueil | aucune préférence par rangée (ni ordre, ni masquage, ni renommage) — **chantier §1 à ouvrir** | §1 |
+| Composition des rangées d'accueil | **fait** : ordre, masquage, renommage persistés par clé stable | §1 |
+| Styles de carte | six styles figés (`CARD_STYLES`) contre quatorze champs libres chez Dartotsu | §12 |
+| Thèmes | calculés depuis un accent ; ni import JSON, ni suivi de couverture | §12, §3 |
