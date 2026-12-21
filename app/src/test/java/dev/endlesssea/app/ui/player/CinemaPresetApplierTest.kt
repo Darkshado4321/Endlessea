@@ -12,13 +12,20 @@ class CinemaPresetApplierTest {
     fun `chaque prereglage reste dans les bornes des preferences`() {
         CinemaPicturePreset.entries.forEach { preset ->
             val v = CinemaPresetApplier.valuesFor(preset)
-            assertWithMessage("luminosite de %s", preset.id).that(v.brightness).isIn(-1f..1f)
-            assertWithMessage("contraste de %s", preset.id).that(v.contrast).isIn(0f..2f)
-            assertWithMessage("saturation de %s", preset.id).that(v.saturation).isIn(-1f..1f)
-            assertWithMessage("gamma de %s", preset.id).that(v.gamma).isIn(0.1f..4f)
-            assertWithMessage("temperature de %s", preset.id).that(v.temperature).isIn(-1f..1f)
-            assertWithMessage("nettete de %s", preset.id).that(v.sharpness).isIn(0f..2f)
-            assertWithMessage("vignette de %s", preset.id).that(v.vignette).isIn(0f..1f)
+            assertWithMessage("luminosite de %s", preset.id).that(v.brightness).isAtLeast(-1f)
+            assertWithMessage("luminosite de %s", preset.id).that(v.brightness).isAtMost(1f)
+            assertWithMessage("contraste de %s", preset.id).that(v.contrast).isAtLeast(0f)
+            assertWithMessage("contraste de %s", preset.id).that(v.contrast).isAtMost(2f)
+            assertWithMessage("saturation de %s", preset.id).that(v.saturation).isAtLeast(-1f)
+            assertWithMessage("saturation de %s", preset.id).that(v.saturation).isAtMost(1f)
+            assertWithMessage("gamma de %s", preset.id).that(v.gamma).isAtLeast(0.1f)
+            assertWithMessage("gamma de %s", preset.id).that(v.gamma).isAtMost(4f)
+            assertWithMessage("temperature de %s", preset.id).that(v.temperature).isAtLeast(-1f)
+            assertWithMessage("temperature de %s", preset.id).that(v.temperature).isAtMost(1f)
+            assertWithMessage("nettete de %s", preset.id).that(v.sharpness).isAtLeast(0f)
+            assertWithMessage("nettete de %s", preset.id).that(v.sharpness).isAtMost(2f)
+            assertWithMessage("vignette de %s", preset.id).that(v.vignette).isAtLeast(0f)
+            assertWithMessage("vignette de %s", preset.id).that(v.vignette).isAtMost(1f)
         }
     }
 
