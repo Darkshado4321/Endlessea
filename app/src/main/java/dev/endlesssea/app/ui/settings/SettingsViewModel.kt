@@ -902,6 +902,10 @@ class SettingsViewModel @Inject constructor(
     fun setRequestedDecoder(v: String) = prefs.setRequestedDecoder(v)
     val mediacodecEmbed: StateFlow<Boolean> = prefs.mediacodecEmbed
     fun setMediacodecEmbed(v: Boolean) = prefs.setMediacodecEmbed(v)
+
+    /** §shaders : chaine multi-passes, liste ORDONNEE d'identifiants. */
+    val shaderChain: StateFlow<List<String>> = prefs.shaderChain
+    fun setShaderChain(ids: List<String>) = prefs.setShaderChain(ids)
     val gpuNext: StateFlow<Boolean> = prefs.gpuNext
     fun setGpuNext(v: Boolean) = prefs.setGpuNext(v)
     val useVulkan: StateFlow<Boolean> = prefs.useVulkan

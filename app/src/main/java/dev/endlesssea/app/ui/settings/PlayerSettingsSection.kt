@@ -69,6 +69,7 @@ internal fun PlayerSettingsContent(
                 "lecture" to "Contrôles & Gestes",
                 "decodeur" to "Moteur & Décodeur",
                 "deband" to "Upscale & Deband",
+                "shaders" to "Shaders",
                 "hdr" to "HDR & Tone Map",
                 "extra" to "Anime4K, Audio & HUD",
                 "langues" to "Audio & Sous-titres",
@@ -85,6 +86,7 @@ internal fun PlayerSettingsContent(
         when (playPart) {
             "decodeur" -> PlayerDecoderAndEnginePart(viewModel)
             "deband", "image" -> PlayerDebandAndUpscalePart(viewModel)
+            "shaders" -> PlayerShaderChainPart(viewModel)
             "hdr" -> PlayerHdrAndHdrToysPart(viewModel)
             "extra" -> PlayerExtraSettingsSection(viewModel)
             "langues" -> PlayerAudioAndSubtitlesPart(viewModel, state)

@@ -14,6 +14,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -181,5 +183,70 @@ fun ShaderChainSection(
                 }
             }
         }
+    }
+}
+
+/**
+ * Onglet « Shaders » des réglages du lecteur.
+ *
+ * L'encodage matériel intégré court-circuite toute la chaîne OpenGL — le
+ * décodeur écrit alors directement sur la surface. Plutôt que de laisser
+ * l'utilisateur cocher des shaders qui ne tourneront pas, on l'explique et
+ * on nomme le réglage responsable : un écran grisé sans motif est le
+ * défaut que j'ai déjà commis une fois ici.
+ */
+@Composable
+fun PlayerShaderChainPart(viewModel: dev.endlesssea.app.ui.settings.SettingsViewModel) {
+    val selected by viewModel.shaderChain.collectAsState()
+    val embed by viewModel.mediacodecEmbed.collectAsState()
+
+    if (embed) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(t("Chaîne de shaders"), style = MaterialTheme.typography.titleMedium)
+            Text(
+                t(
+                    "Indisponible tant que « MediaCodec intégré » est actif : le décodeur écrit " +
+                        "directement sur la surface d'affichage, sans passer par OpenGL. Désactivez-le " +
+                        "dans « Moteur & Décodeur » pour utiliser les shaders.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    ShaderChainSection(
+        selected = selected,
+        // Hypothèse d'affichage : agrandissement typique 1080p depuis 720p.
+        // Le coût exact dépend de la vidéo lue, qu'on ne connaît pas depuis
+        // les réglages ; annoncer un ordre de grandeur vaut mieux que de
+        // taire le coût.
+        scaleRatio = 1.5f,
+        runtimeNotice = shaderRuntimeNotice(),
+        onChange = viewModel::setShaderChain,
+    )
+}
+
+/**
+ * Message d'exécution réel, s'il y a lieu.
+ *
+ * Il ne vient pas d'une supposition mais de ce que la dernière lecture a
+ * effectivement produit. C'est la seule façon de répondre à « j'ai coché,
+ * je ne vois rien » autrement que par une hypothèse.
+ */
+private fun shaderRuntimeNotice(): String? {
+    val s = dev.endlesssea.player.shaders.ShaderChainEffect.status()
+    return when {
+        s.error != null ->
+            "Lors de la dernière lecture, la chaîne a été désactivée : ${s.error}"
+        s.silentlyInactive ->
+            "Lors de la dernière lecture, ${s.requestedPasses} passe(s) ont été demandées et " +
+                "aucune n'a pu s'exécuter."
+        s.warnings.isNotEmpty() -> s.warnings.joinToString(" · ")
+        else -> null
     }
 }
