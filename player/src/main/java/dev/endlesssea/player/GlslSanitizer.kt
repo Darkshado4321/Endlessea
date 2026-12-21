@@ -14,6 +14,26 @@ object GlslSanitizer {
     /**
      * Normalizes desktop mpv/GLSL custom `.glsl`/`.hook` shaders for Android OpenGL ES drivers:
      * ensures valid float precision, widens scalar literals in nested/vector `max/min/pow`, and strips desktop-only pragmas.
+     *
+     * ## À n'utiliser que pour un shader à UNE passe
+     *
+     * Cette fonction **efface** les directives `//!HOOK`, `//!BIND`,
+     * `//!SAVE`, `//!WIDTH`… en les transformant en commentaires ordinaires.
+     * C'est acceptable pour un fichier qui ne contient qu'une passe, où ces
+     * lignes n'apportent rien.
+     *
+     * Ce ne l'est pas pour un vrai shader mpv. Anime4K enchaîne sept passes
+     * qui se transmettent des textures intermédiaires par `SAVE`/`BIND` et
+     * doublent la résolution par `WIDTH HOOKED.w 2 *`. Effacer ces lignes
+     * revient à coller sept fonctions `hook()` dans un seul fichier, où
+     * seule la dernière compte, à la résolution d'entrée. C'est la raison
+     * pour laquelle l'Anime4K de l'application ne ressemblait pas à celui de
+     * mpv : le graphe de passes était détruit au moment de la lecture.
+     *
+     * Pour un shader multi-passes, passer par
+     * [dev.endlesssea.player.shaders.MpvUserShader] puis
+     * [dev.endlesssea.player.shaders.MpvShaderPlan], qui lisent ces
+     * directives au lieu de les jeter.
      */
     fun sanitizeForAndroid(source: String): String {
         if (source.isBlank()) return ""
