@@ -94,3 +94,61 @@ Tant que le chemin n'est pas actif, les réglages du volet HDR et image mpv
 devraient être soit masqués, soit accompagnés d'une mention indiquant
 qu'ils exigent le moteur mpv. Les laisser réglables sans effet est la
 situation la plus trompeuse des trois.
+
+
+---
+
+## 5. Correction de cet audit — le debanding et HDR-toys n'ont jamais eu besoin de mpv
+
+**Cette section corrige une erreur des sections précédentes, et le lot de code
+qui en avait découlé.**
+
+J'avais conclu que le debanding, le tone-mapping HDR-toys et la netteté
+« mpv sharpen » ne passaient que par libmpv, donc qu'ils étaient réglables
+sans aucun effet tant que le moteur dormait. J'avais en conséquence grisé huit
+contrôles derrière un bandeau « Réglages inactifs — mpv requis ».
+
+**C'était faux.** La vérification complète du chemin montre ceci :
+
+| Maillon | Fichier | Ce qu'il fait |
+|---|---|---|
+| Préférences | `AppPrefs.kt` | `debanding`, `deband_threshold`, `deband_grain`, `enable_hdr_toys`, `astra_*`, `gamut_mapping_mode` |
+| Pont | `PlayerVideoSettingsHelper.kt` | recopie **tout cela** dans `LiveVideoSettings` |
+| Uniformes | `LiveVideoEffect.kt` | `uDebandStrength`, `uHdrToneMapMode`, `uGamutMode`, `uAnime4kMode` |
+| Shader | `assets/shaders/live_video_es2.glsl` | **implémente réellement** deband, ASTRA, gamut, Anime4K |
+
+Les quatre maillons existent et se tiennent. Ces réglages **fonctionnent sur
+le moteur Media3**, sans mpv. En les grisant, j'ai retiré à l'utilisateur des
+fonctionnalités qui marchaient.
+
+La vraie condition d'inactivité est tout autre : **le rendu MediaCodec
+embarqué**. Le helper le dit sans ambiguïté par ses `if (cfg.mediacodecEmbed)`,
+qui remettent à zéro `debandMode`, `hdrToneMapMode`, `hdrBoost` et `gamutMode`.
+Le bandeau et les gardes pointent désormais cette condition-là.
+
+### Ce que cela change pour la demande « une alternative à mpv »
+
+Elle est **déjà en place pour l'essentiel**, et c'est le chemin OpenGL :
+
+| Fonction mpv | Équivalent sans mpv | État |
+|---|---|---|
+| debanding | `uDebandStrength` + seuil + grain | **fait** |
+| tone-mapping HDR | ASTRA, BT.2390, Reinhard, Linear | **fait** |
+| gamut mapping | Bottosson, Clip, Jedypod | **fait** |
+| mise à l'échelle Anime4K | `uAnime4kMode` + paliers | **fait** |
+| netteté | `sharpen_es2.glsl` + `uAnime4kStrength` | **fait** |
+| shaders `.glsl` quelconques de l'utilisateur | — | **non** : seul le chemin mpv sait charger un shader arbitraire |
+| `vf-add`, filtres libavfilter | — | **non** |
+
+Autrement dit, la seule chose que mpv apporterait encore est **l'exécution de
+shaders fournis par l'utilisateur** et les filtres libavfilter. Tout le reste
+du traitement d'image annoncé dans les réglages est couvert sans lui.
+
+### Leçon
+
+Ma section 2 avait pourtant énoncé la bonne règle — « désactiver un réglage
+exige de trier ce qui passe vraiment par le moteur » — et je l'ai appliquée
+aux seuls réglages ASTRA EV/ombres, en supposant les autres pour mpv sans
+remonter leur chemin jusqu'au shader. **Énoncer la règle ne dispense pas de
+l'appliquer à chaque ligne.** Le coût ici : un lot entier qui a dégradé
+l'application au lieu de l'améliorer.

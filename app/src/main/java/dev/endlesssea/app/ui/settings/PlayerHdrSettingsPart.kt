@@ -269,12 +269,22 @@ internal fun PlayerDecoderAndEnginePart(viewModel: SettingsViewModel) {
 }
 
 /**
- * §image : bandeau affiche en tete des reglages qui n'agissent QUE par
- * libmpv. L'audit (docs/AUDIT-IMAGE.md) a montre qu'ils etaient reglables
- * sans aucun effet tant que le moteur n'est pas actif.
+ * §image — bandeau affiché quand les réglages d'image ne peuvent rien faire.
+ *
+ * ERREUR CORRIGEE : ce bandeau annonçait « réglages inactifs sans mpv » pour
+ * le debanding et HDR-toys. C'était FAUX, et je l'avais introduit moi-même.
+ * `PlayerVideoSettingsHelper` recopie `debandMode`, `debandThreshold`,
+ * `debandGrain`, `hdrToneMapMode`, `gamutMode` et les paramètres ASTRA dans
+ * `LiveVideoSettings`, et le shader `live_video_es2.glsl` les implémente
+ * réellement. Ces réglages fonctionnent donc sur Media3, sans mpv.
+ *
+ * La vraie condition d'inactivité n'est pas « mpv éteint » mais « la chaîne
+ * OpenGL n'est pas utilisée » : le rendu MediaCodec embarqué court-circuite
+ * les effets, ce que le helper dit explicitement par ses
+ * `if (cfg.mediacodecEmbed)`.
  */
 @Composable
-private fun MpvRequiredBanner(active: Boolean) {
+private fun GlChainRequiredBanner(active: Boolean) {
     if (active) return
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -284,7 +294,7 @@ private fun MpvRequiredBanner(active: Boolean) {
                 color = MaterialTheme.colorScheme.error,
             )
             Text(
-                t(dev.endlesssea.player.MpvRuntimeStatus.explanation()),
+                t("Le rendu MediaCodec embarqué affiche l'image directement, sans passer par la chaîne d'effets. Désactivez-le pour retrouver le debanding, le tone-mapping et la netteté."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -302,8 +312,11 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
     val mediacodecEmbed by viewModel.mediacodecEmbed.collectAsState()
     val requestedDecoder by viewModel.requestedDecoder.collectAsState()
 
-    // §image : ces reglages passent par la conf mpv.
-    val mpvActive = dev.endlesssea.player.MpvRuntimeStatus.isActive
+    // §image — CORRECTION : ces reglages ne dependent PAS de mpv. Ils sont
+    // recopies dans LiveVideoSettings par PlayerVideoSettingsHelper et
+    // appliques par le shader OpenGL. Ce qui les neutralise reellement, c'est
+    // le rendu MediaCodec embarque, qui court-circuite la chaine d'effets.
+    val glChainActive = !mediacodecEmbed
 
     val target by viewModel.upscaleTarget.collectAsState()
     val guard by viewModel.thermalGuard.collectAsState()
@@ -315,7 +328,7 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
     val sharp by viewModel.videoSharp.collectAsState()
     val temp by viewModel.videoTemp.collectAsState()
 
-    MpvRequiredBanner(mpvActive)
+    GlChainRequiredBanner(glChainActive)
     SettingsSectionTitle("Deband (lissage des dégradés 8-bit)")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,7 +345,7 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
                     val blockedCpu = mode == DebandMode.CPU && requestedDecoder == RequestedDecoder.HW_PLUS.id
                     FilterChip(
                         selected = deband == mode.id,
-                        enabled = mpvActive && !mediacodecEmbed && !blockedCpu,
+                        enabled = glChainActive && !blockedCpu,
                         onClick = { viewModel.setDebanding(mode.id) },
                         modifier = Modifier.testTag("deband_mode_${mode.id}"),
                         label = { Text(t(mode.label), maxLines = 1, softWrap = false) },
@@ -342,13 +355,13 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
             if (deband == DebandMode.GPU.id) {
                 SettingsDivider()
                 Text("Itérations : $iterations", style = MaterialTheme.typography.labelMedium)
-                Slider(value = iterations.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandIterations(it.toInt()) }, valueRange = 0f..16f, steps = 15)
+                Slider(value = iterations.toFloat(), enabled = glChainActive, onValueChange = { viewModel.setDebandIterations(it.toInt()) }, valueRange = 0f..16f, steps = 15)
                 Text("Seuil : $threshold", style = MaterialTheme.typography.labelMedium)
-                Slider(value = threshold.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandThreshold(it.toInt()) }, valueRange = 0f..200f)
+                Slider(value = threshold.toFloat(), enabled = glChainActive, onValueChange = { viewModel.setDebandThreshold(it.toInt()) }, valueRange = 0f..200f)
                 Text("Portée : $range", style = MaterialTheme.typography.labelMedium)
-                Slider(value = range.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandRange(it.toInt()) }, valueRange = 1f..64f)
+                Slider(value = range.toFloat(), enabled = glChainActive, onValueChange = { viewModel.setDebandRange(it.toInt()) }, valueRange = 1f..64f)
                 Text("Grain : $grain", style = MaterialTheme.typography.labelMedium)
-                Slider(value = grain.toFloat(), enabled = mpvActive, onValueChange = { viewModel.setDebandGrain(it.toInt()) }, valueRange = 0f..200f)
+                Slider(value = grain.toFloat(), enabled = glChainActive, onValueChange = { viewModel.setDebandGrain(it.toInt()) }, valueRange = 0f..200f)
             }
         }
     }
@@ -371,7 +384,7 @@ internal fun PlayerDebandAndUpscalePart(viewModel: SettingsViewModel) {
             Slider(value = sharpen, onValueChange = viewModel::setVideoSharpen, valueRange = 0f..2f)
             Text("Netteté shader (mpv sharpen) : ${"%.2f".format(mpvSharpen)}", style = MaterialTheme.typography.labelLarge)
             // §image : « mpv sharpen » porte bien son nom — sans mpv, rien.
-            Slider(value = mpvSharpen, enabled = mpvActive, onValueChange = viewModel::setMpvSharpen, valueRange = 0f..2f)
+            Slider(value = mpvSharpen, enabled = glChainActive, onValueChange = viewModel::setMpvSharpen, valueRange = 0f..2f)
         }
         SettingsDivider()
         SettingsSwitchRow(
@@ -420,7 +433,9 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
     val astraEv by viewModel.astraExposureValue.collectAsState()
     val astraShadow by viewModel.astraShadowWeight.collectAsState()
     val inverseTm by viewModel.inverseToneMapping.collectAsState()
-    val mpvActive = dev.endlesssea.player.MpvRuntimeStatus.isActive
+    // Meme correction : HDR-toys passe par le shader OpenGL, pas par mpv.
+    val mediacodecEmbed by viewModel.mediacodecEmbed.collectAsState()
+    val glChainActive = !mediacodecEmbed
 
     SettingsSectionTitle("Sortie écran HDR")
     SettingsGlassCard {
@@ -447,7 +462,7 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
     }
 
     // §image : la chaine hdr-toys passe entierement par libmpv.
-    MpvRequiredBanner(mpvActive)
+    GlChainRequiredBanner(glChainActive)
     SettingsSectionTitle("Shaders hdr-toys & Tone mapping ASTRA")
     SettingsGlassCard {
         SettingsSwitchRow(
@@ -455,7 +470,7 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
             subtitle = "Chaîne GLSL hdr-toys (PQ/HLG, ASTRA, Bottosson)",
             checked = enableHdrToys,
             tag = "enable_hdr_toys_switch",
-            enabled = mpvActive,
+            enabled = glChainActive,
             onCheckedChange = viewModel::setEnableHdrToys,
         )
         SettingsDivider()
@@ -463,13 +478,13 @@ internal fun PlayerHdrAndHdrToysPart(viewModel: SettingsViewModel) {
             Text(t("Tone mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysToneMapper.entries.forEach { tm ->
-                    FilterChip(selected = toysTone == tm.id, enabled = mpvActive, onClick = { viewModel.setHdrToysToneMapping(tm.id) }, label = { Text(tm.label, maxLines = 1, softWrap = false) })
+                    FilterChip(selected = toysTone == tm.id, enabled = glChainActive, onClick = { viewModel.setHdrToysToneMapping(tm.id) }, label = { Text(tm.label, maxLines = 1, softWrap = false) })
                 }
             }
             Text(t("Gamut mapping hdr-toys"), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HdrToysGamutMapper.entries.forEach { gm ->
-                    FilterChip(selected = toysGamut == gm.id, enabled = mpvActive, onClick = { viewModel.setHdrToysGamutMapping(gm.id) }, label = { Text(gm.label, maxLines = 1, softWrap = false) })
+                    FilterChip(selected = toysGamut == gm.id, enabled = glChainActive, onClick = { viewModel.setHdrToysGamutMapping(gm.id) }, label = { Text(gm.label, maxLines = 1, softWrap = false) })
                 }
             }
             if (toysTone == HdrToysToneMapper.ASTRA.id) {
