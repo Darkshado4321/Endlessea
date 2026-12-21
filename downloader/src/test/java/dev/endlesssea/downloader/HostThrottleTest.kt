@@ -12,7 +12,14 @@ class HostThrottleTest {
         assertEquals("", DownloadManager.hostOf(""))
     }
 
-    @Test fun `la limite par hote reste raisonnable`() {
-        assertEquals(3, DownloadManager.MAX_TASKS_PER_HOST)
+    /**
+     * La limite par hote etait figee dans MAX_TASKS_PER_HOST = 3, constante
+     * que PLUS RIEN ne lisait : acquireSlot interroge desormais le controleur
+     * AIMD, qui part du reglage « taches par source ». Le test verrouillait
+     * donc une valeur sans effet — exactement le piege d'un test qui protege
+     * l'ancien contrat. On verifie maintenant le point de depart reel.
+     */
+    @Test fun `la limite par hote part du reglage par source`() {
+        assertEquals(3, DEFAULT_TASKS_PER_SOURCE)
     }
 }

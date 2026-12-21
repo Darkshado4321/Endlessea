@@ -126,9 +126,13 @@ class DownloadManager(
     private var activeSlots = 0
 
     /**
-     * Nombre de tâches en cours par hôte. Au-delà de [MAX_TASKS_PER_HOST] connexions
+     * Nombre de tâches en cours par hôte. Au-delà de quelques connexions
      * simultanées, la plupart des CDN répondent 403/429 ou coupent le flux en cours
      * de route : on fait patienter la tâche plutôt que de la faire échouer.
+     *
+     * Le plafond n'est plus une constante : il vient de `hostConcurrency`
+     * (contrôleur AIMD), qui part du réglage « tâches par source » et
+     * l'abaisse tout seul quand l'hôte proteste.
      */
     private val hostSlots = HashMap<String, Int>()
     private val _runningCount = MutableStateFlow(0)
@@ -1223,13 +1227,6 @@ class DownloadManager(
     companion object {
         /** §espace-disque : marge gardée libre en plus de la taille du fichier. */
         private const val DISK_MARGIN_BYTES = 64L * 1024 * 1024
-
-        /**
-         * Tâches simultanées autorisées sur un même hôte. Les CDN de streaming
-         * coupent au-delà de 2–3 connexions par IP ; la limite globale ne suffit
-         * pas, car 5 épisodes d'une même série viennent tous du même serveur.
-         */
-        const val MAX_TASKS_PER_HOST = 3
 
         /** Hôte d'une URL, en minuscules et sans « www. », ou chaîne vide si illisible. */
         fun hostOf(url: String?): String {
