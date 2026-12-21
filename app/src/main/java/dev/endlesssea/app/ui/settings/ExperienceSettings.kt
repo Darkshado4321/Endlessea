@@ -46,24 +46,28 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (part == "layout") {
-        Text(dev.endlesssea.app.i18n.t("Aperçu de la barre"), style = MaterialTheme.typography.titleMedium)
-        Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(bottom = barLift.dp, top = 12.dp, start = 8.dp, end = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (hideBar) Text(dev.endlesssea.app.i18n.t("Barre masquée"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else Row(
-                Modifier.graphicsLayer { scaleX = barScale; scaleY = barScale }
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(dev.endlesssea.app.i18n.t("⌂"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                if (labels != "none") Text(dev.endlesssea.app.i18n.t(" Accueil"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
-            }
-        }
         val floating by viewModel.floatingBar.collectAsState()
+        val navStyle by viewModel.navBarStyle.collectAsState()
+        Text(dev.endlesssea.app.i18n.t("Aperçu de la barre"), style = MaterialTheme.typography.titleMedium)
+        // L'apercu montre desormais QUATRE onglets et suit le style choisi.
+        // Avec un seul onglet, « pilule dynamique » et « pilule flottante »
+        // etaient strictement indiscernables : leur difference porte
+        // justement sur le traitement de l'onglet actif par rapport aux
+        // autres.
+        NavBarPreview(
+            style = navStyle,
+            labelMode = labels,
+            scale = barScale,
+            lift = barLift,
+            wide = barWide,
+            floating = floating,
+            hidden = hideBar,
+        )
+        Text(
+            dev.endlesssea.app.i18n.t(navBarStyleExplanation(navStyle)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         val glassOn by viewModel.glassEnabled.collectAsState()
         SwitchRow("Barre flottante", floating, viewModel::setFloatingBar)
         SwitchRow("Verre", glassOn, viewModel::setGlassEnabled)

@@ -137,6 +137,41 @@ internal fun SettingsDialogsOverlay(
                             FilterChip(selected = state.parallelTasks == n, onClick = { viewModel.setParallelTasks(n) }, label = { Text("$n", maxLines = 1, softWrap = false) })
                         }
                     }
+                    // §telechargements : montrer CE QUI S'APPLIQUE.
+                    // Choisir « 64 taches » et « 64 segments » donnait
+                    // silencieusement 2 segments par fichier, parce que le
+                    // produit taches x segments est plafonne. L'utilisateur
+                    // voyait 64 coche et obtenait 2, sans la moindre
+                    // indication. On affiche donc le resultat du calcul.
+                    val applied = dev.endlesssea.downloader.effectiveDownloadParallelism(
+                        requestedTasks = state.parallelTasks,
+                        requestedParts = state.partsPerTask,
+                        dataSaver = false,
+                        // 0 = memoire inconnue : le calcul respecte alors le
+                        // choix de l'utilisateur et n'applique que le plafond
+                        // structurel. C'est exactement ce qu'on veut montrer
+                        // ici ; la reduction liee a la memoire est signalee
+                        // par la phrase en dessous.
+                        availableMemoryBytes = 0L,
+                        requestedPerSource = state.tasksPerSource,
+                    )
+                    Text(
+                        t("Appliqué : ${applied.tasks} tâche(s) × ${applied.parts} segment(s) = ${applied.tasks * applied.parts} connexions"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (applied.parts < state.partsPerTask || applied.tasks < state.parallelTasks) {
+                        Text(
+                            t("Le total est plafonné à ${dev.endlesssea.downloader.MAX_TOTAL_CONNECTIONS} connexions : plus de tâches signifie moins de segments par fichier."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        t("Sur un appareil à court de mémoire, le moteur descend encore en dessous au moment du téléchargement."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(t("Tâches par source"), style = MaterialTheme.typography.labelLarge)
                     Text(
                         t("Au-delà, un même site répond souvent par une erreur."),

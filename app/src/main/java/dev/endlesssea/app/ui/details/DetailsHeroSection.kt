@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -212,7 +212,12 @@ internal fun DetailsFloatingTopBar(
                         // differentes, le meme dessin, dans le meme ecran. Sync
                         // est deja l'icone des trackers dans l'ecran Trackers et
                         // dans le catalogue des reglages — on s'aligne dessus.
-                        Icons.Filled.Sync,
+                        // Sync (deux fleches circulaires) est un dessin dense :
+                        // a 19 dp, au milieu de glyphes simples comme Share ou
+                        // Tune, il devient une tache illisible. SyncAlt dit la
+                        // meme chose avec deux fleches droites, donc moins de
+                        // traits et un contour reconnaissable a cette taille.
+                        Icons.Filled.SyncAlt,
                         t("Suivi"),
                         tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else Color.White,
                         modifier = Modifier.size(19.dp),

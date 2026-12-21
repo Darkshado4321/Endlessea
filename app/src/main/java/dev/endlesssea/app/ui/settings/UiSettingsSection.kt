@@ -684,24 +684,22 @@ private fun CarouselPreview(style: String) {
 
 @Composable
 private fun NavPreview(style: String) {
-    val accent = MaterialTheme.colorScheme.primary
-    val onAccent = dev.endlesssea.app.ui.theme.contrastForeground(accent)
-    Row(
-        Modifier.clip(RoundedCornerShape(30.dp)).background(Color.White.copy(alpha = 0.08f)).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier.clip(RoundedCornerShape(24.dp)).background(accent).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (style == "dynamic") {
-                Text(dev.endlesssea.app.i18n.t("Accueil"), style = MaterialTheme.typography.labelLarge, color = onAccent)
-            } else {
-                Spacer(Modifier.width(12.dp))
-            }
-        }
-    }
+    // L'ancien apercu affichait une seule pastille : « classique » et
+    // « pilule flottante » y etaient identiques, seul « dynamique » se
+    // distinguait par un mot. On choisissait donc a l'aveugle entre deux
+    // options sur trois. NavBarPreview montre les quatre onglets, ce qui est
+    // le seul moyen de voir ce que chaque style fait de l'onglet actif.
+    NavBarPreview(
+        style = style,
+        // Dans un dialogue on compare des STYLES, pas des dimensions : les
+        // reglages de taille et de position restent neutres.
+        labelMode = "selected",
+        scale = 1f,
+        lift = 0,
+        wide = false,
+        floating = true,
+        hidden = false,
+    )
 }
 
 @Composable

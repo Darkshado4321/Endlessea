@@ -36,9 +36,18 @@ const val LOW_RAM_PARTS_PER_TASK = 8
  * fichiers à la fois est ce que l'utilisateur perçoit, tandis que le
  * découpage en segments n'est qu'une optimisation de débit par fichier.
  *
- * AniZen retient la même valeur (`MAX_GLOBAL_CONNECTIONS = 128`).
+ * AniZen retient 128 (`MAX_GLOBAL_CONNECTIONS`). Nous montons à 256 pour une
+ * raison précise : avec 128, demander 64 tâches **et** 64 segments donnait
+ * silencieusement 2 segments par fichier (128 / 64). L'utilisateur voyait
+ * « 64 » coché et obtenait 2, sans explication. 256 est exactement ce que le
+ * transport autorise déjà (`maxRequests = 256` dans `HttpClients`), donc le
+ * plafond cesse d'être un goulot plus bas que la couche qu'il protège.
+ *
+ * La vraie protection des serveurs n'a jamais été ce nombre global mais la
+ * limite **par hôte** (`maxRequestsPerHost = 64`, abaissée toute seule par le
+ * contrôleur AIMD dès qu'un hôte proteste).
  */
-const val MAX_TOTAL_CONNECTIONS = 128
+const val MAX_TOTAL_CONNECTIONS = 256
 
 /**
  * Tâches simultanées par défaut sur une **même** source.

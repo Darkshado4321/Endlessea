@@ -36,7 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -436,7 +436,7 @@ internal fun DetailsInfoTabContent(
                 ExtraNavTile(
                     // Meme correction qu'en tete de fiche : le suivi n'est pas
                     // « Ma liste », il ne doit pas porter le meme dessin.
-                    icon = Icons.Filled.Sync,
+                    icon = Icons.Filled.SyncAlt,
                     title = t("Suivi & Tracker"),
                     subtitle = t("Synchroniser votre progression"),
                     onClick = onOpenTracking,
