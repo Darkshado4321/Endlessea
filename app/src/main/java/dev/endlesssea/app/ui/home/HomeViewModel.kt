@@ -323,9 +323,29 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** Supprime uniquement l'entrée d'historique sélectionnée, sans toucher au fichier média. */
-    fun deleteHistoryEntry(episodeId: String) {
-        viewModelScope.launch { historyDao.deleteEpisode(prefs.activeProfileId.value, episodeId) }
+    /**
+     * Retire de l'historique ce que la carte represente, sans toucher au
+     * fichier media.
+     *
+     * La rangee « Reprendre » affiche **une carte par serie** :
+     * latestContinueEntries replie les entrees par mediaId et ne garde que
+     * la plus recente. Supprimer le seul episodeId affiche ne retirait donc
+     * qu'UNE entree sur N, et la serie **revenait aussitot** avec l'episode
+     * precedent. D'ou l'impression que l'historique « s'efface petit a
+     * petit » : il fallait confirmer autant de fois qu'il y avait d'episodes
+     * vus, sans que rien ne l'explique.
+     *
+     * On supprime donc le groupe entier quand la carte en represente un.
+     * Les entrees sans mediaId (fichiers locaux isolés) n'ont pas de groupe :
+     * elles retombent sur la suppression par episode.
+     */
+    fun deleteHistoryEntry(episodeId: String, mediaId: String? = null) {
+        viewModelScope.launch {
+            val profileId = prefs.activeProfileId.value
+            val group = mediaId?.takeIf { it.isNotBlank() }
+            if (group != null) historyDao.deleteMedia(profileId, group)
+            else historyDao.deleteEpisode(profileId, episodeId)
+        }
     }
 
     // ---------- Contenu réel des extensions (ce qui donne vie à l'accueil)

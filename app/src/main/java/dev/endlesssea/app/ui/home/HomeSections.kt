@@ -531,7 +531,8 @@ internal fun ContinueWatchingRow(
     items: List<ContinueItemUi>,
     onContinue: (ContinueItemUi) -> Unit,
     onOpenDetails: (ContinueItemUi) -> Unit,
-    onDeleteHistory: (String) -> Unit,
+    /** (episodeId, mediaId) : le mediaId permet de retirer toute la serie que la carte represente. */
+    onDeleteHistory: (String, String?) -> Unit,
     onOpenHistory: (() -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
@@ -591,9 +592,20 @@ internal fun ContinueWatchingRow(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(t("Supprimer de l’historique ?")) },
-            text = { Text("« ${item.title} » sera retiré de l’historique. Le fichier ou l’épisode ne sera pas supprimé.") },
+            text = {
+                // La carte represente la serie entiere : le dire, sinon
+                // l'utilisateur croit ne retirer qu'un episode.
+                val whole = item.mediaId.isNotBlank()
+                Text(
+                    if (whole) {
+                        "« ${item.title} » sera retiré de l’historique, avec tous ses épisodes en cours. Aucun fichier ne sera supprimé."
+                    } else {
+                        "« ${item.title} » sera retiré de l’historique. Le fichier ou l’épisode ne sera pas supprimé."
+                    },
+                )
+            },
             confirmButton = {
-                TextButton(onClick = { onDeleteHistory(item.episodeId); pendingDelete = null }) {
+                TextButton(onClick = { onDeleteHistory(item.episodeId, item.mediaId); pendingDelete = null }) {
                     Text(t("Supprimer"))
                 }
             },

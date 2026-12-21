@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -206,7 +207,12 @@ internal fun DetailsFloatingTopBar(
                 }
                 IconButton(onClick = onOpenTracking, modifier = Modifier.size(48.dp).testTag("details_tracker_button")) {
                     Icon(
-                        Icons.Filled.Bookmark,
+                        // Le suivi portait Bookmark, exactement comme le bouton
+                        // « Ma liste » juste en dessous : deux fonctions
+                        // differentes, le meme dessin, dans le meme ecran. Sync
+                        // est deja l'icone des trackers dans l'ecran Trackers et
+                        // dans le catalogue des reglages — on s'aligne dessus.
+                        Icons.Filled.Sync,
                         t("Suivi"),
                         tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else Color.White,
                         modifier = Modifier.size(19.dp),
