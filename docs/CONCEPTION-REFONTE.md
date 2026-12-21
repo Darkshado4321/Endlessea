@@ -165,7 +165,29 @@ imposent le reste.
 | 10 | §2 audit du traitement d'image | à auditer avant de conclure | **fait** (`f133caa`) — chaîne mpv inopérante, voir `AUDIT-IMAGE.md` ; réglages désactivés (`99524de`) |
 | 11 | §6 tourniquet des sources, §7 suggestions | interface, dépend du 7 | **fait** (`d7ab651`, `7867933`) |
 | 12 | §5 personnages et doubleurs | brique neuve, indépendante | **fait** (`694dd2e`) |
-| 13 | §3 fiches, §4 épisodes et arcs, §11 musique | dépendent du 7 et du 8 | à faire |
+| 13 | §3 thème suivant l'affiche | dépend du 7 | **fait** (`52bc531`) |
+| 13 | §4 tranches d'épisodes | dépend du 8 | **fait** (`424eda8`) |
+| 13 | §11 musique — repli des génériques | dépend du 8 | **fait** (`302f497`) |
+
+**Les treize rangs sont traités.** Ce qui reste n'est plus du cahier des
+charges mais de la dette repérée en chemin, listée ci-dessous.
+
+### Ce qui reste, et pourquoi
+
+| Sujet | État | Pourquoi ce n'est pas fait |
+|---|---|---|
+| Activer le chemin libmpv | en attente | Conditionné à un essai sur appareil : la chaîne mpv est aujourd'hui inopérante (`AUDIT-IMAGE.md`), et ses réglages sont grisés en attendant. |
+| UI de réordonnancement des sections (§1) | à faire | Les préférences existent et sont persistées ; seul l'écran manque. |
+| Alimenter `mutedSources` (§9) | à faire | Le tri des captchas en tient compte, mais rien ne remplit la liste. |
+| Suivi de couverture dans le §12 | à faire | Le §3 le fournit pour la fiche ; l'étendre aux autres écrans se fait en déclarant leur couverture. |
+| Lire Stremio | à faire | Dernière des dix références. |
+
+Note de méthode, valable pour la suite : **plusieurs de ces sections
+existaient déjà en partie.** Le §11 était complet à 90 %, le §4 avait son
+découpage mais de fausses étiquettes, le §3 avait un extracteur de couleur
+qui ne servait qu'à un halo. Chercher l'existant avant de construire a
+évité trois reconstructions inutiles, et a déplacé le travail là où le
+défaut était réellement.
 
 **Le rang 7 est le point de bascule** : tant que les styles ne passent pas par
 un registre unique, chaque section ajoutée créera sa propre mécanique de
