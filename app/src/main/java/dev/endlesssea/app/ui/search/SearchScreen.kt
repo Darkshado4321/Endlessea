@@ -74,6 +74,15 @@ data class SearchItemUi(
     val genres: List<String> = emptyList(),
     val year: Int? = null,
     val type: dev.endlesssea.extensions.api.model.MediaType? = null,
+    /**
+     * Progression de lecture, 0f..1f, ou null quand elle est inconnue.
+     *
+     * §personnalisation : `CardStyleSpec.progress` decrivait depuis le
+     * depart quatre formes de barre (aucune, barre, pastille, dessous),
+     * mais `MediaCard` ne lisait jamais ce champ et aucune carte ne portait
+     * de progression. Le reglage existait sans effet possible.
+     */
+    val progress: Float? = null,
 )
 
 /**

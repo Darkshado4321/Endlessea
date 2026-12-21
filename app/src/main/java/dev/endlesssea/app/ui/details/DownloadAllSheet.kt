@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -167,7 +167,7 @@ internal fun DownloadAllSheet(
                 listOf(
                     "rank" to Icons.AutoMirrored.Filled.Sort,
                     "servers" to Icons.Filled.Storage,
-                    "episodes" to Icons.Filled.ViewList,
+                    "episodes" to Icons.AutoMirrored.Filled.ViewList,
                 ).forEach { (id, icon) ->
                     IconButton(onClick = { page = id }) {
                         Icon(

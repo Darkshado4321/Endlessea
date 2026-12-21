@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -530,7 +532,7 @@ object CinemaTheme : PlayerTheme {
                             }
                             "playlist" -> if ("playlist" !in hidden) {
                                 ToolbarIcon(
-                                    Icons.Default.PlaylistPlay,
+                                    Icons.AutoMirrored.Filled.PlaylistPlay,
                                     "Épisodes",
                                     actions.onOpenPlaylist,
                                     tag = "player_playlist_btn",
@@ -667,7 +669,7 @@ object CinemaTheme : PlayerTheme {
                                 ToolbarIcon(Icons.Default.FlipCameraAndroid, "Retournement vertical", actions.onToggleFlip, tint = if (state.flipV) accentColor else Color.White)
                             }
                             "danmaku" -> if ("danmaku" !in hidden) {
-                                ToolbarIcon(Icons.Default.Comment, "Danmaku", actions.onToggleDanmaku, tint = if (state.danmakuEnabled) accentColor else Color.White)
+                                ToolbarIcon(Icons.AutoMirrored.Filled.Comment, "Danmaku", actions.onToggleDanmaku, tint = if (state.danmakuEnabled) accentColor else Color.White)
                             }
                             "skip_editor" -> if ("skip_editor" !in hidden) {
                                 ToolbarIcon(Icons.Default.DoubleArrow, "Raccourcis de saut", actions.onOpenSkipEditor)

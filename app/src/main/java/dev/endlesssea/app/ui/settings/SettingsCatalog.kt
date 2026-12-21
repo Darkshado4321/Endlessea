@@ -5,7 +5,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sync
@@ -89,7 +89,7 @@ internal object SettingsCatalog {
             title = "Bibliothèque & historique",
             description = "Genres, reprise de lecture et contenu enregistré",
             keywords = "bibliotheque historique genres reprise",
-            icon = Icons.Filled.LibraryBooks,
+            icon = Icons.AutoMirrored.Filled.LibraryBooks,
         ),
         SettingsCategoryMeta(
             id = "sources",

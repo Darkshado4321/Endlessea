@@ -221,6 +221,61 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                 }
             }
 
+            // ---- Progression de lecture.
+            // §personnalisation : CardStyleSpec.progress decrit quatre formes
+            // depuis le debut (NONE, BAR, PILL, OUTSIDE), mais rien ne lisait
+            // ce champ et aucune carte ne portait de progression : le reglage
+            // ne pouvait avoir aucun effet. La barre se pose au bas de
+            // l'affiche, au-dessus du degrade de titre, pour rester lisible
+            // sur une image claire.
+            val fraction = item.progress?.coerceIn(0f, 1f)
+            if (fraction != null && fraction > 0f && spec.progress != CardStyleSpec.Progress.NONE) {
+                val pisteCouleur = Color.Black.copy(alpha = 0.55f)
+                when (spec.progress) {
+                    CardStyleSpec.Progress.BAR, CardStyleSpec.Progress.OUTSIDE -> {
+                        // OUTSIDE partage le rendu de BAR : un vrai placement
+                        // sous l'affiche demanderait de la place dans le
+                        // bandeau, qui a une hauteur fixe pour que la grille
+                        // reste alignee. Plutot qu'une forme a moitie faite,
+                        // les deux donnent la barre pleine largeur.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(pisteCouleur),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(3.dp)
+                                    .background(accent),
+                            )
+                        }
+                    }
+                    CardStyleSpec.Progress.PILL -> {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(pisteCouleur)
+                                .width(52.dp)
+                                .height(5.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(accent),
+                            )
+                        }
+                    }
+                    CardStyleSpec.Progress.NONE -> Unit
+                }
+            }
+
             // ---- Titre en surimpression (Modern / Minimal Exotic) + bandeau vif (Exotic)
             // « cover » n'affiche volontairement aucun titre : c'est tout son
             // interet, une planche d'affiches nues (mode CoverOnlyGrid

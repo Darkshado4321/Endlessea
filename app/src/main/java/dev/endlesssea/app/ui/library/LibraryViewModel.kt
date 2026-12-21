@@ -577,8 +577,15 @@ class LibraryViewModel @Inject constructor(
                 stat.total > 0 && stat.watchedCount >= stat.total && stat.watchedCount > 0
             }
         }
-        _uiState.value = _uiState.value.copy(category = category.value, items = shown)
+        _uiState.value = _uiState.value.copy(
+            category = category.value,
+            items = shown.map { it.copy(progress = watchProgressFor(it.id)) },
+        )
     }
+
+    /** Voir [WatchProgress] : logique sortie d'ici pour etre testable. */
+    private fun watchProgressFor(mediaId: String): Float? =
+        WatchProgress.forMedia(historyRows, mediaId)
 
     fun setOnDeviceOnly(v: Boolean) = updateNavigation(_uiState.value.navigation.filterDeviceOnly(v))
 

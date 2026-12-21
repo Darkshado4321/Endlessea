@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
@@ -323,7 +323,7 @@ fun SettingsScreen(
                             "library", "Bibliothèque & Historique",
                             "Fusion locale/en ligne, genres, historique, statistiques et TMDB",
                             "fusion local bibliotheque historique statistiques genres tmdb notifications fichiers caches",
-                            Icons.Filled.Label,
+                            Icons.AutoMirrored.Filled.Label,
                         ),
                         SettingsDoorMeta(
                             "sources", "Extensions & Sources",
