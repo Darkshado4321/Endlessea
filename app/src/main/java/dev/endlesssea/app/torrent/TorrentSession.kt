@@ -113,7 +113,27 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             if (!cancelled.get()) onProgress(TorrentProgress(meta.name, error = e.message ?: "Torrent interrompu"))
         } finally {
             files.forEach { runCatching { it.second.close() } }
-            if (!keep) runCatching { dir.deleteRecursively() }
+            // §perte-de-donnees : on n'efface PLUS a l'interruption.
+            //
+            // L'ancien code appelait dir.deleteRecursively() des que le
+            // telechargement n'allait pas au bout — annulation, erreur,
+            // perte du Wi-Fi. Des heures de telechargement disparaissaient
+            // parce que le Wi-Fi avait coupe une minute, et relancer
+            // repartait de zero.
+            //
+            // Les donnees partielles sont desormais conservees, et
+            // resumeFromDisk les verifie piece par piece au lancement
+            // suivant. Une piece corrompue par une coupure en pleine
+            // ecriture echoue au SHA-1 et est simplement redemandee : rien
+            // de faux ne peut survivre a la reprise.
+            //
+            // Seul cas d'effacement conserve : il n'y a rien a reprendre.
+            // openFiles prealloue les fichiers a leur taille finale, et
+            // laisser un dossier pleine taille sans un seul octet utile
+            // serait une fuite d'espace disque sans contrepartie.
+            if (!keep && !hasResumableData(dir)) {
+                runCatching { dir.deleteRecursively() }
+            }
         }
     }
 
@@ -258,6 +278,20 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
     ): Boolean = coroutineScope {
         val picker = PiecePicker(meta.pieceCount)
         val done = java.util.concurrent.atomic.AtomicLong(0)
+        // §reprise : ce qui est deja sur le disque n'est pas redemande.
+        val resumed = resumeFromDisk(meta, files, picker)
+        if (resumed > 0) {
+            done.addAndGet(resumed)
+            onProgress(
+                TorrentProgress(
+                    meta.name,
+                    "Reprise : ${resumed / (1024 * 1024)} Mo deja valides",
+                    resumed,
+                    meta.totalLength,
+                ),
+            )
+        }
+        if (picker.complete()) return@coroutineScope true
         val seenPeers = ConcurrentHashMap.newKeySet<InetSocketAddress>()
         val peerQueue = LinkedBlockingQueue<InetSocketAddress>()
         val peerCount = AtomicInteger(0)
@@ -501,6 +535,67 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         return buffer
     }
 
+    /**
+     * Lit une piece deja presente sur le disque.
+     *
+     * Exactement symetrique de [writePiece] : meme parcours de la
+     * repartition multi-fichiers, en lecture. Ecrire les deux parcours
+     * separement serait une invitation au decalage d'un octet, qui se
+     * manifesterait par une reprise qui redemande toutes les pieces sans
+     * que rien ne paraisse casse.
+     */
+    private fun readPiece(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, index: Int): ByteArray? {
+        val size = meta.pieceSize(index)
+        if (size <= 0) return null
+        val buffer = ByteArray(size)
+        var global = index.toLong() * meta.pieceLength
+        var offset = 0
+        var cursor = 0L
+        meta.files.forEachIndexed { fileIndex, torrentFile ->
+            val end = cursor + torrentFile.length
+            if (global < end && offset < buffer.size) {
+                val from = global - cursor
+                val count = minOf(buffer.size - offset, (end - global).toInt())
+                val raf = files[fileIndex].second
+                synchronized(raf) {
+                    if (raf.length() < from + count) return null
+                    raf.seek(from)
+                    raf.readFully(buffer, offset, count)
+                }
+                global += count
+                offset += count
+            }
+            cursor = end
+        }
+        if (offset != size) return null
+        return buffer
+    }
+
+    /**
+     * Recense les pieces deja valides sur le disque, pour la reprise.
+     *
+     * C'est le pendant du fait de ne plus effacer les donnees partielles :
+     * les conserver ne sert a rien si rien ne sait les relire. La
+     * verification se fait par SHA-1, comme pour une piece recue du
+     * reseau — donc une piece corrompue par une coupure en pleine ecriture
+     * est detectee et simplement redemandee.
+     */
+    private fun resumeFromDisk(
+        meta: TorrentMeta,
+        files: List<Pair<File, RandomAccessFile>>,
+        picker: PiecePicker,
+    ): Long {
+        var bytes = 0L
+        for (index in 0 until meta.pieceCount) {
+            if (cancelled.get()) break
+            val buffer = runCatching { readPiece(meta, files, index) }.getOrNull() ?: continue
+            if (!sha1(buffer, buffer.size).contentEquals(meta.pieceHash(index))) continue
+            picker.done(index)
+            bytes += buffer.size
+        }
+        return bytes
+    }
+
     private fun writePiece(meta: TorrentMeta, files: List<Pair<File, RandomAccessFile>>, index: Int, buffer: ByteArray) {
         var global = index.toLong() * meta.pieceLength
         var offset = 0
@@ -523,10 +618,66 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
     }
 }
 
+/**
+ * Vrai si le dossier contient au moins un octet utile a reprendre.
+ *
+ * openFiles prealloue les fichiers a leur taille finale des le depart :
+ * leur simple presence ne prouve donc rien. On regarde la taille reellement
+ * occupee sur le disque quand le systeme la donne, et a defaut on cherche
+ * un octet non nul. Sans cette distinction, un torrent interrompu avant la
+ * premiere piece laisserait un dossier pleine taille conserve pour rien.
+ */
+internal fun hasResumableData(dir: File): Boolean {
+    if (!dir.isDirectory) return false
+    val files = dir.walkTopDown().filter { it.isFile }.toList()
+    if (files.isEmpty()) return false
+    // Un echantillon suffit : on cherche la preuve qu'il y a quelque chose,
+    // pas un inventaire. Relire integralement plusieurs gigaoctets ici
+    // bloquerait la fermeture de l'ecran.
+    val probe = ByteArray(64 * 1024)
+    for (f in files) {
+        val length = f.length()
+        if (length <= 0L) continue
+        val read = runCatching {
+            java.io.RandomAccessFile(f, "r").use { raf ->
+                var found = false
+                var pos = 0L
+                while (pos < length && !found) {
+                    raf.seek(pos)
+                    val n = raf.read(probe)
+                    if (n <= 0) break
+                    for (i in 0 until n) if (probe[i] != 0.toByte()) { found = true; break }
+                    // Saut d'echantillonnage : au-dela de quelques sondes on
+                    // paierait une lecture complete pour une reponse binaire.
+                    pos += maxOf(n.toLong(), length / 8)
+                }
+                found
+            }
+        }.getOrDefault(false)
+        if (read) return true
+    }
+    return false
+}
+
+/**
+ * Vrai si [file] est bien contenu dans [dir].
+ *
+ * Le separateur final est indispensable. Sans lui, un dossier de
+ * destination « /torrents/ab » laisserait passer « /torrents/abcd/x » :
+ * la chaine commence bien par le prefixe, et pourtant le fichier est
+ * ailleurs. Un torrent peut choisir ses noms de fichiers, donc provoquer
+ * ce cas volontairement.
+ */
+internal fun isInsideDirectory(dir: File, file: File): Boolean {
+    val root = dir.canonicalPath
+    val target = file.canonicalPath
+    return target == root || target.startsWith(root + File.separator)
+}
+
 private fun openFiles(dir: File, meta: TorrentMeta): List<Pair<File, RandomAccessFile>> =
     meta.files.map { torrentFile ->
         val file = torrentFile.path.fold(dir) { parent, part -> File(parent, safeTorrentName(part)) }
-        if (!file.canonicalPath.startsWith(dir.canonicalPath)) error("Chemin de torrent refusé")
+        if (!isInsideDirectory(dir, file)) error("Chemin de torrent refusé")
         file.parentFile?.mkdirs()
         val raf = RandomAccessFile(file, "rw")
         if (raf.length() != torrentFile.length) raf.setLength(torrentFile.length)

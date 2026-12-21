@@ -58,7 +58,7 @@ object IptvPlaylist {
                 group = GROUP.find(line)?.groupValues?.getOrNull(1).orEmpty()
                 logo = TVG_LOGO.find(line)?.groupValues?.getOrNull(1).orEmpty()
                 tvgId = TVG_ID.find(line)?.groupValues?.getOrNull(1).orEmpty()
-                name = line.substringAfterLast(',').trim().ifBlank { "Chaîne" }
+                name = extinfName(line)
             } else if (!line.startsWith("#") && playable(line)) {
                 out += IptvChannel(
                     name = name,
@@ -264,15 +264,33 @@ object XtreamCodesClient {
         categories: Map<String, String> = emptyMap(),
     ): List<IptvChannel> {
         val trimmed = raw.trim()
-        if (trimmed.startsWith("{")) {
-            val obj = JSONObject(trimmed)
-            val userInfo = obj.optJSONObject("user_info")
-            val authStatus = userInfo?.optString("status").orEmpty()
-            if (authStatus.isNotBlank() && !authStatus.equals("Active", true)) {
-                error("Compte Xtream inactif ($authStatus)")
+        // Un serveur Xtream repond soit par un TABLEAU de chaines, soit par
+        // un OBJET decrivant le compte. L'ancien code ne traitait l'objet
+        // que pour en extraire un refus d'authentification, puis appelait
+        // JSONArray(trimmed) dans tous les cas : un compte parfaitement
+        // actif, ou une reponse sans « user_info », provoquait donc une
+        // JSONException au lieu d'un message. Le plantage frappait les
+        // comptes valides, ce qui rendait la cause tres difficile a deviner.
+        val arr = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> {
+                val obj = JSONObject(trimmed)
+                val authStatus = obj.optJSONObject("user_info")?.optString("status").orEmpty()
+                if (authStatus.isNotBlank() && !authStatus.equals("Active", true)) {
+                    error("Compte Xtream inactif ($authStatus)")
+                }
+                // Certains serveurs enveloppent la liste. On la cherche aux
+                // emplacements connus avant d'abandonner.
+                obj.optJSONArray("available_channels")
+                    ?: obj.optJSONArray("streams")
+                    ?: obj.optJSONArray("data")
+                    ?: error(
+                        "Le serveur Xtream a repondu par une description de compte, " +
+                            "pas par une liste de chaines. Verifiez l'adresse et les identifiants.",
+                    )
             }
+            else -> error("Reponse Xtream illisible : ni liste de chaines ni description de compte.")
         }
-        val arr = JSONArray(trimmed)
         val cleanBase = serverBase.trim().trimEnd('/')
         val userEnc = URLEncoder.encode(creds.username.trim(), "UTF-8")
         val passEnc = URLEncoder.encode(creds.password, "UTF-8")

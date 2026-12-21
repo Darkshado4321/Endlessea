@@ -382,7 +382,13 @@ class MalService(private val http: OkHttpClient) : TrackerService {
                     format = mediaKindLabel(node.optString("media_type"), "ANIME"),
                 )
             }
-            nextUrl = root.optJSONObject("paging")?.optString("next")?.takeIf { it.startsWith("https://") }
+            // §securite : la page suivante vient de la REPONSE du serveur et
+            // est appelee avec le jeton Bearer. Ne verifier que le « https:// »
+            // laisserait une reponse alteree — API compromise, proxy hostile,
+            // reseau non fiable — renvoyer « https://attaquant.example/… » et
+            // recevoir le jeton de l'utilisateur. On exige l'hote exact.
+            nextUrl = root.optJSONObject("paging")?.optString("next")
+                ?.takeIf { sameTrackerHost(it, API) }
         }
         out.distinctBy { it.id }
     }

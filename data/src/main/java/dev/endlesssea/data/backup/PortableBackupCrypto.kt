@@ -212,18 +212,43 @@ object CrossSourceBackupMerger {
             }
         }
 
+        // §fusion-trackers : la cle est bien `mediaId` seul, et c'est voulu.
+        //
+        // TrackerLinkEntity declare `@PrimaryKey val mediaId` : la table ne
+        // peut contenir QU'UN lien par media. Indexer par (media, service)
+        // ici produirait plusieurs candidats pour une meme cle primaire,
+        // dont un seul survivrait a l'insertion — en donnant l'illusion
+        // d'avoir conserve les deux.
+        //
+        // Le vrai defaut etait ailleurs : on melangeait deux services.
+        // Quand le lien existant pointait vers AniList et l'entrant vers
+        // MAL, `cur.copy(progress = max(...))` gardait le service et
+        // l'identifiant distant d'AniList tout en y collant la progression
+        // de MAL. Le resultat ne decrivait aucun des deux comptes, et la
+        // prochaine synchronisation poussait vers AniList un nombre
+        // d'episodes venu d'ailleurs.
+        //
+        // Entre deux services differents on ne fusionne donc plus : on
+        // choisit en bloc le lien le plus recemment mis a jour. Un lien
+        // coherent vaut mieux qu'un lien compose de deux moities.
         val linksByMedia = existingLinks.associateBy { it.mediaId }
         val mergedLinks = incomingLinks.map { inc ->
             val targetMediaId = mediaIdMap[inc.mediaId] ?: inc.mediaId
             val cur = linksByMedia[targetMediaId]
-            if (cur == null) {
-                inc.copy(mediaId = targetMediaId)
-            } else {
-                cur.copy(
-                    progress = maxOf(cur.progress, inc.progress),
-                    status = if (maxOf(cur.progress, inc.progress) >= maxOf(cur.totalEpisodes, inc.totalEpisodes) && cur.totalEpisodes > 0) "COMPLETED" else cur.status,
-                    updatedAt = maxOf(cur.updatedAt, inc.updatedAt),
-                )
+            when {
+                cur == null -> inc.copy(mediaId = targetMediaId)
+                !cur.service.equals(inc.service, ignoreCase = true) ->
+                    if (inc.updatedAt > cur.updatedAt) inc.copy(mediaId = targetMediaId) else cur
+                else -> {
+                    val progress = maxOf(cur.progress, inc.progress)
+                    val total = maxOf(cur.totalEpisodes, inc.totalEpisodes)
+                    cur.copy(
+                        progress = progress,
+                        totalEpisodes = total,
+                        status = if (total > 0 && progress >= total) "COMPLETED" else cur.status,
+                        updatedAt = maxOf(cur.updatedAt, inc.updatedAt),
+                    )
+                }
             }
         }
 
