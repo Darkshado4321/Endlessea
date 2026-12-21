@@ -340,6 +340,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
     val cfSat by extra.colorSaturation.collectAsState()
     val cfGamma by extra.colorGamma.collectAsState()
     val cfSharp by extra.colorSharpness.collectAsState()
+    val cfTemp by extra.colorTemperature.collectAsState()
     val postFx by extra.postProcessingFx.collectAsState()
     val fxBloom by extra.fxBloom.collectAsState()
     val fxVignette by extra.fxVignette.collectAsState()
@@ -477,6 +478,42 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
                 }
             }
         }
+        // §image : les sept prereglages de CinemaPicturePreset n'etaient
+        // references que par deux ecrans jamais appeles. Pour obtenir un
+        // rendu « Cinema », il fallait regler six curseurs a la main en
+        // devinant les valeurs. Les voici en un appui.
+        SectionLabel("Préréglages d'image")
+        val valeursCourantes = CinemaPresetApplier.PrefValues(
+            brightness = cfBright, contrast = cfContrast, saturation = cfSat,
+            gamma = cfGamma, temperature = cfTemp, sharpness = cfSharp, vignette = fxVignette,
+        )
+        val presetActif = CinemaPresetApplier.activePreset(valeursCourantes)
+        ChipStrip(
+            dev.endlesssea.player.CinemaPicturePreset.entries.map { it.id to it.label },
+            presetActif?.id.orEmpty(),
+            { id ->
+                val choisi = dev.endlesssea.player.CinemaPicturePreset.entries.first { it.id == id }
+                val v = CinemaPresetApplier.valuesFor(choisi)
+                extra.setColorBrightness(v.brightness)
+                extra.setColorContrast(v.contrast)
+                extra.setColorSaturation(v.saturation)
+                extra.setColorGamma(v.gamma)
+                extra.setColorTemperature(v.temperature)
+                extra.setColorSharpness(v.sharpness)
+                extra.setFxVignette(v.vignette)
+                if (choisi != dev.endlesssea.player.CinemaPicturePreset.ORIGINAL && renderMode == "surface") {
+                    viewModel.setVideoRender("texture")
+                }
+            },
+            enabled = !shadersLocked,
+        )
+        Text(
+            "Les préréglages touchent la couleur, la netteté et la vignette. " +
+                "Ils ne modifient ni le HDR ni le deband, qui ont leurs propres réglages.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         SectionLabel("Couleurs de l'image")
         ChipStrip(ColorFilterPreset.entries.map { it.id to it.label }, cfPreset, {
             extra.setColorFilterPreset(it)
