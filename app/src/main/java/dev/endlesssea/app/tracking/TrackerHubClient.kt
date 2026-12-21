@@ -83,10 +83,23 @@ class TrackerHubClient(private val http: OkHttpClient) {
                     parseAnimeThemes(get("https://api.animethemes.moe/anime?filter[has]=resources&filter[site]=Anilist&filter[external_id]=$id&include=animethemes.animethemeentries.videos,animethemes.song.artists"))
                 }.getOrDefault(emptyList())
             }.orEmpty()
+            // §11 : AnimeThemes donne les fichiers, donc l'ecoute et le
+            // telechargement. Quand elle ne repond pas, la section musique
+            // etait entierement vide. Jikan n'a pas de fichiers mais il a les
+            // noms des chansons : la fiche reste informative, et l'interface
+            // affiche deja « Metadonnees seulement » pour ces entrees.
+            // Repli strict : on n'interroge Jikan que si la premiere source
+            // n'a rien rendu, pour ne pas la solliciter sans raison.
+            val withFallback = themes.ifEmpty {
+                resolvedMal?.let { id ->
+                    runCatching { parseJikanThemes(get("https://api.jikan.moe/v4/anime/$id/themes")) }
+                        .getOrDefault(emptyList())
+                }.orEmpty()
+            }
             val articles = resolvedMal?.let { id ->
                 runCatching { parseJikanNews(get("https://api.jikan.moe/v4/anime/$id/news")) }.getOrDefault(emptyList())
             }.orEmpty()
-            media.copy(connected = true, malId = resolvedMal, news = articles, themes = themes)
+            media.copy(connected = true, malId = resolvedMal, news = articles, themes = withFallback)
         }
 
     private fun publicCalendar(nowSec: Long, tmdbKey: String?): List<AiringSlot> {

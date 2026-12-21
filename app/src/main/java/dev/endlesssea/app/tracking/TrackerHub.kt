@@ -170,6 +170,80 @@ fun parseJikanNews(body: String): List<NewsArticle> = runCatching {
     }.take(8)
 }.getOrDefault(emptyList())
 
+/**
+ * §11 musique — source de repli pour les génériques.
+ *
+ * AnimeThemes.moe est la meilleure source : elle donne les fichiers vidéo,
+ * donc l'écoute et le téléchargement. Mais elle est **unique**, et quand elle
+ * ne répond pas, la section musique est entièrement vide — l'utilisateur ne
+ * sait même pas que le titre a un opening.
+ *
+ * Jikan (MyAnimeList) n'a pas de fichiers, mais il a les **noms** des
+ * chansons et leurs interprètes. Mieux vaut « Opening 1 — Guren no Yumiya,
+ * par Linked Horizon, métadonnées seulement » que rien du tout : la fiche
+ * reste informative, et le nom suffit à chercher le morceau ailleurs.
+ *
+ * Le format de Jikan est une phrase, pas une structure :
+ *
+ *     1: "Guren no Yumiya" by Linked Horizon (eps 1-13)
+ *
+ * Les champs sont donc extraits du texte, avec toutes ses irrégularités :
+ * numéro parfois absent, guillemets parfois droits et parfois typographiques,
+ * « by » parfois manquant, plage d'épisodes facultative.
+ */
+fun parseJikanThemes(body: String): List<ThemeSong> = runCatching {
+    val data = JSONObject(body).optJSONObject("data") ?: return emptyList()
+    buildList {
+        addAll(jikanThemeList(data.optJSONArray("openings"), "OP"))
+        addAll(jikanThemeList(data.optJSONArray("endings"), "ED"))
+    }
+}.getOrDefault(emptyList())
+
+private fun jikanThemeList(array: JSONArray?, kind: String): List<ThemeSong> {
+    if (array == null) return emptyList()
+    return (0 until array.length()).mapNotNull { index ->
+        parseJikanThemeLine(array.optString(index), kind)
+    }.distinctBy { "${it.sequence}:${it.title}" }
+}
+
+/** Visible pour les tests : toute la fragilité du repli tient dans cette ligne de texte. */
+internal fun parseJikanThemeLine(raw: String?, kind: String): ThemeSong? {
+    var line = raw?.trim().orEmpty()
+    if (line.isBlank() || line == "null") return null
+
+    // « 1: ... » — le numero, quand il est la.
+    var sequence: Int? = null
+    val numbered = Regex("""^(\d{1,2})\s*[:.]\s*(.+)$""").find(line)
+    if (numbered != null) {
+        sequence = numbered.groupValues[1].toIntOrNull()
+        line = numbered.groupValues[2].trim()
+    }
+
+    // « (eps 1-13) » en fin de ligne : utile a l'oeil, parasite dans un titre.
+    line = line.replace(Regex("""\s*\((?:eps?|ep)\.?\s*[^)]*\)\s*$""", RegexOption.IGNORE_CASE), "").trim()
+
+    // Les guillemets peuvent etre droits ou typographiques selon les fiches.
+    // ATTENTION : dans une chaine brute Kotlin, \uXXXX n'est PAS interprete.
+    // Les guillemets typographiques sont donc ecrits litteralement.
+    val quoted = Regex("""["“‘]([^"”’]+)["”’]""").find(line)
+    var title: String
+    var artist: String?
+    if (quoted != null) {
+        title = quoted.groupValues[1].trim()
+        val after = line.substring(quoted.range.last + 1).trim()
+        artist = after.removePrefix("by").trim().ifBlank { null }
+    } else {
+        // Sans guillemets, « by » separe encore le titre de l'interprete.
+        val split = Regex("""\sby\s""", RegexOption.IGNORE_CASE).split(line, limit = 2)
+        title = split[0].trim()
+        artist = split.getOrNull(1)?.trim()?.ifBlank { null }
+    }
+    // Un interprete vide ne doit pas s'afficher comme une chaine mysterieuse.
+    artist = artist?.trim(',', '-', ' ')?.takeIf { it.isNotBlank() && it != "null" }
+    if (title.isBlank()) return null
+    return ThemeSong(kind = kind, sequence = sequence, title = title, videoUrl = null, artist = artist)
+}
+
 fun parseAniListMediaExtras(body: String): TitleExtras = runCatching {
     val data = JSONObject(body).optJSONObject("data") ?: return TitleExtras()
     val media = data.optJSONObject("Media")
