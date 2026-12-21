@@ -127,6 +127,52 @@ class EsPlayer(
     private var liveVideoEffect = LiveVideoEffect()
     private var appliedTargetHeight = 0
     private var videoEffectsEnabled = false
+
+    /**
+     * Chaine de shaders multi-passes active, ou null.
+     *
+     * Elle est tenue separee de `liveVideoEffect` a dessein. Ce dernier
+     * fonctionne et possede deja sa mecanique de repli par paliers ; y
+     * greffer le multi-passes melangerait deux systemes de repli dans un
+     * meme fichier et risquerait de casser ce qui marche pour ajouter ce
+     * qui manque.
+     */
+    private var shaderChainEffect: dev.endlesssea.player.shaders.ShaderChainEffect? = null
+
+    /** Sources courantes, pour ne rebatir la chaine que si elles changent. */
+    private var shaderChainSources: List<Pair<String, String>> = emptyList()
+
+    /**
+     * Remplace la chaine de shaders.
+     *
+     * @param sources couples (nom, code GLSL), deja dans l'ordre
+     *   d'execution voulu — c'est l'appelant qui connait les preferences,
+     *   pas le lecteur.
+     */
+    fun setShaderChain(sources: List<Pair<String, String>>) {
+        if (sources == shaderChainSources) return
+        shaderChainSources = sources
+        shaderChainEffect =
+            if (sources.isEmpty()) null
+            else dev.endlesssea.player.shaders.ShaderChainEffect(sources)
+        // Rebatir la liste d'effets suffit ; inutile de repasser par
+        // `prepare()`, Media3 reconstruit son processeur d'images seul.
+        if (videoEffectsEnabled) {
+            runCatching { player.setVideoEffects(buildVideoEffects()) }
+        }
+    }
+
+    /**
+     * Liste d'effets, dans l'ordre d'application.
+     *
+     * La chaine de shaders passe AVANT `liveVideoEffect` : agrandissement
+     * et restauration travaillent sur l'image d'origine, alors que la
+     * correction colorimetrique s'applique au resultat final. L'ordre
+     * inverse ferait agrandir des pixels deja corriges, et rendrait la
+     * correction dependante du facteur d'agrandissement.
+     */
+    private fun buildVideoEffects(): List<androidx.media3.common.Effect> =
+        listOfNotNull(shaderChainEffect, liveVideoEffect)
     private val _sourceAspect = MutableStateFlow(16f / 9f)
     val sourceAspect: StateFlow<Float> = _sourceAspect
     private fun publishSourceAspect() {
@@ -1018,7 +1064,7 @@ class EsPlayer(
         val uniformsChanged = liveVideoEffect.update(bounded)
         if (enabledChanged || (effectsOn && targetChanged)) {
             videoEffectsEnabled = effectsOn
-            runCatching { player.setVideoEffects(if (effectsOn) listOf(liveVideoEffect) else emptyList()) }
+            runCatching { player.setVideoEffects(if (effectsOn) buildVideoEffects() else emptyList()) }
             // Arme le filet : si aucune image n'arrive, on retirera les effets.
             effectsWatchdog.removeCallbacksAndMessages(null)
             if (effectsOn) {

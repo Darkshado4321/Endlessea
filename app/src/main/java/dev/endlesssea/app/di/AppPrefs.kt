@@ -1779,6 +1779,30 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
+    // ------------------------------------------------- chaine de shaders
+    /**
+     * §shaders : identifiants des shaders multi-passes actifs, separes par
+     * des virgules, dans l'ordre choisi.
+     *
+     * Une chaine de caracteres plutot qu'un `Set` : l'ORDRE compte. Deband
+     * puis restauration puis agrandissement ne donne pas le meme resultat
+     * que l'inverse, et un ensemble non ordonne perdrait precisement
+     * l'information qui fait la difference.
+     */
+    private val _shaderChain = MutableStateFlow(
+        p.getString("shader_chain", "").orEmpty()
+            .split(',').map(String::trim).filter(String::isNotEmpty),
+    )
+    val shaderChain: StateFlow<List<String>> = _shaderChain
+    fun setShaderChain(ids: List<String>) {
+        // Les doublons sont retires en conservant la premiere occurrence :
+        // executer deux fois le meme shader double son cout sans rien
+        // apporter, le second passage travaillant sur sa propre sortie.
+        val clean = ids.map(String::trim).filter(String::isNotEmpty).distinct()
+        p.edit().putString("shader_chain", clean.joinToString(",")).apply()
+        _shaderChain.value = clean
+    }
+
     private val _mediacodecEmbed = MutableStateFlow(p.getBoolean("mediacodec_embed", false))
     val mediacodecEmbed: StateFlow<Boolean> = _mediacodecEmbed
     fun setMediacodecEmbed(v: Boolean) {
