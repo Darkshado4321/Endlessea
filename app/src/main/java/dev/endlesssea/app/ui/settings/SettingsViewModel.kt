@@ -234,8 +234,6 @@ class SettingsViewModel @Inject constructor(
     fun setNavBarStyle(v: String) = prefs.setNavBarStyle(v)
 
     // ------------------------------------------------ Page « Interface »
-    val navBarLayout: kotlinx.coroutines.flow.StateFlow<String> = prefs.navBarLayout
-    fun setNavBarLayout(v: String) = prefs.setNavBarLayout(v)
     val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle
     fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
     val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle

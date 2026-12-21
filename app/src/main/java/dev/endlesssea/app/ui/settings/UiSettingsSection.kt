@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -57,6 +58,8 @@ import dev.endlesssea.app.ui.search.SearchItemUi
  * Tous les réglages sont persistés par AppPrefs et republiés dans UiTuning,
  * donc l'aperçu de la boîte reflète immédiatement le choix courant.
  */
+// FlowRow exige explicitement cet OptIn : sans lui la compilation echoue.
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part: String = "layout") {
     val enableAnimation by viewModel.enableAnimation.collectAsState()
@@ -174,6 +177,56 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                 )
             }
         }
+        // §personnalisation : cinq champs de CardStyleSpec etaient lus par
+        // MediaCard mais n'avaient aucun controle ici. L'utilisateur ne
+        // pouvait ni masquer la note, ni la deplacer, ni couper les
+        // pastilles, ni choisir la forme de la barre de progression.
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "${dev.endlesssea.app.i18n.t("Note")} : ${cornerLabel(spec.scoreCorner)}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            dev.endlesssea.app.ui.components.CardStyleSpec.Corner.entries.forEach { coin ->
+                androidx.compose.material3.FilterChip(
+                    selected = spec.scoreCorner == coin,
+                    onClick = { push(spec.copy(scoreCorner = coin, showScore = coin != dev.endlesssea.app.ui.components.CardStyleSpec.Corner.NONE)) },
+                    modifier = Modifier.testTag("card_score_corner_${coin.name}"),
+                    label = { Text(dev.endlesssea.app.i18n.t(cornerLabel(coin)), maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        Text(
+            "${dev.endlesssea.app.i18n.t("Progression de lecture")} : ${progressLabel(spec.progress)}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            dev.endlesssea.app.ui.components.CardStyleSpec.Progress.entries.forEach { forme ->
+                androidx.compose.material3.FilterChip(
+                    selected = spec.progress == forme,
+                    onClick = { push(spec.copy(progress = forme)) },
+                    modifier = Modifier.testTag("card_progress_${forme.name}"),
+                    label = { Text(dev.endlesssea.app.i18n.t(progressLabel(forme)), maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        SwitchRow(
+            "", "Sous-titre sur la carte",
+            "Année et type sous le titre",
+            spec.showSubtitle, { push(spec.copy(showSubtitle = it)) },
+        )
+        SwitchRow(
+            "", "Pastilles de langue et hors-ligne",
+            "Décocher donne une affiche nue",
+            spec.showBadge, { push(spec.copy(showBadge = it)) },
+        )
+        SwitchRow(
+            "", "Densité réduite",
+            "Marges et textes resserrés",
+            spec.compact, { push(spec.copy(compact = it)) },
+        )
+        Spacer(Modifier.height(8.dp))
+        CardStylePreview(spec, Modifier.fillMaxWidth())
         TextButton(onClick = { viewModel.setCardSpecJson("") }) {
             Text(dev.endlesssea.app.i18n.t("Rétablir le préréglage"))
         }

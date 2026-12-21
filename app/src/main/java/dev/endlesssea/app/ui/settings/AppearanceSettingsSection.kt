@@ -124,7 +124,12 @@ internal fun AppearanceSettingsContent(
                 BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
                 FontAndEffectsCard(viewModel, state)
                 UiSettingsSection(viewModel, state, "look")
-                LogoSettingsSection(appLogo, viewModel::setAppLogo)
+                LogoSettingsSection(
+                    selected = appLogo,
+                    onSelect = viewModel::setAppLogo,
+                    tint = state.logoTint,
+                    onSelectTint = viewModel::setLogoTint,
+                )
             }
         }
     }

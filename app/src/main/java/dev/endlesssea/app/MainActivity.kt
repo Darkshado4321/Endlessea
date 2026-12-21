@@ -234,6 +234,7 @@ class MainActivity : ComponentActivity() {
                 animationsEnabled = animationsOn,
             ) {
                 val appLogo by prefs.appLogo.collectAsState()
+                val logoTint by prefs.logoTint.collectAsState()
                 val storageRoot by prefs.storageRoot.collectAsState()
                 val storagePromptDismissed by prefs.storagePromptDismissed.collectAsState()
                 val storagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -560,6 +561,7 @@ class MainActivity : ComponentActivity() {
                                 statistics = { nav.navigate("$activeBranch/statistics") },
                                 suggestions = { nav.navigate("$activeBranch/forYou") },
                                 logo = dev.endlesssea.app.branding.AppLogos.resolve(appLogo).drawable,
+                                logoTint = logoTint,
                                 glassOn = glassEnabled,
                                 toggleGlass = { prefs.setGlassEnabled(!glassEnabled) },
                             ),

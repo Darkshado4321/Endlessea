@@ -23,6 +23,8 @@ data class SectionMenuActions(val settings: () -> Unit = {}, val extensions: () 
     val trackers: () -> Unit = {}, val calendar: () -> Unit = {},
     val history: () -> Unit = {}, val statistics: () -> Unit = {}, val suggestions: () -> Unit = {},
     val logo: Int = dev.endlesssea.app.R.drawable.logo_es_pellicule,
+    /** Teinte du logo — voir [dev.endlesssea.app.branding.LogoTint]. */
+    val logoTint: String = dev.endlesssea.app.branding.LogoTint.ORIGINAL,
     val glassOn: Boolean = true, val toggleGlass: () -> Unit = {})
 val LocalSectionMenu = staticCompositionLocalOf { SectionMenuActions() }
 
@@ -41,10 +43,22 @@ fun SectionMenuButton(icon: ImageVector? = null, home: Boolean = false) {
             contentAlignment = Alignment.Center,
         ) {
             if (home) {
+                // §logo-teinte : jusqu'ici le logo etait toujours dessine
+                // avec ses couleurs d'origine, quelle que soit la
+                // preference — qui annoncait pourtant « Logo teinte X ».
+                val teinte = dev.endlesssea.app.branding.LogoTint.normalize(actions.logoTint)
+                val filtre = when (teinte) {
+                    dev.endlesssea.app.branding.LogoTint.ACCENT ->
+                        androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                    dev.endlesssea.app.branding.LogoTint.MONOCHROME ->
+                        androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer)
+                    else -> null
+                }
                 Image(
                     painterResource(actions.logo),
                     "Menu : calendrier, paramètres, extensions et comptes",
                     Modifier.size(40.dp),
+                    colorFilter = filtre,
                 )
             }
             else Icon(icon ?: Icons.Default.MoreVert, "Menu : calendrier, paramètres, extensions et comptes", tint = MaterialTheme.colorScheme.onPrimaryContainer)

@@ -1511,13 +1511,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("carousel_style", c).apply(); _carouselStyle.value = c
     }
 
-    /** Disposition de la barre : "legacy" (mes onglets) | "modern" (Accueil/Explorer/Biblio/Stats). */
-    private val _navBarLayout = MutableStateFlow(p.getString("nav_bar_layout", "legacy") ?: "legacy")
-    val navBarLayout: StateFlow<String> = _navBarLayout
-    fun setNavBarLayout(v: String) {
-        val c = if (v in setOf("legacy", "modern")) v else "legacy"
-        p.edit().putString("nav_bar_layout", c).apply(); _navBarLayout.value = c
-    }
+    // §nettoyage : « navBarLayout » (legacy / modern) a ete supprime. Aucun
+    // ecran ne l'affichait, aucun rendu ne le lisait, et la disposition de
+    // la barre est pilotee depuis par « navBarStyle » (classic / dynamic /
+    // reference). Garder les deux invitait a brancher le mauvais.
 
     private fun mult(key: String, def: Float) = MutableStateFlow(p.getFloat(key, def).coerceIn(0f, 5f))
     private fun saveMult(key: String, flow: MutableStateFlow<Float>, v: Float) {
