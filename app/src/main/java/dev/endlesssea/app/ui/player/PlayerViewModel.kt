@@ -701,6 +701,12 @@ class PlayerViewModel @Inject constructor(
             prefs.extra.colorSharpness.value, prefs.extra.fxBloom.value,
             prefs.extra.fxScanlines.value, prefs.extra.fxVignette.value,
             batterySaverController.state.value.suppressGpuShaders,
+            // §shaders : sans cette entree, changer la chaine ne
+            // reconstruirait rien. `rebuildEffects` compare cette liste a
+            // la precedente et abandonne si elle est identique ; un
+            // reglage absent de la liste serait donc enregistre en
+            // preference et jamais applique a l'image.
+            prefs.shaderChain.value,
         )
     }
 
@@ -736,10 +742,28 @@ class PlayerViewModel @Inject constructor(
     private fun applyCurrentEffects(settings: List<Any>) {
         val effective = buildEffectiveVideoSettings()
         val embed = prefs.mediacodecEmbed.value
+
+        // §shaders : la chaine multi-passes compte comme un effet actif.
+        //
+        // Sans cette ligne, un utilisateur qui n'active QUE des shaders —
+        // sans toucher a la couleur ni a la nettete — tomberait sur
+        // `effective.isIdentity() == true`, la chaine GL ne serait pas
+        // attachee, et aucun shader ne s'executerait. Le reglage serait
+        // coche et sans effet : exactement le defaut que tout ce chantier
+        // corrige. Le cas est d'autant plus probable qu'il correspond a
+        // l'usage le plus naturel.
+        val chainIds = if (embed) emptyList() else prefs.shaderChain.value
+        val chainSources = if (chainIds.isEmpty()) {
+            emptyList()
+        } else {
+            ShaderChainLoader.load(appContext, chainIds)
+        }
+        runCatching { engine.setShaderChain(chainSources) }
+
         val shouldUseGpu = !embed &&
             !prefs.gpuEffectsBlocked.value &&
             prefs.videoRender.value != "surface" &&
-            !effective.isIdentity()
+            (!effective.isIdentity() || chainSources.isNotEmpty())
         engine.configureVideoEffects(shouldUseGpu, effective)
         appliedEffectSettings = settings
     }
