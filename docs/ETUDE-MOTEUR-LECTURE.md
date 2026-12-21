@@ -145,3 +145,80 @@ avant d'ajouter quoi que ce soit.
 5. Afficher dans les réglages le moteur **réellement** utilisé et le
    décodeur retenu pour la piste en cours, par cohérence avec la règle « un
    réglage doit montrer son effet ».
+
+---
+
+# 6. Ce qui a été construit (suite)
+
+L'utilisateur a précisé : **ce n'était pas Anime4K seul**, les autres
+shaders ne marchaient pas davantage. C'est exact, et pour deux raisons
+distinctes qu'il faut séparer.
+
+## 6.1 Deux causes, pas une
+
+**Les fichiers de `assets/shaders/mpv/` visaient libmpv.**
+`cinema_sharpen_rcas.glsl` et `cinema_upscale_lite.glsl` sont corrects et
+dans le bon format. Ils n'ont simplement jamais été chargés, puisque le
+seul code capable de les lire était celui de libmpv, jamais initialisé.
+Deux fichiers irréprochables, utilisés par personne.
+
+**Les effets du gros `live_video_es2.glsl` tournaient, mais en une passe.**
+Ils produisaient donc une approximation, structurellement. Dans les trois
+cas qui comptent, la séparation en passes *est* l'algorithme :
+
+| Traitement | Pourquoi une passe ne suffit pas |
+| --- | --- |
+| Anime4K | la restauration lit le gradient de ses **voisins** : il faut une carte de traits déjà complète |
+| FSR | RCAS doit opérer **à la résolution de sortie**, sur une image déjà reconstruite par EASU |
+| Debanding | il faut mesurer la planéité **avant** de décider où lisser, sinon on ne distingue pas une bande large d'une texture fine |
+
+## 6.2 L'exécuteur
+
+`MpvShaderRuntime` exécute les plans. On pourrait croire qu'il suffit
+d'émettre un `GlEffect` Media3 par passe, puisque chaque effet possède
+déjà sa cible de rendu. C'est faux, à cause de `BIND` : la chaîne de
+Media3 est **linéaire**, chaque étape ne reçoit que la sortie de la
+précédente. Or la restauration Anime4K relit à la fois l'image d'origine
+et la carte de traits calculée deux passes plus tôt. D'où le registre de
+textures nommées.
+
+Ce code ne peut pas être vérifié par la CI — il demande un vrai pilote.
+Il est donc écrit pour échouer **visiblement mais sans casse** : toute
+erreur de compilation ou de framebuffer désactive la chaîne entière et
+laisse passer l'image intacte, et la raison est conservée pour
+l'affichage. Tout ou rien, parce qu'une chaîne amputée d'une passe ne
+donne pas « un peu moins d'effet » : elle donne un rendu faux, les passes
+suivantes lisant une texture jamais écrite.
+
+## 6.3 La bibliothèque
+
+| Shader | Passes | Principe |
+| --- | --- | --- |
+| Anime4K — Restauration | 2 | Sobel, puis resserrage vers l'extrême le plus proche (pas de halo) |
+| Anime4K — Agrandissement ×2 | 2 | moyenne **le long** du trait, puis affinage à la résolution doublée |
+| FSR | 2 | EASU à noyau orienté vers l'écran, puis RCAS |
+| Debanding | 2 | planéité sur trois rayons, lissage en anneau, puis tramage |
+
+Le tramage de la dernière n'est pas une coquetterie : un dégradé
+parfaitement lissé se requantifie sur un écran 8 bits et les bandes
+reviennent. Un bruit d'amplitude inférieure au pas de quantification est
+la seule façon d'y échapper.
+
+## 6.4 L'import
+
+`UserShaderStore` accepte vos propres `.glsl`. C'est le seul sens dans
+lequel « plus puissant que mpv » veut dire quelque chose : même langage,
+même format, mais dans un lecteur qui garde son interface, ses gestes et
+son égaliseur. Le contenu est analysé **avant** d'être écrit — un fichier
+incompris n'entre pas dans la liste, où il figurerait comme actif tout en
+ne faisant rien.
+
+## 6.5 Ce qui reste
+
+1. Brancher `MpvShaderRuntime` dans `LiveVideoEffect` et exposer la
+   sélection dans les réglages, avec aperçu avant/après.
+2. Monter Media3 1.5.1 → 1.7.1, seul, CI verte exigée.
+3. Ajouter NextLib : décodeurs FFmpeg (DTS, TrueHD, AV1 dav1d) et
+   sous-titres ASS par libass.
+4. Retirer le chemin mpv mort — **sans supprimer** la release
+   `mpv-natives-0.5.1`, dont des installations existantes dépendent.
