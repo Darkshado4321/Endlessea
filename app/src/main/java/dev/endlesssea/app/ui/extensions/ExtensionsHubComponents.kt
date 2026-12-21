@@ -929,7 +929,7 @@ internal fun ExtensionAnalyticsDialog(
         title = { Text(t("Statistiques des extensions"), fontWeight = FontWeight.Bold) },
         text = {
             Column(
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
@@ -1087,7 +1087,7 @@ internal fun SharedExtractorsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp)
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp))
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

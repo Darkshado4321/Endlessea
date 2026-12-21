@@ -67,7 +67,7 @@ fun CustomSkipDialog(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp))
                     .verticalScroll(rememberScrollState()),
             ) {
                 if (megaSkipSeconds != null && onEditMegaSkip != null) {

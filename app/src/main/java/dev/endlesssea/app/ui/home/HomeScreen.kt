@@ -208,7 +208,7 @@ fun HomeScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 560.dp)
+                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp),

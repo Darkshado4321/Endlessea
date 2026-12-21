@@ -223,7 +223,7 @@ fun InAppWebSheet(title: String, url: String, summary: String, onDismiss: () -> 
                     TextButton(onClick = onDismiss) { Text(t("Fermer")) }
                 }
                 androidx.compose.foundation.text.selection.SelectionContainer {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(640.dp)).verticalScroll(rememberScrollState())) {
                         if (summary.isNotBlank()) {
                             Text(summary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 12.dp))
                         }

@@ -719,7 +719,7 @@ fun DetailsScreen(
         val seasonEps = episodeCatalog.filter(effectiveLang, effectiveSeason)
         ModalBottomSheet(onDismissRequest = { seasonListOpen = false }) {
             Text(if (effectiveSeason == null) t("Saison") else "Saison $effectiveSeason", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(520.dp)).padding(bottom = 24.dp)) {
                 items(seasonEps, key = { it.id }) { ep ->
                     TextButton(onClick = { seasonListOpen = false; viewModel.openEpisode(ep, launchPlayer()) {} }, modifier = Modifier.fillMaxWidth()) {
                         Text(ep.title ?: ep.number.takeIf { it.isFinite() }?.toInt()?.let { "Épisode $it" } ?: "Épisode", modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -778,7 +778,7 @@ fun DetailsScreen(
     }
     if (extrasOpen) {
         Dialog(onDismissRequest = { extrasOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(22.dp)) {
+            Surface(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp)), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Génériques"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 16.dp))

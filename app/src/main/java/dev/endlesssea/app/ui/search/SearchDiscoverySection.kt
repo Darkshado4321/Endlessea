@@ -99,7 +99,7 @@ internal fun SearchDiscoveryDialog(
         },
         text = {
             Column(
-                Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp)).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(

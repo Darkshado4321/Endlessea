@@ -36,7 +36,7 @@ internal fun LocalSourceMatchDialog(
                 }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(360.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (preview == null) {
                         items(state.hits, key = { it.source + ":" + it.item.url }) { hit ->
                             TextButton(enabled = !state.busy, onClick = { model.preview(hit) }) {

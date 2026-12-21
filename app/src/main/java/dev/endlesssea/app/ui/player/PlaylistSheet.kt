@@ -35,7 +35,7 @@ fun PlaylistSheet(state: PlayerUiState, onDismiss: () -> Unit, onSelect: (Int) -
                 }
                 IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer", tint = Color.White) }
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(state.playlist) { index, item ->
                     val current = index == state.playlistIndex
                     val position = if (current) state.positionMs else item.positionMs

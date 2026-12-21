@@ -973,7 +973,7 @@ internal fun ButtonCustomizerDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Terminer") } },
         title = { Text("Boutons du HUD") },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp))) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1094,7 +1094,7 @@ internal fun PlayerFramingDialog(
         title = { Text("Cadrage & Rotation") },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Terminé") } },
         text = {
-            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp)).verticalScroll(rememberScrollState())) {
                 listOf(
                     0 to "Centrer — proportions conservées",
                     1 to "Recadrer — remplit l'écran",
@@ -1188,7 +1188,7 @@ internal fun PlayerQualityDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
         title = { Text("Qualité / Serveur") },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState())) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1288,7 +1288,7 @@ internal fun PlayerChaptersSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Chapitres & Segments", style = MaterialTheme.typography.titleMedium)
@@ -1459,7 +1459,7 @@ internal fun PlayerCastDialog(
         title = { Text("Diffuser sur Smart TV") },
         text = {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(360.dp)).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (!sdkAvailable) {

@@ -100,7 +100,7 @@ internal fun SourcePriorityDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp)).verticalScroll(rememberScrollState())) {
                     when (activeSection) {
                         "criteria" -> {
                             Text(

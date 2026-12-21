@@ -58,7 +58,7 @@ internal fun CategoryPickerDialog(
         text = {
             Column(
                 Modifier
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp))
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

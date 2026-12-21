@@ -82,7 +82,7 @@ internal fun LocalFolderLibrary(
     selectedFolder?.let { folder ->
         AlertDialog(onDismissRequest = { selectedFolder = null }, title = { Text(dev.endlesssea.app.i18n.t("Gérer ce titre")) },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(320.dp)).verticalScroll(rememberScrollState())) {
                     TextButton(onClick = { selectedFolder = null; onFolder(folder) }) { Text(dev.endlesssea.app.i18n.t("Modifier la fiche et l'affiche")) }
                     Text(dev.endlesssea.app.i18n.t("Catégories"), style = MaterialTheme.typography.titleSmall)
                     if (categories.isEmpty()) Text(dev.endlesssea.app.i18n.t("Créez une catégorie avec « + Catégorie » dans Dossiers."))

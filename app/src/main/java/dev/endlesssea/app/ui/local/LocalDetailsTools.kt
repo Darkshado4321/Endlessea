@@ -69,7 +69,7 @@ internal fun LocalDetailsTools(
         title = { Text(if (file == null) "Métadonnées de la série" else "Métadonnées de l'épisode") },
         text = {
             Column(
-                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(title, { title = it }, label = { Text(dev.endlesssea.app.i18n.t("Titre")) })

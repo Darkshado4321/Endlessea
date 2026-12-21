@@ -398,7 +398,7 @@ fun LocalDetailsScreen(
         var episodeIntroEnd by remember(video.uri) { mutableStateOf(video.episodeIntroEndSec?.toString().orEmpty()) }
         var episodeOutro by remember(video.uri) { mutableStateOf(video.episodeOutroStartSec?.toString().orEmpty()) }
         AlertDialog(onDismissRequest = { editEpisode = null }, title = { Text(dev.endlesssea.app.i18n.t("Métadonnées de l'épisode")) },
-            text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            text = { Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = episodeTitle, onValueChange = { episodeTitle = it }, label = { Text(dev.endlesssea.app.i18n.t("Titre de l'épisode")) })
                 OutlinedTextField(value = episodeCover, onValueChange = { episodeCover = it }, label = { Text(dev.endlesssea.app.i18n.t("Vignette (URL ou URI)")) })
                 Text(dev.endlesssea.app.i18n.t("Repères propres à cet épisode. Laissez vide pour hériter de la série."), style = MaterialTheme.typography.bodySmall)
@@ -441,7 +441,7 @@ fun LocalDetailsScreen(
             },
             title = { Text(dev.endlesssea.app.i18n.t("Métadonnées de la série")) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         dev.endlesssea.app.i18n.t("Conservées dans l’application et exportées dans details.json si le dossier est modifiable."),
                         style = MaterialTheme.typography.bodySmall,

@@ -655,7 +655,7 @@ internal fun AboutSettingsContent(
             confirmButton = { TextButton(onClick = { journalOpen = false }) { Text(t("Fermer")) } },
             title = { Text(t("Journal")) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState())) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { diagTick++ }) { Text(t("Rafraîchir")) }
                         TextButton(

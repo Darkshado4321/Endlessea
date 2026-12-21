@@ -261,7 +261,7 @@ fun SearchScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp)
+                            .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp))
                             .verticalScroll(rememberScrollState()),
                     ) {
                         if (sources.isEmpty()) Text(t("Aucune extension activée."))

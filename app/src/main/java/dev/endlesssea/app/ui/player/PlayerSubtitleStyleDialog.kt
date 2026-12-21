@@ -65,7 +65,7 @@ internal fun PlayerSubtitleStyleDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 520.dp)
-                .heightIn(max = 680.dp)
+                .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(680.dp))
                 .testTag("player_subtitle_style_dialog"),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
