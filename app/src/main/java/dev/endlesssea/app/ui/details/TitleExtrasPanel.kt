@@ -258,7 +258,10 @@ private fun readableArticle(url: String): String {
         .replace(Regex("(?is)<br */?>"), "\n")
         .replace(Regex("(?is)</p>"), "\n\n")
         .replace(Regex("(?is)<[^>]+>"), " ")
-        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+        .let { dev.endlesssea.core.text.HtmlEntities.decodeRequired(it) }
+        // L'espace insecable vient de &nbsp; : on le ramene a une espace
+        // ordinaire pour que la compression des blancs ci-dessous le voie.
+        .replace('\u00A0', ' ')
         .replace(Regex("[ \t]{2,}"), " ")
         .trim()
     return stripped.take(6000)

@@ -141,7 +141,11 @@ fun ExploreScreen(
                 )
             } else {
         LazyVerticalGrid(
-            GridCells.Adaptive(140.dp),
+            // §personnalisation : la largeur etait figee a 140.dp, donc cet
+            // ecran ignorait le style de carte ET le reglage de taille.
+            // L'utilisateur elargissait ses cartes et ne voyait rien changer
+            // ici, sans savoir pourquoi.
+            GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth(compact = true)),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 0.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

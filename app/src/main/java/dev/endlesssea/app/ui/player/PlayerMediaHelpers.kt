@@ -80,12 +80,7 @@ object PlayerMediaHelpers {
             val parts = match.groupValues[1].split(',')
             val sec = parts.getOrNull(0)?.toDoubleOrNull() ?: return@mapIndexedNotNull null
             val rgb = parts.getOrNull(3)?.toLongOrNull()?.and(0xFFFFFFL) ?: 0xFFFFFFL
-            val txt = match.groupValues[2]
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .trim()
+            val txt = dev.endlesssea.core.text.HtmlEntities.decodeRequired(match.groupValues[2]).trim()
             if (txt.isBlank()) null
             else DanmakuComment("xml_$idx", (sec * 1000.0).toLong().coerceAtLeast(0L), txt, 0xFF000000L or rgb)
         }.sortedBy { it.timeMs }.toList()

@@ -370,12 +370,15 @@ object MetadataEnricher {
     private fun cleanDescription(raw: String?): String? {
         val text = raw?.trim().orEmpty()
         if (text.isBlank() || text.equals("null", true)) return null
-        return text
-            .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("<[^>]+>"), "")
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
+        // Decodage par le decodeur partage : la chaine de replace manuelle
+        // qui etait ici ne connaissait que trois entites (les accents
+        // restaient bruts) et traitait &amp; en premier, ce qui decodait
+        // deux fois « &amp;lt; ».
+        return dev.endlesssea.core.text.HtmlEntities.decodeRequired(
+            text
+                .replace(Regex("(?i)<br\\s*/?>"), "\n")
+                .replace(Regex("<[^>]+>"), ""),
+        )
             .trim()
             .takeIf { it.isNotBlank() }
     }

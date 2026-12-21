@@ -335,6 +335,31 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("captcha_auto_open", v).apply(); _captchaAutoOpen.value = v
     }
 
+    /**
+     * §captcha : sites dont les verifications anti-robot sont mises en
+     * sourdine. `CaptchaPolicy` traitait deja ce cas comme sa regle la plus
+     * prioritaire et `CaptchaCoordinator.mutedSources` l'attendait, mais
+     * aucune preference ne l'alimentait : la regle etait inatteignable.
+     */
+    private val _captchaMutedHosts = MutableStateFlow(
+        dev.endlesssea.app.captcha.CaptchaMuteList.sorted(
+            p.getStringSet("captcha_muted_hosts", emptySet())?.toSet() ?: emptySet(),
+        ).toSet(),
+    )
+    val captchaMutedHosts: StateFlow<Set<String>> = _captchaMutedHosts
+
+    private fun storeCaptchaMutedHosts(v: Set<String>) {
+        p.edit().putStringSet("captcha_muted_hosts", v).apply()
+        _captchaMutedHosts.value = v
+    }
+
+    /** Met un site en sourdine. La saisie peut etre une URL complete. */
+    fun muteCaptchaHost(raw: String) =
+        storeCaptchaMutedHosts(dev.endlesssea.app.captcha.CaptchaMuteList.add(_captchaMutedHosts.value, raw))
+
+    fun unmuteCaptchaHost(raw: String) =
+        storeCaptchaMutedHosts(dev.endlesssea.app.captcha.CaptchaMuteList.remove(_captchaMutedHosts.value, raw))
+
     private val _hideNsfwCatalog = MutableStateFlow(p.getBoolean("hide_nsfw_catalog", false))
     val hideNsfwCatalog: StateFlow<Boolean> = _hideNsfwCatalog
     fun setHideNsfwCatalog(v: Boolean) {
@@ -2109,6 +2134,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _showNsfw.value = p.getBoolean("show_nsfw", false)
         _hideNsfwCatalog.value = p.getBoolean("hide_nsfw_catalog", false)
         _captchaAutoOpen.value = p.getBoolean("captcha_auto_open", true)
+        _captchaMutedHosts.value = dev.endlesssea.app.captcha.CaptchaMuteList.sorted(
+            p.getStringSet("captcha_muted_hosts", emptySet())?.toSet() ?: emptySet(),
+        ).toSet()
         _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"

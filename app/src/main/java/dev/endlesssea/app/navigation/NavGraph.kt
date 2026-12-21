@@ -455,7 +455,6 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
             Screen.Home.route -> {
                 val homeProviderId = HomeUiBus.currentProviderId.collectAsState().value
                 HomeScreen(
-                    onOpenSettings = { nav.navigate("$branch/settings") },
                     onSearch = { nav.navigate("$branch/search/${Uri.encode(homeProviderId)}") },
                     onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
                     onContinue = { item ->

@@ -421,8 +421,9 @@ private fun formatDetail(format: String): String? = when (format.uppercase(Local
 
 private fun rssText(block: String, tag: String): String {
     val raw = Regex("(?s)<$tag[^>]*>(.*?)</$tag>").find(block)?.groupValues?.get(1).orEmpty()
-    return raw.removePrefix("<![CDATA[").removeSuffix("]]>").trim()
-        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+    return dev.endlesssea.core.text.HtmlEntities.decodeRequired(
+        raw.removePrefix("<![CDATA[").removeSuffix("]]>").trim(),
+    )
 }
 
 internal fun normalizeTitle(value: String): String = value.lowercase(Locale.ROOT)

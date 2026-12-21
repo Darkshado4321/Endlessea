@@ -138,6 +138,8 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
             onCheckedChange = viewModel::setCaptchaAutoOpen,
         )
         SettingsDivider()
+        CaptchaMutedHostsRow(viewModel)
+        SettingsDivider()
         SettingsSwitchRow(
             title = "Autoriser les torrents sur données mobiles",
             subtitle = if (allowMobile) "Attention : le pair-à-pair peut consommer rapidement votre forfait" else "Bloqué tant que le mode Wi-Fi strict est actif",
@@ -382,4 +384,90 @@ private fun AddNetworkShareDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("Annuler")) } },
     )
+}
+
+
+/**
+ * §captcha — sites mis en sourdine.
+ *
+ * Cet écran existe parce que la règle correspondante était inatteignable :
+ * `CaptchaPolicy` donne la priorité absolue à la sourdine par site et
+ * `CaptchaCoordinator` consultait bien `mutedSources`, mais rien n'écrivait
+ * jamais dans ce champ. La politique avait donc une branche morte, et un
+ * utilisateur harcelé par un site n'avait aucun moyen de le faire taire.
+ */
+@Composable
+private fun CaptchaMutedHostsRow(viewModel: SettingsViewModel) {
+    val muted by viewModel.captchaMutedHosts.collectAsState()
+    var saisie by remember { mutableStateOf("") }
+    val liste = dev.endlesssea.app.captcha.CaptchaMuteList.sorted(muted)
+    // On prévient avant d'ajouter plutôt qu'après : un hôte refusé en
+    // silence laisserait croire que la mise en sourdine est active.
+    val normalisee = dev.endlesssea.app.captcha.CaptchaMuteList.normalizeHost(saisie)
+    val saisieInvalide = saisie.isNotBlank() && normalisee == null
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Sites en sourdine", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "Ces sites ne déclencheront plus aucune vérification : ni page, " +
+                "ni notification. Leurs chargements échoueront simplement.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (liste.isEmpty()) {
+            Text(
+                "Aucun site en sourdine.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            liste.forEach { host ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(host, style = MaterialTheme.typography.bodyMedium)
+                    IconButton(
+                        onClick = { viewModel.unmuteCaptchaHost(host) },
+                        modifier = Modifier.testTag("captcha_unmute_$host"),
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Réactiver $host")
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = saisie,
+                onValueChange = { saisie = it },
+                singleLine = true,
+                isError = saisieInvalide,
+                label = { Text("Adresse du site") },
+                placeholder = { Text("exemple.com") },
+                supportingText = if (saisieInvalide) {
+                    { Text("Adresse illisible : indiquez un nom de domaine, par exemple exemple.com") }
+                } else {
+                    null
+                },
+                modifier = Modifier.weight(1f).testTag("captcha_mute_field"),
+            )
+            Button(
+                onClick = {
+                    viewModel.muteCaptchaHost(saisie)
+                    saisie = ""
+                },
+                enabled = normalisee != null,
+                modifier = Modifier.testTag("captcha_mute_add"),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Ajouter")
+            }
+        }
+    }
 }

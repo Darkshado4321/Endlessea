@@ -103,6 +103,7 @@ object SettingsSearchIndex {
         SettingSearchEntry("dl_window", "Planifier une fenêtre horaire de téléchargement", "Téléchargements & Réseau", "downloads", "downloads", "fenetre horaire planifier nuit heure creuse programmer", rowTag = "dl_schedule_enabled_switch"),
         SettingSearchEntry("dl_delete_watched", "Supprimer automatiquement après visionnage", "Téléchargements & Réseau", "downloads", "downloads", "supprimer automatique apres visionnage espace libere termine"),
         SettingSearchEntry("dl_captcha_auto", "Ouvrir automatiquement les vérifications anti-robot", "Téléchargements & Réseau", "downloads", "downloads", "captcha anti-robot cloudflare verification challenge", rowTag = "net_captcha_auto_open_switch"),
+        SettingSearchEntry("dl_captcha_muted", "Sites en sourdine (vérifications anti-robot)", "Téléchargements & Réseau", "downloads", "downloads", "captcha sourdine muet ignorer site domaine anti-robot cloudflare", rowTag = "captcha_mute_field"),
 
         // Bibliothèque — réglages unitaires
         SettingSearchEntry("lib_resume_banner", "Bandeau Reprendre sur la fiche", "Bibliothèque & Historique", "library", "library", "reprendre resume bandeau progression fiche continuer"),

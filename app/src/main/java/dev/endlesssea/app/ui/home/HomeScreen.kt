@@ -65,7 +65,10 @@ import dev.endlesssea.app.ui.motion.LocalAppMotion
 fun HomeScreen(
     onMediaClick: (String) -> Unit,
     onSearch: () -> Unit = {},
-    onOpenSettings: () -> Unit = {},
+    // §nettoyage : « onOpenSettings » a ete retire. L'ecran ne l'appelait
+    // nulle part, mais NavGraph le fournissait : un lecteur en deduisait
+    // qu'un chemin vers les reglages existait ici, et un futur bouton
+    // aurait pu s'y brancher en croyant le cablage fait.
     onSeeAll: (String, String) -> Unit = { _, _ -> },
     viewModel: HomeViewModel = hiltViewModel(),
     onContinue: (ContinueItemUi) -> Unit = { onMediaClick(it.id) },

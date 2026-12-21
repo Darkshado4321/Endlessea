@@ -67,7 +67,13 @@ object CaptchaCoordinator {
     @Volatile
     var userInitiatedProvider: () -> Boolean = { true }
 
-    /** Sources mises en sourdine pour les verifications. */
+    /**
+     * Sources mises en sourdine pour les verifications.
+     *
+     * Alimente par `AppPrefs.captchaMutedHosts` depuis `MainActivity`.
+     * Avant cela, ce champ restait vide en permanence et rendait
+     * inatteignable la regle la plus prioritaire de `CaptchaPolicy`.
+     */
     @Volatile
     var mutedSources: Set<String> = emptySet()
 
@@ -81,7 +87,11 @@ object CaptchaCoordinator {
         // afficher une page que l'utilisateur n'a pas demandee est le
         // comportement que cette section du cahier demande de supprimer.
         val host = runCatching { java.net.URI(challenge.pageUrl).host }.getOrNull()
-        val muted = host != null && host in mutedSources
+        // Comparaison par frontiere de point : mettre « site.com » en
+        // sourdine couvre « cdn.site.com » (meme site pour l'utilisateur,
+        // et les defis viennent souvent d'un sous-domaine technique) sans
+        // couvrir « monsite.com », qui est un autre site.
+        val muted = dev.endlesssea.app.captcha.CaptchaMuteList.isMuted(host, mutedSources)
         var action = CaptchaPolicy.decide(
             CaptchaPolicy.Context(
                 userInitiated = runCatching { userInitiatedProvider() }.getOrDefault(true),
