@@ -62,6 +62,12 @@ data class HomeRowUi(
     val iconUrl: String? = null,
     /** §tout-voir : clé de catégorie à rouvrir en page complète. */
     val category: String = "main",
+    /**
+     * §accueil — nature déduite de ce que l'extension a réellement renvoyé
+     * (animé, film, musique…). Permet de regrouper et de filtrer l'accueil
+     * sans liste d'extensions codée en dur. Voir [HomeSectionKind].
+     */
+    val kind: HomeSectionKind = HomeSectionKind.OTHER,
 )
 
 data class HomeUiState(
@@ -437,6 +443,15 @@ class HomeViewModel @Inject constructor(
                 sourceName = ext.info.name,
                 iconUrl = ext.info.iconUrl,
                 category = key,
+                // Classé sur la page reçue, pas sur `items` : `itemCap`
+                // tronque la liste affichée, et juger la nature d'un
+                // catalogue sur un échantillon rogné fausserait le calcul
+                // de majorité.
+                kind = HomeSectionKind.classify(
+                    types = page.items.map { it.type },
+                    categoryLabel = cat.title.ifBlank { label },
+                    sourceName = ext.info.name,
+                ),
             )
         }
         return rows
