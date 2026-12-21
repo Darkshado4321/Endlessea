@@ -696,8 +696,19 @@ private fun ContinueWatchingCard(
                             maxLines = 1,
                         )
                     }
+                    // §personnalisation : la forme de la progression vient du
+                    // reglage fin de la carte. Le champ « progress » de
+                    // CardStyleSpec n'avait aucun lecteur : la barre etait
+                    // toujours affichee, le reglage sans effet. Il ne pouvait
+                    // pas vivre dans MediaCard, qui ignore tout de la
+                    // progression — c'est ici que la donnee existe.
+                    val cardStyleId by dev.endlesssea.app.ui.components.UiTuning.cardStyle.collectAsState()
+                    val progressStyle = dev.endlesssea.app.ui.components.UiTuning
+                        .cardSpecFor(cardStyleId).progress
                     val percent = (item.progress * 100).toInt().coerceIn(0, 100)
-                    if (percent in 1..99) {
+                    if (percent in 1..99 &&
+                        progressStyle != dev.endlesssea.app.ui.components.CardStyleSpec.Progress.NONE
+                    ) {
                         Text(
                             "$percent%",
                             modifier = Modifier
@@ -726,13 +737,23 @@ private fun ContinueWatchingCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { item.progress },
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                        drawStopIndicator = {},
-                    )
+                    if (progressStyle != dev.endlesssea.app.ui.components.CardStyleSpec.Progress.NONE) {
+                        // PILL : barre plus epaisse et arrondie, comme une
+                        // pastille. BAR et OUTSIDE gardent le filet fin.
+                        val pill = progressStyle == dev.endlesssea.app.ui.components.CardStyleSpec.Progress.PILL
+                        LinearProgressIndicator(
+                            progress = { item.progress },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(if (pill) 0.88f else 1f)
+                                .padding(bottom = if (pill) 5.dp else 0.dp)
+                                .then(if (pill) Modifier.clip(RoundedCornerShape(50)) else Modifier)
+                                .height(if (pill) 6.dp else 4.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = Color.White.copy(alpha = 0.25f),
+                            drawStopIndicator = {},
+                        )
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(

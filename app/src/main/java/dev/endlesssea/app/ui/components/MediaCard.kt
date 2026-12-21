@@ -175,7 +175,10 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                 else -> null
             }
             val offline = DownloadedRegistry.ids.collectAsState().value.contains(item.id)
-            if (langBadge != null || offline) {
+            // §personnalisation : « showBadge » commande ces pastilles. Le
+            // champ etait lui aussi sans lecteur, donc l'utilisateur ne
+            // pouvait pas obtenir une affiche nue meme en le decochant.
+            if (spec.showBadge && (langBadge != null || offline)) {
                 androidx.compose.foundation.layout.Column(
                     Modifier.align(Alignment.TopStart).padding(6.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
@@ -201,9 +204,21 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                 }
             }
 
-            // ---- Note : pastille en bas à droite pour le style portrait, en haut à droite sinon
-            item.rating?.let { note ->
-                Pill("%.1f".format(note), Modifier.align(Alignment.TopEnd).padding(6.dp), accent)
+            // ---- Note : le reglage fin decide de l'afficher et de son coin.
+            // Ces deux champs existaient dans CardStyleSpec sans que rien ne
+            // les lise : la note etait toujours visible, toujours en haut a
+            // droite, quoi que l'utilisateur ait regle.
+            if (spec.showScore && spec.scoreCorner != CardStyleSpec.Corner.NONE) {
+                item.rating?.let { note ->
+                    val corner = when (spec.scoreCorner) {
+                        CardStyleSpec.Corner.TOP_START -> Alignment.TopStart
+                        CardStyleSpec.Corner.TOP_END -> Alignment.TopEnd
+                        CardStyleSpec.Corner.BOTTOM_START -> Alignment.BottomStart
+                        CardStyleSpec.Corner.BOTTOM_END -> Alignment.BottomEnd
+                        CardStyleSpec.Corner.NONE -> Alignment.TopEnd
+                    }
+                    Pill("%.1f".format(note), Modifier.align(corner).padding(6.dp), accent)
+                }
             }
 
             // ---- Titre en surimpression (Modern / Minimal Exotic) + bandeau vif (Exotic)
@@ -236,7 +251,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        item.subtitle?.takeIf { style != "minimal_exotic" && it.length <= 24 }?.let {
+                        item.subtitle?.takeIf { spec.showSubtitle && style != "minimal_exotic" && it.length <= 24 }?.let {
                             Text(
                                 it,
                                 style = MaterialTheme.typography.labelSmall,
@@ -256,11 +271,16 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
         // titre. Deux cartes voisines gardent donc exactement la meme hauteur
         // totale, et les rangees d'une grille cessent de se decaler.
         if (captionHeight > 0f) {
+            // §personnalisation : « compact » resserre les marges du bandeau.
+            // Le champ existait sans lecteur ; la densite reduite n'avait
+            // donc aucun effet visible.
+            val capTop = if (spec.compact) 3.dp else 6.dp
+            val capSide = if (spec.compact) 1.dp else 2.dp
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(captionHeight.dp)
-                    .padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                    .padding(top = capTop, start = capSide, end = capSide),
             ) {
                 Text(
                     dev.endlesssea.app.i18n.t(item.title),
