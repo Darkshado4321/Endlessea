@@ -178,8 +178,8 @@ charges mais de la dette repérée en chemin, listée ci-dessous.
 |---|---|---|
 | Activer le chemin libmpv | en attente | Conditionné à un essai sur appareil : la chaîne mpv est aujourd'hui inopérante (`AUDIT-IMAGE.md`), et ses réglages sont grisés en attendant. |
 | UI de réordonnancement des sections (§1) | **fait** | L'éditeur de l'accueil permet de monter, descendre, masquer, réafficher et réinitialiser les rangées réellement fournies par les extensions. |
-| Alimenter `mutedSources` (§9) | à faire | Le tri des captchas en tient compte, mais rien ne remplit la liste. |
-| Suivi de couverture dans le §12 | à faire | Le §3 le fournit pour la fiche ; l'étendre aux autres écrans se fait en déclarant leur couverture. |
+| Alimenter `mutedSources` (§9) | **fait** | Liste persistée, normalisée, configurable dans Réseau et propagée en direct à `CaptchaCoordinator`. |
+| Suivi de couverture dans le §12 | **fait** | La fiche commune — y compris les dossiers locaux — déclare et retire sa couverture via `CoverThemeController`; l'ancienne fiche locale séparée est obsolète et sans appelant. |
 | Lire Stremio | **fait** | Étude du protocole distant, du routage par capacités, des identifiants canoniques et des indications de flux dans `ETUDE-STREMIO.md`. |
 
 Note de méthode, valable pour la suite : **plusieurs de ces sections
@@ -199,10 +199,10 @@ réglage, et le §12 deviendra impossible à tenir proprement.
 
 Hors des quatorze points, relevé pendant la lecture :
 
-- **Empreinte de configuration sur le cache** (Nuvio) : notre
-  `CatalogPageCache` n'a qu'un TTL de 90 s. Une clé
-  `cacheKey = clé + empreinte` périmerait le cache quand le manifeste d'une
-  extension change, au lieu d'attendre.
+- **Empreinte de configuration sur le cache** (Nuvio) — **fait** :
+  `CatalogPageCache` inclut maintenant une empreinte SHA-256 stable des réglages
+  de l'extension. Un changement de domaine, langue ou filtre ne ressert plus
+  l'ancien catalogue pendant le TTL de 90 s.
 - **Signature d'état** (Nuvio, Dartotsu) : comparer avant d'écrire et de
   recomposer. Gain direct sur la fluidité exigée au §14.
 - **Description et aperçu pour chaque style** (AnymeX) : choisir un style sans

@@ -49,6 +49,17 @@ class ExtensionSettingsStore @Inject constructor(@ApplicationContext context: Co
         prefs.edit().putString(pkg + SEP + key, value).apply()
     }
 
+    /**
+     * Empreinte incluse dans la clé du cache de catalogue. Une modification de
+     * domaine, langue ou filtre ne doit jamais resservir la page de l'ancienne
+     * configuration pendant les 90 secondes du cache partagé.
+     */
+    fun fingerprint(pkg: String): String = ExtensionSettingsFingerprint.of(getAll(pkg))
+
+    /** La version invalide aussi le cache après une mise à jour à chaud du paquet. */
+    fun cacheFingerprint(pkg: String, extensionVersion: Int): String =
+        "$extensionVersion:${fingerprint(pkg)}"
+
     fun exportAll(): Map<String, Map<String, String>> {
         val out = linkedMapOf<String, MutableMap<String, String>>()
         prefs.all.forEach { (fullKey, value) ->

@@ -104,6 +104,7 @@ class HomeViewModel @Inject constructor(
     private val historyDao: WatchHistoryDao,
     private val registry: ExtensionRegistry,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val extensionSettings: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val downloadsDao: dev.endlesssea.data.db.DownloadsDao,
     private val nextPreloader: dev.endlesssea.app.player.NextEpisodePreloader,
     healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
@@ -421,6 +422,7 @@ class HomeViewModel @Inject constructor(
                 dev.endlesssea.app.ui.explore.CatalogPageCache.get(
                     extensionId = ext.info.id,
                     request = MainPageRequest(category = key, page = 1),
+                    configurationFingerprint = extensionSettings.cacheFingerprint(ext.info.id, ext.info.version),
                 ) {
                     dev.endlesssea.app.withCaptchaRetry {
                         ext.getMainPage(MainPageRequest(category = key, page = 1))

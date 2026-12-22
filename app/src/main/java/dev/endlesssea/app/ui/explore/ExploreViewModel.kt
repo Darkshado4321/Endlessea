@@ -53,6 +53,7 @@ class ExploreViewModel @Inject constructor(
     private val historyDao: dev.endlesssea.data.db.WatchHistoryDao,
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val extensionSettings: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     private val healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
 ) : ViewModel() {
@@ -152,6 +153,7 @@ class ExploreViewModel @Inject constructor(
                             CatalogPageCache.get(
                                 extensionId = ext.info.id,
                                 request = MainPageRequest(category = actualKey, page = 1),
+                                configurationFingerprint = extensionSettings.cacheFingerprint(ext.info.id, ext.info.version),
                             ) {
                                 dev.endlesssea.app.withCaptchaRetry {
                                     ext.getMainPage(MainPageRequest(category = actualKey, page = 1))

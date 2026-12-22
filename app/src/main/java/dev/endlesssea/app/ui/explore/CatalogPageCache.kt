@@ -25,7 +25,9 @@ import kotlinx.coroutines.sync.withLock
  *  - un resultat recent (moins de [TTL_MS]) est resservi tel quel.
  *
  * La duree est volontairement courte : un bouton « rafraichir » doit redonner
- * du frais, et le catalogue d'un site bouge dans la journee.
+ * du frais, et le catalogue d'un site bouge dans la journee. La clé inclut
+ * aussi l'empreinte des réglages de l'extension : changer de domaine, langue
+ * ou filtre invalide immédiatement le résultat de l'ancienne configuration.
  */
 object CatalogPageCache {
     private const val TTL_MS = 90_000L
@@ -49,9 +51,10 @@ object CatalogPageCache {
     suspend fun get(
         extensionId: String,
         request: MainPageRequest,
+        configurationFingerprint: String = "default",
         fetch: suspend () -> PagedResult<SearchItem>?,
     ): PagedResult<SearchItem>? {
-        val key = "$extensionId|${request.category}|${request.page}"
+        val key = "$extensionId|${request.category}|${request.page}|$configurationFingerprint"
         val now = System.currentTimeMillis()
         val job = mutex.withLock {
             val existing = entries[key]
