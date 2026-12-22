@@ -282,6 +282,8 @@ class EsPlayer(
 
     /** Playback generation that reached STATE_ENDED, used to advance a queue exactly once. */
     val playbackEnded: SharedFlow<Long> = _playbackEnded.asSharedFlow()
+    private val _playbackFailures = MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 2)
+    val playbackFailures: SharedFlow<PlaybackFailure> = _playbackFailures.asSharedFlow()
 
     // --- Filet de securite des effets GPU -----------------------------------
     // La chaine d'effets (filtres, Anime4K, upscale) passe par OpenGL. Selon le
@@ -439,11 +441,15 @@ class EsPlayer(
                     dropVideoEffects("effets video refuses par l'appareil (${error.errorCodeName})")
                     return
                 }
+                val recoverable = isRecoverableSourceError(error.errorCode)
                 dev.endlesssea.core.diag.EsLog.e(
                     "Player", "EsPlayer", error.errorCodeName,
                     (error.message ?: error.cause?.javaClass?.simpleName ?: "")
                         .replace(Regex("https?://\\S+"), "[url]").take(300),
-                    recoverable = true,
+                    recoverable = recoverable,
+                )
+                _playbackFailures.tryEmit(
+                    PlaybackFailure(error.errorCode, error.errorCodeName, recoverable),
                 )
             }
             override fun onIsPlayingChanged(playing: Boolean) { _isPlaying.value = playing }

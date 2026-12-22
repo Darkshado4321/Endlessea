@@ -152,6 +152,7 @@ dependencies {
 
     testImplementation("org.json:json:20240303")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation(libs.squareup.mockwebserver)
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation(libs.test.junit)

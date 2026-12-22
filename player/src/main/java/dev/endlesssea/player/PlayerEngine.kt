@@ -57,6 +57,18 @@ interface PlayerEngine {
     fun release()
 }
 
+data class PlaybackFailure(
+    val code: Int,
+    val name: String,
+    val recoverable: Boolean,
+)
+
+/** Les erreurs réseau/source peuvent essayer un autre candidat ; les erreurs appareil ne le doivent pas. */
+fun isRecoverableSourceError(code: Int): Boolean =
+    code == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT ||
+        code in androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED..
+            androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+
 data class AudioTrackInfo(
     val id: String,
     val label: String,

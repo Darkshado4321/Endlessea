@@ -667,6 +667,7 @@ fun DetailsScreen(
         EpisodeDownloadSheet(
             episode = ep,
             links = state.linksByEpisode[ep.id].orEmpty(),
+            verification = state.streamVerificationByEpisode[ep.id].orEmpty(),
             isLoading = state.linksLoadingEpisode == ep.id,
             errorMessage = state.message,
             scheduleHoursLabel = scheduleHoursLabel,

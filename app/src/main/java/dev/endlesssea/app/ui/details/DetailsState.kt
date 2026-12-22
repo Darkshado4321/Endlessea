@@ -44,6 +44,8 @@ data class DetailsUiState(
     val message: String? = null,
     // Liens déjà résolus pour l'épisode demandé (clé = id d'épisode)
     val linksByEpisode: Map<String, List<VideoLink>> = emptyMap(),
+    /** Statut de chaque candidat : extrait n'implique jamais vérifié. Clé interne = URL. */
+    val streamVerificationByEpisode: Map<String, Map<String, StreamVerification>> = emptyMap(),
     val linksLoadingEpisode: String? = null,
     /** « Tout télécharger » en cours (sélection auto meilleure qualité directe). */
     val batchRunning: Boolean = false,

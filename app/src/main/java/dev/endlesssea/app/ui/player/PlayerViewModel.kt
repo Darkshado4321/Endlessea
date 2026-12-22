@@ -27,6 +27,15 @@ import javax.inject.Inject
 /** Préréglage de filtre vidéo sauvegardé (teinte/saturation/luminosité). */
 data class VideoFilterPreset(val name: String, val brightness: Float, val saturation: Float, val hue: Float)
 
+internal fun nextFallbackIndex(size: Int, current: Int, attempted: Set<Int>): Int? {
+    if (size <= 1) return null
+    for (step in 1 until size) {
+        val candidate = (current + step) % size
+        if (candidate !in attempted) return candidate
+    }
+    return null
+}
+
 data class PlayerUiState(
     val title: String = "",
     val loading: Boolean = true,
@@ -216,6 +225,8 @@ class PlayerViewModel @Inject constructor(
         it.launch?.links?.isNotEmpty() == true || it.recovery?.isValid == true
     }
     private val autoAdvanceGate = PlaybackAutoAdvanceGate()
+    private val attemptedLinkIndexes = mutableSetOf<Int>()
+    private var fallbackInProgress = false
 
     /** Called on every Activity creation; a retained ViewModel never consumes or rebuilds twice. */
     fun attachSession() {
@@ -304,6 +315,61 @@ class PlayerViewModel @Inject constructor(
     private var appliedEffectSettings: List<Any>? = null
 
     init {
+        safeLaunch {
+            PlayerLaunchStore.candidateUpdates.collect { update ->
+                if (update.mediaId != mediaId || update.episodeId != episodeId) return@collect
+                _uiState.value = _uiState.value.copy(
+                    links = (_uiState.value.links + update.links)
+                        .distinctBy { Triple(it.url, it.audioLang, it.quality) },
+                )
+            }
+        }
+        safeLaunch {
+            engine.playbackFailures.collect { failure ->
+                if (!failure.recoverable || fallbackInProgress) {
+                    if (!failure.recoverable) {
+                        _uiState.value = _uiState.value.copy(
+                            error = "Lecture interrompue (${failure.name})",
+                            loading = false,
+                        )
+                    }
+                    return@collect
+                }
+                val state = _uiState.value
+                val current = state.currentLinkIndex
+                attemptedLinkIndexes += current
+                val next = nextFallbackIndex(state.links.size, current, attemptedLinkIndexes)
+                if (next == null) {
+                    _uiState.value = state.copy(
+                        error = "Tous les flux vérifiés ont échoué. Relancez la recherche depuis la fiche.",
+                        loading = false,
+                    )
+                    return@collect
+                }
+                fallbackInProgress = true
+                val failedServer = state.links.getOrNull(current)?.server.orEmpty()
+                if (failedServer.isNotBlank()) {
+                    dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(failedServer)
+                }
+                attemptedLinkIndexes += next
+                val position = engine.player.currentPosition.coerceAtLeast(state.positionMs).coerceAtLeast(0L)
+                val nextLink = state.links[next]
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Player", "AutomaticFallback", "Flux récupérable en échec",
+                    "${failedServer.ifBlank { "serveur inconnu" }} -> ${nextLink.server.ifBlank { "serveur suivant" }} · ${failure.name}",
+                    recoverable = true,
+                )
+                runCatching {
+                    engine.prepare(state.links, startPositionMs = position, startIndex = next)
+                    engine.play()
+                    _uiState.value = state.copy(currentLinkIndex = next, error = null, loading = false)
+                    showBriefToast("Serveur indisponible — passage automatique à ${nextLink.server}")
+                }.onFailure {
+                    _uiState.value = state.copy(error = "Repli automatique impossible", loading = false)
+                }
+                fallbackInProgress = false
+            }
+        }
         // Smart GL chain: attach VideoEffects atomically whenever rendering on texture AND filters/upscale are active.
         runCatching { engine.setVideoEffectsEnabled(false) }
         runCatching { engine.applyRenderConfig(prefs.buildPlayerRenderConfig()) }
@@ -890,6 +956,9 @@ class PlayerViewModel @Inject constructor(
         countThisSession = !PlayerLaunchStore.consumePrivate()
         dev.endlesssea.app.scene.SceneAnchor.consider(title, PlayerLaunchStore.queue.firstOrNull { it.episodeId == episodeId }?.episodeNumber)
         val selectedLinkIndex = startIndex.coerceIn(0, links.size - 1)
+        attemptedLinkIndexes.clear()
+        attemptedLinkIndexes += selectedLinkIndex
+        fallbackInProgress = false
         links.getOrNull(selectedLinkIndex)?.let { link ->
             if (countThisSession) mediaId?.takeIf { it.isNotBlank() }?.let { prefs.rememberPlayback(it, link.server, link.audioLang.name) }
         }
@@ -1018,9 +1087,12 @@ class PlayerViewModel @Inject constructor(
             mediaId?.takeIf { it.isNotBlank() && countThisSession }?.let { prefs.rememberPlayback(it, link.server, link.audioLang.name) }
         }
         val pos = engine.player.currentPosition.coerceAtLeast(0)
+        attemptedLinkIndexes.clear()
+        attemptedLinkIndexes += index
+        fallbackInProgress = false
         engine.selectLink(index, pos)
         engine.play()
-        _uiState.value = _uiState.value.copy(currentLinkIndex = index)
+        _uiState.value = _uiState.value.copy(currentLinkIndex = index, error = null)
     }
 
     fun megaJump(deltaSec: Int) { engine.seekBy(deltaSec * 1000L) }

@@ -1,6 +1,8 @@
 package dev.endlesssea.app.ui.player
 
 import dev.endlesssea.extensions.api.model.VideoLink
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * Canal mémoire Détails → PlayerActivity : évite de sérialiser les liens vidéo
@@ -60,6 +62,31 @@ object PlayerLaunchStore {
 
     @Volatile var pending: Launch = Launch()
         private set
+
+    data class CandidateUpdate(
+        val mediaId: String?,
+        val episodeId: String?,
+        val links: List<VideoLink>,
+    )
+    private val _candidateUpdates = MutableSharedFlow<CandidateUpdate>(extraBufferCapacity = 8)
+    val candidateUpdates = _candidateUpdates.asSharedFlow()
+
+    /** Ajoute les flux vérifiés arrivés après le démarrage du premier candidat. */
+    @Synchronized
+    fun offerCandidates(mediaId: String?, episodeId: String?, links: List<VideoLink>) {
+        if (links.isEmpty()) return
+        fun merged(before: List<VideoLink>) = (before + links).distinctBy { Triple(it.url, it.audioLang, it.quality) }
+        if (pending.mediaId == mediaId && pending.episodeId == episodeId) {
+            pending = pending.copy(links = merged(pending.links))
+        }
+        val index = queue.indexOfFirst { it.mediaId == mediaId && it.episodeId == episodeId }
+        if (index >= 0) {
+            queue = queue.toMutableList().also { items ->
+                items[index] = items[index].copy(links = merged(items[index].links))
+            }
+        }
+        _candidateUpdates.tryEmit(CandidateUpdate(mediaId, episodeId, links))
+    }
     /** Lecture qui ne doit ni remplir l'historique ni pousser un tracker. */
     @Volatile var privateWatch: Boolean = false
     fun consumePrivate(): Boolean = privateWatch.also { privateWatch = false }

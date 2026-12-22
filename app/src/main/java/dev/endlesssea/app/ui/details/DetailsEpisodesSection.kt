@@ -723,6 +723,7 @@ internal fun EpisodeSelectionBar(
 internal fun EpisodeDownloadSheet(
     episode: Episode,
     links: List<VideoLink>,
+    verification: Map<String, StreamVerification>,
     isLoading: Boolean,
     errorMessage: String?,
     scheduleHoursLabel: String = "00h–07h",
@@ -813,6 +814,7 @@ internal fun EpisodeDownloadSheet(
                     langLinks.sortedByDescending { it.quality.pixels }.forEach { link ->
                         DownloadLinkRow(
                             link = link,
+                            verification = verification[link.url] ?: StreamVerification.EXTRACTED,
                             durationMs = episode.durationMs,
                             onEnqueue = { onEnqueue(link, scheduleOffPeak) },
                             onDownloadSubtitle = { sub -> onDownloadSubtitle(link, sub) },
@@ -828,6 +830,7 @@ internal fun EpisodeDownloadSheet(
 @Composable
 private fun DownloadLinkRow(
     link: VideoLink,
+    verification: StreamVerification,
     durationMs: Long?,
     onEnqueue: () -> Unit,
     onDownloadSubtitle: (SubtitleTrack) -> Unit = {},
@@ -840,6 +843,7 @@ private fun DownloadLinkRow(
         kind == DownloadSourceKind.HLS ||
         kind == DownloadSourceKind.DASH ||
         isHttp
+    val usable = downloadable && (verification == StreamVerification.VERIFIED || !isProbeableStream(link))
     var sizeLabel by remember(link) {
         mutableStateOf(if (kind == DownloadSourceKind.HLS) "Estimation de la taille…" else "Vérification de la taille…")
     }
@@ -858,7 +862,7 @@ private fun DownloadLinkRow(
             Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
-                .clickable(enabled = downloadable, onClick = onEnqueue)
+                .clickable(enabled = usable, onClick = onEnqueue)
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -866,9 +870,17 @@ private fun DownloadLinkRow(
                 Text(
                     "${link.server} · ${link.quality.label}",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (downloadable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (usable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val extras = buildList {
+                    add(
+                        when (verification) {
+                            StreamVerification.VERIFIED -> "Flux vérifié"
+                            StreamVerification.VERIFYING -> "Vérification en cours"
+                            StreamVerification.REJECTED -> "Lien extrait · flux non vérifié"
+                            StreamVerification.EXTRACTED -> "Lien extrait"
+                        },
+                    )
                     if (downloadable) add(sizeLabel)
                     if (link.subtitles.isNotEmpty()) add("${link.subtitles.size} sous-titre(s)")
                     add(
@@ -883,7 +895,7 @@ private fun DownloadLinkRow(
                 }.joinToString(" · ")
                 Text(extras, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (downloadable) {
+            if (usable) {
                 Icon(Icons.Filled.Download, t("Télécharger"), tint = MaterialTheme.colorScheme.primary)
             }
         }
