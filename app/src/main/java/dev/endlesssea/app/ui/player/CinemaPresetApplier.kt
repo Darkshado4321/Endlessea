@@ -8,9 +8,7 @@ import dev.endlesssea.player.CinemaPicturePreset
  * `CinemaPicturePreset` décrit sept réglages complets — Original, Cinéma,
  * Cinéma Net+, Anime HD, Éclatant, Nuit, Naturel — chacun avec sa
  * colorimétrie, sa netteté, son deband et sa vignette. Cette énumération
- * n'était référencée que par deux écrans jamais appelés :
- * `CinemaPictureSheet` (supprimé dans le même lot, il ne faisait rien de
- * plus que la feuille Image déjà câblée) et `SimplePlayerSettingsScreen`.
+ * n'était référencée que par des écrans jamais appelés, supprimés depuis.
  * Le catalogue entier était donc inatteignable : pour obtenir un
  * rendu « Cinéma », il fallait régler six curseurs à la main en devinant
  * les valeurs.
