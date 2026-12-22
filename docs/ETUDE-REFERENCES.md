@@ -22,7 +22,7 @@ effective du code source cloné ; les autres sont encore à faire.
 | AnymeX | `RyanYuuki/AnymeX` | Flutter | conceptuel | ✅ carrousels |
 | Dartotsu | `aayush2622/Dartotsu` | Flutter | conceptuel | ✅ thèmes et cartes |
 | Zangetsu | `Spyou/Zangetsu` | Flutter | conceptuel | ✅ personnages et doubleurs |
-| Stremio | `Stremio/stremio-web` | JS / React | conceptuel | ❌ reste à lire |
+| Stremio | `Stremio/stremio-web`, `stremio-addon-sdk` | JS / React + protocole HTTP | conceptuel | ✅ lu — voir `ETUDE-STREMIO.md` |
 
 **Correction d'un constat de cette étude.** J'ai d'abord écrit qu'AniZen
 n'avait pas de code public : `AniZenApp/AniZen` ne contient qu'un `README`,

@@ -180,7 +180,7 @@ charges mais de la dette repérée en chemin, listée ci-dessous.
 | UI de réordonnancement des sections (§1) | **fait** | L'éditeur de l'accueil permet de monter, descendre, masquer, réafficher et réinitialiser les rangées réellement fournies par les extensions. |
 | Alimenter `mutedSources` (§9) | à faire | Le tri des captchas en tient compte, mais rien ne remplit la liste. |
 | Suivi de couverture dans le §12 | à faire | Le §3 le fournit pour la fiche ; l'étendre aux autres écrans se fait en déclarant leur couverture. |
-| Lire Stremio | à faire | Dernière des dix références. |
+| Lire Stremio | **fait** | Étude du protocole distant, du routage par capacités, des identifiants canoniques et des indications de flux dans `ETUDE-STREMIO.md`. |
 
 Note de méthode, valable pour la suite : **plusieurs de ces sections
 existaient déjà en partie.** Le §11 était complet à 90 %, le §4 avait son
