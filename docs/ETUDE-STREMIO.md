@@ -1,6 +1,6 @@
 # Étude de Stremio — protocole d'extensions distantes
 
-État de lecture : 22 décembre 2026. Sources principales : protocole et schémas
+État de lecture : 4 octobre 2026. Sources principales : protocole et schémas
 officiels du `stremio-addon-sdk`, plus l'organisation publique de Stremio Web.
 
 - https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/protocol.md
