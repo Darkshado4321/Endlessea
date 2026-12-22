@@ -81,5 +81,5 @@ genre, qui refuse les couleurs en dur hors du thème.
 ## 3. Reste à faire, dans l'ordre d'intérêt
 
 1. Mode de carte « dans la carte » (§2.3).
-2. Contrôle automatique d'uniformité, et purge des couleurs en dur (§2.5).
+2. **Fait** — contrôle automatique d'uniformité dans la CI et purge des couleurs brutes des deux composants centraux de la fiche (§2.5).
 3. Saturation du fond derrière le verre (§2.4).

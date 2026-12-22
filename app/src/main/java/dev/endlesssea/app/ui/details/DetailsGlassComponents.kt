@@ -115,6 +115,8 @@ internal object DetailsGlassPalette {
         @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
     val SkyAccent: Color
         @Composable get() = MaterialTheme.colorScheme.primary
+    val OnAccent: Color
+        @Composable get() = MaterialTheme.colorScheme.onPrimary
 }
 
 @Composable
@@ -154,7 +156,7 @@ internal fun DetailsBottomFloatingTabs(
             .shadow(14.dp, RoundedCornerShape(32.dp)),
         shape = RoundedCornerShape(32.dp),
         color = DetailsGlassPalette.FloatingBarBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        border = BorderStroke(1.dp, DetailsGlassPalette.SoftText.copy(alpha = 0.16f)),
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -167,7 +169,7 @@ internal fun DetailsBottomFloatingTabs(
                     targetValue = if (selected) DetailsGlassPalette.SkyAccent else Color.Transparent,
                     label = "details_tab_bg",
                 )
-                val fgColor = if (selected) Color(0xFF082030) else DetailsGlassPalette.MutedText
+                val fgColor = if (selected) DetailsGlassPalette.OnAccent else DetailsGlassPalette.MutedText
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(26.dp))
@@ -234,7 +236,7 @@ internal fun DetailsInfoTabContent(
                     t("Progression"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = DetailsGlassPalette.SoftText,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -301,7 +303,7 @@ internal fun DetailsInfoTabContent(
                                 text = details?.rating?.let { scoreDescriptor(it) }.orEmpty(),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = DetailsGlassPalette.SoftText,
                             )
                         } else if (stillLoading) {
                             ShimmerBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), cornerRadius = 6.dp)
@@ -339,7 +341,7 @@ internal fun DetailsInfoTabContent(
         // 3. Synopsis — en attente, on anime des lignes plutot qu'un trou.
         if (details?.synopsis.isNullOrBlank() && stillLoading) {
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(10.dp))
                 ShimmerTextLines(lines = 4, modifier = Modifier.fillMaxWidth())
             }
@@ -357,7 +359,7 @@ internal fun DetailsInfoTabContent(
             val translation = dev.endlesssea.app.i18n.rememberAutoTranslated(synopsis, autoTranslate)
             val body = if (showOriginal) translation.original else translation.shown
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(8.dp))
                 if (translation.translated) {
                     Text(
@@ -390,7 +392,7 @@ internal fun DetailsInfoTabContent(
         // 4. Genres card
         if (!details?.genres.isNullOrEmpty()) {
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Genres"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(t("Genres"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(10.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,7 +423,7 @@ internal fun DetailsInfoTabContent(
         val hasStatus = details?.status?.takeIf { it.name != "UNKNOWN" } != null
         if (hasYear || hasStatus || state.inLibrary) {
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(10.dp))
                 details?.year?.let { InfoKeyValueRow(t("Année"), it.toString()) }
                 details?.status?.takeIf { it.name != "UNKNOWN" }?.let { InfoKeyValueRow(t("Statut"), t(mediaStatusLabel(it.name))) }
@@ -430,7 +432,7 @@ internal fun DetailsInfoTabContent(
         }
 
         FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Text(t("Gestion de la fiche"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(t("Gestion de la fiche"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExtraNavTile(
@@ -486,7 +488,7 @@ internal fun DetailsExtrasTabContent(
         if (!trailer.isNullOrBlank()) {
             val trailerTitle = t("Bande-annonce")
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(trailerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(trailerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(8.dp))
                 ExtraNavTile(
                     icon = Icons.Filled.Movie,
@@ -511,7 +513,7 @@ internal fun DetailsExtrasTabContent(
         val characters = details?.characters.orEmpty()
         if (characters.isNotEmpty()) {
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(characters) { credit ->
@@ -523,7 +525,7 @@ internal fun DetailsExtrasTabContent(
 
         if (deviceFiles.isNotEmpty()) {
             FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     deviceFiles.forEach { file ->
@@ -570,12 +572,12 @@ private fun FrostedStatSubCard(label: String, value: String, modifier: Modifier 
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = DetailsGlassPalette.InnerCardBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        border = BorderStroke(1.dp, DetailsGlassPalette.SoftText.copy(alpha = 0.09f)),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = DetailsGlassPalette.MutedText)
             Spacer(Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -591,7 +593,7 @@ private fun ExtraNavTile(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = DetailsGlassPalette.InnerCardBg,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, DetailsGlassPalette.SoftText.copy(alpha = 0.08f)),
         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
     ) {
         Row(
@@ -599,14 +601,14 @@ private fun ExtraNavTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
+                Modifier.size(40.dp).clip(CircleShape).background(DetailsGlassPalette.SoftText.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, null, tint = DetailsGlassPalette.SkyAccent, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DetailsGlassPalette.MutedText)
@@ -628,7 +630,7 @@ private fun InfoKeyValueRow(label: String, value: String, clickable: Boolean = f
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (clickable) DetailsGlassPalette.SkyAccent else Color.White,
+            color = if (clickable) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -638,13 +640,15 @@ private fun InfoKeyValueRow(label: String, value: String, clickable: Boolean = f
 @Composable
 private fun ScoreRing(score: Double?, modifier: Modifier = Modifier) {
     val normalized = ((score ?: 0.0) / 10.0).toFloat().coerceIn(0f, 1f)
+    val trackColor = DetailsGlassPalette.SoftText.copy(alpha = 0.14f)
+    val accentColor = DetailsGlassPalette.SkyAccent
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 5.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(
-                color = Color.White.copy(alpha = 0.14f),
+                color = trackColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -654,7 +658,7 @@ private fun ScoreRing(score: Double?, modifier: Modifier = Modifier) {
             )
             if (normalized > 0f) {
                 drawArc(
-                    color = Color(0xFF8CD3FA),
+                    color = accentColor,
                     startAngle = -90f,
                     sweepAngle = 360f * normalized,
                     useCenter = false,
@@ -668,13 +672,15 @@ private fun ScoreRing(score: Double?, modifier: Modifier = Modifier) {
             text = score?.let { "%.1f".format(it) } ?: "0.0",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = DetailsGlassPalette.SoftText,
         )
     }
 }
 
 @Composable
 private fun WavyProgressLine(progress: Float, modifier: Modifier = Modifier) {
+    val trackColor = DetailsGlassPalette.SoftText.copy(alpha = 0.14f)
+    val accentColor = DetailsGlassPalette.SkyAccent
     Canvas(modifier) {
         val midY = size.height / 2f
         val amp = 2.4.dp.toPx()
@@ -694,9 +700,9 @@ private fun WavyProgressLine(progress: Float, modifier: Modifier = Modifier) {
                 if (x <= fillEndX) fillPath.lineTo(x, y)
             }
         }
-        drawPath(trackPath, color = Color.White.copy(alpha = 0.14f), style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(trackPath, color = trackColor, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round))
         if (progress > 0.01f) {
-            drawPath(fillPath, color = Color(0xFF8CD3FA), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(fillPath, color = accentColor, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }
@@ -712,12 +718,12 @@ private fun FrostedCharacterTile(credit: CharacterCredit, onClick: () -> Unit) {
         modifier = Modifier.testTag("character_tile"),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))) {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(DetailsGlassPalette.SoftText.copy(alpha = 0.08f))) {
                 SafeAsyncImage(url = credit.imageUrl, contentDescription = credit.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(t(credit.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                Text(t(credit.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = DetailsGlassPalette.SoftText, maxLines = 1)
                 credit.voiceActor?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 1)
                 }
@@ -763,8 +769,8 @@ internal fun ShimmerBlock(
         ),
         label = "balayage",
     )
-    val base = Color.White.copy(alpha = 0.07f)
-    val crest = Color.White.copy(alpha = 0.17f)
+    val base = DetailsGlassPalette.SoftText.copy(alpha = 0.07f)
+    val crest = DetailsGlassPalette.SoftText.copy(alpha = 0.17f)
     Box(
         modifier
             .clip(RoundedCornerShape(cornerRadius))

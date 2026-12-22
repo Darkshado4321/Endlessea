@@ -184,7 +184,7 @@ internal fun DetailsFloatingTopBar(
             modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_back_button"),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp))
             }
         }
         Spacer(Modifier.weight(1f))
@@ -199,11 +199,11 @@ internal fun DetailsFloatingTopBar(
             ) {
                 if (!isLocal && mediaId.isNotBlank()) {
                     IconButton(onClick = onShare, modifier = Modifier.size(48.dp).testTag("details_share_button")) {
-                        Icon(Icons.Filled.Share, t("Partager la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Filled.Share, t("Partager la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                     }
                 }
                 IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp).testTag("details_params_button")) {
-                    Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = Color.White, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onOpenTracking, modifier = Modifier.size(48.dp).testTag("details_tracker_button")) {
                     Icon(
@@ -219,7 +219,7 @@ internal fun DetailsFloatingTopBar(
                         // traits et un contour reconnaissable a cette taille.
                         Icons.Filled.SyncAlt,
                         t("Suivi"),
-                        tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else Color.White,
+                        tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -227,13 +227,13 @@ internal fun DetailsFloatingTopBar(
                     Icon(
                         if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         t(if (privateOn) "Lecture privée activée" else "Lecture privée"),
-                        tint = if (privateOn) DetailsGlassPalette.SkyAccent else Color.White,
+                        tint = if (privateOn) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
                         modifier = Modifier.size(19.dp),
                     )
                 }
                 detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
                     IconButton(onClick = { onOpenBrowser(url) }, modifier = Modifier.size(48.dp).testTag("details_browser_button")) {
-                        Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = Color.White, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                     }
                 }
             }
@@ -266,7 +266,7 @@ internal fun DetailsHeroHeader(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                border = BorderStroke(1.dp, DetailsGlassPalette.SoftText.copy(alpha = 0.18f)),
             ) {
                 SafeAsyncImage(
                     url = state.details?.posterUrl,
@@ -297,7 +297,7 @@ internal fun DetailsHeroHeader(
             }
             ExpandableText(
                 text = state.details?.title ?: t("Chargement de la fiche…"),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Color.White),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText),
                 maxLines = 3,
                 dialogTitle = t("Titre complet"),
             )
@@ -321,10 +321,10 @@ internal fun DetailsHeroHeader(
 private fun FrostedHeaderChip(text: String, accent: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+        color = if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.SoftText.copy(alpha = 0.10f),
         border = BorderStroke(
             1.dp,
-            if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+            if (accent) DetailsGlassPalette.SkyAccent.copy(alpha = 0.45f) else DetailsGlassPalette.SoftText.copy(alpha = 0.14f),
         ),
     ) {
         Text(
@@ -367,8 +367,8 @@ internal fun DetailsActionBar(
             onClick = onPlayMain,
             enabled = playEnabled,
             shape = RoundedCornerShape(16.dp),
-            color = if (playEnabled) DetailsGlassPalette.SkyAccent else Color.White.copy(alpha = 0.14f),
-            contentColor = Color(0xFF071E2C),
+            color = if (playEnabled) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText.copy(alpha = 0.14f),
+            contentColor = DetailsGlassPalette.OnAccent,
             modifier = Modifier
                 .weight(1.1f)
                 .height(48.dp)
@@ -396,7 +396,7 @@ internal fun DetailsActionBar(
             onClick = onToggleLibrary,
             shape = RoundedCornerShape(16.dp),
             color = if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.22f) else DetailsGlassPalette.PillBg,
-            contentColor = if (active) DetailsGlassPalette.SkyAccent else Color.White,
+            contentColor = if (active) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
             border = BorderStroke(
                 1.dp,
                 if (active) DetailsGlassPalette.SkyAccent.copy(alpha = 0.50f) else DetailsGlassPalette.Border,
@@ -432,7 +432,7 @@ internal fun DetailsActionBar(
             onClick = onToggleFavorite,
             shape = RoundedCornerShape(16.dp),
             color = if (state.favorite) DetailsGlassPalette.SkyAccent.copy(alpha = 0.20f) else DetailsGlassPalette.PillBg,
-            contentColor = if (state.favorite) DetailsGlassPalette.SkyAccent else Color.White,
+            contentColor = if (state.favorite) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
             border = BorderStroke(1.dp, DetailsGlassPalette.Border),
             modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_favorite_toggle"),
         ) {
@@ -450,7 +450,7 @@ internal fun DetailsActionBar(
                 onClick = onSearchSources,
                 shape = RoundedCornerShape(16.dp),
                 color = DetailsGlassPalette.PillBg,
-                contentColor = Color.White,
+                contentColor = DetailsGlassPalette.SoftText,
                 border = BorderStroke(1.dp, DetailsGlassPalette.Border),
                 modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_search_sources_button"),
             ) {
@@ -635,7 +635,7 @@ internal fun ImmersiveCircleButton(
             .minimumInteractiveComponentSize()
             .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.44f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.44f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
