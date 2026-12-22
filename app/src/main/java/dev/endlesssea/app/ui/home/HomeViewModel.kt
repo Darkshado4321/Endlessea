@@ -117,6 +117,9 @@ class HomeViewModel @Inject constructor(
     /** Masque une rangee depuis l'accueil lui-meme. */
     fun hideSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = false)
 
+    /** Réaffiche une rangée depuis l'éditeur de l'accueil. */
+    fun showSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = true)
+
     /** Renomme une rangee ; une chaine vide retablit le titre d'origine. */
     fun renameSection(key: String, title: String) = prefs.setHomeSectionTitle(key, title)
 

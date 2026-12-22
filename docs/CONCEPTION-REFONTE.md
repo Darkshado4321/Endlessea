@@ -177,7 +177,7 @@ charges mais de la dette repérée en chemin, listée ci-dessous.
 | Sujet | État | Pourquoi ce n'est pas fait |
 |---|---|---|
 | Activer le chemin libmpv | en attente | Conditionné à un essai sur appareil : la chaîne mpv est aujourd'hui inopérante (`AUDIT-IMAGE.md`), et ses réglages sont grisés en attendant. |
-| UI de réordonnancement des sections (§1) | à faire | Les préférences existent et sont persistées ; seul l'écran manque. |
+| UI de réordonnancement des sections (§1) | **fait** | L'éditeur de l'accueil permet de monter, descendre, masquer, réafficher et réinitialiser les rangées réellement fournies par les extensions. |
 | Alimenter `mutedSources` (§9) | à faire | Le tri des captchas en tient compte, mais rien ne remplit la liste. |
 | Suivi de couverture dans le §12 | à faire | Le §3 le fournit pour la fiche ; l'étendre aux autres écrans se fait en déclarant leur couverture. |
 | Lire Stremio | à faire | Dernière des dix références. |

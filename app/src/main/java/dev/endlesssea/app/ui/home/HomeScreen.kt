@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +79,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var providerSheetOpen by remember { mutableStateOf(false) }
+    var sectionEditorOpen by remember { mutableStateOf(false) }
     val carouselStyle by UiTuning.carouselStyle.collectAsState()
     val healthReports by viewModel.healthReports.collectAsState()
     val sectionPrefs by viewModel.sectionPrefs.collectAsState()
@@ -240,6 +243,15 @@ fun HomeScreen(
                     }
 
                     Spacer(Modifier.height(12.dp))
+                    TextButton(
+                        onClick = {
+                            providerSheetOpen = false
+                            sectionEditorOpen = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(t("Organiser les sections de l'accueil"))
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -253,6 +265,95 @@ fun HomeScreen(
                         }
                     }
                     Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+
+        if (sectionEditorOpen) {
+            val allRows = (state.remoteRows + state.localRows)
+                .distinctBy(HomeSectionPrefs::keyOf)
+            val visibleRows = HomeSectionPrefs.apply(allRows, sectionPrefs)
+            val visibleKeys = visibleRows.map(HomeSectionPrefs::keyOf)
+            val hiddenRows = allRows.filter { sectionPrefs[HomeSectionPrefs.keyOf(it)]?.enabled == false }
+
+            ModalBottomSheet(onDismissRequest = { sectionEditorOpen = false }) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(640.dp))
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        t("Organiser les sections de l'accueil"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        t("Utilisez les flèches pour choisir l'ordre des rangées."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    visibleRows.forEachIndexed { index, row ->
+                        val key = HomeSectionPrefs.keyOf(row)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                Text(
+                                    row.sourcePkg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            IconButton(
+                                enabled = index > 0,
+                                onClick = { viewModel.moveSection(visibleKeys, key, index - 1) },
+                            ) {
+                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = t("Monter"))
+                            }
+                            IconButton(
+                                enabled = index < visibleRows.lastIndex,
+                                onClick = { viewModel.moveSection(visibleKeys, key, index + 1) },
+                            ) {
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre"))
+                            }
+                            TextButton(onClick = { viewModel.hideSection(key) }) {
+                                Text(t("Masquer"), maxLines = 1)
+                            }
+                        }
+                    }
+                    if (visibleRows.isEmpty()) {
+                        Text(
+                            t("Aucune section disponible."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    hiddenRows.forEach { row ->
+                        val key = HomeSectionPrefs.keyOf(row)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                sectionPrefs[key]?.customTitle?.ifBlank { row.title } ?: row.title,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            TextButton(onClick = { viewModel.showSection(key) }) {
+                                Text(t("Réafficher"), maxLines = 1)
+                            }
+                        }
+                    }
+                    TextButton(onClick = viewModel::resetSections, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("Rétablir l'accueil d'origine"))
+                    }
+                    Spacer(Modifier.height(18.dp))
                 }
             }
         }
