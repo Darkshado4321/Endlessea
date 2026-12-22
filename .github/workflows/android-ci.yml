@@ -45,6 +45,9 @@ jobs:
       - name: Enforce themed details colors
         run: python3 scripts/check_themed_details_colors.py
 
+      - name: Prevent Kotlin monoliths
+        run: python3 scripts/check_kotlin_file_sizes.py
+
       - name: Grant Gradle wrapper permission
         run: chmod +x gradlew
 

@@ -36,8 +36,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -46,65 +44,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.flatMapLatest
-
-/** §29 Watchlist : statuts de suivi (chaînés aux chips de la fiche + filtre bibliothèque). */
-val WATCH_STATUSES = listOf("NONE", "WISHLIST", "WATCHING", "COMPLETED", "DROPPED")
-
-fun watchStatusLabel(status: String) = when (status) {
-    "WISHLIST" -> "À regarder"
-    "WATCHING" -> "En cours"
-    "COMPLETED" -> "Terminé"
-    "DROPPED" -> "Abandonné"
-    else -> "Sans statut"
-}
-
-/** Ligne « Sur l'appareil » §hors-ligne : fichier téléchargé disponible sur cette fiche. */
-data class DeviceFileUi(
-    val id: String,
-    val label: String,
-    val sizeBytes: Long,
-    val targetUri: String,
-    /** §hors-ligne : épisode correspondant, pour marquer la liste d'épisodes. */
-    val episodeId: String? = null,
-    /** Chemin lisible (« downloads/Source/Série ») affiché sous le titre. */
-    val location: String = "",
-    val managedDownload: Boolean = true,
-)
-
-data class DetailsUiState(
-    val loading: Boolean = true,
-    val details: MediaDetails? = null,
-    val episodes: List<Episode> = emptyList(),
-    /** §episodes-en-continu : une page d'episodes supplementaire est disponible. */
-    val canLoadMoreEpisodes: Boolean = false,
-    /** Chargement de la page d'episodes suivante en cours. */
-    val loadingMoreEpisodes: Boolean = false,
-    /** Derniere page d'episodes demandee (la page 1 vient de load()). */
-    val episodesPage: Int = 1,
-    val inLibrary: Boolean = false,
-    val favorite: Boolean = false,
-    val error: String? = null,
-    val message: String? = null,
-    // Liens déjà résolus pour l'épisode demandé (clé = id d'épisode)
-    val linksByEpisode: Map<String, List<VideoLink>> = emptyMap(),
-    val linksLoadingEpisode: String? = null,
-    /** « Tout télécharger » en cours (sélection auto meilleure qualité directe). */
-    val batchRunning: Boolean = false,
-    /** Prochain épisode à lancer : reprise en cours, sinon le premier non vu. */
-    val resumeEpisodeId: String? = null,
-    val resumeLabel: String? = null,
-    val resumePositionMs: Long? = null,
-    val resumeHasProgress: Boolean = false,
-    val resumeResolved: Boolean = false,
-    /** Statut watchlist §29 : NONE / WISHLIST / WATCHING / COMPLETED / DROPPED. */
-    val libraryStatus: String = "NONE",
-    /** §hors-ligne : fichiers présents sur l'appareil pour cette fiche. */
-    val deviceFiles: List<DeviceFileUi> = emptyList(),
-    /** Recherche publique d'une bande-annonce quand la source n'en donne pas. */
-    val trailerLoading: Boolean = false,
-    /** Temps d'ouverture complet de la fiche en millisecondes. */
-    val loadDurationMs: Long? = null,
-)
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -2505,98 +2444,31 @@ class DetailsViewModel @Inject constructor(
         return "$base $s$e"
     }
 
-    /** One AniZip or Jikan call, and at most one TMDB season, only when titles or stills are missing. */
+    /** Complète titres et vignettes sans laisser le ViewModel porter le protocole des API. */
     private fun fillMissingEpisodeCatalog(
-        details: dev.endlesssea.extensions.api.model.MediaDetails,
-        episodes: List<dev.endlesssea.extensions.api.model.Episode>,
+        details: MediaDetails,
+        episodes: List<Episode>,
     ) {
-        val needsLookup = episodes.isNotEmpty() && (
-            isLocal || episodes.any { it.title.isNullOrBlank() || it.thumbnailUrl.isNullOrBlank() }
-        )
+        val needsLookup = episodes.isNotEmpty() &&
+            (isLocal || episodes.any { it.title.isNullOrBlank() || it.thumbnailUrl.isNullOrBlank() })
         if (!needsLookup) return
-        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
-            val ids = details.externalIds
-            fun safeId(raw: String?) = raw?.trim()?.takeIf { it.matches(Regex("[A-Za-z0-9:_-]{1,40}")) }
-            val link = runCatching { trackers.linkOf(mediaId) }.getOrNull()
-            var anilist = safeId(ids["anilist"] ?: ids["anilist_id"])
-                ?: link?.takeIf { it.service == "ANILIST" }?.let { safeId(it.remoteId.substringAfter(':')) }
-            var mal = safeId(ids["mal"] ?: ids["mal_id"])
-                ?: link?.takeIf { it.service == "MAL" }?.let { safeId(it.remoteId.substringAfter(':')) }
-            if (anilist == null && mal == null && details.title.isNotBlank()) {
-                val dollar = '$'
-                val payload = org.json.JSONObject()
-                    .put("query", "query(${dollar}search:String){Page(perPage:1){media(search:${dollar}search,type:ANIME,sort:SEARCH_MATCH){id idMal}}}")
-                    .put("variables", org.json.JSONObject().put("search", dev.endlesssea.app.skip.cleanPlaybackTitle(details.title).ifBlank { details.title }.take(80)))
-                val raw = runCatching {
-                    http.newCall(
-                        okhttp3.Request.Builder()
-                            .url("https://graphql.anilist.co")
-                            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                            .header("Accept", "application/json")
-                            .header("User-Agent", "EndlessSea")
-                            .build(),
-                    ).execute().use { response -> if (response.isSuccessful) response.body?.string() else null }
-                }.getOrNull()
-                raw?.let { body ->
-                    val media = org.json.JSONObject(body).optJSONObject("data")
-                        ?.optJSONObject("Page")?.optJSONArray("media")?.optJSONObject(0)
-                    anilist = media?.optInt("id")?.takeIf { it > 0 }?.toString()
-                    mal = media?.optInt("idMal")?.takeIf { it > 0 }?.toString()
-                }
-            }
-            val catalog = when {
-                !anilist.isNullOrBlank() -> getJson("https://api.ani.zip/mappings?anilist_id=$anilist")?.let {
-                    dev.endlesssea.app.tracking.parseAniZipEpisodes(it)
-                }
-                !mal.isNullOrBlank() -> getJson("https://api.ani.zip/mappings?mal_id=$mal")?.let {
-                    dev.endlesssea.app.tracking.parseAniZipEpisodes(it)
-                } ?: getJson("https://api.jikan.moe/v4/anime/$mal/episodes?page=1")?.let {
-                    dev.endlesssea.app.tracking.parseJikanEpisodes(it)
-                }
-                else -> null
-            }.orEmpty()
-            var merged = dev.endlesssea.app.tracking.mergeCatalog(episodes, catalog)
-            val tmdb = ids["tmdb"] ?: ids["tmdb_id"]
-            val needsStill = merged.any { it.thumbnailUrl.isNullOrBlank() }
-            if (needsStill && !tmdb.isNullOrBlank()) {
-                val account = runCatching { trackers.accounts.first() }.getOrNull()
-                    ?.firstOrNull { it.service == "TMDB" && it.enabled && !it.apiKey.isNullOrBlank() }
-                val key = account?.apiKey
-                val season = (merged.firstOrNull { it.thumbnailUrl.isNullOrBlank() }?.season ?: 1).coerceIn(1, 20)
-                val tmdbId = safeId(tmdb)
-                if (!key.isNullOrBlank() && tmdbId != null && details.type != dev.endlesssea.extensions.api.model.MediaType.MOVIE) {
-                    val encoded = java.net.URLEncoder.encode(key, "UTF-8")
-                    getJson(
-                        "https://api.themoviedb.org/3/tv/$tmdbId/season/$season?api_key=$encoded&language=${prefs.metadataLanguage.value}",
-                    )?.let { dev.endlesssea.app.tracking.parseTmdbSeason(it) }?.let {
-                        merged = dev.endlesssea.app.tracking.mergeCatalog(merged, it)
-                    }
-                }
-            }
+        safeLaunch(Dispatchers.IO) {
+            val merged = DetailsEpisodeCatalogEnricher.enrich(
+                details = details,
+                episodes = episodes,
+                isLocal = isLocal,
+                mediaId = mediaId,
+                trackers = trackers,
+                http = http,
+                metadataLanguage = prefs.metadataLanguage.value,
+            )
             if (merged != episodes) {
                 _uiState.value = _uiState.value.copy(episodes = merged)
                 if (isLocal) {
-                    runCatching {
-                        episodeDao.upsertAll(merged.map { ep -> ep.toEntity(mediaId) })
-                    }
+                    runCatching { episodeDao.upsertAll(merged.map { episode -> episode.toEntity(mediaId) }) }
                 }
             }
         }
     }
-
-    private fun getJson(url: String): String? = runCatching {
-        http.newCall(
-            okhttp3.Request.Builder().url(url).header("Accept", "application/json")
-                .header("User-Agent", "EndlessSea").build(),
-        ).execute().use { response ->
-            if (!response.isSuccessful) {
-                dev.endlesssea.core.diag.EsLog.e("Metadata", "EpisodeCatalog", "HTTP ${response.code}", url.substringBefore('?'))
-                return null
-            }
-            response.body?.string()
-        }
-    }.onFailure {
-        dev.endlesssea.core.diag.EsLog.e("Metadata", "EpisodeCatalog", "Catalogue indisponible", it.javaClass.simpleName)
-    }.getOrNull()
 
 }
