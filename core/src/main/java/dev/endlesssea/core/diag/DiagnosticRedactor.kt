@@ -119,7 +119,7 @@ object DiagnosticRedactor {
     )
 
     /** Vrai si l'URL porte un secret (userinfo ou paramètre sensible). */
-    fun DiagnosticRedactor.urlCarriesSecret(raw: String): Boolean {
+    fun urlCarriesSecret(raw: String): Boolean {
         val value = raw.trim()
         val authority = value.substringAfter("://", "")
             .substringBefore('/').substringBefore('?').substringBefore('#')
