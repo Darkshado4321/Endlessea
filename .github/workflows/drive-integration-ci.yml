@@ -1,0 +1,76 @@
+name: Drive refonte integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [drive-refonte-integration]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  compile-and-test:
+    name: Compile, test and build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Gradle wrapper permission
+        run: chmod +x gradlew
+
+      - name: Unit tests and debug APK
+        run: >-
+          ./gradlew
+          :core:testDebugUnitTest
+          :extensions-api:testDebugUnitTest
+          :downloader:testDebugUnitTest
+          :data:testDebugUnitTest
+          :player:testDebugUnitTest
+          :extensions-loader:testDebugUnitTest
+          :app:testDebugUnitTest
+          :app:assembleDebug
+          --stacktrace
+          --no-daemon
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-refonte-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-refonte-test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: ignore
+
+  quality-gates:
+    name: Static quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce themed details colors
+        run: python3 scripts/check_themed_details_colors.py
+      - name: Prevent Kotlin monoliths
+        run: python3 scripts/check_kotlin_file_sizes.py
+      - name: Check whitespace errors
+        run: git diff --check HEAD^
