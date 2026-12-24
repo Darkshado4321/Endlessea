@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.glass
+import dev.endlesssea.app.max13f.esHeading
 import dev.endlesssea.app.ui.motion.motionClickable
 import dev.endlesssea.extensions.api.model.ExtensionSetting
 
@@ -81,7 +82,7 @@ internal fun SettingsSectionTitle(title: String) {
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
-            .dev.endlesssea.app.max13f.esHeading(),
+            .esHeading(),
     )
 }
 

@@ -512,7 +512,7 @@ private fun DetailsScreenContent(
                                 episodesSub = subCount,
                                 episodesDub = dubCount,
                                 dubPartiel = dubCount in 1 until subCount,
-                                enCours = state.details?.status
+                                enCours = state.details?.status?.name
                                     ?.contains("cours", ignoreCase = true) == true,
                             )
                             var preferDub by remember(mediaId) {

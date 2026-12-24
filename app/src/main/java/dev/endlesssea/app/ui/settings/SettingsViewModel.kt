@@ -664,8 +664,6 @@ class SettingsViewModel @Inject constructor(
     fun setSpoilerLevel(v: String) = prefs.setSpoilerLevel(v)
     val trustExplainedEnabled = prefs.trustExplainedEnabled
     fun setTrustExplainedEnabled(v: Boolean) = prefs.setTrustExplainedEnabled(v)
-    val forYouPlace = prefs.forYouPlace
-    fun setForYouPlace(v: String) = prefs.setForYouPlace(v)
     fun setWifiPrefetch(v: Boolean) { prefs.setWifiPrefetch(v) }
     fun setPipEnabled(v: Boolean) { prefs.setPipEnabled(v) }
     fun setJimakuKey(v: String) { prefs.setJimakuKey(v) }

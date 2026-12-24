@@ -88,6 +88,7 @@ internal fun UpdateHubBanner(
     updatesCount: Int,
     batchProgress: Pair<Int, Int>?,
     onUpdateAll: () -> Unit,
+    dense: Boolean = false,
 ) {
     EsTonalCard(
         modifier = Modifier

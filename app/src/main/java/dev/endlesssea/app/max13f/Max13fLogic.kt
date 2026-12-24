@@ -386,7 +386,7 @@ object PerfLogic {
 
     enum class StartupPhase { CRITICAL, FIRST_FRAME, IDLE }
 
-    data class StartupTask(val name: String, val phase: StartupTask, val estimatedMs: Int)
+    data class StartupTask(val name: String, val phase: StartupPhase, val estimatedMs: Int)
 
     /**
      * Plan de démarrage : seul le critique bloque le premier écran ;

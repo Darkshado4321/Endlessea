@@ -100,7 +100,7 @@ object EsImages {
             }
             .memoryCache {
                 MemoryCache.Builder(appContext)
-                    .maxSizeBytes(caches.memoryBytes)
+                    .maxSizeBytes(caches.memoryBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                     .build()
             }
             .okHttpClient {

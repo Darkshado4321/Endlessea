@@ -386,11 +386,15 @@ private fun sampleAverageArgb(
     context: android.content.Context,
     uri: String,
 ): Int? {
-    fun open(): InputStream? = when {
-        uri.startsWith("file://") ->
-            FileInputStream(File(Uri.parse(uri).path ?: return null))
-        uri.startsWith("/") -> FileInputStream(File(uri))
-        else -> context.contentResolver.openInputStream(Uri.parse(uri))
+    fun open(): InputStream? {
+        return when {
+            uri.startsWith("file://") -> {
+                val path = Uri.parse(uri).path ?: return null
+                FileInputStream(File(path))
+            }
+            uri.startsWith("/") -> FileInputStream(File(uri))
+            else -> context.contentResolver.openInputStream(Uri.parse(uri))
+        }
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null

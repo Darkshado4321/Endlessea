@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.endlesssea.app.branding.ActiveAppLogo
 import dev.endlesssea.app.branding.AppLogos
+import dev.endlesssea.app.max13f.esLiveStatus
 import dev.endlesssea.app.ui.motion.rememberMotionPhase
 import kotlin.math.PI
 import kotlin.math.sin
@@ -68,7 +69,7 @@ fun EsLoadingIndicator(
             .size(48.dp)
             .progressSemantics()
             .semantics { contentDescription = "Endless Sea — Chargement en cours" }
-            .dev.endlesssea.app.max13f.esLiveStatus(),
+            .esLiveStatus(),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxWidth < 36.dp || maxHeight < 36.dp

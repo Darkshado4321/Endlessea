@@ -380,14 +380,20 @@ class PersonalServerClient(private val context: Context) {
     // ------------------------------------------------- rapports de lecture
 
     /** Rapports vers le seul serveur de l'utilisateur, jamais ailleurs. */
-    fun reportStart(itemId: String, positionMs: Long) =
-        report(PersonalServerLogic.Endpoints.playingStart(baseOrNull() ?: return), itemId, positionMs, paused = false)
+    fun reportStart(itemId: String, positionMs: Long) {
+        val base = baseOrNull() ?: return
+        report(PersonalServerLogic.Endpoints.playingStart(base), itemId, positionMs, paused = false)
+    }
 
-    fun reportProgress(itemId: String, positionMs: Long, paused: Boolean) =
-        report(PersonalServerLogic.Endpoints.playingProgress(baseOrNull() ?: return), itemId, positionMs, paused)
+    fun reportProgress(itemId: String, positionMs: Long, paused: Boolean) {
+        val base = baseOrNull() ?: return
+        report(PersonalServerLogic.Endpoints.playingProgress(base), itemId, positionMs, paused)
+    }
 
-    fun reportStopped(itemId: String, positionMs: Long) =
-        report(PersonalServerLogic.Endpoints.playingStopped(baseOrNull() ?: return), itemId, positionMs, paused = true)
+    fun reportStopped(itemId: String, positionMs: Long) {
+        val base = baseOrNull() ?: return
+        report(PersonalServerLogic.Endpoints.playingStopped(base), itemId, positionMs, paused = true)
+    }
 
     private fun baseOrNull(): String? = session()?.baseUrl
 

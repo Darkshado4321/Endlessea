@@ -148,7 +148,7 @@ object AuditInventory {
 
     /** Masque les valeurs sensibles d'une ligne de log/diagnostic. */
     fun redact(line: String): String =
-        line.replace(Regex("(?i)(token|api[_-]?key|password|secret|cookie|authorization)(\s*[:=]\s*)\S+")) {
+        line.replace(Regex("""(?i)(token|api[_-]?key|password|secret|cookie|authorization)(\s*[:=]\s*)\S+""")) {
             it.groupValues[1] + it.groupValues[2] + "<masqué>"
         }
 

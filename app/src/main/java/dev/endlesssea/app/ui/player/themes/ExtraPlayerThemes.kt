@@ -338,7 +338,7 @@ private fun ScaffoldCenter(
     }
 }
 
-private abstract class ScaffoldTheme(
+abstract class ScaffoldTheme(
     private val skin: ThemeSkin,
     private val centerSkips: Boolean = true,
 ) : PlayerTheme {

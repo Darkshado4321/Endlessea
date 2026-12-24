@@ -115,7 +115,7 @@ class ResumeWidgetProvider : EsWidgetProvider() {
             val detail = listOf(item.detail, "${item.progressPercent} %")
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
-            "▸ ${item.title}" + if (detail.isNotBlank()) " — $detail" else "" to item.mediaId
+            ("▸ ${item.title}" + if (detail.isNotBlank()) " — $detail" else "") to item.mediaId
         }
 }
 

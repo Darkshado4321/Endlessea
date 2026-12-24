@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +67,7 @@ import dev.endlesssea.app.ui.components.esCardSemantics
 import dev.endlesssea.app.ui.details.LanguageMatch
 import dev.endlesssea.app.ui.focus.esFocusMemoryItem
 import dev.endlesssea.app.ui.focus.esFocusRestorer
+import dev.endlesssea.app.ui.plus.quickDetailsOnFocus
 import dev.endlesssea.app.ui.search.SearchItemUi
 
 /**
@@ -554,12 +558,10 @@ fun MediaRow(
                     ) {
                         itemsIndexed(shown, key = { i, _ -> itemKeys[i] }) { _, item ->
                             Box(
-                                with(dev.endlesssea.app.ui.plus) {
-                                    Modifier.quickDetailsOnFocus(
-                                        enabled = dev.endlesssea.app.ui.plus.PlusPrefs
-                                            .quickDetailsEnabled(rowContext),
-                                    ) { quickItem = item }
-                                },
+                                Modifier.quickDetailsOnFocus(
+                                    enabled = dev.endlesssea.app.ui.plus.PlusPrefs
+                                        .quickDetailsEnabled(rowContext),
+                                ) { quickItem = item },
                             ) {
                                 MediaCard(
                                     item = item,

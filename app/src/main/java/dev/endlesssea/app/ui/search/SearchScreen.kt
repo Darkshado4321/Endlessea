@@ -495,17 +495,6 @@ fun SearchScreen(
                             viewModel.submitQuery(suggestion.text)
                             keyboard?.hide()
                         },
-                        leadingIcon = {
-                            Icon(
-                                if (suggestion.origin == SearchSuggestions.Origin.HISTORY) {
-                                    Icons.Filled.History
-                                } else {
-                                    Icons.Filled.Search
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        },
                         label = { Text(suggestion.text, maxLines = 1) },
                         modifier = Modifier.testTag("search_suggestion_chip"),
                     )

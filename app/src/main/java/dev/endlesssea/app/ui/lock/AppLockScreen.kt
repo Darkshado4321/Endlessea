@@ -42,6 +42,8 @@ import dev.endlesssea.app.R
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.max13g.BiometricGate
 import dev.endlesssea.app.max13g.PinGuard
+import dev.endlesssea.app.max13f.esInitialFocus
+import dev.endlesssea.app.max13f.esLiveStatus
 import dev.endlesssea.app.max13g.ProfilePrivacyStore
 import dev.endlesssea.app.ui.components.GlassCard
 import kotlinx.coroutines.delay
@@ -128,7 +130,7 @@ fun AppLockScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().testTag("app_lock_code_input")
-                        .dev.endlesssea.app.max13f.esInitialFocus(),
+                        .esInitialFocus(),
                     label = { Text(t("Code")) },
                 )
                 if (lockedMs > 0) {
@@ -139,7 +141,7 @@ fun AppLockScreen(
                         ),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.dev.endlesssea.app.max13f.esLiveStatus(assertive = true),
+                        modifier = Modifier.esLiveStatus(assertive = true),
                     )
                 } else if (wrong) {
                     Text(

@@ -12,8 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -93,14 +92,7 @@ object AppText {
             ?: settingsPhrases[french]?.get(lang) ?: settingsPhrases[french]?.get("en")
 }
 
-@Composable
-fun t(french: String): String {
-    // Lecture du flux pour recomposer au changement de langue ; tr()
-    // applique aussi l'accord des pluriels « (s) » en français.
-    @Suppress("UNUSED_VARIABLE")
-    val lang by AppText.languageFlow.collectAsStateWithLifecycle()
-    return AppText.tr(french)
-}
+fun t(french: String): String = AppText.tr(french)
 
 
 @Composable
