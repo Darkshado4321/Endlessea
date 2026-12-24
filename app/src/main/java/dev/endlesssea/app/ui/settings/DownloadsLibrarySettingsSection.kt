@@ -17,7 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,14 +30,70 @@ internal fun DownloadsSettingsContent(
     state: SettingsUiState,
     onPickStorage: () -> Unit,
     onOpenConnections: () -> Unit,
+    onOpenPersonalServer: () -> Unit = {},
 ) {
-    val batteryOpt by viewModel.batteryOptimization.collectAsState()
-    val allowMobile by viewModel.allowMobileData.collectAsState()
-    val speedLimit by viewModel.downloadSpeedLimitKb.collectAsState()
-    val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsState()
-    val customDns by viewModel.customDohUrl.collectAsState()
+    val batteryOpt by viewModel.batteryOptimization.collectAsStateWithLifecycle()
+    val allowMobile by viewModel.allowMobileData.collectAsStateWithLifecycle()
+    val speedLimit by viewModel.downloadSpeedLimitKb.collectAsStateWithLifecycle()
+    val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
+    val customDns by viewModel.customDohUrl.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // §tranche14-O : méthode de téléchargement par défaut, branchée
+        // sur le même store que les feuilles de choix.
+        SettingsSectionTitle("Méthode de téléchargement")
+        SettingsGlassCard {
+            val methodContext = androidx.compose.ui.platform.LocalContext.current
+            var methodPref by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    dev.endlesssea.app.downloads.ExternalDownloadStore
+                        .methodPreference(methodContext),
+                )
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    t("Que faire quand vous touchez Télécharger sur un épisode ?"),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.ASK to
+                            "Toujours demander",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.INTERNAL to
+                            "Dans EndlessSea",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.SYSTEM to
+                            "Gestionnaire Android",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.OTHER_APP to
+                            "Autre application",
+                    ).forEach { (pref, label) ->
+                        FilterChip(
+                            selected = methodPref == pref,
+                            onClick = {
+                                methodPref = pref
+                                dev.endlesssea.app.downloads.ExternalDownloadStore
+                                    .setMethodPreference(methodContext, pref)
+                            },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                            modifier = Modifier.testTag("download_method_${pref.id}"),
+                        )
+                    }
+                }
+                Text(
+                    t(
+                        "Le bouton ⋯ d'un épisode rouvre toujours le choix. " +
+                            "Les segments, le débit et les heures creuses ci-dessous " +
+                            "ne concernent que les téléchargements dans EndlessSea : " +
+                            "le gestionnaire Android et les autres applications " +
+                            "gardent leurs propres règles.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         SettingsSectionTitle("Stockage & file d'attente")
         SettingsGlassCard {
             SettingsActionRow(
@@ -113,6 +169,11 @@ internal fun DownloadsSettingsContent(
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Limite de bande passante"), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    t("Téléchargements dans EndlessSea uniquement."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     if (speedLimit == 0) t("Illimité — toute la connexion disponible.")
                     else "Plafonné à ${if (speedLimit >= 1024) "${speedLimit / 1024} Mo/s" else "$speedLimit Ko/s"}",
@@ -214,6 +275,7 @@ internal fun DownloadsSettingsContent(
             }
         }
         NetworkAndSharesSettingsSection(viewModel)
+        PersonalServerCard(viewModel, onOpenPersonalServer)
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -226,14 +288,14 @@ internal fun LibrarySettingsContent(
     onOpenStatistics: () -> Unit,
     onOpenGenres: () -> Unit,
 ) {
-    val mergeLocal by viewModel.mergeLocalLibrary.collectAsState()
-    val localHistory by viewModel.localInHistory.collectAsState()
-    val hiddenFiles by viewModel.showHiddenFiles.collectAsState()
-    val resumePrompt by viewModel.resumePrompt.collectAsState()
-    val autoMark by viewModel.autoMarkWatched.collectAsState()
-    val enrichTmdb by viewModel.enrichWithTmdb.collectAsState()
-    val airingNotifs by viewModel.airingNotifications.collectAsState()
-    val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsState()
+    val mergeLocal by viewModel.mergeLocalLibrary.collectAsStateWithLifecycle()
+    val localHistory by viewModel.localInHistory.collectAsStateWithLifecycle()
+    val hiddenFiles by viewModel.showHiddenFiles.collectAsStateWithLifecycle()
+    val resumePrompt by viewModel.resumePrompt.collectAsStateWithLifecycle()
+    val autoMark by viewModel.autoMarkWatched.collectAsStateWithLifecycle()
+    val enrichTmdb by viewModel.enrichWithTmdb.collectAsStateWithLifecycle()
+    val airingNotifs by viewModel.airingNotifications.collectAsStateWithLifecycle()
+    val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsSectionTitle("Activité & statistiques")
@@ -327,6 +389,12 @@ internal fun LibrarySettingsContent(
                 onCheckedChange = viewModel::setAutoUpdateExtensions,
             )
         }
+
+        NotificationsSettingsCard()
+
+        WidgetsSettingsCard()
+
+        IntegrationOptInsCard(viewModel)
 
         if (state.extWithSettings.isNotEmpty()) {
             SettingsSectionTitle("Options rapides par source")

@@ -45,7 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -85,11 +85,32 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var trackerRepository: dev.endlesssea.app.tracking.TrackerRepository
     @Inject lateinit var updateChecker: UpdateChecker
     @Inject lateinit var backupCoordinator: dev.endlesssea.app.data.AppBackupCoordinator
+    @Inject lateinit var uiConfigRepository: dev.endlesssea.app.ui.config.UiConfigRepository
+    @Inject lateinit var profileRepository: dev.endlesssea.app.profiles.ProfileRepository
     private val lockOpen = MutableStateFlow(false)
     private var firstRunApplying = false
+    // Tranche 15 F : délai de reverrouillage du profil actif enfin
+    // appliqué (avant : reverrouillage immédiat systématique, réglage
+    // fantôme). Premier lancement du processus : code toujours exigé.
+    private var lastClosedMs: Long? = null
+    private var unlockedThisProcess = false
+
+    private fun activeProfilePrivacy(): dev.endlesssea.app.max13g.ProfilePrivacy? =
+        if (::prefs.isInitialized) {
+            dev.endlesssea.app.max13g.PrivacyGate.privacy(this, prefs.activeProfileId.value)
+        } else {
+            null
+        }
 
     override fun onStop() {
-        if (!isChangingConfigurations) lockOpen.value = false
+        if (!isChangingConfigurations) {
+            lastClosedMs = System.currentTimeMillis()
+            val delay = activeProfilePrivacy()?.lockDelay
+                ?: dev.endlesssea.app.max13g.LockDelay.IMMEDIATE
+            if (delay == dev.endlesssea.app.max13g.LockDelay.IMMEDIATE) {
+                lockOpen.value = false
+            }
+        }
         super.onStop()
     }
 
@@ -120,60 +141,99 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            val themeConfig by themeManager.themeConfig.collectAsState()
+            val themeConfig by themeManager.themeConfig.collectAsStateWithLifecycle()
+            // §accent-par-profil : l'accent du profil actif, quand il en a
+            // choisi un, devient l'accent global (contraste toujours
+            // corrigé par le thème). Sans accent de profil, le thème
+            // global historique s'applique inchangé ; un suivi de
+            // couverture explicite garde la priorité (voir Theme.kt).
+            val activeProfile by profileRepository.observeActiveProfile()
+                .collectAsStateWithLifecycle(initialValue = null)
+            val profileAccent = activeProfile?.accentColor
+                ?.takeIf { it != 0L }
+                ?.let { (it and 0x00FFFFFFL) or 0xFF000000L }
+            val effectiveThemeConfig = if (profileAccent != null) {
+                themeConfig.copy(
+                    accentKey = dev.endlesssea.app.ui.theme.ThemeConfig.CUSTOM_ACCENT_KEY,
+                    customAccentArgb = profileAccent,
+                )
+            } else {
+                themeConfig
+            }
             val themeMode = themeConfig.themeMode
             androidx.compose.runtime.LaunchedEffect(themeMode) {
                 themeManager.applySystemNightMode(themeMode)
             }
-            val effectiveAccentArgb = themeConfig.effectiveAccentArgb()
-            val barTabs by prefs.barTabs.collectAsState()
-            val tabOrder by prefs.tabOrder.collectAsState()
-            val barMargin by prefs.barMargin.collectAsState()
-            val autoCheckUpdate by prefs.updateAutoCheck.collectAsState()
-            val glassOverlay by prefs.glassOverlay.collectAsState()
-            val glassScrim by prefs.glassScrim.collectAsState()
-            val cardStyle by prefs.cardStyle.collectAsState()
+            val effectiveAccentArgb = effectiveThemeConfig.effectiveAccentArgb()
+            val barTabs by prefs.barTabs.collectAsStateWithLifecycle()
+            val tabOrder by prefs.tabOrder.collectAsStateWithLifecycle()
+            val barMargin by prefs.barMargin.collectAsStateWithLifecycle()
+            val autoCheckUpdate by prefs.updateAutoCheck.collectAsStateWithLifecycle()
+            val glassOverlay by prefs.glassOverlay.collectAsStateWithLifecycle()
+            val glassScrim by prefs.glassScrim.collectAsStateWithLifecycle()
+            val cardStyle by prefs.cardStyle.collectAsStateWithLifecycle()
 
             // Réglages « verre »/cartes → composants globaux (sans ré-injection)
-            val preferredAudioLang by prefs.preferredAudioLang.collectAsState()
-            val glassVariant by prefs.glassVariant.collectAsState()
-            val liquidGlass by prefs.liquidGlass.collectAsState()
-            val bloom by prefs.bloom.collectAsState()
-            val grain by prefs.grain.collectAsState()
-            val immersiveMode by prefs.immersiveMode.collectAsState()
+            val preferredAudioLang by prefs.preferredAudioLang.collectAsStateWithLifecycle()
+            val glassVariant by prefs.glassVariant.collectAsStateWithLifecycle()
+            val liquidGlass by prefs.liquidGlass.collectAsStateWithLifecycle()
+            val bloom by prefs.bloom.collectAsStateWithLifecycle()
+            val grain by prefs.grain.collectAsStateWithLifecycle()
+            val immersiveMode by prefs.immersiveMode.collectAsStateWithLifecycle()
             androidx.compose.runtime.DisposableEffect(immersiveMode) {
                 applyImmersiveChrome(immersiveMode)
                 onDispose { }
             }
             // §interface : réglages de la page « Interface »
-            val glowMult by prefs.glowMultiplier.collectAsState()
-            val radiusMult by prefs.radiusMultiplier.collectAsState()
-            val blurMult by prefs.blurMultiplier.collectAsState()
-            val cardRoundness by prefs.cardRoundness.collectAsState()
-            val cardAnim by prefs.cardAnimation.collectAsState()
-            val carouselStyle by prefs.carouselStyle.collectAsState()
-            val historyCardStyle by prefs.historyCardStyle.collectAsState()
-            val animationsOn by prefs.enableAnimation.collectAsState()
-            val translucentNav by prefs.translucentNav.collectAsState()
-            val borderStrength by prefs.borderStrength.collectAsState()
-            val glassEnabled by prefs.glassEnabled.collectAsState()
-            val cardScale by prefs.cardScale.collectAsState()
-            val posterShape by prefs.posterShape.collectAsState()
-            val seasonPosterShape by prefs.seasonPosterShape.collectAsState()
-            val localPosterShape by prefs.localPosterShape.collectAsState()
-            val showNsfw by prefs.showNsfw.collectAsState()
-            val hiddenSources by prefs.hiddenSources.collectAsState()
-            val hideNsfwCatalog by prefs.hideNsfwCatalog.collectAsState()
-            val captchaAutoOpen by prefs.captchaAutoOpen.collectAsState()
-            val captchaMutedHosts by prefs.captchaMutedHosts.collectAsState()
-            val playConfirm by prefs.playConfirm.collectAsState()
-            val cardGap by prefs.cardGap.collectAsState()
-            val logoScale by prefs.logoScale.collectAsState()
-            val accentGlassLink by prefs.accentLinkedToGlass.collectAsState()
-            val interfaceStyle by prefs.interfaceStyle.collectAsState()
-            val showRowSourceIcons by prefs.showRowSourceIcons.collectAsState()
-            val autoTranslate by prefs.autoTranslate.collectAsState()
-            val cardSpecJson by prefs.cardSpecJson.collectAsState()
+            val glowMult by prefs.glowMultiplier.collectAsStateWithLifecycle()
+            val radiusMult by prefs.radiusMultiplier.collectAsStateWithLifecycle()
+            val blurMult by prefs.blurMultiplier.collectAsStateWithLifecycle()
+            val cardRoundness by prefs.cardRoundness.collectAsStateWithLifecycle()
+            val cardAnim by prefs.cardAnimation.collectAsStateWithLifecycle()
+            val carouselStyle by prefs.carouselStyle.collectAsStateWithLifecycle()
+            val historyCardStyle by prefs.historyCardStyle.collectAsStateWithLifecycle()
+            val animationsOn by prefs.enableAnimation.collectAsStateWithLifecycle()
+            val translucentNav by prefs.translucentNav.collectAsStateWithLifecycle()
+            val borderStrength by prefs.borderStrength.collectAsStateWithLifecycle()
+            val glassEnabled by prefs.glassEnabled.collectAsStateWithLifecycle()
+            val cardScale by prefs.cardScale.collectAsStateWithLifecycle()
+            val posterShape by prefs.posterShape.collectAsStateWithLifecycle()
+            val seasonPosterShape by prefs.seasonPosterShape.collectAsStateWithLifecycle()
+            val localPosterShape by prefs.localPosterShape.collectAsStateWithLifecycle()
+            val showNsfw by prefs.showNsfw.collectAsStateWithLifecycle()
+            val hiddenSources by prefs.hiddenSources.collectAsStateWithLifecycle()
+            val hideNsfwCatalog by prefs.hideNsfwCatalog.collectAsStateWithLifecycle()
+            val captchaAutoOpen by prefs.captchaAutoOpen.collectAsStateWithLifecycle()
+            val captchaMutedHosts by prefs.captchaMutedHosts.collectAsStateWithLifecycle()
+            val playConfirm by prefs.playConfirm.collectAsStateWithLifecycle()
+            val cardGap by prefs.cardGap.collectAsStateWithLifecycle()
+            val logoScale by prefs.logoScale.collectAsStateWithLifecycle()
+            val spoilerLevel by prefs.spoilerLevel.collectAsStateWithLifecycle()
+            val accentGlassLink by prefs.accentLinkedToGlass.collectAsStateWithLifecycle()
+            val interfaceStyle by prefs.interfaceStyle.collectAsStateWithLifecycle()
+            val showRowSourceIcons by prefs.showRowSourceIcons.collectAsStateWithLifecycle()
+            val autoTranslate by prefs.autoTranslate.collectAsStateWithLifecycle()
+            val cardSpecJson by prefs.cardSpecJson.collectAsStateWithLifecycle()
+            // §es-020 tranche 2 : la config resolue est fournie via
+            // LocalUiConfig et consommee par les surfaces ; les reglages
+            // legacy restent refletes dans le document (mergeLegacy).
+            val resolvedUiConfig by uiConfigRepository.resolved.collectAsStateWithLifecycle()
+            // Tranche 2 : document d'interface par profil (null/"default" =
+            // document global historique, aucun changement pour le profil
+            // par defaut) + reflet legacy elargi (navbar/fond/onglets).
+            val activeProfileId by prefs.activeProfileId.collectAsStateWithLifecycle()
+            val navBarStyleForUi by prefs.navBarStyle.collectAsStateWithLifecycle()
+            val bgImageUriForUi by prefs.bgImageUri.collectAsStateWithLifecycle()
+            val tabOrderForUi by prefs.tabOrder.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(activeProfileId) {
+                uiConfigRepository.setActiveProfile(activeProfileId)
+            }
+            androidx.compose.runtime.LaunchedEffect(
+                interfaceStyle, cardStyle, carouselStyle, historyCardStyle,
+                navBarStyleForUi, bgImageUriForUi, tabOrderForUi,
+            ) {
+                uiConfigRepository.refreshFromLegacy()
+            }
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw, hiddenSources, hideNsfwCatalog,
                 captchaAutoOpen, captchaMutedHosts,
@@ -181,9 +241,12 @@ class MainActivity : ComponentActivity() {
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
-                showRowSourceIcons, autoTranslate, cardSpecJson,
+                showRowSourceIcons, autoTranslate, cardSpecJson, spoilerLevel,
             ) {
-                val tint: Long? = if (accentGlassLink) effectiveAccentArgb else null
+                // §chantier-C : la variante de verre nommée teinte
+                // réellement les surfaces ; « auto » garde l'accent lié.
+                val tint: Long? = dev.endlesssea.app.di.AppPrefPalettes
+                    .resolveGlassTint(glassVariant, accentGlassLink, effectiveAccentArgb)
                 dev.endlesssea.app.ui.components.UiTuning.update(
                     glassOverlay, glassScrim, cardStyle,
                     tintArgb = tint, liquid = liquidGlass,
@@ -202,6 +265,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateShowRowSourceIcons(showRowSourceIcons)
                 dev.endlesssea.app.ui.components.UiTuning.updateAutoTranslate(autoTranslate)
                 dev.endlesssea.app.ui.components.UiTuning.updateCardSpecJson(cardSpecJson)
+                dev.endlesssea.app.ui.components.UiTuning.updateSpoilerLevel(spoilerLevel)
                 dev.endlesssea.extensions.loader.AppEnv.showNsfw = showNsfw
                 dev.endlesssea.extensions.loader.AppEnv.hiddenCatalogSources = hiddenSources
                 dev.endlesssea.extensions.loader.AppEnv.hideNsfwCatalog = hideNsfwCatalog
@@ -222,7 +286,13 @@ class MainActivity : ComponentActivity() {
 
             // Vérification automatique à l'ouverture (« mise à jour auto »)
             androidx.compose.runtime.LaunchedEffect(autoCheckUpdate) {
-                if (autoCheckUpdate && pendingUpdate.value == null) {
+                // §chantier-M : vérification automatique = appel public,
+                // jamais en hors-ligne strict ni sans réseau (échec muet
+                // et journal d'erreur à chaque ouverture, avant).
+                if (autoCheckUpdate && pendingUpdate.value == null &&
+                    dev.endlesssea.app.net.MobileData.availability(context)
+                        .allowsAutomaticPublicCall
+                ) {
                     updateChecker.latest()?.let { latest ->
                         if (updateChecker.isNewer(latest.tag)) pendingUpdate.value = latest
                     }
@@ -230,13 +300,21 @@ class MainActivity : ComponentActivity() {
             }
 
             EndlessSeaTheme(
-                themeConfig = themeConfig,
+                themeConfig = effectiveThemeConfig,
                 animationsEnabled = animationsOn,
             ) {
-                val appLogo by prefs.appLogo.collectAsState()
-                val logoTint by prefs.logoTint.collectAsState()
-                val storageRoot by prefs.storageRoot.collectAsState()
-                val storagePromptDismissed by prefs.storagePromptDismissed.collectAsState()
+              // ES-160/162 : facteur de forme (TV/tablette/pliable) +
+              // anneau de focus D-pad global, hors lecteur (activité
+              // séparée, non touchée).
+              dev.endlesssea.app.navigation.EsFormFactorProvider {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.foundation.LocalIndication provides
+                        dev.endlesssea.app.ui.focus.rememberEsFocusIndication(),
+                ) {
+                val appLogo by prefs.appLogo.collectAsStateWithLifecycle()
+                val logoTint by prefs.logoTint.collectAsStateWithLifecycle()
+                val storageRoot by prefs.storageRoot.collectAsStateWithLifecycle()
+                val storagePromptDismissed by prefs.storagePromptDismissed.collectAsStateWithLifecycle()
                 val storagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
                 ) { uri ->
@@ -250,8 +328,8 @@ class MainActivity : ComponentActivity() {
                     }
                     prefs.setStoragePromptDismissed(true)
                 }
-                val uiLanguage by prefs.uiLanguage.collectAsState()
-                val firstRunDone by prefs.firstRunDone.collectAsState()
+                val uiLanguage by prefs.uiLanguage.collectAsStateWithLifecycle()
+                val firstRunDone by prefs.firstRunDone.collectAsStateWithLifecycle()
                 androidx.compose.runtime.LaunchedEffect(uiLanguage) {
                     dev.endlesssea.app.i18n.AppText.setLanguage(
                         uiLanguage.ifBlank { dev.endlesssea.app.i18n.AppLanguage.suggested() },
@@ -276,6 +354,7 @@ class MainActivity : ComponentActivity() {
                                 prefs.setBatteryOptimization(answers.batteryOptimization)
                                 if (answers.code.length >= 4) prefs.setAppLockCode(answers.code)
                                 lockOpen.value = true
+                                unlockedThisProcess = true
                                 prefs.setFirstRunDone(true)
                                 } finally {
                                     if (!prefs.firstRunDone.value) firstRunApplying = false
@@ -283,18 +362,32 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
-                    return@EndlessSeaTheme
                 }
-                val lockHash by prefs.appLockHash.collectAsState()
-                val unlocked by lockOpen.collectAsState()
-                if (lockHash.isNotEmpty() && !unlocked) {
-                    dev.endlesssea.app.ui.lock.AppLockScreen { code ->
-                        val ok = prefs.matchesAppLock(code)
-                        if (ok) lockOpen.value = true
-                        ok
-                    }
-                    return@EndlessSeaTheme
+                val lockHash by prefs.appLockHash.collectAsStateWithLifecycle()
+                val unlocked by lockOpen.collectAsStateWithLifecycle()
+                if (firstRunDone && lockHash.isNotEmpty() && !unlocked) {
+                    val biometricEnabled = dev.endlesssea.app.max13g.PrivacyGate
+                        .biometricUnlock(context, prefs.activeProfileId.value)
+                    dev.endlesssea.app.ui.lock.AppLockScreen(
+                        onUnlock = { code ->
+                            val ok = prefs.matchesAppLock(code)
+                            if (ok) {
+                                lockOpen.value = true
+                                unlockedThisProcess = true
+                            }
+                            ok
+                        },
+                        onBiometricUnlock = if (biometricEnabled) {
+                            {
+                                lockOpen.value = true
+                                unlockedThisProcess = true
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 }
+                if (firstRunDone && (lockHash.isEmpty() || unlocked)) {
                 if (storageRoot.isNullOrBlank() && !storagePromptDismissed) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { prefs.setStoragePromptDismissed(true) },
@@ -357,7 +450,7 @@ class MainActivity : ComponentActivity() {
                 val startTab = androidx.compose.runtime.saveable.rememberSaveable {
                     prefs.startTab.value.takeIf { it.isNotBlank() } ?: "home"
                 }
-                val incomingIntent by pendingExternalIntent.collectAsState()
+                val incomingIntent by pendingExternalIntent.collectAsStateWithLifecycle()
                 androidx.compose.runtime.LaunchedEffect(incomingIntent) {
                     val incoming = incomingIntent ?: return@LaunchedEffect
                     pendingExternalIntent.value = null
@@ -398,6 +491,18 @@ class MainActivity : ComponentActivity() {
                                 .tabForDestination(nav.currentDestination?.route) ?: startTab
                             nav.navigate("$activeBranch/details/${Uri.encode(mediaId)}") { launchSingleTop = true }
                         }
+                        return@LaunchedEffect
+                    }
+                    // §es-044 : raccourcis lanceur / deep links d'écrans.
+                    if (incoming.action == Intent.ACTION_VIEW &&
+                        deepLink?.scheme == "endlesssea"
+                    ) {
+                        val tab = dev.endlesssea.app.navigation.NavigationBranches
+                            .tabForDeepLinkHost(deepLink.host)
+                        if (tab != null) {
+                            dev.endlesssea.app.navigation.NavigationBranches
+                                .navigateToBranch(nav, tab, nav.currentDestination?.route)
+                        }
                     }
                 }
                 val backStack by nav.currentBackStackEntryAsState()
@@ -417,7 +522,7 @@ class MainActivity : ComponentActivity() {
                         exitArmed = false
                     }
                 }
-                val pendingPlay by dev.endlesssea.app.ui.player.PlayConfirm.pending.collectAsState()
+                val pendingPlay by dev.endlesssea.app.ui.player.PlayConfirm.pending.collectAsStateWithLifecycle()
                 pendingPlay?.let { pending ->
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { dev.endlesssea.app.ui.player.PlayConfirm.dismiss() },
@@ -449,45 +554,54 @@ class MainActivity : ComponentActivity() {
                 // ---- Fond d'écran personnalisé (image choisie dans Réglages), assombri pour la lisibilité
                 // §verre-dynamique : l'image choisie reste prioritaire ; a
                 // defaut, et seulement si l'utilisateur l'a demande, on prend
-                // la banniere du dernier titre consulte (ordre de Dartotsu).
-                val bgImageChosen by prefs.bgImageUri.collectAsState()
-                val followBanner by prefs.glassBgFollowBanner.collectAsState()
-                val currentBanner by dev.endlesssea.app.ui.components.GlassBackgroundSource.currentBanner.collectAsState()
+                // la banniere du dernier titre consulte (ordre de la référence).
+                val bgImageChosen by prefs.bgImageUri.collectAsStateWithLifecycle()
+                val followBanner by prefs.glassBgFollowBanner.collectAsStateWithLifecycle()
+                val currentBanner by dev.endlesssea.app.ui.components.GlassBackgroundSource.currentBanner.collectAsStateWithLifecycle()
                 val bgImage = dev.endlesssea.app.ui.components.GlassBackgroundSource.resolve(
                     custom = bgImageChosen,
                     followBanner = followBanner,
                     banner = currentBanner,
                 )
-                val bgDim by prefs.bgDim.collectAsState()
+                val bgDim by prefs.bgDim.collectAsStateWithLifecycle()
+                val bgBlur by prefs.bgBlur.collectAsStateWithLifecycle()
+                // §tranche2 : variante de fond depuis la config composable,
+                // repli legacy pour les quatre fonds existants (aucun
+                // changement par défaut). Les nouvelles variantes
+                // (mesh/halo/profil/amoled/aurore) sont rendues par
+                // EsBackground ; image locale perdue = repli propre.
+                val bgLegacyDerived = dev.endlesssea.app.ui.components.EsBackgroundLogic
+                    .legacyDerived(
+                        hasCustomImage = !bgImageChosen.isNullOrBlank(),
+                        followBanner = followBanner,
+                        hasBanner = !currentBanner.isNullOrBlank(),
+                        showLiquid = showLiquid,
+                    )
+                val bgVariant = dev.endlesssea.app.ui.components.EsBackgroundLogic
+                    .effective(resolvedUiConfig.choices["background"], bgLegacyDerived)
+                val hasBackground = bgVariant != "plain"
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-                    if (showLiquid && bgImage == null) {
-                        dev.endlesssea.app.ui.components.LiquidBackground(Modifier.fillMaxSize())
+                    if (hasBackground) {
+                        dev.endlesssea.app.ui.components.EsBackground(
+                            variant = bgVariant,
+                            imageUri = bgImageChosen,
+                            bannerUri = currentBanner,
+                            dimPercent = bgDim,
+                            blurDp = bgBlur,
+                            params = resolvedUiConfig.params["background"].orEmpty(),
+                            motionEnabled = animationsOn &&
+                                resolvedUiConfig.choices["motion"] != "disabled",
+                            accentArgb = effectiveAccentArgb,
+                            fallbackVariant = dev.endlesssea.app.ui.components
+                                .EsBackgroundLogic.lostAssetFallback(showLiquid),
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                     // §theme : texture « film grain » par-dessus tout
                     if (grain) {
                         dev.endlesssea.app.ui.components.GrainOverlay()
                     }
-                    val bgBlur by prefs.bgBlur.collectAsState()
-                    bgImage?.let { uri ->
-                        coil.compose.AsyncImage(
-                            model = uri,
-                            contentDescription = null,
-                            // §fond-flou : flou réglable sur l'image d'arrière-plan
-                            modifier = Modifier.fillMaxSize()
-                                .then(
-                                    if (bgBlur > 0) {
-                                        dev.endlesssea.app.ui.components.blurModifier(bgBlur.dp)
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        )
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.fillMaxSize()
-                                .background(Color.Black.copy(alpha = (bgDim / 100f * 0.92f))),
-                        )
-                    }
+                // (le Box de fond englobe le Scaffold, comme en 2.0.29)
                 androidx.compose.runtime.SideEffect {
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -495,12 +609,17 @@ class MainActivity : ComponentActivity() {
                         window.isNavigationBarContrastEnforced = false
                     }
                     val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = !darkBg && bgImage == null
-                    controller.isAppearanceLightNavigationBars = !darkBg && bgImage == null
+                    controller.isAppearanceLightStatusBars = !darkBg && bgImage == null && bgVariant != "amoled"
+                    controller.isAppearanceLightNavigationBars = !darkBg && bgImage == null && bgVariant != "amoled"
                 }
-                val blockCapture by prefs.blockCapture.collectAsState()
+                val blockCapture by prefs.blockCapture.collectAsStateWithLifecycle()
+                val activeProfileId by prefs.activeProfileId.collectAsStateWithLifecycle()
+                // Tranche 15 F : masquage récents du profil = même
+                // FLAG_SECURE que le blocage des captures.
+                val hideInRecents = dev.endlesssea.app.max13g.PrivacyGate
+                    .hideInRecents(context, activeProfileId)
                 androidx.compose.runtime.SideEffect {
-                    if (blockCapture) {
+                    if (blockCapture || hideInRecents) {
                         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                     } else {
                         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -509,7 +628,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                    containerColor = if (bgImage != null || showLiquid) Color.Transparent
+                    containerColor = if (hasBackground) Color.Transparent
                     else if (amoled) Color.Black else MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     topBar = {
@@ -520,13 +639,15 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {},
                 ) { padding ->
                     val immersive = dev.endlesssea.app.navigation.NavigationBranches.isImmersiveDestination(route)
+                    // §tranche14-O : retour post-clic unifié à la racine.
+                    val rootFeedback = dev.endlesssea.app.ui.components.rememberEsFeedbackController()
 
-                    val hideBar by prefs.hideFloatingBar.collectAsState()
-                    val labelMode by prefs.navLabelMode.collectAsState()
-                    val barScale by prefs.barScale.collectAsState()
-                    val barLift by prefs.barLift.collectAsState()
-                    val barWide by prefs.barWide.collectAsState()
-                    val floatingBar by prefs.floatingBar.collectAsState()
+                    val hideBar by prefs.hideFloatingBar.collectAsStateWithLifecycle()
+                    val labelMode by prefs.navLabelMode.collectAsStateWithLifecycle()
+                    val barScale by prefs.barScale.collectAsStateWithLifecycle()
+                    val barLift by prefs.barLift.collectAsStateWithLifecycle()
+                    val barWide by prefs.barWide.collectAsStateWithLifecycle()
+                    val floatingBar by prefs.floatingBar.collectAsStateWithLifecycle()
                     // §reglages-plein-ecran : pas de barre dans les reglages.
                     val barless = dev.endlesssea.app.navigation.NavigationBranches
                         .isBarlessDestination(route)
@@ -542,14 +663,33 @@ class MainActivity : ComponentActivity() {
                         Modifier
                             .fillMaxSize()
                             .background(
-                                if (bgImage != null || showLiquid) Color.Transparent
+                                if (hasBackground) Color.Transparent
                                 else if (amoled) Color.Black
                                 else MaterialTheme.colorScheme.background,
                             ),
                     ) {
-                        val useRail = showFloatingBar && maxWidth >= 600.dp
-                        val labelMode by prefs.navLabelMode.collectAsState()
-                        val navBarStyle by prefs.navBarStyle.collectAsState()
+                        val labelMode by prefs.navLabelMode.collectAsStateWithLifecycle()
+                        val navBarStyle by prefs.navBarStyle.collectAsStateWithLifecycle()
+                        // §tranche2 : style effectif (config pour les
+                        // nouvelles variantes, legacy sinon) et placement.
+                        // Le rail n'est plus imposé par la largeur : seulement
+                        // si la variante `rail` est choisie.
+                        val effectiveNavStyle = dev.endlesssea.app.navigation
+                            .effectiveNavBarStyle(resolvedUiConfig.choices["navbar"], navBarStyle)
+                        // ES-160 : sur TV, rail gauche toujours (D-pad) ;
+                        // le réglage utilisateur n'est pas modifié et
+                        // redevient effectif hors TV. Tablette/pliable :
+                        // choix respecté (tranche 2).
+                        val formFactor = dev.endlesssea.app.navigation.LocalEsFormFactor.current
+                        val navPlacement = dev.endlesssea.app.navigation.EsFormFactor
+                            .effectivePlacement(
+                                formFactor,
+                                dev.endlesssea.app.navigation
+                                    .navBarRenderParams(effectiveNavStyle, labelMode, barWide, floatingBar)
+                                    .placement,
+                            )
+                        val useRail = showFloatingBar &&
+                            navPlacement == dev.endlesssea.app.navigation.NavPlacement.RAIL
                         androidx.compose.runtime.CompositionLocalProvider(
                             androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                             dev.endlesssea.app.ui.components.LocalSectionMenu provides dev.endlesssea.app.ui.components.SectionMenuActions(
@@ -575,39 +715,128 @@ class MainActivity : ComponentActivity() {
                                         order = tabOrder,
                                         labelMode = labelMode,
                                         translucent = translucentNav,
+                                        barScale = barScale,
                                     )
                                 }
-                                EsNavGraphContainer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .padding(padding)
-                                        .then(if (!immersive && !immersiveMode) Modifier.statusBarsPadding() else Modifier)
-                                        .then(if (showFloatingBar && !floatingBar && !useRail) Modifier.padding(bottom = 56.dp) else Modifier),
-                                    nav = nav,
-                                    startRoute = startTab,
-                                )
+                                // ES-206 : echelle d'interface 85-115 %
+                                // (surface.ui_scale, defaut 100 = inchange).
+                                val uiScalePercent =
+                                    dev.endlesssea.app.ui.config.UiScale.fromConfig(resolvedUiConfig)
+                                val baseDensity =
+                                    androidx.compose.ui.platform.LocalDensity.current
+                                val scaledDensity = androidx.compose.runtime.remember(
+                                    baseDensity, uiScalePercent,
+                                ) {
+                                    val f = dev.endlesssea.app.ui.config.UiScale
+                                        .factor(uiScalePercent)
+                                    androidx.compose.ui.unit.Density(
+                                        density = baseDensity.density * f,
+                                        fontScale = baseDensity.fontScale * f,
+                                    )
+                                }
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    dev.endlesssea.app.ui.config.LocalUiConfig provides resolvedUiConfig,
+                                    androidx.compose.ui.platform.LocalDensity provides scaledDensity,
+                                ) {
+                                  androidx.compose.runtime.CompositionLocalProvider(
+                                    dev.endlesssea.app.ui.components.LocalEsFeedback provides rootFeedback,
+                                  ) {
+                                    EsNavGraphContainer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .padding(padding)
+                                            .then(
+                                                if (formFactor.isTelevision && !immersive) {
+                                                    Modifier.padding(
+                                                        horizontal = formFactor.tvOverscanDp.dp,
+                                                        vertical = 12.dp,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(if (!immersive && !immersiveMode) Modifier.statusBarsPadding() else Modifier)
+                                            .then(
+                                                if (showFloatingBar && navPlacement == dev.endlesssea.app.navigation.NavPlacement.TOP) {
+                                                    Modifier.padding(top = 64.dp)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(
+                                                if (showFloatingBar && !useRail &&
+                                                    navPlacement == dev.endlesssea.app.navigation.NavPlacement.BOTTOM &&
+                                                    (!floatingBar || effectiveNavStyle == "docked_m3")
+                                                ) {
+                                                    Modifier.padding(bottom = 56.dp)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                        nav = nav,
+                                        startRoute = startTab,
+                                    )
+                                  }
+                                }
                             }
                         }
-                        if (showFloatingBar && !useRail) {
+                        dev.endlesssea.app.ui.components.EsFeedbackHost(
+                            controller = rootFeedback,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                        if (showFloatingBar &&
+                            navPlacement == dev.endlesssea.app.navigation.NavPlacement.TOP
+                        ) {
+                            dev.endlesssea.app.navigation.EsTopNavigationBar(
+                                nav = nav, currentRoute = route,
+                                tabs = barTabs, order = tabOrder, marginDp = barMargin,
+                                labelMode = labelMode, barScale = barScale,
+                                translucent = translucentNav,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
+                        if (showFloatingBar &&
+                            navPlacement == dev.endlesssea.app.navigation.NavPlacement.DRAWER
+                        ) {
+                            dev.endlesssea.app.navigation.EsDrawerNavigation(
+                                nav = nav, currentRoute = route,
+                                tabs = barTabs, order = tabOrder,
+                                labelMode = labelMode, barLift = barLift,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        if (showFloatingBar && !useRail &&
+                            navPlacement == dev.endlesssea.app.navigation.NavPlacement.BOTTOM
+                        ) {
                             EsBottomBar(
                                 nav, currentRoute = route,
                                 tabs = barTabs,
                                 order = tabOrder, marginDp = barMargin,
                                 translucent = translucentNav && floatingBar,
-                                style = navBarStyle,
+                                style = effectiveNavStyle,
                                 labelMode = labelMode,
                                 barScale = barScale,
                                 barLift = barLift,
                                 barWide = barWide || !floatingBar,
                                 floating = floatingBar,
                                 plate = underBar,
-                                modifier = Modifier.align(Alignment.BottomCenter).then(
-                                    if (immersiveMode) Modifier else Modifier.navigationBarsPadding(),
-                                ),
+                                // ES-162 : barre plafonnée et centrée en
+                                // Expanded, jamais étirée sur tablette.
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                                    .then(
+                                        if (formFactor.isExpandedWidth) {
+                                            Modifier.widthIn(max = 680.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .then(
+                                        if (immersiveMode) Modifier else Modifier.navigationBarsPadding(),
+                                    ),
                             )
                         }
-                        val floatingDebugOverlay by prefs.floatingDebugOverlay.collectAsState()
+                        val floatingDebugOverlay by prefs.floatingDebugOverlay.collectAsStateWithLifecycle()
                         if (floatingDebugOverlay) {
                             dev.endlesssea.app.ui.diagnostics.FloatingDebugOverlay(
                                 onOpenDiagnostics = { nav.navigate("$activeBranch/diagnostics") },
@@ -618,12 +847,44 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
+                } // fin branche principale (premier lancement / verrou)
+                }
+              }
             }
         }
     }
+    // ES-160 : suivre le dernier type d'entrée pour n'afficher l'anneau
+    // de focus qu'en D-pad/clavier (jamais après un toucher).
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            dev.endlesssea.app.ui.focus.EsInputMode.onKeyEvent(event.keyCode)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            dev.endlesssea.app.ui.focus.EsInputMode.onTouchDown()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
-        if (::prefs.isInitialized) applyImmersiveChrome(prefs.immersiveMode.value)
+        if (::prefs.isInitialized) {
+            applyImmersiveChrome(prefs.immersiveMode.value)
+            val privacy = activeProfilePrivacy()
+            if (privacy != null && dev.endlesssea.app.max13g.LockPolicy.requiresUnlock(
+                    delay = privacy.lockDelay,
+                    processRestarted = false,
+                    lastClosedMs = lastClosedMs,
+                    nowMs = System.currentTimeMillis(),
+                    alreadyUnlockedThisProcess = unlockedThisProcess,
+                )
+            ) {
+                lockOpen.value = false
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

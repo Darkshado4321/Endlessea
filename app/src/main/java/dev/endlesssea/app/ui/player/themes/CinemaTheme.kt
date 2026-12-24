@@ -9,9 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,19 +22,21 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,13 +47,15 @@ private val PlayerGlassBorder = Color(0x2BFFFFFF)
 private val PlayerAccentPillBg = Color(0xC8102638)
 private val PlayerAccentBlue = Color(0xFF8CD3FA)
 
-/** Redesigned Essentiel cinema HUD: layered obsidian glass capsules, adaptive accent glow, and live status pills. */
+/** Redesigned Essentiel cinema HUD : layered obsidian glass capsules, adaptive accent glow, and live status pills. */
 object CinemaTheme : PlayerTheme {
     override val id = "cinema"
     override val label = "Essentiel"
     override val accent = PlayerAccentBlue
     @Composable private fun liveAccent() = MaterialTheme.colorScheme.primary
     override val scrim = 0f
+    override val description =
+        "Habillage complet : rangée d'outils, pastilles d'information et surfaces vitrées."
 
     @Composable
     override fun TopControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier) {
@@ -69,6 +71,7 @@ object CinemaTheme : PlayerTheme {
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
+          Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = padH, vertical = padV),
                 verticalAlignment = Alignment.CenterVertically,
@@ -80,7 +83,7 @@ object CinemaTheme : PlayerTheme {
                         shape = RoundedCornerShape(16.dp),
                         color = PlayerGlassBg,
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(48.dp).testTag("player_back_btn"),
+                        modifier = Modifier.size(48.dp).playerFocusRing(accentColor, RoundedCornerShape(16.dp)).testTag("player_back_btn"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -101,7 +104,7 @@ object CinemaTheme : PlayerTheme {
                         Text(
                             dev.endlesssea.app.i18n.t(state.title),
                             color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = HudTextShadow),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -145,6 +148,9 @@ object CinemaTheme : PlayerTheme {
                                     shape = RoundedCornerShape(10.dp),
                                     color = PlayerGlassBg,
                                     border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp)
+                                        .playerFocusRing(accentColor, RoundedCornerShape(10.dp)),
                                 ) {
                                     Row(
                                         Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -175,6 +181,9 @@ object CinemaTheme : PlayerTheme {
                                     shape = RoundedCornerShape(10.dp),
                                     color = PlayerAccentPillBg,
                                     border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp)
+                                        .playerFocusRing(accentColor, RoundedCornerShape(10.dp)),
                                 ) {
                                     Row(
                                         Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -221,7 +230,8 @@ object CinemaTheme : PlayerTheme {
                                 border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .defaultMinSize(minHeight = 40.dp),
+                                    .defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp)
+                                    .playerFocusRing(accentColor, RoundedCornerShape(12.dp)),
                             ) {
                                 Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                                     Text(
@@ -238,11 +248,11 @@ object CinemaTheme : PlayerTheme {
                         if ("chapters" !in hidden && state.chapters.isNotEmpty()) {
                             ToolbarIcon(Icons.Default.Bookmarks, "Chapitres", actions.onOpenChapters)
                         }
-                        if ("stats" !in hidden && state.statsVisible) {
-                            ToolbarIcon(Icons.Default.QueryStats, "Statistiques", actions.onToggleStats, tint = accentColor)
+                        if ("stats" !in hidden) {
+                            ToolbarIcon(Icons.Default.QueryStats, "Statistiques", actions.onToggleStats, tint = if (state.statsVisible) accentColor else Color.White)
                         }
-                        if ("battery_saver" !in hidden && state.batterySaverActive) {
-                            ToolbarIcon(Icons.Default.BatterySaver, "Économie d'énergie", actions.onToggleBatterySaver, tint = Color(0xFF4ADE80))
+                        if ("battery_saver" !in hidden) {
+                            ToolbarIcon(Icons.Default.BatterySaver, "Économie d'énergie", actions.onToggleBatterySaver, tint = if (state.batterySaverActive) Color(0xFF4ADE80) else Color.White)
                         }
                         if ("sync_bar" !in hidden) {
                             val syncOffsetActive = state.audioDelayMs != 0L || state.subtitleDelayMs != 0L || state.syncBarVisible
@@ -267,7 +277,7 @@ object CinemaTheme : PlayerTheme {
                         if ("lock" !in hidden) {
                             ToolbarIcon(Icons.Default.Lock, "Verrouiller les commandes", actions.onToggleLock, tag = "player_lock_btn")
                         }
-                        if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26) {
+                        if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26 && state.pipSupported) {
                             ToolbarIcon(Icons.Default.PictureInPictureAlt, "Image dans l'image (PiP)", actions.onEnterPip, tag = "player_pip_btn")
                         }
                         // « Paramètres du lecteur » a rejoint la barre d'outils du bas,
@@ -275,6 +285,16 @@ object CinemaTheme : PlayerTheme {
                     }
                 }
             }
+            // §es-004 : seekbar/outils en haut si réglés ainsi.
+            if (state.seekbarAtTop || state.toolsAtTop) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = padH, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Sections(state, actions, top = true)
+                }
+            }
+          }
         }
     }
 
@@ -309,6 +329,16 @@ object CinemaTheme : PlayerTheme {
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
+                        .playerFocusRing(accentColor, CircleShape)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = if (hasChapters) "Chapitre précédent (appui long : épisode précédent)"
+                            else "Épisode précédent"
+                            if (!prevEnabled) {
+                                disabled()
+                                stateDescription = "Aucun épisode précédent"
+                            }
+                        }
                         .testTag("player_prev_ep_btn")
                         .combinedClickable(
                             enabled = prevEnabled,
@@ -322,8 +352,7 @@ object CinemaTheme : PlayerTheme {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.SkipPrevious,
-                            contentDescription = if (hasChapters) "Chapitre précédent (appui long : épisode précédent)"
-                            else "Épisode précédent",
+contentDescription = null,
                             tint = if (prevEnabled) Color.White else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(26.dp),
                         )
@@ -363,15 +392,26 @@ object CinemaTheme : PlayerTheme {
                         shape = CircleShape,
                         shadowElevation = 12.dp,
                         border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.38f)),
-                        modifier = Modifier.size(centerSize).testTag("player_play_pause_btn"),
+                        modifier = Modifier.size(centerSize).playerFocusRing(accentColor, CircleShape).testTag("player_play_pause_btn"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (state.playing) "Mettre en pause" else "Lire",
-                                tint = dev.endlesssea.app.ui.theme.contrastForeground(accentColor),
-                                modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
-                            )
+                            if (state.buffering) {
+                                CircularProgressIndicator(
+                                    color = dev.endlesssea.app.ui.theme
+                                        .contrastForeground(accentColor),
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(
+                                        if (state.hudCompactMode) 28.dp else 34.dp,
+                                    ),
+                                )
+                            } else {
+                                Icon(
+                                    if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (state.playing) "Mettre en pause" else "Lire",
+                                    tint = dev.endlesssea.app.ui.theme.contrastForeground(accentColor),
+                                    modifier = Modifier.size(if (state.hudCompactMode) 32.dp else 38.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -399,6 +439,16 @@ object CinemaTheme : PlayerTheme {
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
+                        .playerFocusRing(accentColor, CircleShape)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = if (hasChapters) "Chapitre suivant (appui long : épisode suivant)"
+                            else "Épisode suivant"
+                            if (!nextEnabled) {
+                                disabled()
+                                stateDescription = "Aucun épisode suivant"
+                            }
+                        }
                         .testTag("player_next_ep_btn")
                         .combinedClickable(
                             enabled = nextEnabled,
@@ -412,8 +462,7 @@ object CinemaTheme : PlayerTheme {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.SkipNext,
-                            contentDescription = if (hasChapters) "Chapitre suivant (appui long : épisode suivant)"
-                            else "Épisode suivant",
+contentDescription = null,
                             tint = if (nextEnabled) Color.White else Color.White.copy(alpha = 0.3f),
                             modifier = Modifier.size(26.dp),
                         )
@@ -445,13 +494,17 @@ object CinemaTheme : PlayerTheme {
 
     @Composable
     internal fun Sections(state: PlayerControlsState, actions: PlayerControlsActions, top: Boolean) {
-        if (!ReferencePlayerPlacement.showBottomSections(top)) return
+        // §es-004 : chaque section vit en haut ou en bas selon le réglage,
+        // jamais aux deux endroits. Les pastilles de saut restent en bas.
+        val showSeekbar = state.seekbarAtTop == top
+        val showDock = state.toolsAtTop == top
+        if (top && !showSeekbar && !showDock) return
         val hidden = state.hiddenButtons
         val accentColor = liveAccent()
 
         val segmentSkips = state.customSkips.filter { it.enabled }
-        val hasMega = "megaskip" !in hidden
-        if (state.activeSkip != null || segmentSkips.isNotEmpty() || hasMega) {
+        val hasMega = megaSkipVisible(hidden, state.megaSkipSeconds)
+        if (!top && (state.activeSkip != null || segmentSkips.isNotEmpty() || hasMega)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -466,7 +519,7 @@ object CinemaTheme : PlayerTheme {
                         MegaSkipChip(state, actions, accentColor)
                     }
                     state.activeSkip?.let { skip ->
-                        SkipPill("Passer ${skip.type.label}", actions.onSkipSegment, accentColor)
+                        SkipPill(skipPillLabel(skip.type.label, state.skipCountdown), actions.onSkipSegment, accentColor)
                     }
                     segmentSkips.forEach { skip ->
                         SkipPill(dev.endlesssea.app.i18n.t(skip.label), { actions.onCustomSkip(skip) }, accentColor)
@@ -488,15 +541,22 @@ object CinemaTheme : PlayerTheme {
         // d'outils. Rien n'est perdu au passage — le mode inline garde le
         // basculement duree / temps restant au toucher ainsi que l'heure de
         // fin estimee.
-        PlayerSeekBar(
-            state = state,
-            actions = actions,
-            accent = accentColor,
-            inlineTimes = true,
-        )
+        if (showSeekbar) {
+            PlayerSeekBar(
+                state = state,
+                actions = actions,
+                accent = accentColor,
+                inlineTimes = true,
+            )
+        }
 
+        if (showDock) {
         // Bottom frosted glass tool dock
-        val orderedTools = LocalPlayerToolOrder.current
+        // Tranche 14-J : dock compact par défaut (immédiat + ⋯), hub unique.
+        val orderedTools = PlayerDockLogic.visibleDockTools(
+            LocalPlayerToolOrder.current, hidden, state.dockCompact,
+            PlayerDockLogic.activeToolIds(state),
+        )
 
         Row(
             Modifier.fillMaxWidth(),
@@ -544,6 +604,7 @@ object CinemaTheme : PlayerTheme {
                                     "Qualité vidéo",
                                     actions.onOpenQuality,
                                     enabled = state.hasLinks,
+                                    disabledDescription = "Aucun lien qualité disponible",
                                     tag = "player_quality_btn",
                                 )
                             }
@@ -677,20 +738,24 @@ object CinemaTheme : PlayerTheme {
                             "customize" -> if ("customize" !in hidden) {
                                 ToolbarIcon(Icons.Default.DashboardCustomize, "Personnaliser le HUD", actions.onOpenButtonCustomizer)
                             }
+                            // §es-090 : tout nouvel outil du registre est rendu
+                            // génériquement, sans toucher à ce thème.
+                            else -> if (id !in hidden) {
+                                toolBinding(id, state, actions)?.let { binding ->
+                                    GenericToolButton(id, binding, accentColor, ToolButtonStyle.BARE)
+                                }
+                            }
                         }
                     }
+                }
                 }
                 }
             }
         }
     }
 
-    private fun formatSpeedCompact(speed: Float): String {
-        val rounded = "%.2f".format(java.util.Locale.US, speed)
-            .trimEnd('0')
-            .trimEnd('.')
-        return "${rounded}×"
-    }
+    private fun formatSpeedCompact(speed: Float): String =
+        "${formatPlayerSpeed(speed)}×"
 
     @Composable
     private fun CenterJumpCircle(
@@ -712,13 +777,20 @@ object CinemaTheme : PlayerTheme {
             shape = CircleShape,
             color = PlayerGlassBg,
             border = BorderStroke(1.dp, PlayerGlassBorder),
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .playerFocusRing(liveAccent(), CircleShape)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription =
+                        if (forward) "Avancer de $seconds secondes" else "Reculer de $seconds secondes"
+                },
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (exactVector != null) {
                     Icon(
                         imageVector = exactVector,
-                        contentDescription = if (forward) "Avancer de $seconds s" else "Reculer de $seconds s",
+                        contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
@@ -729,7 +801,7 @@ object CinemaTheme : PlayerTheme {
                     ) {
                         Icon(
                             imageVector = if (forward) Icons.Default.FastForward else Icons.Default.FastRewind,
-                            contentDescription = if (forward) "Avancer de $seconds s" else "Reculer de $seconds s",
+                            contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(17.dp),
                         )
@@ -762,6 +834,13 @@ object CinemaTheme : PlayerTheme {
             color = if (active) accentColor.copy(alpha = 0.22f) else Color.Transparent,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .playerFocusRing(accentColor, RoundedCornerShape(16.dp))
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = description +
+                        (label?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: "")
+                    if (active) stateDescription = "Activé"
+                }
                 .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Row(
@@ -771,7 +850,7 @@ object CinemaTheme : PlayerTheme {
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = description,
+                    contentDescription = null,
                     tint = if (active) accentColor else Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -796,7 +875,7 @@ object CinemaTheme : PlayerTheme {
             color = accentColor.copy(alpha = 0.24f),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
-            modifier = Modifier.defaultMinSize(minHeight = 46.dp),
+            modifier = Modifier.defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp).playerFocusRing(accentColor, RoundedCornerShape(20.dp)),
         ) {
             Text(
                 label,
@@ -819,7 +898,13 @@ object CinemaTheme : PlayerTheme {
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
             modifier = Modifier
                 .clip(RoundedCornerShape(20.dp))
-                .defaultMinSize(minHeight = 46.dp)
+                .defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp)
+                .playerFocusRing(accentColor, RoundedCornerShape(20.dp))
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription =
+                        "Avancer de ${state.megaSkipSeconds} secondes (appui long : choisir le saut)"
+                }
                 .combinedClickable(onClick = actions.onMegaJump, onLongClick = actions.onMegaHold)
                 .testTag("player_megaskip_pill"),
         ) {
@@ -835,22 +920,13 @@ object CinemaTheme : PlayerTheme {
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    if (state.megaSkipSeconds > 0) "+${state.megaSkipSeconds}s" else "0s",
+                    "+${state.megaSkipSeconds}s",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
-    }
-
-    @Composable
-    private fun Modifier.playerFocusRing(accentColor: Color, shape: Shape): Modifier {
-        var focused by remember { mutableStateOf(false) }
-        return this
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .then(if (focused) Modifier.border(2.dp, accentColor, shape) else Modifier)
     }
 
     @Composable
@@ -888,6 +964,7 @@ object CinemaTheme : PlayerTheme {
         enabled: Boolean = true,
         tint: Color = Color.White,
         tag: String = "",
+        disabledDescription: String? = null,
     ) {
         val accent = liveAccent()
         Surface(
@@ -899,13 +976,21 @@ object CinemaTheme : PlayerTheme {
                 .size(48.dp)
                 .minimumInteractiveComponentSize()
                 .playerFocusRing(accent, CircleShape)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = description
+                    if (!enabled) {
+                        disabled()
+                        disabledDescription?.let { stateDescription = it }
+                    }
+                }
                 .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     icon,
-                    description,
-                    tint = if (enabled) tint else tint.copy(alpha = 0.3f),
+                    contentDescription = null,
+                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
                     modifier = Modifier.size(21.dp),
                 )
             }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13f_position_row">Rangée %1$d sur %2$d, élément %3$d sur %4$d</string>
+    <string name="max13f_material_reduced">Effets visuels réduits automatiquement pour cet appareil</string>
+    <string name="max13f_material_minimal">Effets visuels minimaux pour cet appareil</string>
+    <string name="max13f_long_press_menu">Maintenir OK pour ouvrir le menu</string>
+    <string name="max13f_edge_reached">Fin de la liste</string>
+</resources>

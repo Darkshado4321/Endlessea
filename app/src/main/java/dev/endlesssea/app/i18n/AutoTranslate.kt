@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -155,7 +155,7 @@ fun rememberAutoTranslated(
     enabled: Boolean,
 ): TranslatedText {
     val source = text.orEmpty()
-    val language by AppText.languageFlow.collectAsState()
+    val language by AppText.languageFlow.collectAsStateWithLifecycle()
     var result by remember(source, language) { mutableStateOf<String?>(null) }
     var loading by remember(source, language) { mutableStateOf(false) }
 

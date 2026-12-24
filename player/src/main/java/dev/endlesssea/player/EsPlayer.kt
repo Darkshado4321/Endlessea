@@ -17,6 +17,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
+import dev.endlesssea.extensions.api.model.derive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -59,26 +60,82 @@ class EsPlayer(
     )
     val resolvedBackend: StateFlow<ResolvedRenderBackend> = _resolvedBackend
 
+    /**
+     * Tranche 14-N : mode décodeur simple (Auto/Matériel/Logiciel),
+     * mémoire des décodeurs en échec, ordre structuré. Le mode simple
+     * prime quand il est posé explicitement ; sinon le réglage
+     * historique est traduit, sans changer sa valeur stockée.
+     */
+    @Volatile
+    private var decoderModeOverride: DecoderMode? = null
+
+    @Volatile
+    private var decoderFailures: DecoderFailureMemory = DecoderFailureMemory()
+
+    /** Dernier décodeur vidéo réellement initialisé (pour le repli). */
+    @Volatile
+    private var lastVideoDecoderName: String = ""
+
+    @Volatile
+    private var lastVideoMimeType: String = ""
+
+    val decoderMode: DecoderMode
+        get() = decoderModeOverride ?: DecoderMode.fromLegacy(
+            renderConfig.tryHwDec,
+            _resolvedBackend.value.effectiveDecoder,
+        )
+
     private val dynamicCodecSelector = androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mimeType, requiresSecure, requiresTunneling ->
         val all = androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(
             mimeType, requiresSecure, requiresTunneling,
         )
         if (!mimeType.startsWith("video/")) return@MediaCodecSelector all
-        val backend = _resolvedBackend.value
         val filteredDv = if (
             renderConfig.doviProfile7 == DoviProfile7Mode.HDR10 &&
             mimeType.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true)
         ) {
             emptyList()
         } else all
-        when {
-            !renderConfig.tryHwDec || backend.effectiveDecoder == RequestedDecoder.SW ->
-                filteredDv.filter { it.softwareOnly }.ifEmpty { filteredDv }
-            backend.effectiveDecoder == RequestedDecoder.HW ||
-                backend.effectiveDecoder == RequestedDecoder.HW_PLUS ->
-                filteredDv.sortedByDescending { it.hardwareAccelerated }
-            else -> filteredDv
+        if (filteredDv.size <= 1) return@MediaCodecSelector filteredDv
+        val byName = filteredDv.associateBy { it.name }
+        val ordered = orderDecoderCandidates(
+            candidates = filteredDv.map {
+                DecoderCandidate(it.name, it.hardwareAccelerated, it.softwareOnly)
+            },
+            mode = decoderMode,
+            mimeType = mimeType,
+            failures = decoderFailures,
+        )
+        // Repli structuré : aucun candidat n'est supprimé, les échecs
+        // connus et le mauvais type passent simplement en dernier.
+        ordered.mapNotNull { byName[it.name] }.ifEmpty { filteredDv }
+    }
+
+    /** §fiabilite-A : retries de chargement bornes avec backoff. Sans politique
+     *  explicite, Media3 reessayait aussi les 403/404 (retardant le repli
+     *  serveur) et sans plafond clair cote application. */
+    private val loadErrorPolicy = object :
+        androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val delay = loadRetryDelayMs(
+                errorCount = loadErrorInfo.errorCount,
+                httpStatus = httpStatusOf(loadErrorInfo.exception),
+                isParserError = loadErrorInfo.exception is androidx.media3.common.ParserException,
+            )
+            return delay ?: C.TIME_UNSET
         }
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = MAX_LOAD_RETRIES
+    }
+
+    private fun httpStatusOf(error: Throwable?): Int? {
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                return cause.responseCode
+            }
+            cause = cause.cause
+        }
+        return null
     }
 
     private val bandwidthMeter = DefaultBandwidthMeter.Builder(appContext).build()
@@ -104,8 +161,17 @@ class EsPlayer(
             .setEnableDecoderFallback(true),
     )
         .setBandwidthMeter(bandwidthMeter)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(appContext).setDataSourceFactory(dataSourceFactory))
-        // Adaptive buffers: conservative on ≤ 2 GB RAM devices, deeper on modern phones for 4K/HLS.
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(appContext)
+                .setDataSourceFactory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+        )
+        // Casque debranche : pause au lieu de basculer sur le haut-parleur.
+        .setHandleAudioBecomingNoisy(true)
+        // Lecture ecran eteint / PiP : le Wi-Fi ne doit pas s'endormir
+        // (permission WAKE_LOCK deja declaree dans le manifeste).
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        // Adaptive buffers : conservative on ≤ 2 GB RAM devices, deeper on modern phones for 4K/HLS.
         .setLoadControl(
             run {
                 val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -117,6 +183,9 @@ class EsPlayer(
                         1_500,
                         if (isLowRam) 3_000 else 2_500,
                     )
+                    // Back-buffer : revenir de quelques secondes ne doit pas
+                    // re-telecharger ni re-tamponner (seek arriere frequent).
+                    .setBackBuffer(if (isLowRam) 10_000 else 15_000, true)
                     .build()
             }
         )
@@ -156,7 +225,7 @@ class EsPlayer(
             if (sources.isEmpty()) null
             else dev.endlesssea.player.shaders.ShaderChainEffect(sources)
         // Rebatir la liste d'effets suffit ; inutile de repasser par
-        // `prepare()`, Media3 reconstruit son processeur d'images seul.
+        // `prepare`, Media3 reconstruit son processeur d'images seul.
         if (videoEffectsEnabled) {
             runCatching { player.setVideoEffects(buildVideoEffects()) }
         }
@@ -165,7 +234,7 @@ class EsPlayer(
     /**
      * Liste d'effets, dans l'ordre d'application.
      *
-     * La chaine de shaders passe AVANT `liveVideoEffect` : agrandissement
+     * La chaine de shaders passe AVANT `liveVideoEffect`: agrandissement
      * et restauration travaillent sur l'image d'origine, alors que la
      * correction colorimetrique s'applique au resultat final. L'ordre
      * inverse ferait agrandir des pixels deja corriges, et rendrait la
@@ -216,6 +285,8 @@ class EsPlayer(
     val playbackSpeed: StateFlow<Float> = _playbackSpeed
 
     private val _adaptiveBitrateEnabled = MutableStateFlow(true)
+    /** §max13c : plafond débit économie de données (0 = aucun). */
+    private var dataSaverCapBps: Int = 0
     val adaptiveBitrateEnabled: StateFlow<Boolean> = _adaptiveBitrateEnabled
 
     private val _batterySaverActive = MutableStateFlow(false)
@@ -252,12 +323,149 @@ class EsPlayer(
     val flipVertical: StateFlow<Boolean> = _flipVertical
 
     /** §sous-titres-doubles (Media3) : seconde piste (signes / dialogue) superposée. */
-    private data class DualSubCue(val startMs: Long, val endMs: Long, val text: String)
-    private var secondaryCues: List<DualSubCue> = emptyList()
+    private var secondaryCues: List<SubtitleCue> = emptyList()
     private val _secondarySubtitleTrack = MutableStateFlow<SubtitleTrack?>(null)
     val secondarySubtitleTrack: StateFlow<SubtitleTrack?> = _secondarySubtitleTrack
     private val _secondarySubtitleText = MutableStateFlow<String?>(null)
     val secondarySubtitleText: StateFlow<String?> = _secondarySubtitleText
+
+    /**
+     * Échec de chargement du second sous-titre, affiché dans le panneau.
+     * Avant : piste « sélectionnée » mais aucune réplique, sans explication
+     * (rapport 11-L §6.3).
+     */
+    private val _secondarySubtitleError = MutableStateFlow<String?>(null)
+    val secondarySubtitleError: StateFlow<String?> = _secondarySubtitleError
+
+    /**
+     * §es-104 tranche 3 : délai **indépendant** du second sous-titre.
+     * Avant, il héritait du délai principal : corriger l'un décalait
+     * l'autre. Borné comme le principal (±30 s).
+     */
+    private val _secondarySubtitleDelayMs = MutableStateFlow(0L)
+    val secondarySubtitleDelayMs: StateFlow<Long> = _secondarySubtitleDelayMs
+
+    fun setSecondarySubtitleDelayMs(ms: Long) {
+        _secondarySubtitleDelayMs.value = ms.coerceIn(-30_000L, 30_000L)
+    }
+
+    /**
+     * Tranche 14-N : vitesse propre + encodage des sous-titres externes,
+     * skip-silence opt-in. Portée dite : pistes externes/secondaires
+     * relues par l'application, pas les pistes embarquées Media3.
+     */
+    private val _subtitleSpeed = MutableStateFlow(1f)
+    val subtitleSpeed: StateFlow<Float> = _subtitleSpeed
+
+    @Volatile
+    private var subtitleEncoding: SubtitleEncodingChoice = SubtitleEncodingChoice.AUTO
+    val subtitleEncodingChoice: SubtitleEncodingChoice get() = subtitleEncoding
+
+    @Volatile
+    private var skipSilenceConfig: SkipSilenceConfig = SkipSilenceConfig()
+    private var skipSilenceArmedNow: Boolean = false
+
+    /** Répliques de la piste externe principale, pour les trous. */
+    @Volatile
+    private var primaryCues: List<SubtitleCue> = emptyList()
+
+    fun setSubtitleSpeed(speed: Float) {
+        val safe = sanitizeSubtitleSpeed(speed)
+        if (safe == _subtitleSpeed.value) return
+        _subtitleSpeed.value = safe
+        _stats.value = _stats.value.copy(subtitleSpeed = safe)
+        // Réécrire la piste externe à la nouvelle vitesse, position gardée.
+        val sub = externalSubs.lastOrNull()
+        if (sub != null) {
+            val rebuilt = materializeExternalSubtitle(sub.original, sub.offsetMs, safe)
+                ?: sub.current
+            sub.current = rebuilt
+            reattachSubtitles()
+        }
+    }
+
+    fun setSubtitleEncoding(choice: SubtitleEncodingChoice) {
+        if (choice == subtitleEncoding) return
+        subtitleEncoding = choice
+        val sub = externalSubs.lastOrNull()
+        if (sub != null) {
+            val rebuilt = SubtitleShift.shiftToCache(
+                appContext, sub.original, sub.offsetMs,
+                _subtitleSpeed.value, subtitleEncoding,
+            ) ?: sub.current
+            sub.current = rebuilt
+            reattachSubtitles()
+            loadPrimaryCues(sub.original)
+        }
+        // Second sous-titre : relire avec le nouvel encodage.
+        _secondarySubtitleTrack.value?.let { selectSecondarySubtitle(it) }
+    }
+
+    fun setSkipSilenceConfig(config: SkipSilenceConfig) {
+        skipSilenceConfig = config.sanitized
+        if (!skipSilenceConfig.enabled) applySkipSilenceArmed(false)
+    }
+
+    val skipSilenceState: SkipSilenceConfig get() = skipSilenceConfig
+
+    private fun applySkipSilenceArmed(armed: Boolean) {
+        if (armed == skipSilenceArmedNow) return
+        skipSilenceArmedNow = armed
+        // Processeur de silence Media3 : seuil interne fixe, dit dans
+        // les réglages ; ici on ne fait qu'armer/désarmer.
+        runCatching { player.setSkipSilenceEnabled(armed) }
+        _stats.value = _stats.value.copy(skipSilenceArmed = armed)
+    }
+
+    /** Charge les répliques d'une piste externe locale (trous silence). */
+    private fun loadPrimaryCues(uri: String) {
+        scope.launch(Dispatchers.IO) {
+            val text = SubtitleShift.readText(appContext, uri, subtitleEncoding)
+            val srt = when {
+                text == null -> null
+                text.contains("[Script Info]", ignoreCase = true) ||
+                    text.contains("Dialogue:", ignoreCase = true) ->
+                    dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: text
+                else -> LegacySubtitleFormats.convert(uri, text)?.srt ?: text
+            }
+            primaryCues = srt?.let { SubtitleCueParser.parse(it) }.orEmpty()
+        }
+    }
+
+    /**
+     * Pose le mode décodeur simple et recrée le pipeline à position
+     * égale si un flux joue. [failures] = mémoire persistée par l'écran.
+     */
+    fun setDecoderMode(mode: DecoderMode?, failures: DecoderFailureMemory? = null) {
+        if (failures != null) decoderFailures = failures
+        val changed = mode != decoderModeOverride
+        decoderModeOverride = mode
+        _stats.value = _stats.value.copy(decoderModeId = decoderMode.id)
+        if (!changed) return
+        if (sourceLinks.isNotEmpty() && currentIndex in sourceLinks.indices &&
+            player.mediaItemCount > 0
+        ) {
+            val wasPlaying = player.playWhenReady
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            activateLink(currentIndex, pos, preserveExternalSubtitles = true)
+            if (wasPlaying) player.play()
+        }
+    }
+
+    fun decoderFailureMemory(): DecoderFailureMemory = decoderFailures
+
+    fun clearDecoderFailures() {
+        decoderFailures = decoderFailures.cleared()
+    }
+
+    /** URL du lien courant, pour l'empreinte locale (jamais journalisée). */
+    fun currentLinkUrl(): String? = sourceLinks.getOrNull(currentIndex)?.url
+
+    fun reportDisplayModeLabel(label: String) {
+        if (_stats.value.displayModeLabel != label) {
+            _stats.value = _stats.value.copy(displayModeLabel = label)
+        }
+    }
 
     override val isPlaying: StateFlow<Boolean> = _isPlaying
     override val positionMs: StateFlow<Long> = _positionMs
@@ -275,8 +483,91 @@ class EsPlayer(
     private val _activeSubtitle = MutableStateFlow<SubtitleTrack?>(null)
     val activeSubtitle: StateFlow<SubtitleTrack?> = _activeSubtitle
 
+    @Volatile private var released = false
+    private var pollJob: kotlinx.coroutines.Job? = null
+    private var retryJob: kotlinx.coroutines.Job? = null
+    private var stallJob: kotlinx.coroutines.Job? = null
+    /** Essais de re-preparation du flux courant (borne, cf. playerRetryDelayMs). */
+    private var retryAttempt = 0
+    private var lastRetryPositionMs = -1L
+    private var stallEmittedGeneration = -1L
+    private var behindLiveRetries = 0
+    private var currentHeaders: Map<String, String> = emptyMap()
+    private var batterySaverMaxHeightPx = 720
+    private var secondaryGeneration = 0L
     private var currentIndex = 0
     private var sourceLinks: List<VideoLink> = emptyList()
+
+    // §chantier-L/H : focus audio (politique pure AudioFocusPolicy).
+    private var audioFocusState = AudioFocusPolicy.State(isPlaying = false, userPaused = true)
+    private var audioFocusRequest: android.media.AudioFocusRequest? = null
+    private var noisyReceiver: android.content.BroadcastReceiver? = null
+    private val audioFocusListener = android.media.AudioManager.OnAudioFocusChangeListener { change ->
+        val event = when (change) {
+            android.media.AudioManager.AUDIOFOCUS_GAIN -> AudioFocusPolicy.Event.FOCUS_GAIN
+            android.media.AudioManager.AUDIOFOCUS_LOSS -> AudioFocusPolicy.Event.FOCUS_LOSS
+            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                AudioFocusPolicy.Event.FOCUS_LOSS_TRANSIENT
+            android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+                AudioFocusPolicy.Event.FOCUS_LOSS_TRANSIENT_CAN_DUCK
+            else -> return@OnAudioFocusChangeListener
+        }
+        applyAudioFocusDecision(event)
+    }
+
+    private fun applyAudioFocusDecision(event: AudioFocusPolicy.Event) {
+        if (released) return
+        val decision = AudioFocusPolicy.onEvent(audioFocusState, event)
+        audioFocusState = decision.nextState
+        player.volume = decision.volumeFactor
+        if (decision.pause) player.pause()
+        if (decision.resume) player.play()
+    }
+
+    private fun requestAudioFocusAndNoisy() {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE)
+            as? android.media.AudioManager ?: return
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+            .build()
+        val request = android.media.AudioFocusRequest.Builder(
+            android.media.AudioManager.AUDIOFOCUS_GAIN,
+        ).setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener(audioFocusListener)
+            .build()
+        audioFocusRequest = request
+        am.requestAudioFocus(request)
+        if (noisyReceiver == null) {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context?, intent: android.content.Intent?) {
+                    // Casque débranché : pause, jamais de son sur haut-parleur.
+                    applyAudioFocusDecision(AudioFocusPolicy.Event.BECOMING_NOISY)
+                }
+            }
+            noisyReceiver = receiver
+            runCatching {
+                appContext.registerReceiver(
+                    receiver,
+                    android.content.IntentFilter(
+                        android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun abandonAudioFocusAndNoisy() {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE)
+            as? android.media.AudioManager
+        audioFocusRequest?.let { req -> runCatching { am?.abandonAudioFocusRequest(req) } }
+        audioFocusRequest = null
+        noisyReceiver?.let { receiver ->
+            runCatching { appContext.unregisterReceiver(receiver) }
+        }
+        noisyReceiver = null
+        player.volume = 1f
+    }
     private var playbackGeneration = 0L
     private val _playbackEnded = MutableSharedFlow<Long>(extraBufferCapacity = 1)
 
@@ -287,7 +578,7 @@ class EsPlayer(
 
     // --- Filet de securite des effets GPU -----------------------------------
     // La chaine d'effets (filtres, Anime4K, upscale) passe par OpenGL. Selon le
-    // decodeur et le pilote de l'appareil, elle peut echouer *silencieusement* :
+    // decodeur et le pilote de l'appareil, elle peut echouer *silencieusement*:
     // la lecture avance, le son sort, mais aucune image n'arrive -> ecran noir
     // ou image figee. L'utilisateur n'avait d'autre recours que de remettre
     // chaque reglage a sa valeur d'origine. On detecte le cas et on retire les
@@ -318,7 +609,7 @@ class EsPlayer(
      * d'activation est ignoree.
      *
      * Sans lui, le moindre changement de reglage rappelait
-     * `configureVideoEffects(true, ...)`, qui remettait `effectsFallbackDone`
+     * `configureVideoEffects(true,...)`, qui remettait `effectsFallbackDone`
      * a false et rearmait la chaine GL defaillante : l'image repassait au noir
      * et il fallait remettre le reglage d'origine pour retrouver la lecture.
      */
@@ -370,11 +661,13 @@ class EsPlayer(
         runCatching { player.setVideoEffects(emptyList()) }
         _stats.value = _stats.value.copy(gpuEffectsActive = false)
         runCatching {
-            // On memorise l'intention de lecture : `prepare()` seul laissait
+            // On memorise l'intention de lecture : `prepare` seul laissait
             // parfois l'utilisateur devant une image figee.
             val wasPlaying = player.playWhenReady
-            player.prepare()
+            // Seek avant prepare : apres prepare, isCurrentMediaItemSeekable
+            // peut etre encore faux et la position etait perdue (retour a 0).
             if (player.isCurrentMediaItemSeekable) player.seekTo(pos)
+            player.prepare()
             player.playWhenReady = wasPlaying
         }
         dev.endlesssea.core.diag.EsLog.e(
@@ -414,11 +707,26 @@ class EsPlayer(
         player.addListener(object : Player.Listener {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 cancelRelativeSeek()
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) playbackGeneration += 1
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    playbackGeneration += 1
+                    // Le watchdog tampon est lie a la generation : le re-armer
+                    // apres un seek, sinon un tampon bloque post-seek reste muet.
+                    cancelStallWatchdog()
+                    if (player.playbackState == Player.STATE_BUFFERING) armStallWatchdog()
+                }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { publishPlaybackIntent() }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 publishPlaybackIntent()
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        cancelStallWatchdog()
+                        _durationMs.value = player.duration.coerceAtLeast(0L)
+                        _positionMs.value = player.currentPosition.coerceAtLeast(0L)
+                    }
+                    Player.STATE_BUFFERING -> armStallWatchdog()
+                    Player.STATE_IDLE, Player.STATE_ENDED -> cancelStallWatchdog()
+                }
                 if (
                     playbackState == Player.STATE_ENDED &&
                     player.playbackState == Player.STATE_ENDED &&
@@ -441,7 +749,72 @@ class EsPlayer(
                     dropVideoEffects("effets video refuses par l'appareil (${error.errorCodeName})")
                     return
                 }
-                val recoverable = isRecoverableSourceError(error.errorCode)
+                // §fiabilite-A : fenetre live depassee (live/HLS) : se recaler
+                // sur la position par defaut au lieu d'une erreur definitive.
+                if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
+                    behindLiveRetries < 2
+                ) {
+                    behindLiveRetries += 1
+                    runCatching {
+                        val wasPlaying = player.playWhenReady
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.playWhenReady = wasPlaying
+                    }
+                    return
+                }
+                // Tranche 14-N : repli décodeur structuré. Un échec de
+                // décodage marque le décodeur vivant comme en échec pour
+                // ce MIME ; la re-préparation ci-dessous choisira alors
+                // le candidat suivant au lieu de réessayer le même.
+                if (error.errorCode ==
+                    androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                    error.errorCode ==
+                    androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                ) {
+                    if (lastVideoDecoderName.isNotBlank() && lastVideoMimeType.isNotBlank()) {
+                        decoderFailures = decoderFailures.markFailed(
+                            lastVideoMimeType, lastVideoDecoderName,
+                        )
+                    }
+                }
+                // Re-preparation bornee du meme flux (transitoire reseau,
+                // decodeur) avant de remonter l'erreur au repli serveur.
+                val posAtError = player.currentPosition.coerceAtLeast(0L)
+                if (lastRetryPositionMs >= 0L && posAtError > lastRetryPositionMs + 60_000L) {
+                    retryAttempt = 0
+                }
+                val retryDelay = if (released) null else playerRetryDelayMs(
+                    attempt = retryAttempt,
+                    errorCode = error.errorCode,
+                    httpStatus = httpStatusOf(error),
+                )
+                if (retryDelay != null) {
+                    retryAttempt += 1
+                    lastRetryPositionMs = posAtError
+                    val generation = playbackGeneration
+                    val wasPlaying = player.playWhenReady
+                    dev.endlesssea.core.diag.EsLog.e(
+                        "Player", "EsPlayer", "RETRY_SAME_STREAM",
+                        "${error.errorCodeName} tentative $retryAttempt a ${posAtError}ms",
+                        recoverable = true,
+                    )
+                    retryJob?.cancel()
+                    retryJob = scope.launch(Dispatchers.Main) {
+                        delay(retryDelay)
+                        if (released || playbackGeneration != generation) return@launch
+                        runCatching {
+                            if (player.isCurrentMediaItemSeekable) player.seekTo(posAtError)
+                            player.prepare()
+                            player.playWhenReady = wasPlaying
+                        }
+                    }
+                    return
+                }
+                val recoverable = isRecoverableSourceError(error.errorCode) ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED
                 dev.endlesssea.core.diag.EsLog.e(
                     "Player", "EsPlayer", error.errorCodeName,
                     (error.message ?: error.cause?.javaClass?.simpleName ?: "")
@@ -478,6 +851,7 @@ class EsPlayer(
                         C.COLOR_SPACE_BT601 -> "BT.601"
                         else -> ""
                     }
+                    lastVideoMimeType = format.sampleMimeType ?: lastVideoMimeType
                     _stats.value = _stats.value.copy(
                         codec = format.codecs ?: format.sampleMimeType ?: "",
                         bitrate = format.bitrate.takeIf { it > 0 } ?: _stats.value.bitrate,
@@ -487,6 +861,22 @@ class EsPlayer(
                         hdrMode = hdrMode,
                         colorSpace = colorSpace,
                         bitDepth = bitDepth,
+                    )
+                }
+                // Tranche 14-N : format audio vivant pour l'étiquette.
+                val audioFormat = tracks.groups
+                    .filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+                    .firstNotNullOfOrNull { group ->
+                        (0 until group.mediaTrackGroup.length)
+                            .firstOrNull { group.isTrackSelected(it) }
+                            ?.let { group.mediaTrackGroup.getFormat(it) }
+                    }
+                if (audioFormat != null) {
+                    _stats.value = _stats.value.copy(
+                        audioCodec = audioFormat.codecs
+                            ?: audioFormat.sampleMimeType ?: "",
+                        audioChannels = audioFormat.channelCount.coerceAtLeast(0),
+                        audioSampleRateHz = audioFormat.sampleRate.coerceAtLeast(0),
                     )
                 }
             }
@@ -523,7 +913,20 @@ class EsPlayer(
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
-                _stats.value = _stats.value.copy(decoderName = decoderName)
+                lastVideoDecoderName = decoderName
+                _stats.value = _stats.value.copy(
+                    decoderName = decoderName,
+                    decoderModeId = decoderMode.id,
+                )
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                _stats.value = _stats.value.copy(audioDecoderName = decoderName)
             }
 
             // Preuve que des images sortent bien du rendu. onRenderedFirstFrame
@@ -538,19 +941,28 @@ class EsPlayer(
                 if (frameCount > 0) framesSeenSinceEffects = true
             }
         })
-        scope.launch(Dispatchers.Main) {
-            while (isActive) {
+        pollJob = scope.launch(Dispatchers.Main) {
+            while (isActive && !released) {
                 val posNow = player.currentPosition.coerceAtLeast(0L)
-                if (player.isPlaying) {
+                // Position/duree publiees aussi en pause : avant, un seek en
+                // pause ou un demarrage en pause laissaient l'UI sur des
+                // valeurs perimees (duree 0, reprise fausse).
+                if (player.mediaItemCount > 0) {
                     _positionMs.value = posNow
                     _durationMs.value = player.duration.coerceAtLeast(0)
+                }
+                if (player.isPlaying) {
                     val (loopA, loopB) = _abLoop.value
                     if (loopA != null && loopB != null && loopB > loopA && posNow >= loopB) {
                         player.seekTo(loopA)
                     }
                 }
                 if (secondaryCues.isNotEmpty()) {
-                    val effectivePos = (posNow - _subtitleDelayMs.value).coerceAtLeast(0L)
+                    val effectivePos = subtitleLookupPositionMs(
+                        posNow,
+                        _secondarySubtitleDelayMs.value,
+                        _subtitleSpeed.value,
+                    )
                     val active = secondaryCues
                         .filter { effectivePos in it.startMs..it.endMs }
                         .joinToString("\n") { it.text }
@@ -559,11 +971,45 @@ class EsPlayer(
                 } else if (_secondarySubtitleText.value != null) {
                     _secondarySubtitleText.value = null
                 }
+                // Tranche 14-N : tampon = avance réelle, pas la position
+                // absolue tamponnée (qui grandissait avec la lecture).
+                val liveWindow = runCatching {
+                    val timeline = player.currentTimeline
+                    if (timeline.isEmpty) null else {
+                        val window = androidx.media3.common.Timeline.Window()
+                        timeline.getWindow(player.currentMediaItemIndex, window)
+                        window
+                    }
+                }.getOrNull()
                 _stats.value = _stats.value.copy(
-                    bufferedMs = player.bufferedPosition,
+                    bufferedMs = (player.bufferedPosition - posNow).coerceAtLeast(0L),
                     playbackState = player.playbackState,
                     bandwidthEstimateBps = bandwidthMeter.bitrateEstimate.coerceAtLeast(0L),
+                    isLive = liveWindow?.isLive == true,
+                    behindLiveMs = if (liveWindow?.isLive == true) {
+                        (liveWindow.durationMs - posNow).coerceAtLeast(0L)
+                    } else {
+                        0L
+                    },
+                    audioOnly = _audioOnly.value,
                 )
+                if (skipSilenceConfig.enabled) {
+                    val cueSource = when {
+                        primaryCues.isNotEmpty() -> primaryCues
+                        else -> secondaryCues
+                    }
+                    val activeLabel = _activeSubtitle.value?.label
+                    val activeLang = _activeSubtitle.value?.lang
+                    applySkipSilenceArmed(
+                        skipSilenceArmed(
+                            config = skipSilenceConfig,
+                            positionMs = posNow,
+                            cues = cueSource.map { CueWindow(it.startMs, it.endMs) },
+                            hearingImpairedTrack = looksHearingImpaired(activeLabel, activeLang),
+                            isPlaying = player.isPlaying,
+                        ),
+                    )
+                }
                 val basePoll = when {
                     _abLoop.value.first != null && _abLoop.value.second != null -> 150L
                     secondaryCues.isNotEmpty() -> 250L
@@ -580,63 +1026,239 @@ class EsPlayer(
         }
     }
 
+    private fun cancelStallWatchdog() {
+        stallJob?.cancel(); stallJob = null
+    }
+
+    /** Tampon sans progres pendant 30 s : erreur visible recuperable plutot
+     *  qu'un spinner/ecran noir infini. Une seule emission par activation. */
+    private fun armStallWatchdog() {
+        if (released || stallJob?.isActive == true) return
+        val generation = playbackGeneration
+        val bufferedAtArm = player.bufferedPosition.coerceAtLeast(0L)
+        stallJob = scope.launch(Dispatchers.Main) {
+            delay(30_000L)
+            if (released || playbackGeneration != generation) return@launch
+            if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) return@launch
+            val advance = player.bufferedPosition.coerceAtLeast(0L) - bufferedAtArm
+            if (!isBufferingStall(30_000L, advance)) {
+                // Le tampon avance, lentement : re-armer une fenetre.
+                stallJob = null
+                armStallWatchdog()
+                return@launch
+            }
+            if (stallEmittedGeneration == generation) return@launch
+            stallEmittedGeneration = generation
+            dev.endlesssea.core.diag.EsLog.e(
+                "Player", "EsPlayer", "BUFFERING_STALL",
+                "aucun progres de tampon en 30 s", recoverable = true,
+            )
+            _playbackFailures.tryEmit(
+                PlaybackFailure(
+                    androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT,
+                    "ERROR_CODE_BUFFERING_STALL",
+                    recoverable = true,
+                ),
+            )
+        }
+    }
+
     override fun prepare(links: List<VideoLink>, startPositionMs: Long, startIndex: Int) {
+        if (released) return
         if (links.isEmpty()) {
+            // Erreur visible via le canal habituel (repli/message) plutot
+            // qu'une exception dont l'appelant devait deviner le sens.
             sourceLinks = emptyList()
             currentIndex = 0
             playbackGeneration += 1
             _availableSubtitles.value = emptyList()
+            _positionMs.value = 0L
+            _durationMs.value = 0L
+            cancelStallWatchdog(); retryJob?.cancel()
+            player.stop()
             player.clearMediaItems()
-            error("Aucun lien vidéo disponible")
+            publishPlaybackIntent()
+            _playbackFailures.tryEmit(
+                PlaybackFailure(
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    "ERROR_CODE_NO_STREAM_LINK",
+                    recoverable = true,
+                ),
+            )
+            return
         }
         sourceLinks = links.toList()
         activateLink(startIndex.coerceIn(0, sourceLinks.lastIndex), startPositionMs)
     }
 
-    /** A stream link is an alternative source, not the next item in a playlist. */
-    fun selectLink(index: Int, positionMs: Long) {
-        if (index !in sourceLinks.indices || index == currentIndex) return
-        activateLink(index, positionMs)
+    /**
+     * Même épisode, nouvelle liste de liens (source/qualité/réessai) :
+     * les sous-titres externes et le second sous-titre choisis pour cet
+     * épisode sont conservés. [prepare] reste le chemin « nouvel
+     * épisode », qui les efface pour ne pas les rattacher au suivant.
+     */
+    fun prepareSameEpisode(links: List<VideoLink>, startPositionMs: Long, startIndex: Int) {
+        if (released) return
+        if (links.isEmpty()) {
+            prepare(links, startPositionMs, startIndex)
+            return
+        }
+        sourceLinks = links.toList()
+        activateLink(
+            startIndex.coerceIn(0, sourceLinks.lastIndex),
+            startPositionMs,
+            preserveExternalSubtitles = true,
+        )
     }
 
-    private fun activateLink(index: Int, positionMs: Long) {
+    /** A stream link is an alternative source, not the next item in a playlist. */
+    fun selectLink(index: Int, positionMs: Long) {
+        if (released || index !in sourceLinks.indices) return
+        // Re-choisir la qualite courante apres une erreur doit reessayer,
+        // pas etre ignore silencieusement.
+        if (index == currentIndex && player.playerError == null &&
+            player.playbackState != Player.STATE_IDLE
+        ) return
+        activateLink(
+            index,
+            maxOf(positionMs, _positionMs.value).coerceAtLeast(0L),
+            preserveExternalSubtitles = true,
+        )
+    }
+
+    private fun activateLink(
+        index: Int,
+        positionMs: Long,
+        preserveExternalSubtitles: Boolean = false,
+    ) {
+        if (released) return
+        // §chantier-L (E→B) : un lien signé expiré connu ne doit pas être
+        // essayé si une alternative non expirée existe.
+        val requested = sourceLinks[index]
+        val nowMs = System.currentTimeMillis()
+        if (requested.expiresAtMs in 1..nowMs) {
+            val alternative = sourceLinks.indexOfFirst {
+                it.url.isNotBlank() && (it.expiresAtMs == 0L || it.expiresAtMs > nowMs)
+            }
+            if (alternative >= 0 && alternative != index) {
+                activateLink(alternative, positionMs, preserveExternalSubtitles)
+                return
+            }
+        }
         val link = sourceLinks[index]
         currentIndex = index
         playbackGeneration += 1
+        retryAttempt = 0
+        behindLiveRetries = 0
+        lastRetryPositionMs = -1L
+        retryJob?.cancel(); cancelStallWatchdog()
+        if (!preserveExternalSubtitles) {
+            // Les pistes externes/secondaires de l'episode precedent ne
+            // doivent pas etre rattachees au nouvel episode. En revanche,
+            // un changement de source/qualite du meme episode les garde :
+            // avant, le sous-titre en ligne choisi disparaissait en
+            // silence des que la source basculait (rapport 11-L §6.3).
+            externalSubs.clear()
+            primaryCues = emptyList()
+            secondaryCues = emptyList()
+            _secondarySubtitleTrack.value = null
+            _secondarySubtitleText.value = null
+            _secondarySubtitleError.value = null
+            activePrimarySubtitle = null
+            _activeSubtitle.value = null
+        }
+        _positionMs.value = positionMs.coerceAtLeast(0L)
+        _durationMs.value = 0L
+        if (link.url.isBlank()) {
+            player.stop(); player.clearMediaItems(); publishPlaybackIntent()
+            _playbackFailures.tryEmit(
+                PlaybackFailure(
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    "ERROR_CODE_BLANK_STREAM_URL",
+                    recoverable = true,
+                ),
+            )
+            return
+        }
         prepareWithHeaders(link.headers)
         val item = MediaItem.Builder()
             .setMediaId("${link.server}:${link.quality.label}")
             .setUri(link.url)
-            .setMimeType(
-                when (link.streamType) {
-                    StreamType.HLS -> MimeTypes.APPLICATION_M3U8
-                    StreamType.DASH -> MimeTypes.APPLICATION_MPD
-                    else -> MimeTypes.VIDEO_MP4 // progressive default; Media3 sniffs anyway
-                }
-            )
+            .apply {
+                // §chantier-L (E→B) : MIME déclaré par la source d'abord
+                // (effectiveMimeType), sinon déduit du chemin/type ; inconnu
+                // = non déclaré, Media3 renifle au lieu d'un faux video/mp4.
+                (link.effectiveMimeType()
+                    ?: inferStreamMimeType(link.url, link.streamType))
+                    ?.let { setMimeType(it) }
+            }
             .setSubtitleConfigurations(link.subtitles.map { it.toConfiguration() })
             .build()
         val sidecars = if (link.url.startsWith("http://") || link.url.startsWith("https://")) emptyList()
             else discoverLocalSidecars(appContext, link.url)
-        val subtitleTracks = link.subtitles + sidecars.filter { it.role == "subtitle" }.map { sidecar ->
+        val sidecarSubs = sidecars.filter { it.role == "subtitle" }
+        val baseSubtitleTracks = link.subtitles + sidecarSubs.mapIndexed { idx, sidecar ->
             SubtitleTrack(
                 url = sidecar.uri,
-                lang = "und",
-                label = sidecar.name.substringBeforeLast('.').substringAfterLast('.').ifBlank { "Sous-titres" },
+                lang = guessSidecarLanguage(sidecar.name) ?: "und",
+                label = sidecarSubtitleDisplayName(sidecar.name, idx),
                 format = subtitleFormat(sidecar.name),
             )
+        }
+        // Configurations : fichier courant (eventuellement decale).
+        // Pistes publiees : fichier original non decale, sinon AutoSync
+        // mesurerait des repliques deja decalees et appliquerait le
+        // decalage deux fois.
+        val preservedConfigTracks = if (preserveExternalSubtitles) {
+            externalSubs.map { sub ->
+                SubtitleTrack(
+                    url = sub.current,
+                    lang = "und",
+                    label = sub.label + offsetLabel(sub.offsetMs),
+                    format = subtitleFormat(sub.current),
+                )
+            }.filter { track -> baseSubtitleTracks.none { it.url == track.url } }
+        } else {
+            emptyList()
+        }
+        val preservedTracks = if (preserveExternalSubtitles) {
+            externalSubs.map { sub ->
+                SubtitleTrack(
+                    url = sub.original,
+                    lang = "und",
+                    label = sub.label + offsetLabel(sub.offsetMs),
+                    format = subtitleFormat(sub.original),
+                )
+            }.filter { track -> baseSubtitleTracks.none { it.url == track.url } }
+        } else {
+            emptyList()
+        }
+        val subtitleTracks = baseSubtitleTracks + preservedConfigTracks
+        if (preserveExternalSubtitles) {
+            // La piste externe conservee reste la piste active affichee ;
+            // une piste du lien precedent, elle, n'existe plus forcement.
+            val active = preservedTracks.lastOrNull()
+            activePrimarySubtitle = active
+            _activeSubtitle.value = active
         }
         val playable = item.buildUpon()
             .setSubtitleConfigurations(subtitleTracks.map { readableSubtitle(it).toConfiguration() })
             .build()
-        _availableSubtitles.value = subtitleTracks
-        val isHlsDash = link.streamType == StreamType.HLS || link.streamType == StreamType.DASH
+        _availableSubtitles.value = baseSubtitleTracks + preservedTracks
+        // derive plutôt que copy : MIME/débit/expiration survivent.
+        sourceLinks = sourceLinks.mapIndexed { i, existing ->
+            if (i == index) existing.derive(subtitles = subtitleTracks) else existing
+        }
+        val inferredMime = link.effectiveMimeType()
+            ?: inferStreamMimeType(link.url, link.streamType)
+        val isHlsDash = inferredMime == MimeTypes.APPLICATION_M3U8 ||
+            inferredMime == MimeTypes.APPLICATION_MPD
         val isDv = link.url.contains("dv", ignoreCase = true) ||
             link.quality.label.contains("dolby", ignoreCase = true)
         refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
         // Isolate stream headers per MediaSource so Referer/Cookie headers don't leak across streams.
         val linkHttpFactory = OkHttpDataSource.Factory(httpClient).apply {
-            if (link.headers.isNotEmpty()) setDefaultRequestProperties(link.headers)
+            if (currentHeaders.isNotEmpty()) setDefaultRequestProperties(currentHeaders)
         }
         val isRemoteHttp = link.url.startsWith("http://", ignoreCase = true) ||
             link.url.startsWith("https://", ignoreCase = true)
@@ -644,18 +1266,17 @@ class EsPlayer(
             context = appContext,
             upstream = androidx.media3.datasource.DefaultDataSource.Factory(appContext, linkHttpFactory),
             isRemoteHttp = isRemoteHttp,
+            headers = currentHeaders,
         )
-        val linkMediaSourceFactory = DefaultMediaSourceFactory(appContext).setDataSourceFactory(linkDataSourceFactory)
+        val linkMediaSourceFactory = DefaultMediaSourceFactory(appContext)
+            .setDataSourceFactory(linkDataSourceFactory)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
         val audioChoices = sidecars.filter { it.role == "audio" }
         val audioUri = externalAudioUri?.takeIf { chosen -> audioChoices.any { it.uri == chosen } } ?: audioChoices.firstOrNull()?.uri
         if (audioUri != null && link.streamType != StreamType.HLS && link.streamType != StreamType.DASH) {
             val factory = linkMediaSourceFactory
-            val audioMime = when (audioUri.substringAfterLast('.').substringBefore('?').lowercase()) {
-                "ts" -> MimeTypes.VIDEO_MP2T
-                "webm" -> MimeTypes.VIDEO_WEBM
-                "aac" -> MimeTypes.AUDIO_AAC
-                else -> MimeTypes.AUDIO_MP4
-            }
+            val audioMime = inferStreamMimeType(audioUri, StreamType.DIRECT_FILE)
+                ?: MimeTypes.AUDIO_MP4
             val audioItem = MediaItem.Builder().setUri(audioUri).setMimeType(audioMime).build()
             player.setMediaSource(
                 androidx.media3.exoplayer.source.MergingMediaSource(
@@ -671,24 +1292,58 @@ class EsPlayer(
             )
         }
         player.prepare()
-        convertRemoteAssSubtitlesAsync(playbackGeneration, subtitleTracks, link.headers)
+        convertRemoteAssSubtitlesAsync(playbackGeneration, subtitleTracks, currentHeaders)
     }
 
-    /** ASS effects are dropped; the dialogue becomes SRT so playback stays light. */
+    /**
+     * Corps HTTP lu en flux, borne a 8 Mio, chunked compris
+     * (contentLength = -1). Null si depassement ou corps illisible.
+     */
+    private fun readBoundedSubtitleBytes(body: okhttp3.ResponseBody): ByteArray? =
+        runCatching {
+            body.byteStream().use { input ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    if (buffer.size() + read > 8 * 1024 * 1024) return@use null
+                    buffer.write(chunk, 0, read)
+                }
+                buffer.toByteArray()
+            }
+        }.getOrNull()
+
+    /** ASS effects are dropped ; the dialogue becomes SRT so playback stays light. */
     private fun readableSubtitle(track: SubtitleTrack): SubtitleTrack {
-        if (track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.ASS &&
+        val legacy = LegacySubtitleFormat.isLegacyExtension(track.url)
+        if (!legacy &&
+            track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.ASS &&
             track.format != dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
         ) return track
         val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
-            .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
+            .resolve(Integer.toHexString((track.url + "|15d").hashCode()) + ".srt")
         if (out.isFile && out.length() > 0L) {
             return track.copy(url = android.net.Uri.fromFile(out).toString(), format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT)
         }
+        // Lecture bornee : ce chemin tourne sur le thread appelant (UI) et un
+        // fichier demesure y gelait l'ecran.
         val bytes = runCatching {
-            appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))?.use { it.readBytes() }
+            appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))?.use { input ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    if (buffer.size() + read > 8 * 1024 * 1024) return@use null
+                    buffer.write(chunk, 0, read)
+                }
+                buffer.toByteArray()
+            }
         }.getOrNull() ?: return track
-        val text = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
-        val srt = dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return track
+        val text = decodeSubtitleBytes(bytes, subtitleEncoding).text
+        val srt = LegacySubtitleFormats.convert(track.url, text)?.srt
+            ?: dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return track
         return runCatching {
             out.writeText(srt, Charsets.UTF_8)
             track.copy(url = android.net.Uri.fromFile(out).toString(), format = dev.endlesssea.extensions.api.model.SubtitleFormat.SRT)
@@ -714,12 +1369,15 @@ class EsPlayer(
                     val reqBuilder = okhttp3.Request.Builder().url(track.url)
                     headers.forEach { (k, v) -> reqBuilder.header(k, v) }
                     val bytes = httpClient.newCall(reqBuilder.build()).execute().use { res ->
-                        if (res.isSuccessful) res.body?.bytes() else null
+                        // Lecture bornee en flux : contentLength vaut -1 en
+                        // chunked, l'ancien controle rejetait donc ces
+                        // reponses pourtant valides (rapport 11-L §6.3).
+                        if (res.isSuccessful) res.body?.let { readBoundedSubtitleBytes(it) } else null
                     } ?: return@runCatching
-                    val text = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
+                    val text = decodeSubtitleBytes(bytes, subtitleEncoding).text
                     val srt = dev.endlesssea.core.subtitle.AssDialogue.toSrt(text) ?: return@runCatching
                     val out = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
-                        .resolve(Integer.toHexString(track.url.hashCode()) + ".srt")
+                        .resolve(Integer.toHexString((track.url + "|15d").hashCode()) + ".srt")
                     out.writeText(srt, Charsets.UTF_8)
                     converted[track.url] = track.copy(
                         url = android.net.Uri.fromFile(out).toString(),
@@ -735,8 +1393,20 @@ class EsPlayer(
                 val current = player.currentMediaItem ?: return@withContext
                 val pos = player.currentPosition
                 val wasPlaying = player.playWhenReady
+                // Les configurations externes (fichier decale) ne sont pas
+                // dans la liste publiee (original) : les garder telles
+                // quelles, sinon la conversion ASS d'une autre piste
+                // annulait le decalage choisi.
+                val externalUris = externalSubs
+                    .flatMap { listOf(it.current, it.original) }.toSet()
+                val keptExternal = current.localConfiguration
+                    ?.subtitleConfigurations.orEmpty()
+                    .filter { it.uri.toString() in externalUris }
+                val rebuilt = updated
+                    .filterNot { it.url in externalUris }
+                    .map { it.toConfiguration() } + keptExternal
                 player.setMediaItem(
-                    current.buildUpon().setSubtitleConfigurations(updated.map { it.toConfiguration() }).build(),
+                    current.buildUpon().setSubtitleConfigurations(rebuilt).build(),
                     pos,
                 )
                 player.prepare()
@@ -745,32 +1415,216 @@ class EsPlayer(
         }
     }
 
-    private fun subtitleFormat(name: String) = when (name.substringAfterLast('.').lowercase()) {
-        "srt" -> dev.endlesssea.extensions.api.model.SubtitleFormat.SRT
-        "ass" -> dev.endlesssea.extensions.api.model.SubtitleFormat.ASS
-        "ssa" -> dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
-        else -> dev.endlesssea.extensions.api.model.SubtitleFormat.VTT
+    private fun subtitleFormat(name: String) =
+        when (name.substringBefore('?').substringBefore('#')
+            .substringAfterLast('.').lowercase()) {
+            "srt", "sbv", "smi", "sami", "sub", "mpl", "mpl2", "lrc" ->
+                dev.endlesssea.extensions.api.model.SubtitleFormat.SRT
+            "ass" -> dev.endlesssea.extensions.api.model.SubtitleFormat.ASS
+            "ssa" -> dev.endlesssea.extensions.api.model.SubtitleFormat.SSA
+            else -> dev.endlesssea.extensions.api.model.SubtitleFormat.VTT
+        }
+
+    // ---------------------------------------------------- tranche 15-D
+    private val _audioOnly = MutableStateFlow(false)
+    val audioOnly: StateFlow<Boolean> = _audioOnly
+
+    /**
+     * Audio seul réel : la piste vidéo est désactivée dans la sélection
+     * Media3 (économie données/batterie), audio et sous-titres restent.
+     * Réversible sans recharger le flux.
+     */
+    fun setAudioOnly(enabled: Boolean) {
+        if (_audioOnly.value == enabled) return
+        _audioOnly.value = enabled
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, enabled)
+            .build()
+        _stats.value = _stats.value.copy(audioOnly = enabled)
+    }
+
+    /** Revenir au direct (bord live) ; false si le flux n'est pas live. */
+    fun seekToLiveEdge(): Boolean {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return false
+        val window = androidx.media3.common.Timeline.Window()
+        timeline.getWindow(player.currentMediaItemIndex, window)
+        if (!window.isLive) return false
+        player.seekToDefaultPosition()
+        player.playWhenReady = true
+        return true
+    }
+
+    /**
+     * Réparation des répliques de la piste externe active : aperçu
+     * chiffré dans l'avis, fichier SRT réparé rattaché à position égale.
+     * Piste embarquée : dit, pas promis (Media3 ne donne pas les cues).
+     */
+    fun repairExternalSubtitle(): SubtitleRepairReport? {
+        val sub = externalSubs.lastOrNull() ?: run {
+            _subtitleNotice.value =
+                "Réparation impossible ici : aucune piste externe active " +
+                    "(une piste embarquée n'est pas modifiable dans le lecteur)."
+            return null
+        }
+        val text = SubtitleShift.readText(appContext, sub.original, subtitleEncoding)
+            ?: run {
+                _subtitleNotice.value = "Réparation impossible : fichier illisible."
+                return null
+            }
+        val cues = LegacySubtitleFormats.convert(sub.original, text)?.cues
+            ?: when {
+                text.contains("Dialogue:", ignoreCase = true) ->
+                    dev.endlesssea.core.subtitle.AssDialogue.toSrt(text)
+                        ?.let { LegacySubtitleFormats.parseSrt(it) }
+                else -> LegacySubtitleFormats.parseSrt(text)
+            }
+            ?: emptyList()
+        if (cues.isEmpty()) {
+            _subtitleNotice.value = "Aucune réplique lisible à réparer dans cette piste."
+            return null
+        }
+        val (repaired, report) = LegacySubtitleFormats.repair(
+            cues.map { TimedCue(it.startMs, it.endMs, it.text) },
+        )
+        val shifted = LegacySubtitleFormats.toSrt(
+            repaired.map { cue ->
+                val start = transformSubtitleTimeMs(cue.startMs, sub.offsetMs, _subtitleSpeed.value)
+                val end = transformSubtitleTimeMs(cue.endMs, sub.offsetMs, _subtitleSpeed.value)
+                cue.copy(startMs = start, endMs = maxOf(end, start + LegacySubtitleFormats.MIN_CUE_MS))
+            },
+        )
+        val dir = java.io.File(appContext.cacheDir, "subs").apply { mkdirs() }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(shifted.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(16)
+        val out = java.io.File(dir, "repaired_$digest.srt")
+        val ok = runCatching { out.writeText(shifted, Charsets.UTF_8); true }.getOrDefault(false)
+        if (!ok) {
+            _subtitleNotice.value = "Réparation impossible : écriture du fichier refusée."
+            return null
+        }
+        sub.current = android.net.Uri.fromFile(out).toString()
+        reattachSubtitles()
+        _subtitleNotice.value = report.summaryFr()
+        return report
+    }
+
+    /**
+     * Piste de sous-titres recommandée par la politique de sélection
+     * (langue préférée, forcés/malentendants/commentaires pondérés).
+     * Branche TrackSelectionPolicy, jusque-là jamais appelée.
+     */
+    fun recommendedSubtitle(
+        preferredLanguages: List<String>,
+        preferHearingImpaired: Boolean = false,
+    ): SubtitleTrack? {
+        val tracks = _availableSubtitles.value
+        if (tracks.isEmpty()) return null
+        val policyTracks = tracks.map { track ->
+            TrackSelectionPolicy.Track(
+                id = track.url,
+                language = track.lang,
+                label = track.label,
+                isForced = track.label.contains("forc", ignoreCase = true),
+                isHearingImpaired = looksHearingImpaired(track.label, track.lang),
+                isCommentary = track.label.contains("comment", ignoreCase = true),
+            )
+        }
+        val chosen = TrackSelectionPolicy.chooseSubtitles(
+            tracks = policyTracks,
+            preferredLanguages = preferredLanguages,
+            mode = TrackSelectionPolicy.SubtitleMode.ALWAYS,
+            audioLanguage = _availableAudio.value.firstOrNull { it.selected }?.language,
+            preferHearingImpaired = preferHearingImpaired,
+        ) ?: return null
+        return tracks.firstOrNull { it.url == chosen.id }
+    }
+
+    /** Piste audio recommandée (même politique, commentaires écartés). */
+    fun recommendedAudio(preferredLanguages: List<String>): AudioTrackInfo? {
+        val tracks = _availableAudio.value
+        if (tracks.isEmpty()) return null
+        val chosen = TrackSelectionPolicy.chooseAudio(
+            tracks = tracks.map { info ->
+                TrackSelectionPolicy.Track(
+                    id = info.id,
+                    language = info.language,
+                    label = info.label,
+                    isCommentary = info.label.contains("comment", ignoreCase = true),
+                )
+            },
+            preferredLanguages = preferredLanguages,
+        ) ?: return null
+        return tracks.firstOrNull { it.id == chosen.id }
+    }
+
+    /** Dernier avis sous-titres visible (conversion, réparation, échec). */
+    private val _subtitleNotice = MutableStateFlow("")
+    val subtitleNotice: StateFlow<String> = _subtitleNotice
+
+    /**
+     * Fichier réellement rattachable pour une piste externe : converti
+     * en SRT si format hérité (15-D), décalé/mis à vitesse si demandé,
+     * sinon l'original. Null seulement si un format hérité local est
+     * illisible — l'appelant le dit au lieu de promettre un chargement.
+     */
+    private fun materializeExternalSubtitle(uri: String, offsetMs: Long, speed: Float): String? {
+        val legacy = LegacySubtitleFormat.isLegacyExtension(uri)
+        if (!legacy && offsetMs == 0L && speed == 1f) return uri
+        val shifted = SubtitleShift.shiftToCache(
+            appContext, uri, offsetMs, speed, subtitleEncoding,
+        )
+        if (shifted != null) return shifted
+        return if (legacy && !uri.startsWith("http")) null else uri
     }
 
     /**
      * §sous-titres-externes : attache une piste (fichier local ou URL) à la
-     * lecture en cours, sans perdre la position.
+     * lecture en cours, sans perdre la position. Renvoie false si rien
+     * n'a été rattaché (aucun média, format hérité illisible).
      */
-    fun addExternalSubtitle(uri: String, label: String) {
-        val current = player.currentMediaItem ?: return
+    fun addExternalSubtitle(uri: String, label: String): Boolean {
+        val current = player.currentMediaItem ?: return false
         val pos = player.currentPosition
         // §sous-titres : le décalage par défaut de l'utilisateur s'applique
         // immédiatement à la piste qui vient d'être ajoutée.
         val wanted = _subtitleDelayMs.value
-        val file = if (wanted != 0L) SubtitleShift.shiftToCache(appContext, uri, wanted) ?: uri else uri
+        val file = materializeExternalSubtitle(uri, wanted, _subtitleSpeed.value)
+            ?: run {
+                _subtitleNotice.value =
+                    "Sous-titre illisible : ce fichier n'a pas pu être converti."
+                return false
+            }
+        if (LegacySubtitleFormat.isLegacyExtension(uri)) {
+            _subtitleNotice.value = "Format converti et réparé en SRT lisible."
+        }
+        loadPrimaryCues(uri)
         externalSubs.removeAll { it.original == uri }
         externalSubs.add(ExtSub(original = uri, label = label, offsetMs = wanted, current = file))
+        // Publier la piste : sans cela le panneau et AutoSync ignoraient
+        // le sous-titre en ligne qui vient d'etre applique (piste active
+        // restee sur l'ancienne, absente de la liste).
+        // URL publiee = original non decale (mesure AutoSync juste) ;
+        // la configuration, elle, pointe sur le fichier decale.
+        val track = SubtitleTrack(
+            url = uri,
+            lang = "und",
+            label = label,
+            format = subtitleFormat(uri),
+        )
+        _availableSubtitles.value = _availableSubtitles.value
+            .filterNot { it.url == uri || it.url == file } + track
+        activePrimarySubtitle = track
+        _activeSubtitle.value = track
         val subs = current.localConfiguration?.subtitleConfigurations.orEmpty() +
             subtitleConfig(file, label, selected = true)
         val item = current.buildUpon().setSubtitleConfigurations(subs).build()
-        player.setMediaItem(item, pos)
+        val wasPlaying = player.playWhenReady
+        player.setMediaItem(item, pos.coerceAtLeast(0L))
         player.prepare()
-        player.play()
+        player.playWhenReady = wasPlaying
+        return true
     }
 
     /**
@@ -785,11 +1639,8 @@ class EsPlayer(
             return _subtitleDelayMs.value
         }
         val next = (sub.offsetMs + deltaMs).coerceIn(-30_000L, 30_000L)
-        val shifted = if (next == 0L) {
-            sub.original
-        } else {
-            SubtitleShift.shiftToCache(appContext, sub.original, next) ?: sub.current
-        }
+        val shifted = materializeExternalSubtitle(sub.original, next, _subtitleSpeed.value)
+            ?: sub.current
         sub.offsetMs = next
         sub.current = shifted
         _subtitleDelayMs.value = next
@@ -849,14 +1700,36 @@ class EsPlayer(
             )
         }
         val item = current.buildUpon().setSubtitleConfigurations(rebuilt).build()
-        player.setMediaItem(item, pos)
+        val wasPlaying = player.playWhenReady
+        player.setMediaItem(item, pos.coerceAtLeast(0L))
         player.prepare()
-        player.play()
+        player.playWhenReady = wasPlaying
+        // Libelles publies a jour (decalage affiche), URL originale gardee.
+        val byOriginal = externalSubs.associateBy { it.original }
+        _availableSubtitles.value = _availableSubtitles.value.map { track ->
+            byOriginal[track.url]?.let { sub ->
+                track.copy(label = sub.label + offsetLabel(sub.offsetMs))
+            } ?: track
+        }
+        _activeSubtitle.value?.let { active ->
+            byOriginal[active.url]?.let { sub ->
+                val updated = active.copy(label = sub.label + offsetLabel(sub.offsetMs))
+                activePrimarySubtitle = updated
+                _activeSubtitle.value = updated
+            }
+        }
     }
 
-    private fun offsetLabel(ms: Long): String = when {
-        ms == 0L -> ""
-        else -> " (${if (ms > 0) "+" else "−"}%.1f s)".format(kotlin.math.abs(ms) / 1000.0)
+    private fun offsetLabel(ms: Long): String {
+        val parts = buildList {
+            if (ms != 0L) {
+                add("${if (ms > 0) "+" else "−"}%.1f s".format(kotlin.math.abs(ms) / 1000.0))
+            }
+            if (_subtitleSpeed.value != 1f) {
+                add("vitesse ${subtitleSpeedLabel(_subtitleSpeed.value)}")
+            }
+        }
+        return if (parts.isEmpty()) "" else " (${parts.joinToString(", ")})"
     }
 
     private fun subtitleConfig(file: String, label: String, selected: Boolean): MediaItem.SubtitleConfiguration {
@@ -914,26 +1787,46 @@ class EsPlayer(
 
     /** Sets extension headers (Referer/UA/cookies) on the shared OkHttpDataSource. */
     fun prepareWithHeaders(headers: Map<String, String>) {
-        httpFactory.setDefaultRequestProperties(headers)
+        currentHeaders = sanitizeStreamHeaders(headers)
+        httpFactory.setDefaultRequestProperties(currentHeaders)
     }
 
     override fun play() {
-        if (player.mediaItemCount == 0) return
+        if (released || player.mediaItemCount == 0) return
+        requestAudioFocusAndNoisy()
+        audioFocusState = AudioFocusPolicy.onUserPlayPause(audioFocusState, playing = true)
+        player.volume = if (audioFocusState.ducked) AudioFocusPolicy.DUCK_FACTOR else 1f
         if (player.playbackState == Player.STATE_ENDED) {
-            // A user replay starts a fresh completion generation; it may auto-advance again.
+            // A user replay starts a fresh completion generation ; it may auto-advance again.
             playbackGeneration += 1
             player.seekTo(0L)
         }
-        if (player.playbackState == Player.STATE_IDLE || player.playerError != null) player.prepare()
+        if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
+            // Reprise manuelle apres erreur : nouveau budget de retries.
+            retryAttempt = 0
+            retryJob?.cancel()
+            if (player.isCurrentMediaItemSeekable) {
+                player.seekTo(clampSeekTargetMs(player.currentPosition, player.duration))
+            }
+            player.prepare()
+        }
         player.play()
     }
-    override fun pause() = player.pause()
+    override fun pause() {
+        if (released) return
+        audioFocusState = AudioFocusPolicy.onUserPlayPause(audioFocusState, playing = false)
+        player.pause()
+        abandonAudioFocusAndNoisy()
+    }
     private fun cancelRelativeSeek() {
         relativeSeekJob?.cancel(); relativeSeekJob = null; relativeSeekTarget.clear()
     }
     override fun seekTo(ms: Long) {
+        if (released) return
         cancelRelativeSeek()
-        player.seekTo(ms.coerceAtLeast(0L))
+        val target = clampSeekTargetMs(ms, player.duration)
+        _positionMs.value = target
+        player.seekTo(target)
     }
     override fun seekBy(deltaMs: Long) {
         if (!player.isCurrentMediaItemSeekable) return
@@ -943,7 +1836,9 @@ class EsPlayer(
             delay(60)
             val target = relativeSeekTarget.take()
             relativeSeekJob = null
-            if (target != null) player.seekTo(target)
+            if (target != null && !released) {
+                player.seekTo(clampSeekTargetMs(target, player.duration))
+            }
         }
     }
 
@@ -971,18 +1866,65 @@ class EsPlayer(
             current = player.trackSelectionParameters,
             adaptiveEnabled = enabled,
         ).buildUpon()
+        // §max13c : un plafond économie de données posé reste prioritaire.
+        if (dataSaverCapBps > 0) builder.setMaxVideoBitrate(dataSaverCapBps)
         if (_batterySaverActive.value) {
-            builder.setMaxVideoSize(Int.MAX_VALUE, 720)
+            builder.setMaxVideoSize(Int.MAX_VALUE, batterySaverMaxHeightPx)
         }
         player.trackSelectionParameters = builder.build()
+    }
+
+    // §max13c : répéter l'élément courant (Media3 REPEAT_MODE_ONE).
+    // Opt-in, défaut OFF = enchaînement historique. Quand actif, Media3 ne
+    // passe pas par STATE_ENDED : l'avance automatique d'épisode ne part pas.
+    private val _repeatOne = MutableStateFlow(false)
+    val repeatOne: StateFlow<Boolean> = _repeatOne
+
+    fun setRepeatOne(enabled: Boolean) {
+        _repeatOne.value = enabled
+        player.repeatMode = if (enabled) {
+            androidx.media3.common.Player.REPEAT_MODE_ONE
+        } else {
+            androidx.media3.common.Player.REPEAT_MODE_OFF
+        }
+    }
+
+    // §max13c : plafond débit économie de données (0 = aucun plafond,
+    // ABR historique). Prioritaire sur le verrou ABR tant qu'il est posé ;
+    // le retirer restaure le comportement ABR courant.
+    fun setDataSaverCapBps(capBps: Int) {
+        dataSaverCapBps = capBps.coerceAtLeast(0)
+        val builder = if (dataSaverCapBps > 0) {
+            player.trackSelectionParameters.buildUpon()
+                .setMaxVideoBitrate(dataSaverCapBps)
+                .setForceLowestBitrate(false)
+        } else {
+            buildAbrTrackSelectionParameters(
+                current = player.trackSelectionParameters,
+                adaptiveEnabled = _adaptiveBitrateEnabled.value,
+            ).buildUpon()
+        }
+        if (_batterySaverActive.value) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, batterySaverMaxHeightPx)
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    // §max13c : fondu volume minuterie sommeil. factor null = restaurer
+    // (duck audio-focus ou 1), sauf muet utilisateur qu'on ne défait pas.
+    fun applySleepFadeVolume(factor: Float?) {
+        if (_isMuted.value) return
+        player.volume = factor?.coerceIn(0f, 1f)
+            ?: if (audioFocusState.ducked) AudioFocusPolicy.DUCK_FACTOR else 1f
     }
 
     /** Mode économie d'énergie lecteur : plafonne à 720p et espace les sondes de position. */
     fun setBatterySaverActive(enabled: Boolean, maxHeightPx: Int = 720) {
         _batterySaverActive.value = enabled
+        batterySaverMaxHeightPx = maxHeightPx.coerceAtLeast(360)
         val builder = player.trackSelectionParameters.buildUpon()
         if (enabled) {
-            builder.setMaxVideoSize(Int.MAX_VALUE, maxHeightPx.coerceAtLeast(360))
+            builder.setMaxVideoSize(Int.MAX_VALUE, batterySaverMaxHeightPx)
         } else {
             builder.clearVideoSizeConstraints()
         }
@@ -1011,8 +1953,10 @@ class EsPlayer(
         player.pause()
         val fps = _stats.value.frameRate.takeIf { it in 10f..144f } ?: 24f
         val frameMs = (1000f / fps).toLong().coerceIn(8L, 100L)
-        val target = (player.currentPosition + if (forward) frameMs else -frameMs)
-            .coerceIn(0L, player.duration.coerceAtLeast(0L))
+        val target = clampSeekTargetMs(
+            player.currentPosition + if (forward) frameMs else -frameMs,
+            player.duration,
+        )
         player.seekTo(target)
         _positionMs.value = target
     }
@@ -1129,64 +2073,85 @@ class EsPlayer(
     /** §sous-titres-doubles (Media3) : charge une seconde piste (signes/panneaux) superposée à la piste principale. */
     fun selectSecondarySubtitle(track: SubtitleTrack?) {
         _secondarySubtitleTrack.value = track
+        _secondarySubtitleError.value = null
+        secondaryGeneration += 1
         if (track == null) {
             secondaryCues = emptyList()
             _secondarySubtitleText.value = null
             return
         }
+        val generation = ++secondaryGeneration
+        // En-tetes du flux seulement si meme hote : un Cookie du CDN
+        // video ne doit pas partir vers l'hebergeur du sous-titre.
+        val streamHost = sourceLinks.getOrNull(currentIndex)?.url
+            ?.let { runCatching { java.net.URI(it.trim()).host?.lowercase() }.getOrNull() }
+        val trackHost = runCatching {
+            java.net.URI(track.url.trim()).host?.lowercase()
+        }.getOrNull()
+        val sameHost = streamHost != null && trackHost != null && streamHost == trackHost
+        val headers = if (sameHost) {
+            currentHeaders
+        } else {
+            currentHeaders.filterKeys {
+                it.lowercase() !in setOf("cookie", "authorization", "proxy-authorization")
+            }
+        }
         scope.launch(Dispatchers.IO) {
             val bytes = runCatching {
                 if (track.url.startsWith("http://", true) || track.url.startsWith("https://", true)) {
-                    java.net.URL(track.url).openStream().use { it.readBytes() }
+                    // Meme client + en-tetes que le flux (Referer/Cookie),
+                    // taille bornee : URL.openStream echouait en 403 et
+                    // pouvait charger un fichier demesure en memoire.
+                    val req = okhttp3.Request.Builder().url(track.url).apply {
+                        headers.forEach { (k, v) -> header(k, v) }
+                    }.build()
+                    httpClient.newCall(req).execute().use { res ->
+                        if (res.isSuccessful) {
+                            res.body?.let { readBoundedSubtitleBytes(it) }
+                        } else {
+                            null
+                        }
+                    }
                 } else {
                     appContext.contentResolver.openInputStream(android.net.Uri.parse(track.url))
-                        ?.use { it.readBytes() }
+                        ?.use { input ->
+                            val buffer = java.io.ByteArrayOutputStream()
+                            val chunk = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(chunk)
+                                if (read < 0) break
+                                if (buffer.size() + read > 8 * 1024 * 1024) return@use null
+                                buffer.write(chunk, 0, read)
+                            }
+                            buffer.toByteArray()
+                        }
                 }
             }.getOrNull()
-            val raw = bytes?.let { dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(it).text }.orEmpty()
+            if (released || generation != secondaryGeneration) return@launch
+            val raw = bytes?.let { decodeSubtitleBytes(it, subtitleEncoding).text }.orEmpty()
             val srt = if (raw.contains("[Script Info]", ignoreCase = true) || raw.contains("Dialogue:", ignoreCase = true)) {
                 dev.endlesssea.core.subtitle.AssDialogue.toSrt(raw) ?: raw
             } else {
                 raw
             }
             secondaryCues = parseSrtOrVttCues(srt)
-        }
-    }
-
-    private fun parseSrtOrVttCues(text: String): List<DualSubCue> {
-        if (text.isBlank()) return emptyList()
-        val timeRegex = Regex("""(\d{1,2}:)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}:)?(\d{2}):(\d{2})[,.](\d{3})""")
-        val lines = text.lines()
-        val out = mutableListOf<DualSubCue>()
-        var i = 0
-        while (i < lines.size) {
-            val m = timeRegex.find(lines[i])
-            if (m != null) {
-                val sMs = parseTsMs(m.groupValues[1], m.groupValues[2], m.groupValues[3], m.groupValues[4])
-                val eMs = parseTsMs(m.groupValues[5], m.groupValues[6], m.groupValues[7], m.groupValues[8])
-                i++
-                val body = mutableListOf<String>()
-                while (i < lines.size && lines[i].isNotBlank()) {
-                    val clean = lines[i].replace(Regex("<[^>]+>"), "").trim()
-                    if (clean.isNotEmpty()) body += clean
-                    i++
-                }
-                if (body.isNotEmpty() && eMs >= sMs) {
-                    out += DualSubCue(sMs, eMs, body.joinToString("\n"))
-                }
+            _secondarySubtitleText.value = null
+            // Echec visible plutot que piste muette : le panneau affiche
+            // ce message et l'utilisateur peut choisir une autre piste.
+            _secondarySubtitleError.value = when {
+                bytes == null || bytes.isEmpty() ->
+                    "Second sous-titre illisible ou inaccessible : choisissez une autre piste."
+                secondaryCues.isEmpty() ->
+                    "Aucune réplique lisible dans ce second sous-titre : choisissez une autre piste."
+                else -> null
             }
-            i++
         }
-        return out
     }
 
-    private fun parseTsMs(hOpt: String, m: String, s: String, ms: String): Long {
-        val hours = hOpt.trimEnd(':').toLongOrNull() ?: 0L
-        val mins = m.toLongOrNull() ?: 0L
-        val secs = s.toLongOrNull() ?: 0L
-        val millis = ms.toLongOrNull() ?: 0L
-        return ((hours * 3600L) + (mins * 60L) + secs) * 1000L + millis
-    }
+    // §es-105 : parseur partagé avec l'AutoSync local (SubtitleCueParser),
+    // pour que l'alignement lise exactement les répliques affichées.
+    private fun parseSrtOrVttCues(text: String): List<SubtitleCue> =
+        SubtitleCueParser.parse(text)
 
     fun applyRenderConfig(
         config: PlayerRenderConfig,
@@ -1197,14 +2162,17 @@ class EsPlayer(
         renderConfig = config
         perVideoEngineOverride = perVideoOverride
         val link = sourceLinks.getOrNull(currentIndex)
-        val isHlsDash = link?.streamType == StreamType.HLS || link?.streamType == StreamType.DASH
+        val isHlsDash = link?.let {
+            (it.effectiveMimeType() ?: inferStreamMimeType(it.url, it.streamType)) in
+                setOf(MimeTypes.APPLICATION_M3U8, MimeTypes.APPLICATION_MPD)
+        } == true
         val isDv = link?.url?.contains("dv", true) == true || link?.quality?.label?.contains("dolby", true) == true
         val resolved = refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
         if (recreatePipeline || resolved.effectiveDecoder != prevDecoder) {
-            val wasPlaying = player.isPlaying
+            val wasPlaying = player.playWhenReady
             val pos = player.currentPosition.coerceAtLeast(0L)
             if (sourceLinks.isNotEmpty() && currentIndex in sourceLinks.indices) {
-                activateLink(currentIndex, pos)
+                activateLink(currentIndex, pos, preserveExternalSubtitles = true)
                 if (wasPlaying) player.play()
             }
         }
@@ -1228,7 +2196,9 @@ class EsPlayer(
         _resolvedBackend.value = resolved
         _stats.value = _stats.value.copy(
             voBackend = resolved.voBackend,
-            activeEngineLabel = resolved.activeEngine.name,
+            activeEngineLabel = resolved.actualEngineLabel,
+            actualEngineId = resolved.actualEngine.id,
+            engineFallbackNotice = if (resolved.isMpvFallback) resolved.reason else "",
         )
         return resolved
     }
@@ -1258,8 +2228,12 @@ class EsPlayer(
         activeAudioTrackId = trackId
         if (trackId?.startsWith("sidecar:") == true) {
             externalAudioUri = trackId.removePrefix("sidecar:")
-            val playing = player.isPlaying
-            activateLink(currentIndex, player.currentPosition)
+            val playing = player.playWhenReady
+            activateLink(
+                currentIndex,
+                player.currentPosition,
+                preserveExternalSubtitles = true,
+            )
             if (playing) player.play()
             return
         }
@@ -1282,7 +2256,7 @@ class EsPlayer(
 
     override fun setSubtitleStyle(style: SubtitleStyle) {
         subtitleStyle = style
-        // Applied by the view layer: PlayerView.setSubtitleView with CaptionStyleCompat
+        // Applied by the view layer : PlayerView.setSubtitleView with CaptionStyleCompat
     }
 
     fun captionStyle(): CaptionStyleCompat = CaptionStyleCompat(
@@ -1295,9 +2269,18 @@ class EsPlayer(
     )
 
     override fun release() {
+        if (released) return
+        released = true
+        playbackGeneration += 1
+        secondaryGeneration += 1
+        pollJob?.cancel(); pollJob = null
+        retryJob?.cancel(); retryJob = null
+        cancelStallWatchdog()
         sleepTimer.cancel()
         effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
+        applySkipSilenceArmed(false)
+        _isPlaying.value = false
         audioEffectsController.release()
         libMpvBridge.release()
         player.release()
@@ -1315,7 +2298,22 @@ class EsPlayer(
                     if (isSelected) activeAudioTrackId = id
                     AudioTrackInfo(
                         id = id,
-                        label = f.label ?: f.language ?: "Piste ${i + 1}",
+                        label = audioTrackDisplayName(
+                            TrackNameInput(
+                                label = f.label,
+                                language = f.language,
+                                commentary = (f.roleFlags and C.ROLE_FLAG_COMMENTARY) != 0,
+                                hearingImpaired = (f.roleFlags and
+                                    C.ROLE_FLAG_DESCRIBES_VIDEO) != 0 ||
+                                    looksHearingImpaired(f.label, f.language),
+                                isDefault = (f.selectionFlags and
+                                    C.SELECTION_FLAG_DEFAULT) != 0,
+                                channelCount = f.channelCount,
+                                codec = f.codecs ?: f.sampleMimeType,
+                                bitrateBps = f.bitrate.coerceAtLeast(0),
+                            ),
+                            i,
+                        ),
                         language = f.language,
                         selected = isSelected,
                     )
@@ -1334,7 +2332,10 @@ class EsPlayer(
                 )
             }
         }.getOrDefault(emptyList())
-        _availableAudio.value = embedded + local
+        val dedupedLabels = dedupeTrackNames(embedded.map { it.label })
+        _availableAudio.value = embedded.mapIndexed { idx, info ->
+            info.copy(label = dedupedLabels[idx])
+        } + local
     }
 
     private fun SubtitleTrack.toConfiguration(): MediaItem.SubtitleConfiguration {

@@ -1,6 +1,10 @@
 package dev.endlesssea.app.ui.components
 
 import dev.endlesssea.app.ui.motion.motionReveal
+import dev.endlesssea.app.ui.focus.esFocusMemoryItem
+import dev.endlesssea.app.ui.focus.esFocusRing
+import dev.endlesssea.app.ui.focus.esCenterLongPress
+import dev.endlesssea.app.ui.focus.esMenuKeyLongPress
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,7 +39,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImageContent
 import dev.endlesssea.app.EsImagePlaceholder
 import dev.endlesssea.app.EsImages
 import dev.endlesssea.app.ui.search.SearchItemUi
@@ -44,28 +46,62 @@ import dev.endlesssea.app.ui.search.SearchItemUi
 /**
  * Carte média — quatre styles réglables depuis la page Interface :
  *
- *  * `portrait`       : affiche verticale nette, note en pastille en bas à droite, titre dessous ;
- *  * `exotic`         : carte bordée, ombre colorée (halo) et bandeau d'action vif ;
- *  * `minimal_exotic` : carte bordée, titre sur dégradé bas, sans bandeau coloré ;
- *  * `modern`         : affiche pleine, titre en surimpression sur un dégradé sombre.
+ *  * `portrait`: affiche verticale nette, note en pastille en bas à droite, titre dessous ;
+ *  * `exotic`: carte bordée, ombre colorée (halo) et bandeau d'action vif ;
+ *  * `minimal_exotic`: carte bordée, titre sur dégradé bas, sans bandeau coloré ;
+ *  * `modern`: affiche pleine, titre en surimpression sur un dégradé sombre.
  *
  * L'arrondi suit le multiplicateur « Card Roundness » et l'appui joue une
  * animation d'échelle quand « Card Animation » est actif.
  */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    val style by UiTuning.cardStyle.collectAsState()
-    val roundnessMult by UiTuning.roundness.collectAsState()
-    val glowMult by UiTuning.glow.collectAsState()
-    val animate by UiTuning.cardAnimation.collectAsState()
-    val cardScale by UiTuning.cardScale.collectAsState()
+fun MediaCard(
+    item: SearchItemUi,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    /**
+     * Style et spec explicites, quand l'écran les a déjà résolus (une seule
+     * résolution par grille plutôt que par carte). Null = réglage global
+     * courant via [UiTuning]: les appels existants honorent donc le même
+     * style sans modification.
+     */
+    style: String? = null,
+    spec: CardStyleSpec? = null,
+    /**
+     * Résolution unique de l'écran (tranche 2) : quand elle est fournie,
+     * cette carte ne collecte aucun flow et ne parse rien — tout vient
+     * de la grille. Null = chemin legacy ci-dessous, inchangé.
+     */
+    resolution: EsCardResolution? = null,
+) {
+    val legacy = resolution == null
+    val tunedStyle = if (legacy) UiTuning.cardStyle.collectAsStateWithLifecycle().value else resolution!!.style
+    // Collecté pour recomposer quand le réglage fin change, même si le
+    // style, lui, ne bouge pas.
+    val specJson = if (legacy) UiTuning.cardSpecJson.collectAsStateWithLifecycle().value else ""
+    val config = dev.endlesssea.app.ui.config.LocalUiConfig.current
+    val effectiveStyle = style ?: resolution?.style ?: spec?.preset
+        ?: EsCardVariants.resolve(config.choices["card"], tunedStyle)
+    val roundnessMult = if (legacy) UiTuning.roundness.collectAsStateWithLifecycle().value else resolution!!.roundnessMult
+    val glowMult = if (legacy) UiTuning.glow.collectAsStateWithLifecycle().value else resolution!!.glowMult
+    val animate = if (legacy) UiTuning.cardAnimation.collectAsStateWithLifecycle().value else resolution!!.animate
+    val cardScale = if (legacy) UiTuning.cardScale.collectAsStateWithLifecycle().value else resolution!!.cardScale
     val motion = dev.endlesssea.app.ui.motion.LocalAppMotion.current
 
     // L'arrondi combine le reglage global et celui de la carte. Le
     // multiplicateur du prereglage vaut 1, donc le rendu est inchange tant
     // que l'utilisateur n'y touche pas.
-    val corner = (18.dp * roundnessMult.coerceIn(0f, 5f) * UiTuning.cardSpecFor(style).roundness)
+    val resolvedSpec = spec ?: resolution?.spec ?: esCardSpecFor(effectiveStyle)
+    val cardParams = resolution?.params ?: remember(config.params["card"], effectiveStyle, resolvedSpec) {
+        EsCardParams.fromParams(config.params["card"].orEmpty(), effectiveStyle, resolvedSpec)
+    }
+    // Lu pour recomposer quand le niveau anti-spoiler change.
+    UiTuning.spoilerLevel.collectAsStateWithLifecycle().value
+    val spoilerActive = esSpoilerActive(item, cardParams)
+    val displayTitle = if (spoilerActive) dev.endlesssea.app.i18n.t("Spoiler")
+        else dev.endlesssea.app.i18n.t(item.title)
+    val corner = (18.dp * roundnessMult.coerceIn(0f, 5f) * resolvedSpec.roundness)
         .coerceIn(0.dp, 48.dp)
 
     // §tailles-de-reference : chaque style a desormais SA largeur et SA
@@ -81,19 +117,48 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
     // qui part du prereglage et applique par-dessus les reglages de
     // l'utilisateur. Les prereglages reprennent les valeurs d'origine, donc
     // sans reglage l'affichage est strictement identique a l'ancien.
-    val spec = UiTuning.cardSpecFor(style)
-    val cardWidth = (spec.width * cardScale).dp
-    val posterHeight = (spec.posterHeight * cardScale).dp
+    val cardSpec = resolvedSpec
+    val cardWidth = (cardSpec.width * cardScale).dp
+    // Aspect libre borné (params) : absent = hauteur du spec, inchangée.
+    val posterHeight = if (cardParams.aspectOverride != null) {
+        (cardSpec.width * cardScale / cardParams.aspectOverride).dp
+    } else {
+        (cardSpec.posterHeight * cardScale).dp
+    }
 
     // Hauteur du bandeau sous l'affiche. Elle est fixe pour que toutes les
     // cellules d'une grille s'alignent, meme quand un titre tient sur une
     // ligne et le voisin sur deux.
-    val captionHeight = spec.captionHeight * cardScale
+    val captionHeight = cardSpec.captionHeight * cardScale
     val shape = RoundedCornerShape(corner)
     val accent = MaterialTheme.colorScheme.primary
 
-    if (style == "list") {
-        MediaCardListRow(item = item, onClick = onClick, onLongClick = onLongClick, shape = shape)
+    if (effectiveStyle in EsCardVariants.NEW) {
+        EsVariantCard(
+            item = item,
+            resolution = (resolution ?: EsCardResolution(
+                style = effectiveStyle, spec = cardSpec, params = cardParams,
+                roundnessMult = roundnessMult, glowMult = glowMult,
+                cardScale = cardScale, animate = animate,
+                borderStrength = UiTuning.borders.value / 100f,
+                offlineIds = DownloadedRegistry.ids.value,
+            )).let { if (it.style == effectiveStyle) it else it.withStyle(effectiveStyle) },
+            onClick = onClick,
+            onLongClick = onLongClick,
+            fixedWidthDp = cardSpec.width * cardScale,
+            offline = if (legacy) item.id in DownloadedRegistry.ids.collectAsStateWithLifecycle().value
+                else item.id in resolution!!.offlineIds,
+        )
+        return
+    }
+
+    if (effectiveStyle == "list") {
+        MediaCardListRow(
+            item = item, onClick = onClick, onLongClick = onLongClick, shape = shape,
+            spec = cardSpec, spoilerActive = spoilerActive,
+            offline = if (legacy) null else item.id in resolution!!.offlineIds,
+            cardScaleOverride = if (legacy) null else cardScale,
+        )
         return
     }
 
@@ -105,11 +170,28 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
         label = "cardPress",
     )
 
+    // Hors-ligne résolu avant la racine : le libellé d'accessibilité unique
+    // (spoiler-safe) le porte, comme le badge visuel plus bas.
+    val offline = if (legacy) {
+        DownloadedRegistry.ids.collectAsStateWithLifecycle().value.contains(item.id)
+    } else {
+        item.id in resolution!!.offlineIds
+    }
     Column(
         modifier = Modifier
             .width(cardWidth)
             .motionReveal(item.id)
             .scale(scale)
+            // ES-160/233 : focus D-pad visible + retour sur cette carte.
+            .esFocusMemoryItem(item.id)
+            .esFocusRing(corner.value)
+            .esMenuKeyLongPress(onLongClick)
+            .esCenterLongPress(onLongClick)
+            .esCardSemantics(
+                label = esCardAccessibilityLabel(item, spoilerActive, offline = offline),
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -120,7 +202,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
         var poster = Modifier
             .fillMaxWidth()
             .height(posterHeight)
-        if (style == "exotic" && glowMult > 0f) {
+        if (effectiveStyle == "exotic" && glowMult > 0f) {
             poster = poster.shadow(
                 elevation = (6.dp * glowMult).coerceAtMost(24.dp),
                 shape = shape,
@@ -132,8 +214,12 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
         // §bordures : liseré d'affiche proportionnel au réglage global
-        val borderStrength = UiTuning.borders.collectAsState().value / 100f
-        if (style == "exotic" || style == "minimal_exotic") {
+        val borderStrength = if (legacy) {
+            UiTuning.borders.collectAsStateWithLifecycle().value / 100f
+        } else {
+            resolution!!.borderStrength
+        }
+        if (effectiveStyle == "exotic" || effectiveStyle == "minimal_exotic") {
             val bs = borderStrength
             if (bs > 0.01f) {
                 poster = poster.border(BorderStroke(1.dp, accent.copy(alpha = 0.55f * bs)), shape)
@@ -141,155 +227,54 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
         }
 
         Box(poster) {
-            coil.compose.SubcomposeAsyncImage(
-                // §4 : URL purgée (null → placeholder bleu, jamais de plantage) + crop
-                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+            val posterContext = androidx.compose.ui.platform.LocalContext.current
+            val posterDensity = androidx.compose.ui.platform.LocalDensity.current.density
+            val posterRequest = remember(item.posterUrl, cardWidth, posterHeight, posterDensity, specJson) {
+                // Taille demandée = taille affichée × densité, bornée :
+                // jamais un décodage pleine résolution pour une carte.
+                val (reqW, reqH) = EsImages.boundedRequestSize(
+                    cardWidth.value, posterHeight.value, posterDensity,
+                )
+                coil.request.ImageRequest.Builder(posterContext)
                     .data(EsImages.safeImageUrl(item.posterUrl))
-                    .size(324, 468)
-                    .memoryCacheKey(item.posterUrl)
+                    .size(reqW, reqH)
+                    .memoryCacheKey(
+                        EsSurfaceLogic.imageMemoryCacheKey(item.posterUrl, reqW, reqH),
+                    )
                     .crossfade(motion.duration(180))
-                    .build(),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(posterHeight),
-            ) {
-                when (painter.state) {
-                    is coil.compose.AsyncImagePainter.State.Error ->
-                        // §couleurs (conversation 3) : l'erreur prend la couleur
-                        // d'erreur du thème, le chargement celle de l'accent.
-                        EsImagePlaceholder(
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.fillMaxWidth().height(posterHeight),
-                        )
-                    is coil.compose.AsyncImagePainter.State.Loading,
-                    is coil.compose.AsyncImagePainter.State.Empty ->
-                        EsImagePlaceholder(modifier = Modifier.fillMaxWidth().height(posterHeight))
-                    else -> SubcomposeAsyncImageContent()
-                }
+                    .build()
             }
+            // Chantier F : sans sous-composition, décorative (libellé carte).
+            dev.endlesssea.app.EsBoundedImage(
+                model = posterRequest,
+                modifier = Modifier.fillMaxWidth().height(posterHeight),
+            )
 
             // Langue et hors-ligne en haut à gauche : le titre et la note occupent le bas.
-            val langBadge = when {
-                item.audioLangs.any { it.equals("vf", ignoreCase = true) } -> "VF"
-                item.audioLangs.any { it.equals("vostfr", ignoreCase = true) } -> "VOSTFR"
-                else -> null
-            }
-            val offline = DownloadedRegistry.ids.collectAsState().value.contains(item.id)
-            // §personnalisation : « showBadge » commande ces pastilles. Le
-            // champ etait lui aussi sans lecteur, donc l'utilisateur ne
-            // pouvait pas obtenir une affiche nue meme en le decochant.
-            if (spec.showBadge && (langBadge != null || offline)) {
-                androidx.compose.foundation.layout.Column(
-                    Modifier.align(Alignment.TopStart).padding(6.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
-                ) {
-                    if (langBadge != null) Pill(langBadge, Modifier, accent)
-                    if (offline) {
-                        val offlineBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.94f)
-                        val offlineFg = dev.endlesssea.app.ui.theme.contrastForeground(offlineBg)
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(offlineBg)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                dev.endlesssea.app.i18n.t("⤓ ") + dev.endlesssea.app.i18n.t("Hors ligne"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = offlineFg,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ---- Note : le reglage fin decide de l'afficher et de son coin.
-            // Ces deux champs existaient dans CardStyleSpec sans que rien ne
-            // les lise : la note etait toujours visible, toujours en haut a
-            // droite, quoi que l'utilisateur ait regle.
-            if (spec.showScore && spec.scoreCorner != CardStyleSpec.Corner.NONE) {
-                item.rating?.let { note ->
-                    val corner = when (spec.scoreCorner) {
-                        CardStyleSpec.Corner.TOP_START -> Alignment.TopStart
-                        CardStyleSpec.Corner.TOP_END -> Alignment.TopEnd
-                        CardStyleSpec.Corner.BOTTOM_START -> Alignment.BottomStart
-                        CardStyleSpec.Corner.BOTTOM_END -> Alignment.BottomEnd
-                        CardStyleSpec.Corner.NONE -> Alignment.TopEnd
-                    }
-                    Pill("%.1f".format(note), Modifier.align(corner).padding(6.dp), accent)
-                }
-            }
-
-            // ---- Progression de lecture.
-            // §personnalisation : CardStyleSpec.progress decrit quatre formes
-            // depuis le debut (NONE, BAR, PILL, OUTSIDE), mais rien ne lisait
-            // ce champ et aucune carte ne portait de progression : le reglage
-            // ne pouvait avoir aucun effet. La barre se pose au bas de
-            // l'affiche, au-dessus du degrade de titre, pour rester lisible
-            // sur une image claire.
-            val fraction = item.progress?.coerceIn(0f, 1f)
-            if (fraction != null && fraction > 0f && spec.progress != CardStyleSpec.Progress.NONE) {
-                val pisteCouleur = Color.Black.copy(alpha = 0.55f)
-                when (spec.progress) {
-                    CardStyleSpec.Progress.BAR, CardStyleSpec.Progress.OUTSIDE -> {
-                        // OUTSIDE partage le rendu de BAR : un vrai placement
-                        // sous l'affiche demanderait de la place dans le
-                        // bandeau, qui a une hauteur fixe pour que la grille
-                        // reste alignee. Plutot qu'une forme a moitie faite,
-                        // les deux donnent la barre pleine largeur.
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(pisteCouleur),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(fraction)
-                                    .height(3.dp)
-                                    .background(accent),
-                            )
-                        }
-                    }
-                    CardStyleSpec.Progress.PILL -> {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(horizontal = 8.dp, vertical = 8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(pisteCouleur)
-                                .width(52.dp)
-                                .height(5.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(fraction)
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(accent),
-                            )
-                        }
-                    }
-                    CardStyleSpec.Progress.NONE -> Unit
-                }
-            }
+            // Overlays partagés avec CatalogPoster : même spec, même rendu
+            // accueil / explore / recherche / bibliothèque (ES-050).
+            if (spoilerActive) EsSpoilerOverlay()
+            // Plan de badges par coin (ES-051) : défauts = placement actuel.
+            EsCardBadgesOverlay(
+                badges = cardParams.planBadges(esBadgeInput(item, offline), cardSpec),
+                accent = accent,
+            )
+            CardProgressOverlay(spec = cardSpec, fraction = item.progress, accent = accent)
 
             // ---- Titre en surimpression (Modern / Minimal Exotic) + bandeau vif (Exotic)
             // « cover » n'affiche volontairement aucun titre : c'est tout son
             // interet, une planche d'affiches nues (mode CoverOnlyGrid
-            // d'Aniyomi).
-            if (style != "portrait" && style != "cover") {
+            // d'la référence).
+            if (effectiveStyle != "portrait" && effectiveStyle != "cover") {
                 val exoticFg = dev.endlesssea.app.ui.theme.contrastForeground(accent)
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(if (style == "exotic") 56.dp else 64.dp)
+                        .height(if (effectiveStyle == "exotic") 56.dp else 64.dp)
                         .background(
                             Brush.verticalGradient(
-                                if (style == "exotic") {
+                                if (effectiveStyle == "exotic") {
                                     listOf(Color.Transparent, accent.copy(alpha = 0.94f))
                                 } else {
                                     listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
@@ -299,18 +284,18 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                 ) {
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp)) {
                         Text(
-                            dev.endlesssea.app.i18n.t(item.title),
+                            displayTitle,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (style == "exotic") exoticFg else Color.White,
+                            color = if (effectiveStyle == "exotic") exoticFg else Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        item.subtitle?.takeIf { spec.showSubtitle && style != "minimal_exotic" && it.length <= 24 }?.let {
+                        item.subtitle?.takeIf { !spoilerActive && cardSpec.showSubtitle && effectiveStyle != "minimal_exotic" && it.length <= 24 }?.let {
                             Text(
                                 it,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (style == "exotic") exoticFg.copy(alpha = 0.80f)
+                                color = if (effectiveStyle == "exotic") exoticFg.copy(alpha = 0.80f)
                                 else Color.White.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -329,8 +314,8 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
             // §personnalisation : « compact » resserre les marges du bandeau.
             // Le champ existait sans lecteur ; la densite reduite n'avait
             // donc aucun effet visible.
-            val capTop = if (spec.compact) 3.dp else 6.dp
-            val capSide = if (spec.compact) 1.dp else 2.dp
+            val capTop = if (cardSpec.compact) 3.dp else 6.dp
+            val capSide = if (cardSpec.compact) 1.dp else 2.dp
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -338,10 +323,10 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
                     .padding(top = capTop, start = capSide, end = capSide),
             ) {
                 Text(
-                    dev.endlesssea.app.i18n.t(item.title),
+                    displayTitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = spec.titleLines,
+                    maxLines = cardSpec.titleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -351,7 +336,7 @@ fun MediaCard(item: SearchItemUi, onClick: () -> Unit, onLongClick: (() -> Unit)
 
 /** Petite pastille sombre lisible sur n'importe quelle affiche. */
 @Composable
-private fun Pill(text: String, modifier: Modifier = Modifier, accent: Color) {
+internal fun CardPill(text: String, modifier: Modifier = Modifier, accent: Color) {
     val pillBg = Color(0xCC0A0D16)
     val textColor = dev.endlesssea.app.ui.theme.ensureContrast(accent, pillBg, minRatio = 4.5)
     Box(
@@ -369,10 +354,58 @@ private fun Pill(text: String, modifier: Modifier = Modifier, accent: Color) {
     }
 }
 
+
+/** Badge langue déduit des langues audio annoncées par la source. */
+internal fun cardLangBadge(item: SearchItemUi): String? = when {
+    item.audioLangs.any { it.equals("vf", ignoreCase = true) } -> "VF"
+    item.audioLangs.any { it.equals("vostfr", ignoreCase = true) } -> "VOSTFR"
+    else -> null
+}
+
+/**
+ * Progression de lecture selon `spec.progress` (NONE/BAR/PILL/OUTSIDE).
+ * OUTSIDE partage le rendu de BAR : un vrai placement sous l'affiche
+ * demanderait de la place dans le bandeau à hauteur fixe.
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.CardProgressOverlay(
+    spec: CardStyleSpec,
+    fraction: Float?,
+    accent: Color,
+) {
+    val f = fraction?.coerceIn(0f, 1f) ?: return
+    if (f <= 0f || spec.progress == CardStyleSpec.Progress.NONE) return
+    val track = Color.Black.copy(alpha = 0.55f)
+    when (spec.progress) {
+        CardStyleSpec.Progress.BAR, CardStyleSpec.Progress.OUTSIDE -> {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                    .background(track),
+            ) {
+                Box(Modifier.fillMaxWidth(f).height(3.dp).background(accent))
+            }
+        }
+        CardStyleSpec.Progress.PILL -> {
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(4.dp)).background(track)
+                    .width(52.dp).height(5.dp),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(f).height(5.dp)
+                        .clip(RoundedCornerShape(4.dp)).background(accent),
+                )
+            }
+        }
+        CardStyleSpec.Progress.NONE -> Unit
+    }
+}
+
 /**
  * Mode « Liste » : une rangee par titre, affiche miniature a gauche.
  *
- * §modes-affichage : transpose le mode `List` d'Aniyomi
+ * §modes-affichage : transpose le mode `List` d'la référence
  * (`LibraryDisplayMode`). Il manquait a notre jeu de styles, qui ne
  * proposait que des grilles. Utile quand les titres sont longs : la grille
  * les tronque, la liste les montre en entier.
@@ -384,16 +417,32 @@ private fun MediaCardListRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     shape: androidx.compose.ui.graphics.Shape,
+    spec: CardStyleSpec = CardStyleSpec.forPreset("list"),
+    spoilerActive: Boolean = false,
+    /** Null = lecture legacy du registre ; sinon valeur de la grille. */
+    offline: Boolean? = null,
+    cardScaleOverride: Float? = null,
 ) {
-    val cardScale by UiTuning.cardScale.collectAsState()
+    val cardScale = cardScaleOverride ?: UiTuning.cardScale.collectAsStateWithLifecycle().value
     val posterW = (52f * cardScale).dp
     val posterH = (78f * cardScale).dp
+    val isOffline = offline
+        ?: DownloadedRegistry.ids.collectAsStateWithLifecycle().value.contains(item.id)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .motionReveal(item.id)
+            .esFocusMemoryItem(item.id)
+            .esFocusRing()
+            .esMenuKeyLongPress(onLongClick)
+            .esCenterLongPress(onLongClick)
+            .esCardSemantics(
+                label = esCardAccessibilityLabel(item, spoilerActive, offline = isOffline),
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = if (spec.compact) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -403,42 +452,41 @@ private fun MediaCardListRow(
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            coil.compose.SubcomposeAsyncImage(
-                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+            val listContext = androidx.compose.ui.platform.LocalContext.current
+            val listDensity = androidx.compose.ui.platform.LocalDensity.current.density
+            val listRequest = remember(item.posterUrl, posterW, posterH, listDensity) {
+                val (reqW, reqH) = EsImages.boundedRequestSize(
+                    posterW.value, posterH.value, listDensity,
+                )
+                coil.request.ImageRequest.Builder(listContext)
                     .data(EsImages.safeImageUrl(item.posterUrl))
-                    .size(162, 234)
-                    .memoryCacheKey(item.posterUrl)
-                    .build(),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(posterH),
-            ) {
-                when (painter.state) {
-                    is coil.compose.AsyncImagePainter.State.Error ->
-                        EsImagePlaceholder(
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.fillMaxWidth().height(posterH),
-                        )
-                    is coil.compose.AsyncImagePainter.State.Loading,
-                    is coil.compose.AsyncImagePainter.State.Empty ->
-                        EsImagePlaceholder(modifier = Modifier.fillMaxWidth().height(posterH))
-                    else -> SubcomposeAsyncImageContent()
-                }
+                    .size(reqW, reqH)
+                    .memoryCacheKey(
+                        EsSurfaceLogic.imageMemoryCacheKey(item.posterUrl, reqW, reqH),
+                    )
+                    .build()
             }
+            dev.endlesssea.app.EsBoundedImage(
+                model = listRequest,
+                modifier = Modifier.fillMaxWidth().height(posterH),
+            )
+            if (spoilerActive) EsSpoilerOverlay()
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                dev.endlesssea.app.i18n.t(item.title),
+                if (spoilerActive) dev.endlesssea.app.i18n.t("Spoiler")
+                else dev.endlesssea.app.i18n.t(item.title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = spec.titleLines,
                 overflow = TextOverflow.Ellipsis,
             )
             val line = listOfNotNull(
-                item.subtitle?.takeIf { it.isNotBlank() },
-                item.rating?.let { "%.1f".format(it) },
+                item.subtitle?.takeIf { !spoilerActive && spec.showSubtitle && it.isNotBlank() },
+                cardLangBadge(item)?.takeIf { spec.showBadge },
+                item.rating?.takeIf { spec.showScore }?.let { "%.1f".format(it) },
             ).joinToString(" · ")
             if (line.isNotBlank()) {
                 Text(
@@ -449,8 +497,23 @@ private fun MediaCardListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val fraction = item.progress?.coerceIn(0f, 1f)
+            if (fraction != null && fraction > 0f &&
+                spec.progress != CardStyleSpec.Progress.NONE
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(fraction).height(3.dp)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
         }
-        if (DownloadedRegistry.ids.collectAsState().value.contains(item.id)) {
+        if (spec.showBadge && isOffline) {
             Text(
                 dev.endlesssea.app.i18n.t("⤓"),
                 style = MaterialTheme.typography.labelMedium,

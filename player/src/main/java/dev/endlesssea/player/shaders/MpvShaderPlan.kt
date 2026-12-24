@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Transforme des shaders lus en un **plan d'exécution** : la liste ordonnée
+ * Transforme des shaders lus en un **plan d'exécution**: la liste ordonnée
  * des passes, la taille de la cible de rendu de chacune, et le GLSL complet
  * à compiler.
  *
@@ -50,6 +50,26 @@ object MpvShaderPlan {
     const val MAX_PASSES = 24
 
     /**
+     * Dimension maximale d'une cible intermédiaire. Sans plafond, un
+     * `WIDTH HOOKED.w 100 *` demandait une texture de 192 000 px :
+     * allocation refusée au mieux, pilote GPU planté au pire — la
+     * lecture ne doit jamais dépendre de la bonne volonté d'un shader.
+     */
+    const val MAX_DIMENSION = 8_192
+
+    /** Facteur d'agrandissement maximal par passe, par rapport à l'entrée. */
+    const val MAX_SCALE = 4
+
+    /** Unités de texture fragment garanties en OpenGL ES 2.0. */
+    const val MAX_BINDS = 8
+
+    /** Points d'accroche que notre exécuteur sait réellement servir. */
+    val KNOWN_HOOKS = setOf(
+        "LUMA", "CHROMA", "RGB", "XYZ", "MAIN", "OUTPUT", "NATIVE",
+        "PREKERNEL", "POSTKERNEL", "SCALED", "ALPHA",
+    )
+
+    /**
      * Construit le plan.
      *
      * @param programs shaders activés, dans l'ordre choisi par l'utilisateur.
@@ -71,6 +91,12 @@ object MpvShaderPlan {
         if (sourceWidth <= 0 || sourceHeight <= 0) {
             return Plan(emptyList(), listOf("taille vidéo inconnue, aucune passe planifiée"))
         }
+        // Cible inconnue ou absurde : repli sur la taille source plutôt
+        // que des variables OUTPUT négatives dans les expressions.
+        val safeTargetWidth = targetWidth.coerceIn(1, MAX_DIMENSION)
+            .takeIf { targetWidth > 0 } ?: sourceWidth
+        val safeTargetHeight = targetHeight.coerceIn(1, MAX_DIMENSION)
+            .takeIf { targetHeight > 0 } ?: sourceHeight
 
         // Textures disponibles et leur taille courante. `MAIN` et `HOOKED`
         // suivent la dernière passe exécutée : c'est la sémantique de mpv,
@@ -81,7 +107,7 @@ object MpvShaderPlan {
             "CHROMA" to Size(max(1, sourceWidth / 2), max(1, sourceHeight / 2)),
             "RGB" to Size(sourceWidth, sourceHeight),
             "NATIVE" to Size(sourceWidth, sourceHeight),
-            "OUTPUT" to Size(targetWidth, targetHeight),
+            "OUTPUT" to Size(safeTargetWidth, safeTargetHeight),
         )
 
         for (program in programs) {
@@ -92,7 +118,25 @@ object MpvShaderPlan {
                     break
                 }
                 val hook = pass.primaryHook
+                if (hook !in KNOWN_HOOKS) {
+                    warnings += "${program.name} : point d'accroche « $hook » inconnu — passe ignorée"
+                    continue
+                }
                 val hookedSize = sizes[hook] ?: sizes["MAIN"]!!
+                // Noms invalides = GLSL généré invalide = chaîne entière
+                // refusée par le pilote. On écarte la passe en le disant.
+                val invalidNames = (pass.binds + listOfNotNull(pass.save))
+                    .filter { !MpvUserShader.TEXTURE_NAME.matches(it) }
+                if (invalidNames.isNotEmpty()) {
+                    warnings += "${program.name} : nom de texture invalide " +
+                        "${invalidNames.joinToString(", ")} — passe ignorée"
+                    continue
+                }
+                if (pass.binds.distinct().size > MAX_BINDS) {
+                    warnings += "${program.name} : passe « ${pass.desc ?: hook} » lit " +
+                        "${pass.binds.distinct().size} textures (maximum $MAX_BINDS) — passe ignorée"
+                    continue
+                }
 
                 // Une passe ne peut lire que ce qui existe déjà. Lire une
                 // texture jamais écrite donnerait du noir à l'écran sans la
@@ -104,19 +148,61 @@ object MpvShaderPlan {
                     continue
                 }
 
-                val vars = sizeVars(sizes, hookedSize, targetWidth, targetHeight)
-                if (!MpvUserShader.evalWhen(pass.whenExpr, vars)) continue
+                val vars = sizeVars(sizes, hookedSize, safeTargetWidth, safeTargetHeight)
+                if (!pass.whenExpr.isNullOrBlank() &&
+                    MpvUserShader.evalSize(pass.whenExpr, vars) == null
+                ) {
+                    warnings += "${program.name} : WHEN « ${pass.whenExpr} » illisible, passe exécutée"
+                }
+                if (!MpvUserShader.evalWhen(pass.whenExpr, vars)) {
+                    // WHEN faux = passe legitiment inactive, mais muette
+                    // elle ressemble a un reglage sans effet.
+                    warnings += "${program.name} : passe « ${pass.desc ?: hook} » " +
+                        "inactive (WHEN « ${pass.whenExpr} » faux a cette resolution)"
+                    continue
+                }
+                // Directives lues mais non servies par l'executeur : le dire
+                // plutot que laisser croire a un rendu mpv fidele.
+                if (pass.hooks.size > 1) {
+                    warnings += "${program.name} : passe « ${pass.desc ?: hook} » " +
+                        "accrochee a ${pass.hooks.joinToString("/")} — seul $hook est servi"
+                }
+                if (hook in setOf("LUMA", "CHROMA", "XYZ", "ALPHA")) {
+                    warnings += "${program.name} : hook $hook servi en RGB plein " +
+                        "cadre (pas de plan $hook separe sur Media3) — rendu approxime"
+                }
+                if (pass.offset != null || pass.alignToRef) {
+                    warnings += "${program.name} : OFFSET/ALIGN_TO_REF ignore " +
+                        "(passe « ${pass.desc ?: hook} »)"
+                }
+                if (pass.components != null) {
+                    warnings += "${program.name} : COMPONENTS ${pass.components} " +
+                        "ignore (passe « ${pass.desc ?: hook} »)"
+                }
 
-                val w = pass.width?.let { MpvUserShader.evalSize(it, vars) }
-                    ?.roundToInt()?.coerceAtLeast(1) ?: hookedSize.width
-                val h = pass.height?.let { MpvUserShader.evalSize(it, vars) }
-                    ?.roundToInt()?.coerceAtLeast(1) ?: hookedSize.height
-                if (pass.width != null && MpvUserShader.evalSize(pass.width, vars) == null) {
+                val rawW = pass.width?.let { MpvUserShader.evalSize(it, vars) }
+                val rawH = pass.height?.let { MpvUserShader.evalSize(it, vars) }
+                if (pass.width != null && rawW == null) {
                     warnings += "${program.name} : WIDTH « ${pass.width} » inévaluable, taille d'entrée conservée"
+                }
+                if (pass.height != null && rawH == null) {
+                    warnings += "${program.name} : HEIGHT « ${pass.height} » inévaluable, taille d'entrée conservée"
+                }
+                val maxW = minOf(
+                    MAX_DIMENSION.toLong(), hookedSize.width.toLong() * MAX_SCALE,
+                ).toInt().coerceAtLeast(1)
+                val maxH = minOf(
+                    MAX_DIMENSION.toLong(), hookedSize.height.toLong() * MAX_SCALE,
+                ).toInt().coerceAtLeast(1)
+                val w = rawW?.roundToInt()?.coerceIn(1, maxW) ?: hookedSize.width
+                val h = rawH?.roundToInt()?.coerceIn(1, maxH) ?: hookedSize.height
+                if ((rawW != null && rawW > maxW) || (rawH != null && rawH > maxH)) {
+                    warnings += "${program.name} : taille de passe plafonnée à " +
+                        "${w}x$h (demandée ${rawW?.roundToInt()}x${rawH?.roundToInt()})"
                 }
                 val size = Size(w, h)
 
-                val binds = pass.binds.ifEmpty { listOf("HOOKED") }
+                val binds = pass.binds.distinct().ifEmpty { listOf("HOOKED") }
                 planned += PlannedPass(
                     desc = pass.desc ?: "${program.name} / $hook",
                     hook = hook,
@@ -127,9 +213,28 @@ object MpvShaderPlan {
                 )
 
                 // Publication du résultat pour les passes suivantes.
+                // Sémantique mpv, alignée sur l'exécuteur : une passe avec
+                // SAVE publie sous ce nom et ne remplace pas l'entrée
+                // accrochée ; sans SAVE, elle la remplace.
                 val outName = pass.output
-                if (outName == "HOOKED") sizes[hook] = size else sizes[outName] = size
-                if (hook == "MAIN" || outName == "MAIN") sizes["MAIN"] = size
+                if (outName == "HOOKED") {
+                    sizes[hook] = size
+                    if (hook == "MAIN" || hook == "LUMA" || hook == "RGB") {
+                        sizes["MAIN"] = size
+                    }
+                } else {
+                    sizes[outName] = size
+                    if (outName == "MAIN") sizes["MAIN"] = size
+                }
+            }
+        }
+        // Une derniere passe en SAVE ne remplace pas l'image en mpv :
+        // ici elle est dessinee a l'ecran. Le signaler, car un shader
+        // d'analyse seul afficherait sa carte intermediaire.
+        planned.lastOrNull()?.let { last ->
+            if (last.output != "HOOKED") {
+                warnings += "derniere passe « ${last.desc} » en SAVE ${last.output} : " +
+                    "son resultat est affiche (en mpv, l'image d'origine le serait)"
             }
         }
         return Plan(planned, warnings)
@@ -161,7 +266,7 @@ object MpvShaderPlan {
      * Le code utilisateur attend un vocabulaire précis — `X_tex`, `X_texOff`,
      * `X_pos`, `X_size`, `X_pt`, `X_mul` — qui n'existe pas en GLSL ES. On le
      * fabrique en préambule pour chaque texture liée, puis on appelle
-     * `hook()`. C'est ce préambule qui permet aux fichiers Anime4K officiels
+     * `hook`. C'est ce préambule qui permet aux fichiers Anime4K officiels
      * de compiler sans être retouchés.
      */
     private fun generateFragment(
@@ -171,7 +276,10 @@ object MpvShaderPlan {
         sizes: Map<String, Size>,
         hookedSize: Size,
     ): String = buildString {
-        append("precision highp float;\n")
+        // highp n'est pas garanti en fragment ES 2.0 : l'imposer faisait
+        // refuser toute la chaine sur certains pilotes.
+        append("#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n")
+        append("#else\nprecision mediump float;\n#endif\n")
         append("varying vec2 v_texCoord;\n")
         for (b in binds) {
             val n = if (b == "HOOKED") "HOOKED" else b
@@ -212,7 +320,7 @@ object MpvShaderPlan {
     /**
      * Retire ce qui n'existe pas en OpenGL ES 2.0.
      *
-     * On ne touche **pas** aux directives `//!` : elles ont déjà été lues et
+     * On ne touche **pas** aux directives `//!`: elles ont déjà été lues et
      * ne survivent pas jusqu'ici. C'était l'erreur de l'ancien nettoyeur, qui
      * les effaçait avant que quiconque les ait interprétées.
      */

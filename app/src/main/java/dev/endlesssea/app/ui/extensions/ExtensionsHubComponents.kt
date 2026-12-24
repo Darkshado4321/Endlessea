@@ -28,12 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +40,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +59,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -68,159 +72,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsEmptyBlock
+import dev.endlesssea.app.ui.components.EsTonalCard
 import dev.endlesssea.extensions.api.model.ExtensionSetting
 
-@Composable
-internal fun ShelfCard(
-    title: String,
-    count: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    iconUrl: String? = null,
-    fallbackIcon: ImageVector? = Icons.Filled.Dns,
-    badge: Int = 0,
-    dimmed: Boolean = false,
-    hasError: Boolean = false,
-    tag: String? = null,
-) {
-    val shape = RoundedCornerShape(20.dp)
-    val borderColor = when {
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-        hasError -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-        else -> Color.Transparent
-    }
-    GlassCard(
-        modifier = Modifier
-            .width(148.dp)
-            .alpha(if (dimmed && !selected) 0.65f else 1f)
-            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .then(
-                if (borderColor != Color.Transparent) {
-                    Modifier.border(1.5.dp, borderColor, shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable(onClick = onClick),
-        cornerRadius = 20.dp,
-        contentPadding = PaddingValues(12.dp),
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (!iconUrl.isNullOrBlank()) {
-                            SafeAsyncImage(
-                                url = iconUrl,
-                                contentDescription = title,
-                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)),
-                            )
-                        } else if (fallbackIcon != null) {
-                            Icon(
-                                imageVector = fallbackIcon,
-                                contentDescription = title,
-                                tint = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                when {
-                    badge > 0 -> Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            "$badge",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                    hasError -> Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = CircleShape,
-                        modifier = Modifier.size(22.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Warning,
-                                contentDescription = t("Erreur"),
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                    selected -> Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = CircleShape,
-                        modifier = Modifier.size(22.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "$count",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-                if (dimmed) {
-                    Text(
-                        t("Inactif"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Box(
-                Modifier
-                    .padding(top = 8.dp)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                    ),
-            )
-        }
-    }
-}
+/**
+ * Composants de l'écran Extensions (chantier I). L'ancienne « étagère » de
+ * cartes-dépôts (ShelfCard) est supprimée : elle mélangeait vues et dépôts
+ * dans une rangée horizontale difficile à lire au D-pad. Les vues sont
+ * désormais trois onglets nommés (Installées / Catalogue / Dépôts).
+ */
 
 @Composable
 internal fun UpdateHubBanner(
@@ -228,7 +89,7 @@ internal fun UpdateHubBanner(
     batchProgress: Pair<Int, Int>?,
     onUpdateAll: () -> Unit,
 ) {
-    GlassCard(
+    EsTonalCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -238,11 +99,20 @@ internal fun UpdateHubBanner(
                 RoundedCornerShape(18.dp),
             )
             .testTag("update_all_extensions_banner")
+            .semantics {
+                role = Role.Button
+                contentDescription = if (batchProgress != null) {
+                    t("Mise à jour en cours") + " (${batchProgress.first}/${batchProgress.second})"
+                } else {
+                    t("Tout mettre à jour") + " : $updatesCount " +
+                        t("extension(s) avec nouvelle version disponible")
+                }
+            }
             .clickable(enabled = batchProgress == null, onClick = onUpdateAll),
         cornerRadius = 18.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = if (dense) 10.dp else 14.dp, vertical = if (dense) 8.dp else 12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (dense) 4.dp else 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -329,10 +199,12 @@ internal fun StoreRow(
     formatTag: String? = null,
     enabledDot: Boolean? = null,
     tag: String? = null,
+    // §14-I : dense = icône/padding réduits, description 1 ligne.
+    dense: Boolean = false,
 ) {
     val hasError = !error.isNullOrBlank()
     val cardShape = RoundedCornerShape(18.dp)
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
@@ -343,22 +215,39 @@ internal fun StoreRow(
                     Modifier
                 },
             )
+            .semantics {
+                role = Role.Button
+                contentDescription = listOfNotNull(
+                    name,
+                    line.takeIf { it.isNotBlank() },
+                    meta.takeIf { it.isNotBlank() },
+                    badge,
+                    when (enabledDot) {
+                        true -> t("Activée")
+                        false -> t("Désactivée")
+                        null -> null
+                    },
+                    error?.takeIf { it.isNotBlank() }?.let { t("Erreur") + " : $it" },
+                ).joinToString(". ")
+            }
             .clickable(onClick = onClick),
         cornerRadius = 18.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = if (dense) 10.dp else 14.dp, vertical = if (dense) 8.dp else 12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (dense) 4.dp else 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(52.dp)) {
+                Box(modifier = Modifier.size(if (dense) 40.dp else 52.dp)) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier.size(if (dense) 40.dp else 52.dp),
                     ) {
                         SafeAsyncImage(
                             url = iconUrl,
-                            contentDescription = name,
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)),
+                            // Décorative : le nom est lu par la ligne entière.
+                            contentDescription = null,
+                            modifier = Modifier.size(if (dense) 40.dp else 52.dp).clip(RoundedCornerShape(14.dp)),
+                            targetWidthDp = 52f, targetHeightDp = 52f,
                         )
                     }
                     if (enabledDot != null) {
@@ -417,7 +306,7 @@ internal fun StoreRow(
                             line,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = if (dense) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -428,7 +317,7 @@ internal fun StoreRow(
                         if (meta.isNotBlank()) {
                             Text(
                                 meta,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -514,8 +403,14 @@ internal fun StoreChip(
             },
         ),
         modifier = Modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
+            .semantics {
+                role = Role.Button
+                this.selected = selected
+                contentDescription = label
+                stateDescription = t(if (selected) "Sélectionné" else "Non sélectionné")
+            }
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -544,7 +439,7 @@ internal fun StoreChip(
 
 @Composable
 internal fun EmptyStore(onAdd: () -> Unit) {
-    GlassCard(
+    EsTonalCard(
         cornerRadius = 22.dp,
         contentPadding = PaddingValues(20.dp),
     ) {
@@ -600,6 +495,11 @@ internal fun AddRepoDialog(
                     t("Collez un lien index.json, un dépôt GitHub ou un script .js / paquet .esx direct."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    t("Un dépôt fournit du code qui s'exécutera dans l'application : n'ajoutez que des dépôts en qui vous avez confiance."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
                 if (!hasDemoRepo) {
                     OutlinedButton(
@@ -701,7 +601,17 @@ internal fun ExtensionSettingsDialog(
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                var lastCategory = ""
                 editing.entries.forEach { entry ->
+                    if (entry.category.isNotBlank() && entry.category != lastCategory) {
+                        lastCategory = entry.category
+                        Text(
+                            t(entry.category),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     val current = dirty[entry.key] ?: entry.value
                     when {
                         entry.type == ExtensionSetting.Type.SWITCH -> {
@@ -758,12 +668,103 @@ internal fun ExtensionSettingsDialog(
                             }
                         }
 
+                        entry.type == ExtensionSetting.Type.SLIDER -> {
+                            val lo = minOf(entry.minValue, entry.maxValue)
+                            val hi = maxOf(entry.minValue, entry.maxValue)
+                            val numeric = current.toFloatOrNull()?.coerceIn(lo, hi) ?: lo
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth()) {
+                                    Text(
+                                        t(entry.title),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        if (numeric == numeric.toLong().toFloat()) {
+                                            numeric.toLong().toString()
+                                        } else {
+                                            "%.1f".format(numeric)
+                                        },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                entry.summary?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Slider(
+                                    value = numeric,
+                                    onValueChange = { value ->
+                                        val step = entry.stepValue.takeIf { it > 0f } ?: 1f
+                                        val snapped = lo +
+                                            kotlin.math.round((value - lo) / step) * step
+                                        val clean = snapped.coerceIn(lo, hi)
+                                        viewModel.saveExtSetting(
+                                            editing.pkg, entry.key,
+                                            if (clean == clean.toLong().toFloat()) {
+                                                clean.toLong().toString()
+                                            } else {
+                                                clean.toString()
+                                            },
+                                        )
+                                    },
+                                    valueRange = lo..hi,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("ext_setting_slider_${entry.key}"),
+                                )
+                            }
+                        }
+
+                        entry.type == ExtensionSetting.Type.MULTI_LIST &&
+                            entry.options.isNotEmpty() -> {
+                            val selected = current.split(',')
+                                .map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(
+                                    t(entry.title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                entry.summary?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    entry.options.forEach { opt ->
+                                        StoreChip(opt, opt in selected) {
+                                            val next = if (opt in selected) {
+                                                selected - opt
+                                            } else {
+                                                selected + opt
+                                            }
+                                            viewModel.saveExtSetting(
+                                                editing.pkg, entry.key,
+                                                entry.options.filter { it in next }
+                                                    .joinToString(","),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         else -> {
                             OutlinedTextField(
                                 value = current,
                                 onValueChange = { dirty = dirty + (entry.key to it) },
                                 label = { Text(t(entry.title), maxLines = 1, softWrap = false) },
-                                supportingText = entry.summary?.let { { Text(it) } },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -772,10 +773,20 @@ internal fun ExtensionSettingsDialog(
                                 } else {
                                     VisualTransformation.None
                                 },
+                                supportingText = if (entry.type == ExtensionSetting.Type.PASSWORD) {
+                                    { Text(t("Secret : reste sur cet appareil, ne pas partager.")) }
+                                } else {
+                                    entry.summary?.let { { Text(it) } }
+                                },
                             )
                         }
                     }
                 }
+                OutlinedButton(
+                    onClick = { dirty = emptyMap(); viewModel.resetExtSettings(editing.pkg) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("ext_settings_reset"),
+                ) { Text(t("Réinitialiser les réglages de cette extension")) }
             }
         },
     )
@@ -795,6 +806,13 @@ internal fun ExtensionDetailDialog(
     onPrimaryAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    /** §tranche14-O : bloc store (captures/versions/permissions/état). */
+    screenshots: List<String> = emptyList(),
+    installedVersionLabel: String? = null,
+    availableVersionLabel: String? = null,
+    storeStateLabel: String? = null,
+    /** §tranche15-E : nouveautés déclarées, dites absentes si vides. */
+    changelog: String = "",
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -849,7 +867,12 @@ internal fun ExtensionDetailDialog(
         },
         title = { Text(t(title), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -903,12 +926,39 @@ internal fun ExtensionDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        t("Permissions") + " : " + permissions.ifEmpty { listOf(t("aucune")) }.joinToString(),
+                        t(dev.endlesssea.app.max13e.ExtensionsInsight.permissionsSummary(permissions)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
+                if (changelog.isNotBlank()) {
+                    Text(
+                        t("Nouveautés de cette version"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        changelog,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (availableVersionLabel != null &&
+                    availableVersionLabel != installedVersionLabel
+                ) {
+                    Text(
+                        t("Le dépôt ne déclare pas les nouveautés de cette mise à jour."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                dev.endlesssea.app.ui.plus.ExtensionStoreExtras(
+                    screenshots = screenshots,
+                    installedVersionLabel = installedVersionLabel,
+                    availableVersionLabel = availableVersionLabel,
+                    permissions = permissions,
+                    stateLabel = storeStateLabel ?: "État inconnu",
+                )
             }
         },
     )

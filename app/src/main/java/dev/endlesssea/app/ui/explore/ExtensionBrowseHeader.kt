@@ -53,7 +53,7 @@ internal fun ExtensionBrowseHeader(
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 .clickable(onClick = onBack)
@@ -70,7 +70,7 @@ internal fun ExtensionBrowseHeader(
         Row(
             Modifier
                 .weight(1f)
-                .height(44.dp)
+                .height(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .clickable(onClick = onOpenSearch)

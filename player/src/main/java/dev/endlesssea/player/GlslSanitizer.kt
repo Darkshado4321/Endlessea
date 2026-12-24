@@ -12,7 +12,7 @@ object GlslSanitizer {
     private val VERSION_DIRECTIVE = Regex("""(?m)^#version\s+\d+.*$""")
 
     /**
-     * Normalizes desktop mpv/GLSL custom `.glsl`/`.hook` shaders for Android OpenGL ES drivers:
+     * Normalizes desktop mpv/GLSL custom `.glsl`/`.hook` shaders for Android OpenGL ES drivers :
      * ensures valid float precision, widens scalar literals in nested/vector `max/min/pow`, and strips desktop-only pragmas.
      *
      * ## À n'utiliser que pour un shader à UNE passe
@@ -25,7 +25,7 @@ object GlslSanitizer {
      * Ce ne l'est pas pour un vrai shader mpv. Anime4K enchaîne sept passes
      * qui se transmettent des textures intermédiaires par `SAVE`/`BIND` et
      * doublent la résolution par `WIDTH HOOKED.w 2 *`. Effacer ces lignes
-     * revient à coller sept fonctions `hook()` dans un seul fichier, où
+     * revient à coller sept fonctions `hook` dans un seul fichier, où
      * seule la dernière compte, à la résolution d'entrée. C'est la raison
      * pour laquelle l'Anime4K de l'application ne ressemblait pas à celui de
      * mpv : le graphe de passes était détruit au moment de la lecture.
@@ -51,15 +51,23 @@ object GlslSanitizer {
         out = promoteScalars(out)
 
         if (!PRECISION_HEADER.containsMatchIn(out)) {
+            // highp n'est pas garanti en fragment ES 2.0.
+            val header = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n" +
+                "#else\nprecision mediump float;\n#endif"
             val verMatch = VERSION_DIRECTIVE.find(out)
             out = if (verMatch != null) {
-                out.replaceRange(verMatch.range, "${verMatch.value}\nprecision highp float;")
+                out.replaceRange(verMatch.range, "${verMatch.value}\n$header")
             } else {
-                "precision highp float;\n$out"
+                "$header\n$out"
             }
         }
         return out
     }
+
+    /** Vrai si la source contient plusieurs passes : ne pas la passer ici. */
+    fun isMultiPass(source: String): Boolean =
+        Regex("(?m)^\\s*//!HOOK\\b").findAll(source).count() > 1 ||
+            source.contains("//!SAVE")
 
     private fun promoteScalars(code: String): String {
         val sb = StringBuilder(code.length + 16)
@@ -123,9 +131,9 @@ enum class Anime4KMode(val id: String, val label: String, val shaderCode: Int, v
     MODE_A("a", "Mode A (Netteté & traits)", 1, "Restaure lignes et textures sur anime compressé"),
     MODE_B("b", "Mode B (Nettoyage léger)", 2, "Restauration douce des artefacts 720p/1080p"),
     MODE_C("c", "Mode C (Anti-bruit)", 3, "Lisse le bruit de compression avant agrandissement"),
-    MODE_A_PLUS("a+", "Mode A+ (Ultra A)", 4, "Double passe A : reconstruction et affinage fort"),
-    MODE_B_PLUS("b+", "Mode B+ (Ultra B)", 5, "Double passe B équilibrée pour FHD/4K"),
-    MODE_C_PLUS("c+", "Mode C+ (Ultra C)", 6, "Passe anti-bruit + restauration des contours");
+    MODE_A_PLUS("a+", "Mode A+ (Ultra A)", 4, "Reconstruction forte, une passe (approximation, pas l'Anime4K mpv)"),
+    MODE_B_PLUS("b+", "Mode B+ (Ultra B)", 5, "Nettoyage + affinage, une passe (approximation)"),
+    MODE_C_PLUS("c+", "Mode C+ (Ultra C)", 6, "Anti-bruit fort + contours, une passe (approximation)");
 
     companion object {
         fun of(id: String?): Anime4KMode = entries.firstOrNull { it.id == id } ?: OFF

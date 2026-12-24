@@ -29,12 +29,18 @@ object PlayerKeyboardRouter {
         keyCode: Int,
         isShiftPressed: Boolean = false,
         isModalOpen: Boolean = false,
+        // Répétitions système quand la touche reste enfoncée. Sans ce
+        // garde, maintenir Espace/Entrée basculait lecture/pause en
+        // rafale et maintenir M/S/A cyclait les pistes ; seuls les
+        // sauts et le volume ont vocation à se répéter.
+        // L'appelant doit passer nativeKeyEvent.repeatCount.
+        repeatCount: Int = 0,
     ): PlayerKeyAction? {
         if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK) {
-            return PlayerKeyAction.DISMISS_OR_BACK
+            return if (repeatCount > 0) null else PlayerKeyAction.DISMISS_OR_BACK
         }
         if (isModalOpen) return null
-        return when (keyCode) {
+        val action = when (keyCode) {
             KeyEvent.KEYCODE_SPACE,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER,
@@ -65,5 +71,16 @@ object PlayerKeyboardRouter {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> PlayerKeyAction.TOGGLE_CONTROLS
             else -> null
         }
+        if (repeatCount > 0 && action !in REPEATABLE) return null
+        return action
     }
+
+    private val REPEATABLE = setOf(
+        PlayerKeyAction.SEEK_BACK_SHORT,
+        PlayerKeyAction.SEEK_FORWARD_SHORT,
+        PlayerKeyAction.SEEK_BACK_FINE,
+        PlayerKeyAction.SEEK_FORWARD_FINE,
+        PlayerKeyAction.VOLUME_UP,
+        PlayerKeyAction.VOLUME_DOWN,
+    )
 }

@@ -1,5 +1,8 @@
 package dev.endlesssea.app.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -9,7 +12,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -152,10 +157,14 @@ fun EndlessSeaTheme(
     // inerte. Le theme n'a donc pas besoin de lire les preferences lui-meme.
     CoverThemeController.Settle()
     val coverArgb = CoverThemeController.appliedArgb
+    val coverSwatches = CoverThemeController.appliedSwatches
     val configWithCover = if (coverArgb == null) {
         themeConfig
     } else {
-        themeConfig.copy(followCoverArgb = coverArgb)
+        themeConfig.copy(
+            followCoverArgb = coverArgb,
+            followCoverSwatches = coverSwatches,
+        )
     }
     val accessible = resolveEndlessSeaColorScheme(
         config = configWithCover,
@@ -177,9 +186,60 @@ fun EndlessSeaTheme(
         )
     }
 
-    val sharedMotion = UiTuning.animations.collectAsState().value
-    AppMotionProvider(animationsEnabled ?: sharedMotion) {
-        MaterialTheme(colorScheme = accessible, typography = typography, content = content)
+    val sharedMotion = UiTuning.animations.collectAsStateWithLifecycle().value
+    val motion = animationsEnabled ?: sharedMotion
+    // Tranche 14-J : transition douce d'une affiche à l'autre (accent,
+    // fond, surface), instantanée si mouvement réduit. La palette
+    // complète est publiée dans LocalPosterPalette pour les écrans qui
+    // veulent verre/chips/barres teintés sans recalculer.
+    val colorSpec: androidx.compose.animation.core.AnimationSpec<Color> =
+        if (motion) tween(durationMillis = 450) else snap()
+    val animatedPrimary by animateColorAsState(accessible.primary, colorSpec, label = "themePrimary")
+    val animatedBackground by animateColorAsState(
+        accessible.background, colorSpec, label = "themeBackground",
+    )
+    val animatedSurface by animateColorAsState(accessible.surface, colorSpec, label = "themeSurface")
+    val animatedScheme = accessible.copy(
+        primary = animatedPrimary,
+        background = animatedBackground,
+        surface = animatedSurface,
+        surfaceTint = animatedPrimary,
+    )
+    val posterSpec = remember(coverArgb, coverSwatches, themeConfig.posterColorIntensity, dark, amoled) {
+        when {
+            coverSwatches.isNotEmpty() -> PosterPalette.fromSwatches(
+                coverSwatches,
+                PosterBaseColors(
+                    primary = accessible.primary.toArgb(),
+                    background = accessible.background.toArgb(),
+                    surface = accessible.surface.toArgb(),
+                    surfaceContainer = accessible.surfaceContainer.toArgb(),
+                    onSurface = accessible.onSurface.toArgb(),
+                ),
+                dark = dark,
+                amoled = amoled,
+                intensity = themeConfig.posterColorIntensity,
+            )
+            coverArgb != null -> PosterPalette.fromSeed(
+                coverArgb,
+                PosterBaseColors(
+                    primary = accessible.primary.toArgb(),
+                    background = accessible.background.toArgb(),
+                    surface = accessible.surface.toArgb(),
+                    surfaceContainer = accessible.surfaceContainer.toArgb(),
+                    onSurface = accessible.onSurface.toArgb(),
+                ),
+                dark = dark,
+                amoled = amoled,
+                intensity = themeConfig.posterColorIntensity,
+            )
+            else -> null
+        }
+    }
+    AppMotionProvider(motion) {
+        MaterialTheme(colorScheme = animatedScheme, typography = typography) {
+            PosterPaletteProvider(posterSpec, animationsEnabled = motion, content = content)
+        }
     }
 }
 
@@ -259,7 +319,11 @@ internal fun resolveEndlessSeaColorScheme(
     // qu'il demandait ; la laisser derriere un theme importe rendrait
     // l'option muette sur les appareils concernes, exactement le defaut deja
     // rencontre avec l'accent applique apres l'import.
-    val cover = config.followCoverArgb
+    // Intensité 0 = couleur d'affiche désactivée : accent et surfaces
+    // restent ceux de l'utilisateur, sans exception.
+    val cover = config.followCoverArgb?.takeIf {
+        PosterPalette.sanitizeIntensity(config.posterColorIntensity) > 0.001f
+    }
     val styled = if (cover != null) {
         applyAccentWithContrast(
             colors = importedScheme,
@@ -282,16 +346,61 @@ internal fun resolveEndlessSeaColorScheme(
         )
     }
 
-    val lift = if (config.contrastLevel == ThemeContrastLevel.HIGH) 0f else (config.uiBrightness.coerceIn(0, 40)) / 100f
-    val lifted = if (lift <= 0f || !dark || amoled) {
+    // Tranche 14-J : fond, surfaces, conteneurs et contours suivent
+    // l'affiche selon l'intensité réglée. En AMOLED, fond et surface
+    // restent noir pur (la spécification les rend noirs) et seuls les
+    // conteneurs prennent une teinte faible. Le contrôle de contraste
+    // ci-dessous reste le dernier mot : aucune teinte ne rend le texte
+    // illisible.
+    val posterTinted = if (cover == null) {
         styled
     } else {
-        styled.copy(
-            background = Color.White.copy(alpha = lift * 0.45f).compositeOver(styled.background),
-            surface = Color.White.copy(alpha = lift * 0.75f).compositeOver(styled.surface),
-            surfaceVariant = Color.White.copy(alpha = lift * 0.90f).compositeOver(styled.surfaceVariant),
-            surfaceContainer = Color.White.copy(alpha = lift * 0.80f).compositeOver(styled.surfaceContainer),
-            surfaceContainerHigh = Color.White.copy(alpha = lift * 0.90f).compositeOver(styled.surfaceContainerHigh),
+        val base = PosterBaseColors(
+            primary = styled.primary.toArgb(),
+            background = styled.background.toArgb(),
+            surface = styled.surface.toArgb(),
+            surfaceContainer = styled.surfaceContainer.toArgb(),
+            onSurface = styled.onSurface.toArgb(),
+        )
+        val spec = if (config.followCoverSwatches.isNotEmpty()) {
+            PosterPalette.fromSwatches(
+                config.followCoverSwatches, base,
+                dark = dark, amoled = amoled, intensity = config.posterColorIntensity,
+            )
+        } else {
+            PosterPalette.fromSeed(
+                cover, base,
+                dark = dark, amoled = amoled, intensity = config.posterColorIntensity,
+            )
+        }
+        if (spec == null) {
+            styled
+        } else {
+            styled.copy(
+                background = spec.backgroundTintColor,
+                surface = spec.surfaceTintColor,
+                surfaceContainerLowest = if (amoled) Color.Black else spec.backgroundTintColor,
+                surfaceContainerLow = spec.surfaceTintColor,
+                surfaceContainer = spec.surfaceContainerTintColor,
+                surfaceContainerHigh = spec.accentContainerColor,
+                surfaceVariant = spec.surfaceContainerTintColor,
+                outlineVariant = spec.outlineTintColor.copy(alpha = 0.55f)
+                    .compositeOver(spec.surfaceTintColor),
+                surfaceTint = spec.accentColor,
+            )
+        }
+    }
+
+    val lift = if (config.contrastLevel == ThemeContrastLevel.HIGH) 0f else (config.uiBrightness.coerceIn(0, 40)) / 100f
+    val lifted = if (lift <= 0f || !dark || amoled) {
+        posterTinted
+    } else {
+        posterTinted.copy(
+            background = Color.White.copy(alpha = lift * 0.45f).compositeOver(posterTinted.background),
+            surface = Color.White.copy(alpha = lift * 0.75f).compositeOver(posterTinted.surface),
+            surfaceVariant = Color.White.copy(alpha = lift * 0.90f).compositeOver(posterTinted.surfaceVariant),
+            surfaceContainer = Color.White.copy(alpha = lift * 0.80f).compositeOver(posterTinted.surfaceContainer),
+            surfaceContainerHigh = Color.White.copy(alpha = lift * 0.90f).compositeOver(posterTinted.surfaceContainerHigh),
         )
     }
 

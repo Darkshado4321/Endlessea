@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,17 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,7 +49,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import dev.endlesssea.app.downloads.DownloadMethodPreference
+import dev.endlesssea.app.downloads.ExternalDownload
+import dev.endlesssea.app.downloads.ExternalDownloadMethod
+import dev.endlesssea.app.downloads.ExternalDownloadSpec
+import dev.endlesssea.app.downloads.ExternalDownloadStore
+import dev.endlesssea.app.downloads.ExternalStreamKind
 import dev.endlesssea.app.downloads.ServerRank
+import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.components.EsButton
+import dev.endlesssea.app.ui.components.EsButtonRole
+import dev.endlesssea.app.ui.components.EsButtonState
+import dev.endlesssea.app.ui.components.EsChipAction
+import dev.endlesssea.app.ui.components.EsConfirmDialog
+import dev.endlesssea.app.ui.components.EsIconButton
+import dev.endlesssea.app.ui.components.EsSheetHeader
+import dev.endlesssea.app.ui.components.LocalEsFeedback
 import dev.endlesssea.app.downloads.ServerRanks
 import dev.endlesssea.extensions.api.model.AudioLang
 import dev.endlesssea.extensions.api.model.Episode
@@ -147,35 +161,39 @@ internal fun DownloadAllSheet(
         }
     }
     var page by remember(initialSelection) { mutableStateOf("episodes") }
+    val context = LocalContext.current
+    val feedback = LocalEsFeedback.current
+    var batchSystemConfirm by remember { mutableStateOf(false) }
+    var batchSystemState by remember { mutableStateOf(EsButtonState.Normal) }
+    var batchSystemMessage by remember { mutableStateOf<String?>(null) }
+    val methodPreference = remember {
+        ExternalDownloadStore.methodPreference(context)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (movie) dev.endlesssea.app.i18n.t("Télécharger") else sourceName,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, dev.endlesssea.app.i18n.t("Fermer")) }
-            }
+            EsSheetHeader(
+                title = if (movie) t("Télécharger") else sourceName,
+                subtitle = t("Lot dans EndlessSea par défaut : reprise, " +
+                    "sous-titres et flux segmentés gérés."),
+                onClose = onDismiss,
+            )
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    "rank" to Icons.AutoMirrored.Filled.Sort,
-                    "servers" to Icons.Filled.Storage,
-                    "episodes" to Icons.AutoMirrored.Filled.ViewList,
-                ).forEach { (id, icon) ->
-                    IconButton(onClick = { page = id }) {
-                        Icon(
-                            icon,
-                            contentDescription = id,
-                            tint = if (page == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Triple("rank", Icons.AutoMirrored.Filled.Sort, t("Critères")),
+                    Triple("servers", Icons.Filled.Storage, t("Serveurs")),
+                    Triple("episodes", Icons.AutoMirrored.Filled.ViewList, t("Épisodes")),
+                ).forEach { (id, icon, label) ->
+                    EsIconButton(
+                        icon = icon,
+                        contentDescription = label,
+                        onClick = { page = id },
+                        selected = page == id,
+                        modifier = Modifier.testTag("download_all_page_$id"),
+                    )
                 }
             }
             Box(Modifier.fillMaxWidth().height(420.dp)) {
@@ -208,18 +226,16 @@ internal fun DownloadAllSheet(
                         }
                         item {
                             Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilterChip(
+                                EsChipAction(
+                                    label = t("Auto"),
                                     selected = language == null,
                                     onClick = { language = null },
-                                    modifier = Modifier.widthIn(max = 72.dp),
-                                    label = { Text(dev.endlesssea.app.i18n.t("Auto"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                 )
                                 listOf(AudioLang.VF to "VF", AudioLang.VOSTFR to "VOSTFR", AudioLang.VO to "VO", AudioLang.MULTI to "MULTI").forEach { (value, label) ->
-                                    FilterChip(
+                                    EsChipAction(
+                                        label = label,
                                         selected = language == value,
                                         onClick = { language = value },
-                                        modifier = Modifier.widthIn(max = 72.dp),
-                                        label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                     )
                                 }
                             }
@@ -250,11 +266,19 @@ internal fun DownloadAllSheet(
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Priorité des serveurs", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-                                IconButton(onClick = onRescan) { Icon(Icons.Filled.Refresh, dev.endlesssea.app.i18n.t("Rechercher les serveurs")) }
+                                EsIconButton(
+                                    icon = Icons.Filled.Refresh,
+                                    contentDescription = t("Rechercher les serveurs"),
+                                    onClick = onRescan,
+                                )
                             }
                             scanProgress?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                TextButton(onClick = onCancelScan) { Text(dev.endlesssea.app.i18n.t("Arrêter"), maxLines = 1, softWrap = false) }
+                                EsButton(
+                                    label = t("Arrêter"),
+                                    onClick = onCancelScan,
+                                    role = EsButtonRole.Ghost,
+                                )
                             }
                         }
                         item {
@@ -275,11 +299,11 @@ internal fun DownloadAllSheet(
                         item {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 groups.forEach { (title, _) ->
-                                    FilterChip(
+                                    EsChipAction(
+                                        label = title,
                                         selected = section == title,
                                         onClick = { section = title },
-                                        modifier = Modifier.widthIn(max = 96.dp),
-                                        label = { Text(title, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                                        modifier = Modifier.widthIn(max = 160.dp),
                                     )
                                 }
                             }
@@ -293,15 +317,38 @@ internal fun DownloadAllSheet(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val shown = groups.firstOrNull { it.first == section }?.second ?: groups.flatMap { it.second }
-                                IconButton(onClick = { searchOpen = !searchOpen }) { Icon(Icons.Filled.Search, dev.endlesssea.app.i18n.t("Rechercher")) }
-                                IconButton(onClick = { shown.forEach { selected[it.id] = true } }) { Icon(Icons.Filled.DoneAll, dev.endlesssea.app.i18n.t("Tous")) }
-                                IconButton(onClick = { shown.forEach { selected[it.id] = false } }) { Icon(Icons.Filled.Close, dev.endlesssea.app.i18n.t("Aucun")) }
-                                IconButton(onClick = {
-                                    val ids = shown.map { it.id }
-                                    val chosen = selected.filterValues { it }.keys
-                                    fillSelectionSpan(ids, chosen).forEach { selected[it] = true }
-                                }) { Icon(Icons.Filled.LinearScale, dev.endlesssea.app.i18n.t("Intervalle")) }
+                                EsIconButton(
+                                    icon = Icons.Filled.Search,
+                                    contentDescription = t("Filtrer les épisodes"),
+                                    onClick = { searchOpen = !searchOpen },
+                                    selected = searchOpen,
+                                )
+                                EsIconButton(
+                                    icon = Icons.Filled.DoneAll,
+                                    contentDescription = t("Tous"),
+                                    onClick = { shown.forEach { selected[it.id] = true } },
+                                )
+                                EsIconButton(
+                                    icon = Icons.Filled.Close,
+                                    contentDescription = t("Aucun"),
+                                    onClick = { shown.forEach { selected[it.id] = false } },
+                                )
+                                EsIconButton(
+                                    icon = Icons.Filled.LinearScale,
+                                    contentDescription = t("Intervalle"),
+                                    onClick = {
+                                        val ids = shown.map { it.id }
+                                        val chosen = selected.filterValues { it }.keys
+                                        fillSelectionSpan(ids, chosen).forEach { selected[it] = true }
+                                    },
+                                )
                                 Spacer(Modifier.weight(1f))
+                                Text(
+                                    t("Re-télécharger"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                                 Switch(checked = redownload, onCheckedChange = { redownload = it })
                             }
                         }
@@ -318,7 +365,10 @@ internal fun DownloadAllSheet(
                             items(filtered, key = { it.id }) { episode ->
                                 val links = linksByEpisode[episode.id].orEmpty()
                                 Row(
-                                    Modifier.fillMaxWidth().clickable { selected[episode.id] = selected[episode.id] != true },
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { selected[episode.id] = selected[episode.id] != true },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Checkbox(checked = selected[episode.id] == true, onCheckedChange = { selected[episode.id] = it })
@@ -328,6 +378,7 @@ internal fun DownloadAllSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(6.dp)),
                                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                            targetWidthDp = 64f, targetHeightDp = 36f,
                                         )
                                         Spacer(Modifier.width(8.dp))
                                     }
@@ -352,9 +403,11 @@ internal fun DownloadAllSheet(
                                         )
                                     }
                                     if (links.isEmpty()) {
-                                        IconButton(onClick = { onLoadLinks(episode) }) {
-                                            Icon(Icons.Filled.Refresh, dev.endlesssea.app.i18n.t("Chercher"))
-                                        }
+                                        EsIconButton(
+                                            icon = Icons.Filled.Refresh,
+                                            contentDescription = t("Chercher les serveurs"),
+                                            onClick = { onLoadLinks(episode) },
+                                        )
                                     }
                                 }
                             }
@@ -362,9 +415,169 @@ internal fun DownloadAllSheet(
                     }
                 }
             }
+            // §tranche14-H : lot extérieur seulement si la méthode
+            // mémorisée est le gestionnaire Android, avec compte chiffré
+            // (fichiers directs connus seulement, jamais de playlist).
+            val selectedIds = selected.filterValues { it }.keys
+            val batchCounts = ExternalDownloadSpec.batchCounts(
+                selectedEpisodeIds = selectedIds,
+                kindsByEpisode = linksByEpisode.mapValues { (_, links) ->
+                    links.map { ExternalDownloadSpec.classify(it.url, it.streamType.name) }
+                },
+            )
+            when (methodPreference) {
+                DownloadMethodPreference.SYSTEM -> {
+                    EsButton(
+                        label = t("Lot par le gestionnaire Android") +
+                            " · ${batchCounts.eligible} " + t("direct(s)") +
+                            if (batchCounts.ignored > 0) {
+                                ", ${batchCounts.ignored} " + t("ignoré(s) (HLS/DASH/page)")
+                            } else {
+                                ""
+                            },
+                        icon = Icons.Filled.Download,
+                        state = batchSystemState,
+                        enabled = batchCounts.eligible > 0,
+                        disabledReason = if (batchCounts.eligible == 0) {
+                            t("Aucun lien direct connu pour la sélection")
+                        } else {
+                            null
+                        },
+                        onClick = { batchSystemConfirm = true },
+                        role = EsButtonRole.Secondary,
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("download_all_system_batch"),
+                    )
+                }
+                DownloadMethodPreference.OTHER_APP -> {
+                    Text(
+                        t("Lot vers une autre application : non proposé " +
+                            "(un sélecteur par épisode serait ingérable). " +
+                            "Le lot reste dans EndlessSea."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                else -> Unit
+            }
+            batchSystemMessage?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (batchSystemState == EsButtonState.Error) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (batchSystemConfirm) {
+                EsConfirmDialog(
+                    title = t("Envoyer le lot au gestionnaire Android ?"),
+                    message = "${batchCounts.eligible} " +
+                        t("fichier(s) direct(s) vers Downloads/EndlessSea") +
+                        if (batchCounts.ignored > 0) {
+                            ", ${batchCounts.ignored} " +
+                                t("épisode(s) ignoré(s) car HLS/DASH/page.")
+                        } else {
+                            "."
+                        } + " " + t("Sous-titres et reprise ne sont gérés " +
+                            "que dans EndlessSea."),
+                    confirmLabel = t("Envoyer le lot"),
+                    onConfirm = {
+                        batchSystemConfirm = false
+                        batchSystemState = EsButtonState.Loading
+                        var sent = 0
+                        var failed = 0
+                        episodes.filter { it.id in selectedIds }.forEach { episode ->
+                            val link = linksByEpisode[episode.id].orEmpty()
+                                .filter {
+                                    ExternalDownloadSpec.classify(
+                                        it.url,
+                                        it.streamType.name,
+                                    ) == ExternalStreamKind.DIRECT
+                                }
+                                .maxByOrNull { it.quality.pixels }
+                                ?: return@forEach
+                            val title = episode.title
+                                ?: episode.number.toString().removeSuffix(".0")
+                            val spec = ExternalDownloadSpec.spec(
+                                url = link.url,
+                                streamType = link.streamType.name,
+                                headers = link.headers,
+                                fileName = title,
+                                subtitleCount = link.subtitles.size,
+                            )
+                            val result = ExternalDownload.system(
+                                context = context,
+                                url = link.url,
+                                spec = spec,
+                                title = title,
+                                description = listOf(
+                                    link.server,
+                                    link.quality.label,
+                                    link.audioLang.name,
+                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                            )
+                            if (result.success) {
+                                sent++
+                                ExternalDownloadStore.recordSent(
+                                    context = context,
+                                    dedupeKey = ExternalDownloadSpec.dedupeKey(
+                                        mediaId = null,
+                                        episodeId = episode.id,
+                                        quality = link.quality.label,
+                                        language = link.audioLang.name,
+                                        method = ExternalDownloadMethod.SYSTEM,
+                                        url = link.url,
+                                    ),
+                                    systemId = result.systemId,
+                                )
+                            } else {
+                                failed++
+                            }
+                        }
+                        batchSystemState = if (failed == 0) {
+                            EsButtonState.Success
+                        } else {
+                            EsButtonState.Error
+                        }
+                        batchSystemMessage = "$sent " +
+                            t("envoyé(s) au gestionnaire Android") +
+                            if (failed > 0) ", $failed " + t("échec(s)") else ""
+                        if (feedback != null) {
+                            feedback.success(batchSystemMessage.orEmpty())
+                        } else {
+                            Toast.makeText(
+                                context,
+                                batchSystemMessage,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
+                    onDismiss = { batchSystemConfirm = false },
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(dev.endlesssea.app.i18n.t("Annuler")) }
-                Button(
+                EsButton(
+                    label = t("Annuler"),
+                    onClick = onDismiss,
+                    role = EsButtonRole.Ghost,
+                    modifier = Modifier.weight(1f),
+                )
+                val selectedCount = selected.count { it.value }
+                EsButton(
+                    label = (if (scheduleOffPeak) t("Heures creuses") + " · " else "") +
+                        t("Télécharger") + " · $selectedCount",
+                    icon = Icons.Filled.Download,
+                    enabled = selectedCount > 0,
+                    disabledReason = if (selectedCount == 0) {
+                        t("Sélectionnez au moins un épisode")
+                    } else {
+                        null
+                    },
                     onClick = {
                         val order = videoOrder + rememberedOrder
                         val ranks = order.associateWith { ServerRank(languages, qualities) }
@@ -381,13 +594,10 @@ internal fun DownloadAllSheet(
                             scheduleOffPeak,
                         )
                     },
-                    modifier = Modifier.weight(1.4f),
-                ) {
-                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    val prefix = if (scheduleOffPeak) "Heures creuses · " else ""
-                    Text("$prefix${selected.count { it.value }}", maxLines = 1, softWrap = false)
-                }
+                    role = EsButtonRole.Primary,
+                    modifier = Modifier.weight(1.4f)
+                        .testTag("download_all_confirm"),
+                )
             }
         }
     }

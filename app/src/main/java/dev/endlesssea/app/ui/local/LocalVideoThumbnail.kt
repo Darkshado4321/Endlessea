@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-/** Explicit video decoder: SAF providers may report application/octet-stream, not a video MIME type. */
+/** Explicit video decoder : SAF providers may report application/octet-stream, not a video MIME type. */
 @Composable
 internal fun LocalVideoThumbnail(uri: String, bytes: Long, modifier: Modifier = Modifier) {
     val context = LocalContext.current

@@ -238,10 +238,155 @@ object AppModule {
         }
     }
 
+    /**
+     * v15 → v16 : téléchargements cloisonnés par profil (les tâches
+     * existantes appartiennent au profil par défaut) **et** canonicalisation
+     * des tables dont le schéma migré divergeait du schéma frais.
+     *
+     * §compilation-statique (chantier A) : les migrations 4→5, 6→7, 9→10
+     * et 14→15 ont créé des colonnes avec des `DEFAULT` que les entités ne
+     * déclarent pas (`@ColumnInfo`). Room compare, après migration, le
+     * schéma trouvé au schéma attendu **défauts compris**: un appareil
+     * migré depuis une vieille version et un appareil installé frais en
+     * v10 n'ont donc pas le même schéma pour `skip_cache`, `skip_buttons`,
+     * `tracker_accounts`, `tracker_links` et `download_tasks`
+     * (`scheduledAtEpochMs DEFAULT NULL`), et l'un des deux aurait refusé
+     * d'ouvrir la base en v16. Recréer ces tables ici, avec exactement le
+     * DDL des entités v16 et copie intégrale des lignes, fait converger
+     * toutes les provenances. Aucune ligne n'est perdue ; les segments de
+     * téléchargement sont recopiés avant la suppression de l'ancienne
+     * table parente pour ne pas déclencher le `ON DELETE CASCADE`.
+     */
+    private val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            // --- download_tasks (+ profileId) et download_segments ---
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `download_tasks_new` (" +
+                    "`id` TEXT NOT NULL, `mediaId` TEXT, `episodeId` TEXT, `url` TEXT NOT NULL, " +
+                    "`headersJson` TEXT NOT NULL, `server` TEXT NOT NULL, `quality` TEXT NOT NULL, " +
+                    "`streamType` TEXT NOT NULL, `targetUri` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
+                    "`displayPath` TEXT NOT NULL, `subtitlesJson` TEXT NOT NULL, " +
+                    "`totalBytes` INTEGER NOT NULL, `status` TEXT NOT NULL, `error` TEXT, " +
+                    "`priority` INTEGER NOT NULL, `etag` TEXT, `sha256` TEXT, " +
+                    "`scheduledAtEpochMs` INTEGER, `profileId` TEXT NOT NULL DEFAULT 'default', " +
+                    "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "INSERT INTO `download_tasks_new` " +
+                    "(`id`, `mediaId`, `episodeId`, `url`, `headersJson`, `server`, `quality`, " +
+                    "`streamType`, `targetUri`, `fileName`, `displayPath`, `subtitlesJson`, " +
+                    "`totalBytes`, `status`, `error`, `priority`, `etag`, `sha256`, " +
+                    "`scheduledAtEpochMs`, `profileId`, `createdAt`, `updatedAt`) " +
+                    "SELECT `id`, `mediaId`, `episodeId`, `url`, `headersJson`, `server`, `quality`, " +
+                    "`streamType`, `targetUri`, `fileName`, `displayPath`, `subtitlesJson`, " +
+                    "`totalBytes`, `status`, `error`, `priority`, `etag`, `sha256`, " +
+                    "`scheduledAtEpochMs`, 'default', `createdAt`, `updatedAt` FROM `download_tasks`",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `download_segments_new` (" +
+                    "`taskId` TEXT NOT NULL, `idx` INTEGER NOT NULL, `startByte` INTEGER NOT NULL, " +
+                    "`endByte` INTEGER NOT NULL, `downloadedBytes` INTEGER NOT NULL, " +
+                    "`done` INTEGER NOT NULL, PRIMARY KEY(`taskId`, `idx`), " +
+                    "FOREIGN KEY(`taskId`) REFERENCES `download_tasks_new`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL(
+                "INSERT INTO `download_segments_new` " +
+                    "(`taskId`, `idx`, `startByte`, `endByte`, `downloadedBytes`, `done`) " +
+                    "SELECT `taskId`, `idx`, `startByte`, `endByte`, `downloadedBytes`, `done` " +
+                    "FROM `download_segments`",
+            )
+            db.execSQL("DROP TABLE `download_segments`")
+            db.execSQL("DROP TABLE `download_tasks`")
+            db.execSQL("ALTER TABLE `download_tasks_new` RENAME TO `download_tasks`")
+            db.execSQL("ALTER TABLE `download_segments_new` RENAME TO `download_segments`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_status` ON `download_tasks` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_priority` ON `download_tasks` (`priority`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_download_tasks_profileId` ON `download_tasks` (`profileId`)")
+
+            // --- skip_cache : défauts 4→5 non déclarés dans l'entité ---
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `skip_cache_new` (" +
+                    "`cacheKey` TEXT NOT NULL, `provider` TEXT NOT NULL, `mediaKey` TEXT NOT NULL, " +
+                    "`season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `json` TEXT NOT NULL, " +
+                    "`fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`cacheKey`))",
+            )
+            db.execSQL(
+                "INSERT INTO `skip_cache_new` " +
+                    "(`cacheKey`, `provider`, `mediaKey`, `season`, `episode`, `json`, `fetchedAt`) " +
+                    "SELECT `cacheKey`, `provider`, `mediaKey`, `season`, `episode`, `json`, `fetchedAt` " +
+                    "FROM `skip_cache`",
+            )
+            db.execSQL("DROP TABLE `skip_cache`")
+            db.execSQL("ALTER TABLE `skip_cache_new` RENAME TO `skip_cache`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_cache_mediaKey` ON `skip_cache` (`mediaKey`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_cache_fetchedAt` ON `skip_cache` (`fetchedAt`)")
+
+            // --- skip_buttons : défauts 4→5 et 14→15 (profileId conservé) ---
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `skip_buttons_new` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, " +
+                    "`seconds` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                    "`enabled` INTEGER NOT NULL, `profileId` TEXT NOT NULL DEFAULT 'default')",
+            )
+            db.execSQL(
+                "INSERT INTO `skip_buttons_new` " +
+                    "(`id`, `label`, `seconds`, `position`, `enabled`, `profileId`) " +
+                    "SELECT `id`, `label`, `seconds`, `position`, `enabled`, `profileId` " +
+                    "FROM `skip_buttons`",
+            )
+            db.execSQL("DROP TABLE `skip_buttons`")
+            db.execSQL("ALTER TABLE `skip_buttons_new` RENAME TO `skip_buttons`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_skip_buttons_profileId` ON `skip_buttons` (`profileId`)")
+
+            // --- tracker_accounts : défauts 6→7 non déclarés dans l'entité ---
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracker_accounts_new` (" +
+                    "`service` TEXT NOT NULL, `userName` TEXT NOT NULL, `accessToken` TEXT, " +
+                    "`refreshToken` TEXT, `clientId` TEXT, `apiKey` TEXT, " +
+                    "`expiresAt` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, " +
+                    "`connectedAt` INTEGER NOT NULL, `lastError` TEXT, PRIMARY KEY(`service`))",
+            )
+            db.execSQL(
+                "INSERT INTO `tracker_accounts_new` " +
+                    "(`service`, `userName`, `accessToken`, `refreshToken`, `clientId`, `apiKey`, " +
+                    "`expiresAt`, `enabled`, `connectedAt`, `lastError`) " +
+                    "SELECT `service`, `userName`, `accessToken`, `refreshToken`, `clientId`, `apiKey`, " +
+                    "`expiresAt`, `enabled`, `connectedAt`, `lastError` FROM `tracker_accounts`",
+            )
+            db.execSQL("DROP TABLE `tracker_accounts`")
+            db.execSQL("ALTER TABLE `tracker_accounts_new` RENAME TO `tracker_accounts`")
+
+            // --- tracker_links : défauts 6→7 (autoMatchEpisodes DEFAULT 0
+            // est, lui, déclaré dans l'entité et donc conservé) ---
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracker_links_new` (" +
+                    "`mediaId` TEXT NOT NULL, `service` TEXT NOT NULL, `remoteId` TEXT NOT NULL, " +
+                    "`title` TEXT NOT NULL, `totalEpisodes` INTEGER NOT NULL, " +
+                    "`progress` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+                    "`lastEpisodeId` TEXT NOT NULL, `pendingSync` INTEGER NOT NULL, " +
+                    "`autoMatchEpisodes` INTEGER NOT NULL DEFAULT 0, `autoMatchSeason` INTEGER, " +
+                    "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`mediaId`))",
+            )
+            db.execSQL(
+                "INSERT INTO `tracker_links_new` " +
+                    "(`mediaId`, `service`, `remoteId`, `title`, `totalEpisodes`, `progress`, " +
+                    "`status`, `lastEpisodeId`, `pendingSync`, `autoMatchEpisodes`, " +
+                    "`autoMatchSeason`, `updatedAt`) " +
+                    "SELECT `mediaId`, `service`, `remoteId`, `title`, `totalEpisodes`, `progress`, " +
+                    "`status`, `lastEpisodeId`, `pendingSync`, `autoMatchEpisodes`, " +
+                    "`autoMatchSeason`, `updatedAt` FROM `tracker_links`",
+            )
+            db.execSQL("DROP TABLE `tracker_links`")
+            db.execSQL("ALTER TABLE `tracker_links_new` RENAME TO `tracker_links`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tracker_links_service` ON `tracker_links` (`service`)")
+        }
+    }
+
     @Provides @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EsDatabase =
         Room.databaseBuilder(context, EsDatabase::class.java, EsDatabase.NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
             .build()
 
     @Provides fun provideMediaDao(db: EsDatabase): MediaDao = db.mediaDao()
@@ -288,7 +433,7 @@ object AppModule {
                     dataSaver = prefs.dataSaver.value,
                     availableMemoryBytes = memory.availMem,
                     requestedPerSource = prefs.tasksPerSource.value,
-                    // §telechargements : AniZen retombe a 8 segments par fichier
+                    // §telechargements : la référence retombe a 8 segments par fichier
                     // sur un appareil declare « peu de memoire » par le systeme.
                     lowRamDevice = context.getSystemService(android.app.ActivityManager::class.java)
                         ?.isLowRamDevice == true,
@@ -346,6 +491,70 @@ object AppModule {
                 )
             },
             ensureService = { dev.endlesssea.downloader.DownloadService.start(context, engine) },
+            // §tranche15 : suppression réelle des fichiers publiés.
+            uriDeleter = { uri ->
+                runCatching {
+                    when {
+                        uri.startsWith("content://") -> {
+                            val parsed = android.net.Uri.parse(uri)
+                            context.contentResolver.delete(parsed, null, null) > 0 ||
+                                runCatching {
+                                    context.contentResolver.openInputStream(parsed)
+                                        ?.close()
+                                    false
+                                }.getOrDefault(true)
+                        }
+                        uri.startsWith("file://") -> {
+                            val file = java.io.File(android.net.Uri.parse(uri).path ?: uri)
+                            !file.exists() || file.delete()
+                        }
+                        else -> false
+                    }
+                }.getOrDefault(false)
+            },
+            // §tranche15 : admission intelligente + quota branchés au moteur.
+            admission = { _, estimatedBytes, usedQuotaBytes ->
+                val hour = java.util.Calendar.getInstance()
+                    .get(java.util.Calendar.HOUR_OF_DAY)
+                dev.endlesssea.downloader.SmartDownloadPolicy.checkAdmission(
+                    config = dev.endlesssea.downloader.SmartDownloadConfig(
+                        wifiOnly = prefs.wifiOnly.value && !prefs.allowMobileData.value,
+                        scheduleStartHour = if (prefs.net.downloadScheduleEnabled.value) {
+                            prefs.net.downloadScheduleStartHour.value
+                        } else {
+                            null
+                        },
+                        scheduleEndHour = if (prefs.net.downloadScheduleEnabled.value) {
+                            prefs.net.downloadScheduleEndHour.value
+                        } else {
+                            null
+                        },
+                        quotaBytes = dev.endlesssea.app.max13d.Max13dStore
+                            .readQuotaBytes(context),
+                    ),
+                    isOnWifi = dev.endlesssea.app.net.MobileData
+                        .isUnmeteredWifi(context),
+                    availableBytes = context.filesDir.usableSpace,
+                    estimatedSizeBytes = estimatedBytes,
+                    currentHourOfDay = hour,
+                    usedQuotaBytes = usedQuotaBytes,
+                )
+            },
+            blockedReasonSentinel = {
+                val wifiOk = !prefs.wifiOnly.value || prefs.allowMobileData.value ||
+                    dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context)
+                val hour = java.util.Calendar.getInstance()
+                    .get(java.util.Calendar.HOUR_OF_DAY)
+                val storageOk = !prefs.net.downloadRequireStorageNotLow.value ||
+                    context.filesDir.usableSpace >= 128L * 1024L * 1024L
+                when {
+                    !wifiOk -> "wifi_wait"
+                    !storageOk -> "storage_wait"
+                    !prefs.net.isInScheduledWindow(hour) -> "off_peak_wait"
+                    prefs.net.downloadRequireCharging.value -> "charging_wait"
+                    else -> "low_battery"
+                }
+            },
             urlExtractor = { rawUrl, headers ->
                 val referer = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
                 val resolved = runCatching { sharedExtractors.resolveEmbed(rawUrl, referer) }.getOrDefault(emptyList())

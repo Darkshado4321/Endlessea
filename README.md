@@ -13,9 +13,30 @@
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84)](#installer)
 
-Kotlin 2.1 • Jetpack Compose • 131 fichiers de tests • 3 workflows CI
+Kotlin 2.1 • Jetpack Compose • 234 fichiers de tests unitaires (refonte non publiée, voir ci-dessous) • 3 workflows CI
 
 </div>
+
+---
+
+> **Refonte tranches 1 à 6 + chantier 12 (A–L) terminés côté code
+> (23 décembre 2026) — aucune release.** Références élargies vérifiées dans
+> leur code (FMHY/Wotaku/EverythingMoe en découverte, apps hors streaming,
+> fonctions inédites opt-in locales : boussole de reprise, souvenirs,
+> objectif hebdomadaire, catégories dynamiques, anti-spoiler gradué,
+> confiance expliquée, code d'apparence) et fonctionnement sans
+> streaming/réseau (bibliothèque locale, téléchargements, historique,
+> favoris, recherche locale, lecteur local et réglages hors ligne). Socle de confiance sans manga, modèle d'interface composable et
+> surfaces, recherche/sources existantes, lecteur, téléchargements,
+> bibliothèque/sync/profils, TV/accessibilité/performance, fiabilisation de
+> l'existant (IPTV/EPG, torrent, trackers, local), démarrage et audit final
+> sont intégrés dans le code source, sans version intermédiaire à tester et
+> sans publication tant que la validation n'est pas faite. Aucune nouvelle
+> extension, source, addon ou format, zéro télémétrie, aucun contenu par
+> défaut ajouté. Le livrable final sera le code source complet avec
+> l'application, une fois compilé et validé sur appareil. État détaillé :
+> [`docs/ETAT-ET-PLAN.md`](docs/ETAT-ET-PLAN.md). La version du code reste
+> 2.0.29 et cette refonte n'a pas encore été compilée ni validée sur appareil.
 
 ---
 
@@ -36,8 +57,9 @@ Chaque version publie un `SHA256SUMS.txt` : vous pouvez vérifier l'empreinte de
 > page des versions officielle, et vérifiez l'empreinte.
 
 Au premier lancement, l'application ajoute automatiquement le dépôt d'extensions
-[`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions).
-Aucune source n'est compilée dans l'application elle-même.
+[`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions),
+une seule fois : si vous le retirez ensuite, il ne revient pas. Aucune source
+n'est compilée dans l'application elle-même.
 
 ### Lecteur avancé — téléchargé à la demande
 
@@ -63,7 +85,7 @@ extraits. Un bouton permet de tout supprimer et de récupérer la place.
 - 🔌 **Système d'extensions** : scripts **QuickJS `.js`** (format utilisé par le dépôt officiel), plugins compilés `.esx` et providers déclaratifs `.json` ; dépôts multiples, vérification SHA-256 et `GET_SIGNING_CERTIFICATES`, diagnostics par hôte
 - ⬇️ **Téléchargement segmenté** : multi-connexions, reprise, pause, priorités, HLS et DASH statique, sous-titres en fichiers séparés, stockage interne ou carte SD (SAF)
 - 📺 **IPTV & Torrents** : M3U/M3U8, flux UDP/RTP/RTSP, logos `tvg-logo`, EPG **XMLTV**, comptes **Xtream Codes** ; client torrent avec **MSE/PE**, **uTP** et **PEX**
-- 🔗 **Suivi des épisodes** : AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, MangaUpdates — jetons OAuth2 chiffrés au repos via `AndroidKeyStore` ; TMDB pour les affiches et bandes-annonces manquantes
+- 🔗 **Suivi des épisodes** : AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, Bangumi (+ suivi local hors-ligne) — jetons OAuth2 chiffrés au repos via `AndroidKeyStore` ; TMDB pour les affiches et bandes-annonces manquantes. **Sans manga** : aucun tracker ni surface de lecture
 - ▶️ **Lecteur** Media3/ExoPlayer, backend natif **libmpv** optionnel : plein écran bord-à-bord, pistes audio et égaliseur 7 bandes séparés, synchronisation audio/sous-titres en direct, clavier/D-Pad/manette, vitesse 0,25×–4×, upscaling par niveaux avec deband GPU et garde thermique
 - ⏭️ **Megaskip** : saut d'intro/récap/générique via **TheIntroDB**, **IntroDB** et **AniSkip**, cache hors-ligne
 - 🎨 **12 ambiances de couleur** (Mer, Abysse, Sakura, Forêt, Brasier, Aurore, Encre, Lagon, Crépuscule, Sable, Néon, Vin) + mode clair/sombre, **AMOLED** et couleur dynamique Material You
@@ -153,7 +175,7 @@ Endlessea/
 
 ### Ce qui est vérifié, et ce qui ne l'est pas
 
-La CI compile l'application, exécute **131 fichiers de tests** unitaires et le lint de publication.
+Pour la version publiée 2.0.29, la CI compile l'application, exécute les tests unitaires et le lint de publication. **La refonte tranches 1 à 6 décrite ci-dessus, terminée côté code, n'a pas encore été compilée ni testée** (pas de JDK dans l'environnement de travail) : ses fichiers de tests unitaires (234) sont écrits mais non lancés, et aucune affirmation de ce README ne vaut validation de ce code non publié.
 **Cela ne prouve pas** que la lecture fonctionne sur un vrai téléphone, ni que les extensions tierces
 résolvent encore leurs hébergeurs — ces sites changent sans préavis. La
 [checklist appareil](docs/maintenance/reliability-and-backups.md#vérifications-sur-appareil-à-effectuer)
@@ -171,7 +193,8 @@ Every release ships a `SHA256SUMS.txt` so you can verify the file first.
 
 On first launch the app adds the
 [`Darkshado4321/endlesssea-extensions`](https://github.com/Darkshado4321/endlesssea-extensions)
-repository automatically. **No source is compiled into the app itself.**
+repository automatically, once only: remove it afterwards and it stays
+removed. **No source is compiled into the app itself.**
 
 ### Advanced player — downloaded on demand
 
@@ -192,7 +215,7 @@ app's full privileges; only the nine expected files are extracted, and a button 
 - 🔌 **Extension system**: QuickJS **`.js`** scripts (the format used by the official repo), compiled `.esx` plugins, declarative `.json` providers; multiple repositories, SHA-256 and signing-certificate verification, per-host diagnostics
 - ⬇️ **Segmented download manager**: multi-connection, resume, pause, priorities, HLS and static DASH, sidecar subtitles, internal or SD-card storage (SAF)
 - 📺 **IPTV & Torrents**: M3U/M3U8, UDP/RTP/RTSP, `tvg-logo`, **XMLTV** EPG, **Xtream Codes**; torrent client with **MSE/PE**, **uTP**, **PEX**
-- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, MangaUpdates — OAuth2 tokens encrypted at rest via `AndroidKeyStore`; TMDB for missing artwork and trailers
+- 🔗 **Episode tracking**: AniList, MyAnimeList, Shikimori, Simkl, Kitsu, Trakt, Bangumi (+ offline local tracking) — OAuth2 tokens encrypted at rest via `AndroidKeyStore`; TMDB for missing artwork and trailers. **No manga**: no reading tracker or surface
 - ▶️ **Player**: Media3/ExoPlayer with optional native **libmpv** backend, edge-to-edge playback, separate audio-track and 7-band EQ panels, live audio/subtitle sync, keyboard/D-Pad/gamepad router, 0.25×–4× speed, tiered upscaling with GPU deband and thermal guard
 - ⏭️ **Megaskip**: intro/recap/credits skipping via **TheIntroDB**, **IntroDB**, **AniSkip**, offline cache
 - 🎨 **12 colour moods** plus light/dark, **AMOLED** and Material You dynamic colour
@@ -221,7 +244,7 @@ cd Endlessea
 
 ### Validation status
 
-CI assembles the app, runs 131 unit test files and the release lint. That is **not** proof of
+For the published 2.0.29, CI assembles the app, runs the unit tests and the release lint. **The tranche 1-6 rework described above, complete code-wise, has not been compiled or tested yet** (no JDK in the working environment): its unit test files (234) are written but not run. That is **not** proof of
 real-device playback, nor that third-party extensions still resolve their hosts — those sites change
 without notice. See the
 [device checklist](docs/maintenance/reliability-and-backups.md#vérifications-sur-appareil-à-effectuer).

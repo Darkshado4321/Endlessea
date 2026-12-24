@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,12 +29,22 @@ import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.components.SectionMenuButton
+import dev.endlesssea.app.ui.focus.esFocusRing
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Barre supérieure éditoriale de l'accueil :
- * - Menu de section avec logo
+ * - Menu de section avec logo (allégé, voir SectionMenu)
  * - Pilule sélecteur de source active
- * - Accès réglages (aucun bouton de recherche dupliqué : la loupe est isolée en bas à droite).
+ *
+ * §tranche14-H (doublon D-01, recherche ×4) : plus de loupe ici.
+ * L'accès global unique à la recherche est l'orbe isolé de la barre
+ * de navigation (ou l'onglet Recherche selon la variante choisie) ;
+ * les recherches locales des autres écrans sont des filtres sur place.
+ * [onOpenSearch] est conservé pour compatibilité d'appel, sans effet.
  */
 @Composable
 fun HomeTopBar(
@@ -44,11 +52,13 @@ fun HomeTopBar(
     extensionCount: Int = 0,
     onOpenSearch: () -> Unit,
     onOpenMenu: () -> Unit,
+    /** Densité compacte (variantes d'accueil compact/minimal). */
+    compact: Boolean = false,
 ) {
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
         cornerRadius = 24.dp,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
@@ -62,8 +72,13 @@ fun HomeTopBar(
             Surface(
                 modifier = Modifier
                     .weight(1f)
+                    .esFocusRing(cornerDp = 16f)
                     .clip(RoundedCornerShape(16.dp))
                     .minimumInteractiveComponentSize()
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = t("Changer de source")
+                    }
                     .testTag("home_source_switcher_pill")
                     .clickable(onClick = onOpenMenu),
                 shape = RoundedCornerShape(16.dp),
@@ -75,7 +90,7 @@ fun HomeTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(
+                        if (!compact) Text(
                             text = t("Accueil"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -107,25 +122,13 @@ fun HomeTopBar(
                     }
                     Icon(
                         Icons.Filled.KeyboardArrowDown,
-                        contentDescription = t("Changer de source"),
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
 
-            // §recherche : la barre d'accueil ouvre la recherche, pas les reglages.
-            // Les reglages restent accessibles par le menu de section, a gauche.
-            IconButton(
-                onClick = onOpenSearch,
-                modifier = Modifier.size(48.dp).testTag("home_search_button"),
-            ) {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = t("Rechercher"),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
         }
     }
 }

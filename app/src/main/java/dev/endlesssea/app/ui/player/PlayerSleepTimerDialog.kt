@@ -16,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -122,7 +125,8 @@ internal fun PlayerSleepTimerDialog(
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.testTag("player_sleep_countdown_text"),
+                                    modifier = Modifier.testTag("player_sleep_countdown_text")
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                                 Text(
                                     text = "Temps restant",
@@ -147,22 +151,25 @@ internal fun PlayerSleepTimerDialog(
                     FilterChip(
                         selected = !sleepState.active,
                         onClick = { viewModel.cancelSleep() },
+                        enabled = sleepState.active,
                         label = { Text("Arrêt") },
-                        modifier = Modifier.testTag("player_sleep_chip_0"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("player_sleep_chip_0"),
                     )
                     listOf(15, 30, 45, 60, 90).forEach { min ->
                         FilterChip(
                             selected = sleepState.active && !sleepState.stopAtEndOfItem && sleepState.durationMinutes == min,
                             onClick = { viewModel.scheduleSleep(min) },
                             label = { Text("$min min") },
-                            modifier = Modifier.testTag("player_sleep_chip_$min"),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sleep_chip_$min"),
                         )
                     }
                     FilterChip(
                         selected = sleepState.stopAtEndOfItem,
                         onClick = { viewModel.scheduleSleepEndOfEpisode() },
                         label = { Text("Fin d'épisode") },
-                        modifier = Modifier.testTag("player_sleep_chip_eoe"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sleep_chip_eoe"),
                     )
                 }
             }

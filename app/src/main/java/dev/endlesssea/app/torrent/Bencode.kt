@@ -3,6 +3,7 @@ package dev.endlesssea.app.torrent
 /** Bencode decoder that keeps the raw bytes of a named dictionary value (the torrent `info` dict). */
 class Bencode(private val data: ByteArray) {
     private var pos = 0
+    private var elements = 0
     var captured: ByteArray? = null
         private set
 
@@ -13,6 +14,7 @@ class Bencode(private val data: ByteArray) {
 
     private fun readValue(captureKey: String?, depth: Int): BValue {
         if (depth > 32 || pos >= data.size) error("bencode tronqué")
+        if (++elements > 200_000) error("bencode trop d'éléments")
         return when (val marker = data[pos].toInt().toChar()) {
             'i' -> BValue.Int(readInt())
             'l' -> readList(captureKey, depth)
@@ -28,7 +30,10 @@ class Bencode(private val data: ByteArray) {
         if (pos < data.size && data[pos].toInt().toChar() == '-') pos++
         while (pos < data.size && data[pos].toInt().toChar() in '0'..'9') pos++
         if (pos >= data.size || data[pos].toInt().toChar() != 'e') error("entier bencode incomplet")
-        val value = data.decodeToString(start, pos).toLong()
+        // toLongOrNull : un entier hors limites doit donner une erreur
+        // lisible, pas une NumberFormatException nue.
+        val value = data.decodeToString(start, pos).toLongOrNull()
+            ?: error("entier bencode hors limites")
         pos++
         return value
     }
@@ -37,7 +42,8 @@ class Bencode(private val data: ByteArray) {
         val start = pos
         while (pos < data.size && data[pos].toInt().toChar() in '0'..'9') pos++
         if (pos >= data.size || data[pos].toInt().toChar() != ':') error("chaîne bencode incomplète")
-        val length = data.decodeToString(start, pos).toInt()
+        val length = data.decodeToString(start, pos).toIntOrNull()
+            ?: error("chaîne bencode trop longue")
         if (length < 0 || length > data.size - pos - 1) error("chaîne bencode trop longue")
         pos++
         val bytes = data.copyOfRange(pos, pos + length)

@@ -11,7 +11,7 @@ package dev.endlesssea.player.shaders
  * décrivent le graphe de passes. Anime4K officiel enchaîne sept passes qui
  * s'écrivent et se relisent mutuellement par `//!SAVE` et `//!BIND`. En
  * commentant ces lignes, on obtenait un unique bloc de code dont seule la
- * dernière fonction `hook()` servait — d'où un Anime4K qui ne ressemblait
+ * dernière fonction `hook` servait — d'où un Anime4K qui ne ressemblait
  * pas à celui de mpv. Ce n'était pas un réglage mal choisi, c'était le
  * graphe entier qui disparaissait à la lecture.
  *
@@ -34,7 +34,7 @@ package dev.endlesssea.player.shaders
  * | `OFFSET <x> <y>` ou `ALIGN_TO_REF` | décalage d'échantillonnage |
  * | `DESC <texte>` | libellé lisible |
  *
- * Le code d'une passe définit `vec4 hook()`, et accède à une texture liée
+ * Le code d'une passe définit `vec4 hook`, et accède à une texture liée
  * `X` par `X_tex(coord)`, `X_texOff(décalage)`, `X_pos`, `X_size`, `X_pt`,
  * `X_mul`.
  */
@@ -60,8 +60,13 @@ object MpvUserShader {
         /** Nom de sortie ; par convention mpv, `HOOKED` quand `SAVE` est absent. */
         val output: String get() = save ?: "HOOKED"
 
-        /** Une passe ne sert à rien si elle n'exécute aucun code. */
-        val isRunnable: Boolean get() = body.contains("hook")
+        /**
+         * Une passe ne sert à rien si elle n'exécute aucun code. Le mot
+         * « hook » dans un commentaire ne suffit pas : il faut la
+         * définition `vec4 hook`, sinon le fragment généré appelle une
+         * fonction absente et toute la chaîne est refusée par le pilote.
+         */
+        val isRunnable: Boolean get() = Regex("""vec4\s+hook\s*\(""").containsMatchIn(body)
     }
 
     /** Un fichier lu : son nom, ses passes, et ce qu'on n'a pas su lire. */
@@ -78,6 +83,15 @@ object MpvUserShader {
     }
 
     private val DIRECTIVE = Regex("""^\s*//!\s*([A-Z_]+)\s*(.*)$""")
+
+    /** Nom de texture/point d'accroche valide en GLSL généré. */
+    val TEXTURE_NAME = Regex("[A-Z_][A-Z0-9_]{0,63}")
+
+    /** Passes lues au maximum par fichier (le plan en exécute 24). */
+    const val MAX_PARSED_PASSES = 64
+
+    /** Jetons au maximum dans une expression WIDTH/HEIGHT/WHEN. */
+    const val MAX_EXPR_TOKENS = 64
 
     /**
      * Découpe une source en passes.
@@ -104,10 +118,26 @@ object MpvUserShader {
         val body = StringBuilder()
         var sawHeader = false
         var sawBody = false
+        var sawCompute = false
 
         fun flush() {
             if (!sawHeader && body.isBlank()) return
-            passes += Pass(
+            if (sawCompute) {
+                // L'avertissement disait « passe ignorée » mais la passe
+                // était quand même planifiée comme fragment : rendu faux
+                // ou refus du pilote. Elle est maintenant vraiment écartée.
+                hooks = mutableListOf(); binds = mutableListOf()
+                save = null; width = null; height = null; components = null
+                whenExpr = null; offset = null; alignToRef = false; desc = null
+                body.setLength(0); sawHeader = false; sawBody = false
+                sawCompute = false
+                return
+            }
+            if (passes.size >= MAX_PARSED_PASSES) {
+                if (warnings.none { it.contains("passes lues") }) {
+                    warnings += "limite de $MAX_PARSED_PASSES passes lues atteinte, suite ignorée"
+                }
+            } else passes += Pass(
                 hooks = hooks.toList(),
                 binds = binds.toList(),
                 save = save,
@@ -124,6 +154,7 @@ object MpvUserShader {
             save = null; width = null; height = null; components = null
             whenExpr = null; offset = null; alignToRef = false; desc = null
             body.setLength(0); sawHeader = false; sawBody = false
+            sawCompute = false
         }
 
         for (raw in source.replace("\r\n", "\n").split('\n')) {
@@ -139,13 +170,17 @@ object MpvUserShader {
             val key = m.groupValues[1]
             val arg = m.groupValues[2].trim()
             when (key) {
-                "HOOK" -> if (arg.isNotEmpty()) hooks += arg
-                "BIND" -> if (arg.isNotEmpty()) binds += arg
-                "SAVE" -> save = arg.ifEmpty { null }
+                // Premier jeton seulement, en majuscules : « HOOK MAIN extra »
+                // ou « BIND hooked » produisaient des noms de textures
+                // invalides dans le GLSL généré (refus de toute la chaîne).
+                // BIND et SAVE normalisés ensemble : le graphe est préservé.
+                "HOOK" -> arg.firstToken()?.let { hooks += it }
+                "BIND" -> arg.firstToken()?.let { if (it !in binds) binds += it }
+                "SAVE" -> save = arg.firstToken()
                 "WIDTH" -> width = arg.ifEmpty { null }
                 "HEIGHT" -> height = arg.ifEmpty { null }
-                "COMPONENTS" -> components = arg.toIntOrNull()
-                    ?: run { warnings += "COMPONENTS illisible : « $arg »"; null }
+                "COMPONENTS" -> components = arg.toIntOrNull()?.takeIf { it in 1..4 }
+                    ?: run { warnings += "COMPONENTS illisible ou hors 1..4 : « $arg »"; null }
                 "WHEN" -> whenExpr = arg.ifEmpty { null }
                 "DESC" -> desc = arg.ifEmpty { null }
                 "ALIGN_TO_REF" -> alignToRef = true
@@ -156,14 +191,19 @@ object MpvUserShader {
                     } else {
                         val x = parts.getOrNull(0)?.toFloatOrNull()
                         val y = parts.getOrNull(1)?.toFloatOrNull()
-                        if (x != null && y != null) offset = x to y
+                        if (x != null && y != null && x.isFinite() && y.isFinite() &&
+                            x in -4f..4f && y in -4f..4f
+                        ) offset = x to y
                         else warnings += "OFFSET illisible : « $arg »"
                     }
                 }
                 // Directives de calcul GPU : nous rendons en ES 2.0, qui n'a
                 // pas de compute shader. Mieux vaut ignorer la passe que
                 // produire un rendu faux en la traitant comme un fragment.
-                "COMPUTE" -> warnings += "passe COMPUTE ignorée (OpenGL ES 2.0 n'a pas de compute shader)"
+                "COMPUTE" -> {
+                    sawCompute = true
+                    warnings += "passe COMPUTE ignorée (OpenGL ES 2.0 n'a pas de compute shader)"
+                }
                 else -> warnings += "directive inconnue : $key"
             }
         }
@@ -178,7 +218,7 @@ object MpvUserShader {
 
     /**
      * Évalue une expression de taille mpv, écrite en **notation polonaise
-     * inverse** : `HOOKED.w 2 *` veut dire « deux fois la largeur de la
+     * inverse**: `HOOKED.w 2 *` veut dire « deux fois la largeur de la
      * texture accrochée ».
      *
      * Ce détail est la raison pour laquelle on ne peut pas se contenter de
@@ -190,10 +230,17 @@ object MpvUserShader {
      * @return la valeur, ou `null` si l'expression est inexploitable.
      */
     fun evalSize(expr: String, vars: Map<String, Float>): Float? {
+        val tokens = expr.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        if (tokens.isEmpty() || tokens.size > MAX_EXPR_TOKENS) return null
         val stack = ArrayDeque<Float>()
-        for (token in expr.trim().split(Regex("\\s+")).filter(String::isNotEmpty)) {
+        for (token in tokens) {
             val literal = token.toFloatOrNull()
-            if (literal != null) { stack.addLast(literal); continue }
+            // « NaN » et « Infinity » sont des littéraux Float valides en
+            // Kotlin : les accepter donnait des tailles NaN/infinies.
+            if (literal != null) {
+                if (!literal.isFinite()) return null
+                stack.addLast(literal); continue
+            }
             val variable = vars[token]
             if (variable != null) { stack.addLast(variable); continue }
             // Opérateurs unaires.
@@ -218,13 +265,17 @@ object MpvUserShader {
                 "max" -> maxOf(a, b)
                 else -> return null
             }
+            if (!r.isFinite()) return null
             stack.addLast(r)
         }
-        return if (stack.size == 1) stack.last() else null
+        return if (stack.size == 1 && stack.last().isFinite()) stack.last() else null
     }
 
+    private fun String.firstToken(): String? =
+        trim().split(Regex("\\s+")).firstOrNull { it.isNotEmpty() }?.uppercase()
+
     /**
-     * Évalue une condition `WHEN`. Une condition illisible rend `true` :
+     * Évalue une condition `WHEN`. Une condition illisible rend `true`:
      * mieux vaut exécuter une passe de trop que désactiver en silence un
      * shader que l'utilisateur a explicitement activé.
      */

@@ -3,39 +3,12 @@ package dev.endlesssea.app.ui.player.themes
 import androidx.compose.runtime.compositionLocalOf
 
 object PlayerToolOrder {
-    // §barre-du-lecteur — « Paramètres » et « Liste des épisodes » vivaient hors de
-    // la barre d'outils (respectivement en haut à droite et collés à gauche du
-    // dock). Ils sont désormais de vrais outils, intercalés entre « Minuterie » et
-    // « Cadrage », donc déplaçables et masquables comme les autres.
-    val DEFAULT = listOf(
-        "quality", "subtitles", "subtitle_style", "audio",
-        "speed", "sleep_shortcut", "more_settings", "playlist", "framing",
-        "filters", "orientation", "cast",
-        "ab_loop", "bookmark", "screenshot",
-        "mirror_h", "flip_v", "danmaku", "skip_editor", "customize",
-    )
-    val LABELS = mapOf(
-        "more_settings" to "Paramètres du lecteur",
-        "playlist" to "Épisodes",
-        "quality" to "Qualité",
-        "subtitles" to "Sous-titres",
-        "subtitle_style" to "Style sous-titres",
-        "audio" to "Audio & EQ",
-        "speed" to "Vitesse",
-        "framing" to "Cadrage / Format",
-        "sleep_shortcut" to "Minuterie",
-        "filters" to "Image & Upscale",
-        "orientation" to "Rotation écran",
-        "cast" to "Diffuser (TV)",
-        "ab_loop" to "Boucle A–B",
-        "bookmark" to "Signet",
-        "screenshot" to "Capture",
-        "mirror_h" to "Miroir H",
-        "flip_v" to "Miroir V",
-        "danmaku" to "Danmaku",
-        "skip_editor" to "Raccourcis de saut",
-        "customize" to "Personnaliser HUD",
-    )
+    // §es-090 : ordre et libellés dérivés du registre déclaratif
+    // [PlayerToolRegistry] (dockOrder / shortLabel). « Paramètres » et
+    // « Épisodes » restent entre « Minuterie » et « Cadrage ».
+    val DEFAULT: List<String> = PlayerToolRegistry.dockTools.map { it.id }
+    val LABELS: Map<String, String> =
+        PlayerToolRegistry.dockTools.associate { it.id to it.shortLabel }
 
     /**
      * Fusionne un ordre enregistré avec [DEFAULT].

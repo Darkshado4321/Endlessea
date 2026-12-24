@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * ## Le repli
  *
- * Si la chaîne ne peut pas s'exécuter, cet effet **ne disparaît pas** : il
+ * Si la chaîne ne peut pas s'exécuter, cet effet **ne disparaît pas**: il
  * recopie l'image telle quelle. Se retirer de la liste ferait rebâtir tout
  * le processeur d'images de Media3 en pleine lecture, ce qui est
  * exactement l'enchaînement qui provoquait les écrans noirs traités par
@@ -45,6 +45,29 @@ class ShaderChainEffect(
         private val state = AtomicReference(Status())
 
         fun status(): Status = state.get()
+
+        /**
+         * Cible pour les passes `WIDTH OUTPUT.w` (FSR).
+         * Media3 ne donne pas la taille d'ecran a configure : on visait
+         * donc la taille d'entree, et FSR « agrandissait » a x1. On vise
+         * x2 plafonne 2160p, comme la passe Anime4K x2 livree.
+         */
+        fun outputTargetSize(inputWidth: Int, inputHeight: Int): Pair<Int, Int> {
+            val w = inputWidth.coerceAtLeast(1)
+            val h = inputHeight.coerceAtLeast(1)
+            if (h >= 2160) return w to h
+            val scale = minOf(2f, 2160f / h, 3840f / w)
+            return (w * scale).toInt().coerceAtLeast(w) to (h * scale).toInt().coerceAtLeast(h)
+        }
+
+        /** Vrai si une passe dimensionne sa sortie sur OUTPUT. */
+        fun usesOutputSize(programs: List<MpvUserShader.Program>): Boolean =
+            programs.any { prog ->
+                prog.passes.any { pass ->
+                    pass.width?.contains("OUTPUT") == true ||
+                        pass.height?.contains("OUTPUT") == true
+                }
+            }
 
         /** Quadrilatere plein ecran du repli, meme convention que le runtime. */
         private val QUAD_POSITIONS = floatArrayOf(
@@ -73,8 +96,12 @@ class ShaderChainEffect(
             val activePasses: Int = 0,
             val error: String? = null,
             val warnings: List<String> = emptyList(),
+            /** Vrai entre configure et release : distingue « actif » de « derniere lecture ». */
+            val running: Boolean = false,
+            val outputWidth: Int = 0,
+            val outputHeight: Int = 0,
         ) {
-            val active: Boolean get() = activePasses > 0
+            val active: Boolean get() = running && activePasses > 0
             /** Vrai quand on a demandé quelque chose qui ne s'exécute pas. */
             val silentlyInactive: Boolean get() = requestedPasses > 0 && activePasses == 0
         }
@@ -114,22 +141,29 @@ class ShaderChainEffect(
             private val runtime = MpvShaderRuntime()
             private var passthrough: GlProgram? = null
             private var prepared = false
+            private var released = false
             private var inWidth = 1
             private var inHeight = 1
             private var outWidth = 1
             private var outHeight = 1
 
             override fun configure(inputWidth: Int, inputHeight: Int): Size {
+                released = false
                 inWidth = inputWidth.coerceAtLeast(1)
                 inHeight = inputHeight.coerceAtLeast(1)
                 prepared = false
                 runtime.release()
 
                 val programs = sources.map { (name, src) -> MpvUserShader.parse(name, src) }
+                val (targetW, targetH) = if (usesOutputSize(programs)) {
+                    outputTargetSize(inWidth, inHeight)
+                } else {
+                    inWidth to inHeight
+                }
                 // La taille de sortie est celle de la dernière passe. Elle
                 // doit être connue ici : Media3 alloue la cible d'après
                 // cette valeur, et la corriger plus tard est impossible.
-                val plan = MpvShaderPlan.build(programs, inWidth, inHeight, inWidth, inHeight)
+                val plan = MpvShaderPlan.build(programs, inWidth, inHeight, targetW, targetH)
                 val last = plan.passes.lastOrNull()
                 outWidth = last?.size?.width ?: inWidth
                 outHeight = last?.size?.height ?: inHeight
@@ -138,27 +172,66 @@ class ShaderChainEffect(
                 // est connue : un shader qui écrit `WIDTH OUTPUT.w` a besoin
                 // de la vraie valeur. Sans ce second passage, FSR rendrait à
                 // la taille d'entrée et n'agrandirait rien.
-                val finalPlan = MpvShaderPlan.build(programs, inWidth, inHeight, outWidth, outHeight)
+                val finalPlan = MpvShaderPlan.build(programs, inWidth, inHeight, targetW, targetH)
+                // La taille rendue à Media3 doit être celle du plan final :
+                // sinon la dernière passe dessine dans un viewport qui ne
+                // correspond pas à sa cible (image recadrée/étirée).
+                finalPlan.passes.lastOrNull()?.let {
+                    outWidth = it.size.width
+                    outHeight = it.size.height
+                }
                 val ok = runtime.prepare(finalPlan)
                 prepared = true
 
                 state.set(
                     Status(
-                        requestedPasses = finalPlan.passes.size,
+                        // Passes demandées par les shaders activés, pas
+                        // seulement celles planifiées : si toutes sont
+                        // écartées (texture manquante, WHEN, nom invalide),
+                        // l'ancien compteur tombait à 0 et les réglages
+                        // n'annonçaient rien alors que rien ne s'exécutait.
+                        requestedPasses = programs.sumOf { it.passes.size },
                         activePasses = if (ok) runtime.passCount else 0,
                         error = runtime.lastError,
-                        warnings = finalPlan.warnings,
+                        warnings = finalPlan.warnings + if (
+                            usesOutputSize(programs) && (targetW != inWidth || targetH != inHeight)
+                        ) {
+                            listOf(
+                                "passes OUTPUT rendues en ${targetW}x$targetH " +
+                                    "(x2 plafonne 2160p, taille d'ecran inconnue de Media3)",
+                            )
+                        } else {
+                            emptyList()
+                        },
+                        running = true,
+                        outputWidth = outWidth,
+                        outputHeight = outHeight,
                     ),
                 )
                 return Size(outWidth, outHeight)
             }
 
             override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+                // Après release, Media3 ne devrait plus appeler, mais un
+                // appel tardif ne doit pas recréer un programme GL sur un
+                // contexte en cours de destruction.
+                if (released) return
                 try {
-                    if (prepared && runtime.passCount > 0 &&
-                        runtime.draw(inputTexId, inWidth, inHeight, outWidth, outHeight)
-                    ) {
-                        return
+                    if (prepared && runtime.passCount > 0) {
+                        if (runtime.draw(inputTexId, inWidth, inHeight, outWidth, outHeight)) {
+                            return
+                        }
+                        // Echec en cours de lecture : sans cette mise a
+                        // jour, status continuait d'annoncer des passes
+                        // actives alors que l'image passait en passthrough.
+                        val s = state.get()
+                        state.set(
+                            s.copy(
+                                activePasses = 0,
+                                error = runtime.lastError
+                                    ?: "chaine de shaders interrompue pendant la lecture",
+                            ),
+                        )
                     }
                     drawPassthrough(inputTexId)
                 } catch (e: GlUtil.GlException) {
@@ -179,11 +252,15 @@ class ShaderChainEffect(
             }
 
             override fun release() {
+                released = true
+                prepared = false
                 super.release()
                 runtime.release()
                 runCatching { passthrough?.delete() }
                 passthrough = null
-                state.set(Status())
+                // Conserver le dernier verdict (les reglages l'affichent
+                // comme « derniere lecture ») mais ne plus pretendre actif.
+                state.set(state.get().copy(running = false))
             }
         }
 

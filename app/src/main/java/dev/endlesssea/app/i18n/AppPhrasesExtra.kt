@@ -5,7 +5,7 @@ extraEnglish0() +
 extraEnglish1() + 
 extraEnglish2() + 
 extraEnglish3() +
-extraEnglishDoors()
+extraEnglishDoors() + extraEnglishChantierL()
 
 private fun extraEnglishDoors(): Map<String, Map<String, String>> = mapOf(
     "Sources" to mapOf("en" to "Sources"),
@@ -708,7 +708,7 @@ private fun extraEnglish3(): Map<String, Map<String, String>> = mapOf(
     "Importer les changements AniList" to mapOf("en" to "Import AniList changes"),
     "Impossible de charger cette fiche" to mapOf("en" to "Failed to load this title"),
     "Impossible de démarrer le service" to mapOf("en" to "Failed to start service"),
-    "La plus grande base anime & manga" to mapOf("en" to "The largest anime & manga database"),
+    "La plus grande base d'anime" to mapOf("en" to "The largest anime database"),
     "Programme du tracker indisponible" to mapOf("en" to "Tracker schedule unavailable"),
     "Renforcement des contours : %d %%" to mapOf("en" to "Edge sharpening: %d %%"),
     "Aucun programme ou planning fourni" to mapOf("en" to "No schedule available"),
@@ -808,4 +808,42 @@ private fun extraEnglish3(): Map<String, Map<String, String>> = mapOf(
     "Adresse M3U ou flux" to mapOf("en" to "M3U URL or stream"),
     "Adresses enregistrées" to mapOf("en" to "Saved addresses"),
     "Auto" to mapOf("en" to "Auto"),
+)
+
+/** §chantier-L : EN des chaînes FR du chantier D + nouvelles chaînes L. */
+private fun extraEnglishChantierL(): Map<String, Map<String, String>> = mapOf(
+    "Effacer la recherche" to mapOf("en" to "Clear search"),
+    "Replié" to mapOf("en" to "Collapsed"),
+    "Déployé" to mapOf("en" to "Expanded"),
+    "Essayez un autre titre ou effacez la recherche." to mapOf("en" to "Try another title or clear the search."),
+    "Aucun favori pour le moment" to mapOf("en" to "No favorites yet"),
+    "Ajoutez un titre en favori depuis sa fiche pour le retrouver ici." to mapOf("en" to "Add a title to favorites from its page to find it here."),
+    "Aucun fichier hors-ligne" to mapOf("en" to "No offline files"),
+    "Ajoutez un dossier de l'appareil : aucun fichier ne sera copié ni supprimé." to mapOf("en" to "Add a folder from this device: no file will be copied or deleted."),
+    "Votre bibliothèque est vide" to mapOf("en" to "Your library is empty"),
+    "Ajoutez des titres depuis Explorer ou un dossier local de l'appareil." to mapOf("en" to "Add titles from Explore or a local folder on this device."),
+    "Essayez un autre titre ou vérifiez vos filtres." to mapOf("en" to "Try another title or check your filters."),
+    "Catalogue vide" to mapOf("en" to "Empty catalogue"),
+    "Cette source n'a renvoyé aucun titre pour cette rubrique." to mapOf("en" to "This source returned no titles for this section."),
+    "Aucun titre chargé ne correspond à ce filtre." to mapOf("en" to "No loaded title matches this filter."),
+    "Effacer le filtre" to mapOf("en" to "Clear filter"),
+    "Sources indisponibles : " to mapOf("en" to "Unavailable sources: "),
+    "Boussole de reprise" to mapOf("en" to "Resume compass"),
+    "Souvenirs de visionnage" to mapOf("en" to "Watch memories"),
+    "Objectif hebdomadaire" to mapOf("en" to "Weekly goal"),
+    "Catégories dynamiques" to mapOf("en" to "Dynamic categories"),
+    "Série de visionnage" to mapOf("en" to "Watch streak"),
+    "Bouclier anti-spoiler" to mapOf("en" to "Spoiler shield"),
+    "Confiance expliquée des sources" to mapOf("en" to "Explained source trust"),
+    "Serveur personnel (Jellyfin)" to mapOf("en" to "Personal server (Jellyfin)"),
+    "Tester la connexion" to mapOf("en" to "Test connection"),
+    "Code d'apparence" to mapOf("en" to "Appearance code"),
+    "Entrées d'index écartées :" to mapOf("en" to "Index entries skipped:"),
+    "En pause (chargements en échec)" to mapOf("en" to "Paused (loading failures)"),
+    "Par quoi reprendre maintenant ?" to mapOf("en" to "What to resume now?"),
+    "J'ai 40 minutes" to mapOf("en" to "I have 40 minutes"),
+    "Parce que vous aimez" to mapOf("en" to "Because you like"),
+    "Aucun souvenir pour aujourd'hui." to mapOf("en" to "No memories for today."),
+    "Désactivé par défaut. Tout reste sur cet appareil." to mapOf("en" to "Off by default. Everything stays on this device."),
+    "Votre bibliothèque locale, vos téléchargements et votre historique restent disponibles hors ligne." to mapOf("en" to "Your local library, downloads and history stay available offline."),
 )

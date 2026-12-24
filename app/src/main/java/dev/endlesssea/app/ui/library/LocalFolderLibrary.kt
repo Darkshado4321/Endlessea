@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.ui.components.MediaCard
 
 /** Folders are titles, files are episodes. A flat file grid is deliberately not offered. */
@@ -24,9 +25,9 @@ internal fun LocalFolderLibrary(
     files: List<LocalVideoUi> = state.localFiles, categoryName: String? = null,
 ) {
     val context = LocalContext.current
-    val dirs by viewModel.dirs.collectAsState()
-    val categories by viewModel.customCategories.collectAsState()
-    val categoryTick by viewModel.categoryItemsTick.collectAsState()
+    val dirs by viewModel.dirs.collectAsStateWithLifecycle()
+    val categories by viewModel.customCategories.collectAsStateWithLifecycle()
+    val categoryTick by viewModel.categoryItemsTick.collectAsStateWithLifecycle()
     var query by rememberSaveable(categoryName) { mutableStateOf("") }
     var removeDir by remember { mutableStateOf<String?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
@@ -38,10 +39,13 @@ internal fun LocalFolderLibrary(
             viewModel.addLocalDir(uri.toString())
         }
     }
-    val cards = viewModel.folderCards(files).filter { it.title.contains(query.trim(), ignoreCase = true) }
+    val cardResolution = dev.endlesssea.app.ui.components.rememberEsCardResolution()
+    val cards = viewModel.folderCards(files).filter {
+        dev.endlesssea.app.ui.common.TextSearch.matches(query, it.title, it.subtitle)
+    }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-            label = { Text(dev.endlesssea.app.i18n.t("Rechercher une série ou un dossier")) },
+            label = { Text(dev.endlesssea.app.i18n.t("Filtrer · séries et dossiers")) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,7 +73,7 @@ internal fun LocalFolderLibrary(
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(cards, key = { it.id }) { card ->
                 val folder = card.id.removePrefix("local-folder:")
-                MediaCard(item = card, onClick = { onFolder(folder) }, onLongClick = { selectedFolder = folder })
+                MediaCard(item = card, onClick = { onFolder(folder) }, onLongClick = { selectedFolder = folder }, resolution = cardResolution)
             }
         }
     }

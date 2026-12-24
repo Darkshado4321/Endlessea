@@ -18,6 +18,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 internal class ParsedHtmlCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val maxTotalChars: Int = DEFAULT_MAX_TOTAL_CHARS,
 ) {
     data class Key(
         val length: Int,
@@ -55,7 +56,19 @@ internal class ParsedHtmlCache(
         val doc = Jsoup.parse(rawHtml, trimmedBase)
         synchronized(lock) {
             parseCount++
-            byKey[key] = doc
+            // §chantier-E : borne en taille totale, pas seulement en nombre
+            // d'entrées — 8 pages de 16 Mio retenaient >100 Mio par moteur.
+            // Une page plus grande que le plafond n'est pas mise en cache.
+            if (rawHtml.length <= maxTotalChars) {
+                byKey[key] = doc
+                var total = byKey.keys.sumOf { it.length }
+                val iterator = byKey.entries.iterator()
+                while (total > maxTotalChars && byKey.size > 1 && iterator.hasNext()) {
+                    val eldest = iterator.next()
+                    total -= eldest.key.length
+                    iterator.remove()
+                }
+            }
         }
         return doc
     }
@@ -80,6 +93,7 @@ internal class ParsedHtmlCache(
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 8
+        const val DEFAULT_MAX_TOTAL_CHARS = 4 * 1024 * 1024
     }
 }
 
@@ -93,10 +107,15 @@ internal class JsCryptoBridge(
         { tag, source, msg, detail -> EsLog.e(tag, source, msg, detail, recoverable = true) },
 ) {
     fun hashHex(algo: String, input: String): String =
+        // Entrées bornées : le pont ne doit pas hacher/déchiffrer des Mio.
+        if (input.length > MAX_CRYPTO_INPUT_CHARS) "" else hashHexBounded(algo, input)
+
+    private fun hashHexBounded(algo: String, input: String): String =
         MessageDigest.getInstance(algo).digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
     fun decodeBase64Flexible(input: String): ByteArray {
+        require(input.length <= MAX_CRYPTO_INPUT_CHARS) { "entrée crypto trop volumineuse" }
         val clean = input.trim().replace('-', '+').replace('_', '/')
         val padded = when (clean.length % 4) {
             2 -> "$clean=="
@@ -144,6 +163,10 @@ internal class JsCryptoBridge(
     }.onFailure { err ->
         errorLogger("JsEngine", extensionId, "Échec déchiffrement AES-GCM", "${err.javaClass.simpleName}: ${err.message}")
     }.getOrDefault("")
+
+    companion object {
+        const val MAX_CRYPTO_INPUT_CHARS: Int = 2 * 1024 * 1024
+    }
 
     internal fun keyOrIvBytes(raw: String): ByteArray = when {
         raw.startsWith("b64:", ignoreCase = true) -> decodeBase64Flexible(raw.substring(4))

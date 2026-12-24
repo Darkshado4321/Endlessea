@@ -176,7 +176,7 @@ internal val settingsPhrases: Map<String, Map<String, String>> = mapOf(
     "Réglage fin" to mapOf("en" to "Fine tuning"),
     "Réinitialiser les filtres" to mapOf("en" to "Reset filters"),
     "Langue audio préférée" to mapOf("en" to "Preferred audio language"),
-    "Trie les serveurs. Toutes laisse chaque langue disponible. Ce choix ne cache pas les sources des autres langues." to mapOf("en" to "Sorts the servers. All leaves every language available. This does not hide sources in other languages."),
+    "Trie les serveurs. L'option Toutes garde chaque langue disponible. Ce choix ne cache pas les sources des autres langues." to mapOf("en" to "Sorts the servers. All leaves every language available. This does not hide sources in other languages."),
     "Qualité de lecture préférée" to mapOf("en" to "Preferred playback quality"),
     "Auto choisit la meilleure résolution. Sinon : résolution exacte, puis la plus proche en dessous, et seulement après une résolution supérieure. Un filtre strict de téléchargement remplace cette préférence." to mapOf("en" to "Auto picks the best resolution. Otherwise: the exact resolution, then the closest below, and only then a higher one. A strict download filter replaces this preference."),
     "Historique et statistiques" to mapOf("en" to "History and statistics"),

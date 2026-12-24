@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,17 +61,45 @@ object AppText {
 
     fun tr(french: String): String {
         val lang = language.value
-        if (lang == "fr" || french.isEmpty()) return french
-        return phrases[french]?.get(lang) ?: phrases[french]?.get("en")
-            ?: settingsPhrases[french]?.get(lang) ?: settingsPhrases[french]?.get("en")
-            ?: french
+        if (french.isEmpty()) return french
+        if (lang == "fr") {
+            // Pluriels « (s) » accordés quand le nombre est dans la phrase.
+            return TransversalTextLogic.resolvePlurals(french, english = false)
+        }
+        exact(french, lang)?.let {
+            return TransversalTextLogic.resolvePlurals(it, english = true)
+        }
+        // Phrases interpolées t("… $x …") : gabarits § (tranche 15 F).
+        TransversalTextLogic.applyTemplate(french, transversalTemplates)?.let {
+            return TransversalTextLogic.resolvePlurals(it, english = true)
+        }
+        // Compteur concaténé dans la phrase : « 3 résultat(s)… », « … (3) ».
+        TransversalTextLogic.splitLeadingCount(french)?.let { (count, rest) ->
+            exact(rest, lang)?.let { translated ->
+                return TransversalTextLogic.resolvePlurals(
+                    "$count $translated",
+                    english = true,
+                )
+            }
+        }
+        TransversalTextLogic.splitTrailingCount(french)?.let { (base, count) ->
+            exact(base, lang)?.let { translated -> return "$translated ($count)" }
+        }
+        return TransversalTextLogic.resolvePlurals(french, english = false)
     }
+
+    private fun exact(french: String, lang: String): String? =
+        phrases[french]?.get(lang) ?: phrases[french]?.get("en")
+            ?: settingsPhrases[french]?.get(lang) ?: settingsPhrases[french]?.get("en")
 }
 
 @Composable
 fun t(french: String): String {
-    val lang by AppText.languageFlow.collectAsState()
-    return if (lang == "fr") french else AppText.tr(french)
+    // Lecture du flux pour recomposer au changement de langue ; tr()
+    // applique aussi l'accord des pluriels « (s) » en français.
+    @Suppress("UNUSED_VARIABLE")
+    val lang by AppText.languageFlow.collectAsStateWithLifecycle()
+    return AppText.tr(french)
 }
 
 
@@ -186,4 +214,4 @@ private val phrases: Map<String, Map<String, String>> = mapOf(
     "Ajouter manuellement" to mapOf("en" to "Add manually", "es" to "Añadir a mano", "pt" to "Adicionar manualmente", "de" to "Manuell hinzufügen", "it" to "Aggiungi a mano", "ja" to "手動で追加", "ar" to "إضافة يدوية"),
     "Ce n'est pas le bon titre" to mapOf("en" to "This is the wrong title", "es" to "No es el título correcto", "pt" to "Não é o título certo", "de" to "Das ist der falsche Titel", "it" to "Non è il titolo giusto", "ja" to "違う作品です", "ar" to "هذا ليس العنوان الصحيح"),
     "Couleur d'accent" to mapOf("en" to "Accent color", "es" to "Color de acento", "pt" to "Cor de destaque", "de" to "Akzentfarbe", "it" to "Colore d'accento", "ja" to "アクセントカラー", "ar" to "لون التمييز"),
-) + extraEnglishPhrases()
+) + extraEnglishPhrases() + transversalEnglishPhrases()

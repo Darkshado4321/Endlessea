@@ -67,7 +67,7 @@ data class PlayerUiState(
     val skipFlash: String? = null,
     /** §minuterie : timestamp de fin de minuterie (null = inactive), pause auto. */
     val sleepEndAt: Long? = null,
-    /** Notification brève affichée en surimpression (ex: pause par minuterie). */
+    /** Notification brève affichée en surimpression (ex : pause par minuterie). */
     val toast: String? = null,
     /** §épisode-suivant : y a-t-il un élément avant / après dans la file ? */
     val hasPrev: Boolean = false,
@@ -98,6 +98,10 @@ data class PlayerUiState(
     val statsVisible: Boolean = false,
     /** §segments : état du chargement des segments (pour le bouton « Rafraîchir »). */
     val skipLoading: Boolean = false,
+    /** Épisodes enchaînés automatiquement sans interaction (still-watching). */
+    val autoAdvancedEpisodes: Int = 0,
+    /** L'enchaînement automatique a échoué : proposer de relancer le suivant. */
+    val nextEpisodeRetryAvailable: Boolean = false,
 )
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -228,7 +232,30 @@ class PlayerViewModel @Inject constructor(
     private val attemptedLinkIndexes = mutableSetOf<Int>()
     private var fallbackInProgress = false
 
-    /** Called on every Activity creation; a retained ViewModel never consumes or rebuilds twice. */
+    /**
+     * Génération de préparation : chaque [prepare] l'incrémente. Une
+     * préparation lente (lecture d'historique) qui se termine après un
+     * changement d'épisode ne doit ni relancer l'ancien média ni effacer
+     * l'état de chargement/erreur du nouveau.
+     */
+    private var prepareGeneration = 0L
+    /** Transition de file en cours (garde synchrone anti double-appui). */
+    private var queueTransitionInProgress = false
+    private var queueTransitionGeneration = 0L
+    /** Épisode en cours de préparation (moteur encore sur l'ancien média). */
+    @Volatile private var preparingEpisodeId: String? = null
+    private var queueTransitionJob: kotlinx.coroutines.Job? = null
+    private var recoveryJob: kotlinx.coroutines.Job? = null
+    /** Génération moteur déjà persistée en état ENDED (anti-rafale). */
+    private var endedPersistedGeneration: Long? = null
+    /** Épisodes déjà signalés aux trackers dans cette session. */
+    private val trackerNotifiedEpisodes = mutableSetOf<String>()
+    /** Épisodes connus « vu » (drapeau collant, revisionnage compris). */
+    private val knownWatchedEpisodes = mutableSetOf<String>()
+    private var lastPersistedSnapshot: dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic.PersistSnapshot? = null
+    private val persistMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Called on every Activity creation ; a retained ViewModel never consumes or rebuilds twice. */
     fun attachSession() {
         var hadPendingLaunch = false
         when (val attachment = sessionOwner.attach(
@@ -245,37 +272,108 @@ class PlayerViewModel @Inject constructor(
                 val launch = request.launch
                 if (launch != null) {
                     prepare(launch.mediaId, launch.episodeId, launch.title.ifBlank { "Lecture" },
-                        launch.links, launch.startIndex)
+                        launch.links, launch.startIndex,
+                        recoveryPositionMs = launch.startPositionMs.takeIf { it > 0L },
+                        privateWatch = launch.privateWatch)
                 } else {
                     request.recovery?.let(::restorePlayback)
                 }
             }
             dev.endlesssea.app.ui.player.session.PlaybackSessionOwner.Attachment.Retained -> Unit
             dev.endlesssea.app.ui.player.session.PlaybackSessionOwner.Attachment.Unavailable -> {
+                // Un lancement présent mais sans lien exploitable est
+                // terminal : effacer l'ancienne reprise, sinon une
+                // recréation d'activité restaurerait silencieusement
+                // l'épisode précédent à la place de celui demandé.
+                if (hadPendingLaunch) recoveryStore.clear()
                 _uiState.value = _uiState.value.copy(loading = false,
-                    error = "Session de lecture indisponible. Rouvrez la vidéo depuis sa fiche ou la bibliothèque.")
+                    error = if (hadPendingLaunch) {
+                        "Aucun lien vidéo exploitable pour cette vidéo. Rouvrez-la depuis sa fiche pour relancer la recherche de sources."
+                    } else {
+                        "Session de lecture indisponible. Rouvrez la vidéo depuis sa fiche ou la bibliothèque."
+                    })
             }
         }
     }
 
-    private fun restorePlayback(state: PlaybackRecoveryState) {
-        _uiState.value = _uiState.value.copy(loading = true, error = null, title = state.title)
+    /**
+     * Nouveau lancement alors que le lecteur existe déjà (`singleTask`:
+     * l'intent arrive par `onNewIntent`, pas par `onCreate`). Sans ceci,
+     * choisir un autre épisode depuis la fiche/l'historique pendant que le
+     * lecteur est en arrière-plan/PiP ne faisait rien, et le lancement en
+     * attente ressurgissait à la prochaine ouverture.
+     */
+    fun onNewLaunchIntent() {
+        val launch = PlayerLaunchStore.consumePending() ?: return
+        val sameEpisode = launch.episodeId != null && launch.episodeId == episodeId &&
+            launch.mediaId == mediaId
+        val ended = engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED
+        if (sameEpisode && _uiState.value.error == null && !ended && launch.links.isNotEmpty()) {
+            // Double appui / retour au premier plan : ne pas redémarrer.
+            // On fusionne quand même les liens frais éventuels.
+            _uiState.value = _uiState.value.copy(
+                links = (_uiState.value.links + launch.links)
+                    .distinctBy { Triple(it.url, it.audioLang, it.quality) },
+            )
+            return
+        }
+        if (launch.links.isEmpty()) {
+            _uiState.value = _uiState.value.copy(loading = false,
+                error = "Aucun lien vidéo exploitable pour cette vidéo. Rouvrez-la depuis sa fiche pour relancer la recherche de sources.")
+            return
+        }
+        queueTransitionJob?.cancel()
+        queueTransitionGeneration += 1
+        queueTransitionInProgress = false
+        recoveryJob?.cancel()
         safeLaunch {
+            // La progression de l'épisode quitté est écrite avant que
+            // prepare ne remplace l'identité de session.
+            persistPosition()
+            prepareInternal(
+                launch.mediaId, launch.episodeId, launch.title.ifBlank { "Lecture" },
+                launch.links, launch.startIndex,
+                recoveryPositionMs = launch.startPositionMs.takeIf { it > 0L },
+                privateWatch = launch.privateWatch,
+            )
+        }
+    }
+
+    private fun restorePlayback(state: PlaybackRecoveryState) {
+        if (recoveryJob?.isActive == true) return
+        _uiState.value = _uiState.value.copy(loading = true, error = null, title = state.title)
+        val generationAtStart = prepareGeneration
+        recoveryJob = safeLaunch {
             try {
                 val restored = recoveryResolver.restore(state)
+                // Un nouveau lancement a pris la main pendant la résolution :
+                // ne pas écraser sa file/son résolveur avec l'ancienne reprise.
+                if (generationAtStart != prepareGeneration) return@safeLaunch
                 PlayerLaunchStore.setQueue(restored.queue, restored.queueIndex)
                 PlayerLaunchStore.resolver = { id -> recoveryResolver.resolveLinks(state.mediaId, id) }
                 PlayerLaunchStore.updateMarkers(
                     restored.queue.getOrNull(restored.queueIndex)?.markers ?: PlayerLaunchStore.SkipMarkers(),
                 )
-                prepare(
+                prepareInternal(
                     mediaId = state.mediaId,
                     episodeId = state.episodeId,
                     title = state.title.ifBlank { "Lecture" },
                     links = restored.links,
                     startIndex = 0,
                     recoveryPositionMs = state.positionMs,
-                ).join()
+                )
+                // Tranche 14-N : vitesse + vitesse sous-titres de
+                // l'instantané de file restaurées avec la file.
+                val snapshot = dev.endlesssea.player.QueueSnapshot
+                    .decode(state.queueSnapshotEncoded)
+                if (snapshot != null) {
+                    if (snapshot.speed != 1f) setSpeed(snapshot.speed)
+                    if (snapshot.subtitleSpeed != PlayerUiPrefs.subtitleSpeed.value) {
+                        PlayerUiPrefs.setSubtitleSpeed(snapshot.subtitleSpeed)
+                    }
+                } else if (state.speed != 1f) {
+                    setSpeed(state.speed)
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -318,10 +416,19 @@ class PlayerViewModel @Inject constructor(
         safeLaunch {
             PlayerLaunchStore.candidateUpdates.collect { update ->
                 if (update.mediaId != mediaId || update.episodeId != episodeId) return@collect
-                _uiState.value = _uiState.value.copy(
-                    links = (_uiState.value.links + update.links)
-                        .distinctBy { Triple(it.url, it.audioLang, it.quality) },
-                )
+                val before = _uiState.value
+                val merged = (before.links + update.links)
+                    .distinctBy { Triple(it.url, it.audioLang, it.quality) }
+                _uiState.value = before.copy(links = merged)
+                // Des sources vérifiées arrivent après un échec total :
+                // les essayer tout de suite plutôt que laisser l'écran
+                // d'erreur affiché alors qu'une solution existe.
+                if (before.error != null && merged.size > before.links.size && !queueTransitionInProgress) {
+                    val firstNewIndex = before.links.size
+                    attemptedLinkIndexes.clear()
+                    switchToLink(firstNewIndex, resumePositionMs())
+                    showBriefToast("Nouvelle source disponible — nouvel essai")
+                }
             }
         }
         safeLaunch {
@@ -340,8 +447,8 @@ class PlayerViewModel @Inject constructor(
                 attemptedLinkIndexes += current
                 val next = nextFallbackIndex(state.links.size, current, attemptedLinkIndexes)
                 if (next == null) {
-                    _uiState.value = state.copy(
-                        error = "Tous les flux vérifiés ont échoué. Relancez la recherche depuis la fiche.",
+                    _uiState.value = _uiState.value.copy(
+                        error = "Tous les flux vérifiés ont échoué. Réessayez, changez de source, ou relancez la recherche depuis la fiche.",
                         loading = false,
                     )
                     return@collect
@@ -352,25 +459,21 @@ class PlayerViewModel @Inject constructor(
                     dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(failedServer)
                 }
                 attemptedLinkIndexes += next
-                val position = engine.player.currentPosition.coerceAtLeast(state.positionMs).coerceAtLeast(0L)
                 val nextLink = state.links[next]
                 dev.endlesssea.core.diag.EsLog.e(
                     "Player", "AutomaticFallback", "Flux récupérable en échec",
                     "${failedServer.ifBlank { "serveur inconnu" }} -> ${nextLink.server.ifBlank { "serveur suivant" }} · ${failure.name}",
                     recoverable = true,
                 )
-                runCatching {
-                    engine.prepare(state.links, startPositionMs = position, startIndex = next)
-                    engine.play()
-                    _uiState.value = state.copy(currentLinkIndex = next, error = null, loading = false)
+                if (switchToLink(next, resumePositionMs())) {
                     showBriefToast("Serveur indisponible — passage automatique à ${nextLink.server}")
-                }.onFailure {
-                    _uiState.value = state.copy(error = "Repli automatique impossible", loading = false)
+                } else {
+                    _uiState.value = _uiState.value.copy(error = "Repli automatique impossible", loading = false)
                 }
                 fallbackInProgress = false
             }
         }
-        // Smart GL chain: attach VideoEffects atomically whenever rendering on texture AND filters/upscale are active.
+        // Smart GL chain : attach VideoEffects atomically whenever rendering on texture AND filters/upscale are active.
         runCatching { engine.setVideoEffectsEnabled(false) }
         runCatching { engine.applyRenderConfig(prefs.buildPlayerRenderConfig()) }
         safeLaunch {
@@ -486,6 +589,59 @@ class PlayerViewModel @Inject constructor(
             }
         }
         // §sous-titres / §audio : décalage des pistes externes
+        PlayerUiPrefs.init(appContext)
+        engine.setSecondarySubtitleDelayMs(PlayerUiPrefs.secondarySubDelayMs.value)
+        // Tranche 14-N : écarts lecteur branchés au moteur.
+        runCatching {
+            engine.setSubtitleSpeed(PlayerUiPrefs.subtitleSpeed.value)
+            engine.setSubtitleEncoding(
+                dev.endlesssea.player.SubtitleEncodingChoice.of(
+                    PlayerUiPrefs.subtitleEncoding.value,
+                ),
+            )
+            engine.setSkipSilenceConfig(PlayerUiPrefs.skipSilenceConfig())
+            engine.setDecoderMode(null, PlayerUiPrefs.decoderFailures())
+            // Plafond boost : appliquer tout de suite s'il borne l'actuel.
+            val capped = dev.endlesssea.player.cappedBoostPercent(
+                prefs.audioBoostPercent.value,
+                PlayerUiPrefs.boostCapPercent.value,
+            )
+            if (capped != prefs.audioBoostPercent.value) {
+                prefs.setAudioBoostPercent(capped)
+            }
+        }
+        safeLaunch {
+            PlayerUiPrefs.subtitleSpeed.collect { engine.setSubtitleSpeed(it) }
+        }
+        safeLaunch {
+            // Audio seul persisté : appliqué dès l'ouverture du lecteur.
+            PlayerUiPrefs.audioOnly.collect { engine.setAudioOnly(it) }
+        }
+        safeLaunch {
+            PlayerUiPrefs.subtitleEncoding.collect {
+                engine.setSubtitleEncoding(
+                    dev.endlesssea.player.SubtitleEncodingChoice.of(it),
+                )
+            }
+        }
+        safeLaunch {
+            kotlinx.coroutines.flow.combine(
+                PlayerUiPrefs.skipSilenceMode,
+                PlayerUiPrefs.skipSilenceMinGapSec,
+                PlayerUiPrefs.skipSilenceIgnoreSdh,
+            ) { a, b, c -> listOf<Any>(a, b, c) }.collect {
+                engine.setSkipSilenceConfig(PlayerUiPrefs.skipSilenceConfig())
+            }
+        }
+        // Mémoire décodeur : persister les échecs appris pendant la lecture.
+        safeLaunch {
+            engine.stats.collect {
+                val memory = engine.decoderFailureMemory()
+                if (memory != PlayerUiPrefs.decoderFailures()) {
+                    PlayerUiPrefs.setDecoderFailures(memory)
+                }
+            }
+        }
         runCatching { engine.setSubtitleDelay(prefs.subtitleDelayMs.value.toLong()) }
         runCatching { engine.setAudioDelay(prefs.audioDelayMs.value.toLong()) }
         // §thermique & batterie : surveillance thermique, économie d'énergie et coupure préventive < 15 %
@@ -501,15 +657,43 @@ class PlayerViewModel @Inject constructor(
         safeLaunch {
             engine.playbackEnded.collect { generation ->
                 if (generation != engine.currentPlaybackGeneration) return@collect
+                // Fin pendant un chargement (transition manuelle, reprise) :
+                // attendre la fin du chargement au lieu de consommer la
+                // génération dans le gate et perdre l'enchaînement.
+                var waitedMs = 0L
+                while ((_uiState.value.loading || queueTransitionInProgress) && waitedMs < 15_000L) {
+                    delay(250L)
+                    waitedMs += 250L
+                    if (generation != engine.currentPlaybackGeneration) return@collect
+                    if (engine.player.playbackState != androidx.media3.common.Player.STATE_ENDED) return@collect
+                }
+                if (_uiState.value.loading || queueTransitionInProgress) return@collect
+                // §tranche15-E : enchaînement automatique du profil
+                // enfant enfin consommé (défaut coupé, réglage adulte).
+                val childAutoplay = runCatching {
+                    dev.endlesssea.app.max13g.ProfilePrivacyStore(appContext)
+                        .privacy(prefs.activeProfileId.value).childLimits?.autoplayNext
+                }.getOrNull()
+                if (childAutoplay == false) return@collect
                 val queue = PlayerLaunchStore.queue
                 val index = PlayerLaunchStore.queueIndex
-                val nextIndex = autoAdvanceGate.nextIndex(
-                    generation = generation,
-                    queueSize = queue.size,
-                    currentIndex = index,
-                    loading = _uiState.value.loading,
-                ) ?: return@collect
-                playQueueOffset(nextIndex - index)
+                if (!autoAdvanceGate.claim(generation)) return@collect
+                // Tranche 15-D : la politique de file décide (ordre,
+                // aléatoire sans répétition, boucle) au lieu du +1 figé.
+                when (val action = dev.endlesssea.player.PlaybackQueuePolicy
+                    .onTrackEnded(queuePolicyState())) {
+                    is dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Play ->
+                        playQueueOffset(
+                            action.index - index,
+                            fromAutoAdvance = true,
+                            autoAdvanceGeneration = generation,
+                        )
+                    dev.endlesssea.player.PlaybackQueuePolicy.NextAction.ReplayCurrent -> {
+                        engine.seekTo(0L)
+                        engine.play()
+                    }
+                    dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Stop -> Unit
+                }
             }
         }
         safeLaunch {
@@ -556,16 +740,31 @@ class PlayerViewModel @Inject constructor(
                 persistPosition()
             }
         }
-        // Progression live (barre de lecture)
+        // Progression live (barre de lecture). On ne recopie l'état que
+        // si quelque chose a changé : en pause/arrière-plan, la copie
+        // toutes les 500 ms recomposait tout le HUD pour rien.
         safeLaunch {
             while (isActive) {
-                _uiState.value = _uiState.value.copy(
-                    positionMs = engine.player.currentPosition.coerceAtLeast(0),
-                    bufferedPositionMs = engine.player.bufferedPosition.coerceAtLeast(0),
-                    durationMs = engine.player.duration.coerceAtLeast(0),
-                )
-                // §megaskip : détection du segment courant + saut automatique
-                handleSkipAt(engine.player.currentPosition.coerceAtLeast(0))
+                val pos = engine.player.currentPosition.coerceAtLeast(0)
+                val buffered = engine.player.bufferedPosition.coerceAtLeast(0)
+                val dur = engine.player.duration.coerceAtLeast(0)
+                val current = _uiState.value
+                // Pendant une transition, le moteur porte encore l'ancien
+                // média : ne pas recopier sa position/durée sur le nouvel
+                // épisode, et ne pas auto-sauter dans l'ancien.
+                if (!current.loading && !queueTransitionInProgress) {
+                    if (current.positionMs != pos || current.bufferedPositionMs != buffered ||
+                        current.durationMs != dur
+                    ) {
+                        _uiState.value = current.copy(
+                            positionMs = pos,
+                            bufferedPositionMs = buffered,
+                            durationMs = dur,
+                        )
+                    }
+                    // §megaskip : détection du segment courant + saut automatique
+                    handleSkipAt(pos)
+                }
                 val measuredDuration = engine.player.duration
                 if (!skipDurationRetried && measuredDuration > 20_000L &&
                     _uiState.value.skipSegments.isEmpty() && !_uiState.value.skipLoading
@@ -573,7 +772,15 @@ class PlayerViewModel @Inject constructor(
                     skipDurationRetried = true
                     loadSkipSegments(force = true, notifyUser = false)
                 }
-                if (engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED) persistPosition()
+                // Fin d'épisode : une seule persistance par génération,
+                // pas une écriture DB + tracker toutes les 500 ms tant
+                // que l'état ENDED dure.
+                if (engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED &&
+                    endedPersistedGeneration != engine.currentPlaybackGeneration
+                ) {
+                    endedPersistedGeneration = engine.currentPlaybackGeneration
+                    persistPosition()
+                }
                 delay(if (batterySaverController.state.value.active) 1_200L else 500L)
             }
         }
@@ -813,7 +1020,7 @@ class PlayerViewModel @Inject constructor(
         //
         // Sans cette ligne, un utilisateur qui n'active QUE des shaders —
         // sans toucher a la couleur ni a la nettete — tomberait sur
-        // `effective.isIdentity() == true`, la chaine GL ne serait pas
+        // `effective.isIdentity == true`, la chaine GL ne serait pas
         // attachee, et aucun shader ne s'executerait. Le reglage serait
         // coche et sans effet : exactement le defaut que tout ce chantier
         // corrige. Le cas est d'autant plus probable qu'il correspond a
@@ -904,17 +1111,120 @@ class PlayerViewModel @Inject constructor(
     private var skipFlashSeconds = 0L
 
     fun jumpBy(seconds: Int) {
-        engine.seekBy(seconds * 1000L)
-        skipFlashSeconds += seconds
+        val bounded = seconds.coerceIn(-86_400, 86_400)
+        engine.seekBy(bounded * 1000L)
+        skipFlashSeconds = (skipFlashSeconds + bounded).coerceIn(-86_400L, 86_400L)
+        val estimated = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+            .clampSeekTargetMs(engine.player.currentPosition.coerceAtLeast(0L) + bounded * 1000L,
+                engine.player.duration.coerceAtLeast(0L))
         _uiState.value = _uiState.value.copy(
             skipFlash = if (skipFlashSeconds >= 0) "+${skipFlashSeconds} s" else "${skipFlashSeconds} s",
-            positionMs = engine.positionMs.value,
+            positionMs = estimated,
         )
         skipFlashJob?.cancel()
         skipFlashJob = safeLaunch {
             delay(700)
             skipFlashSeconds = 0L
             _uiState.value = _uiState.value.copy(skipFlash = null)
+        }
+    }
+
+    /** Seek absolu borné (gestes, chapitres) : jamais au-delà de la durée. */
+    fun seekToMs(targetMs: Long) {
+        val dur = engine.player.duration.coerceAtLeast(0L)
+        engine.seekTo(
+            dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+                .clampSeekTargetMs(targetMs, dur),
+        )
+    }
+
+    /**
+     * Seek par fraction de barre. Durée inconnue (live, flux non prêt) :
+     * on ne seeke pas — l'ancien calcul seekait vers 0 et redémarrait.
+     */
+    fun seekToFraction(fraction: Float) {
+        val target = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+            .seekFractionTargetMs(fraction, _uiState.value.durationMs) ?: return
+        engine.seekTo(target)
+        _uiState.value = _uiState.value.copy(positionMs = target)
+    }
+
+    /** Position sûre pour reprendre sur une autre source (jamais la fin). */
+    private fun resumePositionMs(): Long {
+        val pos = engine.player.currentPosition.coerceAtLeast(0L)
+            .coerceAtLeast(if (engine.player.playerError != null) _uiState.value.positionMs else 0L)
+        val dur = engine.player.duration.coerceAtLeast(0L)
+            .coerceAtLeast(_uiState.value.durationMs)
+        return dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+            .clampResumeMs(pos, dur)
+    }
+
+    /**
+     * Bascule vers le lien [index] à [positionMs]. Passe par
+     * `engine.prepare` (et non `selectLink`) : les candidats arrivés après
+     * le démarrage existent dans l'état UI mais pas dans la liste interne
+     * du moteur, et `selectLink` échouait alors en silence pendant que
+     * l'UI affichait la nouvelle source.
+     */
+    private fun switchToLink(index: Int, positionMs: Long): Boolean {
+        val links = _uiState.value.links
+        if (index !in links.indices) return false
+        return runCatching {
+            // Même épisode, autre source/qualité : le sous-titre externe
+            // choisi (en ligne, local, secondaire) doit survivre au
+            // changement, pas être effacé comme à un nouvel épisode.
+            engine.prepareSameEpisode(
+                links,
+                startPositionMs = positionMs.coerceAtLeast(0L),
+                startIndex = index,
+            )
+            engine.play()
+            _uiState.value = _uiState.value.copy(
+                currentLinkIndex = index, error = null, loading = false,
+                nextEpisodeRetryAvailable = false,
+            )
+            true
+        }.getOrElse {
+            _uiState.value = _uiState.value.copy(
+                error = it.message ?: "Lecture impossible", loading = false,
+            )
+            false
+        }
+    }
+
+    /** Action « Réessayer » de l'écran d'erreur : même source, position gardée. */
+    fun retryCurrentPlayback() {
+        val state = _uiState.value
+        if (state.links.isEmpty() || queueTransitionInProgress) return
+        attemptedLinkIndexes.clear()
+        attemptedLinkIndexes += state.currentLinkIndex
+        fallbackInProgress = false
+        switchToLink(state.currentLinkIndex, resumePositionMs())
+    }
+
+    /** Action « Source suivante » de l'écran d'erreur. */
+    fun playNextSource() {
+        val state = _uiState.value
+        if (state.links.size < 2 || queueTransitionInProgress) return
+        val next = nextFallbackIndex(state.links.size, state.currentLinkIndex, attemptedLinkIndexes)
+            ?: ((state.currentLinkIndex + 1) % state.links.size)
+        attemptedLinkIndexes.clear()
+        attemptedLinkIndexes += next
+        fallbackInProgress = false
+        if (switchToLink(next, resumePositionMs())) {
+            showBriefToast("Source : ${state.links[next].server.ifBlank { "suivante" }}")
+        }
+    }
+
+    /** Relance l'enchaînement vers l'épisode suivant après un échec. */
+    fun retryNextEpisode() {
+        _uiState.value = _uiState.value.copy(error = null, nextEpisodeRetryAvailable = false)
+        playQueueOffset(1, fromAutoAdvance = true)
+    }
+
+    fun resetAutoAdvanceCount() {
+        if (_uiState.value.autoAdvancedEpisodes != 0) {
+            _uiState.value = _uiState.value.copy(autoAdvancedEpisodes = 0)
         }
     }
 
@@ -926,14 +1236,59 @@ class PlayerViewModel @Inject constructor(
         links: List<VideoLink>,
         startIndex: Int = 0,
         recoveryPositionMs: Long? = null,
+        privateWatch: Boolean? = null,
     ) = safeLaunch {
-        if (links.isEmpty()) {
-            _uiState.value = _uiState.value.copy(title = title, loading = false, error = "Aucun lien vidéo exploitable.")
-            return@safeLaunch
+        prepareInternal(mediaId, episodeId, title, links, startIndex, recoveryPositionMs, privateWatch)
+    }
+
+    private suspend fun prepareInternal(
+        mediaId: String?,
+        episodeId: String?,
+        title: String,
+        links: List<VideoLink>,
+        startIndex: Int = 0,
+        recoveryPositionMs: Long? = null,
+        privateWatch: Boolean? = null,
+    ) {
+        preparingEpisodeId = episodeId
+        try {
+            prepareInternalImpl(mediaId, episodeId, title, links, startIndex, recoveryPositionMs, privateWatch)
+        } finally {
+            if (preparingEpisodeId == episodeId) preparingEpisodeId = null
         }
-        _uiState.value = _uiState.value.copy(title = title, loading = true, error = null)
+    }
+
+    private suspend fun prepareInternalImpl(
+        mediaId: String?,
+        episodeId: String?,
+        title: String,
+        links: List<VideoLink>,
+        startIndex: Int = 0,
+        recoveryPositionMs: Long? = null,
+        privateWatch: Boolean? = null,
+    ) {
+        val generation = ++prepareGeneration
+        if (links.isEmpty()) {
+            // Identité quand même posée : les actions d'erreur et la
+            // persistance ne doivent pas viser l'épisode précédent.
+            this@PlayerViewModel.mediaId = mediaId
+            this@PlayerViewModel.episodeId = episodeId
+            if (privateWatch != null) countThisSession = !privateWatch
+            _uiState.value = _uiState.value.copy(
+                title = title, loading = false, links = emptyList(), currentLinkIndex = 0,
+                error = "Aucun lien vidéo exploitable. Rouvrez la vidéo depuis sa fiche pour relancer la recherche de sources.",
+            )
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            title = title, loading = true, error = null, nextEpisodeRetryAvailable = false,
+            // Ne pas hériter position/durée de l'épisode précédent : la
+            // barre et la persistance liraient de fausses valeurs.
+            positionMs = 0L, bufferedPositionMs = 0L, durationMs = 0L,
+        )
         this@PlayerViewModel.mediaId = mediaId
         this@PlayerViewModel.episodeId = episodeId
+        endedPersistedGeneration = null
         refreshBookmarks()
         mediaId?.takeIf { it.isNotBlank() }?.let { id ->
             prefs.titleSkipSeconds(id)?.let { seconds -> _uiState.value = _uiState.value.copy(skipSeconds = seconds) }
@@ -942,6 +1297,24 @@ class PlayerViewModel @Inject constructor(
         val subtitleDelay = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titleSubtitleDelayMs(it) }
             ?: prefs.subtitleDelayMs.value
         runCatching { engine.setSubtitleDelay(subtitleDelay.toLong()) }
+        // §tranche14-O : profil de sous-titres par série (vitesse ;
+        // le décalage ci-dessus vient déjà de la mémoire par fiche,
+        // synchronisée par l'éditeur de profil).
+        mediaId?.takeIf { it.isNotBlank() }?.let { id ->
+            val profile = dev.endlesssea.app.ui.plus.PlusPrefs
+                .subtitleProfile(appContext, id)
+            if (!profile.isDefault) {
+                PlayerUiPrefs.setSubtitleSpeed(profile.speedPercent / 100f)
+            }
+        }
+        // Tranche 14-N : mode décodeur mémorisé pour ce titre, sinon global.
+        runCatching {
+            engine.setDecoderMode(
+                PlayerUiPrefs.decoderModeForTitle(
+                    dev.endlesssea.player.decoderTitleKey(mediaId, episodeId),
+                ),
+            )
+        }
         val audioDelay = mediaId?.takeIf { it.isNotBlank() }?.let { prefs.titleAudioDelayMs(it) }
             ?: prefs.audioDelayMs.value
         runCatching { engine.setAudioDelay(audioDelay.toLong()) }
@@ -953,44 +1326,241 @@ class PlayerViewModel @Inject constructor(
             ?: prefs.defaultSpeed.value
         runCatching { engine.setSpeed(speed) }
         _uiState.value = _uiState.value.copy(speed = speed)
-        countThisSession = !PlayerLaunchStore.consumePrivate()
+        // Privé : posé uniquement par un lancement explicite. Les
+        // transitions de file (épisode suivant) conservent le régime de la
+        // session — avant, seul le premier épisode était privé.
+        if (privateWatch != null) countThisSession = !privateWatch
         dev.endlesssea.app.scene.SceneAnchor.consider(title, PlayerLaunchStore.queue.firstOrNull { it.episodeId == episodeId }?.episodeNumber)
-        val selectedLinkIndex = startIndex.coerceIn(0, links.size - 1)
+        // §chantier-M : le flux mpv contourne OkHttp. Hors ligne, seuls
+        // les liens lisibles (fichier local, téléchargé, serveur
+        // domestique en mode strict) sont proposés au moteur, sous-titres
+        // distants retirés ; aucun lien lisible = message clair tout de
+        // suite, pas un spinner jusqu'au timeout du flux.
+        val availability = dev.endlesssea.app.net.MobileData.availability(appContext)
+        val playableLinks = links.map { link ->
+            link.copy(
+                subtitles = link.subtitles.filter { track ->
+                    dev.endlesssea.core.net.OfflinePolicy
+                        .isPlayableUrl(availability, track.url)
+                },
+            )
+        }.filter { link ->
+            dev.endlesssea.core.net.OfflinePolicy.isPlayableUrl(availability, link.url)
+        }
+        if (playableLinks.isEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                title = title, loading = false, links = links,
+                currentLinkIndex = startIndex.coerceIn(0, links.size - 1),
+                error = availability.emptyStateMessage() +
+                    " Ce titre n'a pas de copie locale lisible : " +
+                    "téléchargez-le quand le réseau reviendra, ou choisissez " +
+                    "un titre déjà sur l'appareil.",
+            )
+            return
+        }
+        val requested = links.getOrNull(startIndex.coerceIn(0, links.size - 1))
+        val selectedLinkIndex = playableLinks.indexOfFirst { it.url == requested?.url }
+            .takeIf { it >= 0 } ?: 0
         attemptedLinkIndexes.clear()
         attemptedLinkIndexes += selectedLinkIndex
         fallbackInProgress = false
-        links.getOrNull(selectedLinkIndex)?.let { link ->
+        playableLinks.getOrNull(selectedLinkIndex)?.let { link ->
             if (countThisSession) mediaId?.takeIf { it.isNotBlank() }?.let { prefs.rememberPlayback(it, link.server, link.audioLang.name) }
         }
-        _uiState.value = _uiState.value.copy(links = links, currentLinkIndex = selectedLinkIndex)
+        _uiState.value = _uiState.value.copy(links = playableLinks, currentLinkIndex = selectedLinkIndex)
         val recoveryIdentity = mediaId?.takeIf { it.isNotBlank() }?.let { id ->
             episodeId?.takeIf { it.isNotBlank() }?.let { id to it }
         }
-        recoveryStore.save(recoveryIdentity?.let { (id, episode) ->
-            PlaybackRecoveryState(id, episode, title, recoveryPositionMs?.coerceAtLeast(0L) ?: 0L)
-        })
-        val history = episodeId?.let { historyDao.byEpisode(prefs.activeProfileId.value, it) }
-        val resumeMs = recoveryPositionMs?.coerceAtLeast(0L)
-            ?: history?.takeUnless { it.watched }?.positionMs?.coerceAtLeast(0L)
-            ?: 0L
-        recoveryStore.save(recoveryIdentity?.let { (id, episode) -> PlaybackRecoveryState(id, episode, title, resumeMs) })
-        runCatching {
-            engine.prepare(links, startPositionMs = resumeMs, startIndex = selectedLinkIndex)
+        val history = episodeId?.let {
+            runCatching { historyDao.byEpisode(prefs.activeProfileId.value, it) }.getOrNull()
+        }
+        // Une préparation plus récente a pris la main pendant la lecture
+        // d'historique : ne pas relancer cet épisode par-dessus.
+        if (generation != prepareGeneration) return
+        if (history?.watched == true && episodeId != null) knownWatchedEpisodes += episodeId
+        val queueDurationMs = PlayerLaunchStore.queue
+            .firstOrNull { it.episodeId == episodeId }?.durationMs ?: 0L
+        val knownDurationMs = maxOf(history?.durationMs ?: 0L, queueDurationMs)
+        val logic = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+        val resumeMs = if (recoveryPositionMs != null) {
+            // §tranche15-E : reprise de la source (serveur personnel) et
+            // historique local : la plus avancée gagne, bornée.
+            maxOf(
+                logic.clampResumeMs(recoveryPositionMs, knownDurationMs),
+                history?.let {
+                    logic.resumePositionMs(
+                        savedPositionMs = it.positionMs,
+                        savedDurationMs = it.durationMs,
+                        watched = it.watched,
+                        thresholdPercent = PlayerUiPrefs.watchedThresholdPercent.value,
+                    )
+                } ?: 0L,
+            )
+        } else if (history != null) {
+            logic.resumePositionMs(
+                savedPositionMs = history.positionMs,
+                savedDurationMs = history.durationMs,
+                watched = history.watched,
+                thresholdPercent = PlayerUiPrefs.watchedThresholdPercent.value,
+            )
+        } else {
+            0L
+        }
+        // Lecture privée : aucune trace de reprise non plus, sinon une
+        // mort du processus restaurait l'épisode privé en le comptant.
+        if (countThisSession) {
+            recoveryStore.save(recoveryIdentity?.let { (id, episode) ->
+                PlaybackRecoveryState(
+                    id, episode, title, resumeMs,
+                    queueSnapshotEncoded = currentQueueSnapshot()
+                        .copy(positionMs = resumeMs).encode(),
+                    speed = _uiState.value.speed,
+                )
+            })
+        } else {
+            recoveryStore.clear()
+        }
+        val prepared = runCatching {
+            engine.prepare(playableLinks, startPositionMs = resumeMs, startIndex = selectedLinkIndex)
             engine.play()
-        }.onFailure {
+            // §tranche15-E : début de lecture signalé au serveur personnel.
+            dev.endlesssea.app.mediaserver.PersonalServerClient
+                .itemIdFromMediaId(mediaId)?.let { serverItemId ->
+                    kotlinx.coroutines.CoroutineScope(
+                        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+                    ).launch {
+                        runCatching {
+                            dev.endlesssea.app.mediaserver.PersonalServerClient(appContext)
+                                .reportStart(serverItemId, resumeMs)
+                        }
+                    }
+                }
+        }
+        if (generation != prepareGeneration) return
+        prepared.onFailure {
             _uiState.value = _uiState.value.copy(error = it.message ?: "Lecture impossible", loading = false)
         }
-        _uiState.value = _uiState.value.copy(loading = false)
-        refreshQueueFlags()
+        _uiState.value = _uiState.value.copy(loading = false, positionMs = resumeMs)
+        runCatching { refreshQueueFlags() }
+        if (generation != prepareGeneration) return
         // §megaskip : segments du nouvel épisode (cache d'abord, réseau ensuite)
-        _uiState.value = _uiState.value.copy(skipSegments = emptyList(), activeSkip = null)
+        _uiState.value = _uiState.value.copy(skipSegments = emptyList(), activeSkip = null, skipCountdown = null)
+        skippedSegments.clear()
         skipDurationRetried = false
         safeLaunch {
             // On attend une durée exploitable (AniSkip l'exige) — au plus 6 s.
             var waited = 0
             while (engine.durationMs.value <= 0 && waited < 12) { delay(500); waited++ }
-            loadSkipSegments()
+            if (generation == prepareGeneration) loadSkipSegments()
         }
+    }
+
+    // ---------------------------------------------------- tranche 15-D
+
+    /** État de file pour la politique pure (aléatoire/boucle persistés). */
+    fun queuePolicyState(): dev.endlesssea.player.PlaybackQueuePolicy.QueueState {
+        val size = PlayerLaunchStore.queue.size
+        val index = PlayerLaunchStore.queueIndex
+        val base = dev.endlesssea.player.PlaybackQueuePolicy.QueueState(
+            size = size,
+            currentIndex = index,
+            repeatMode = if (PlayerUiPrefs.queueRepeatAll.value) {
+                dev.endlesssea.player.PlaybackQueuePolicy.RepeatMode.ALL
+            } else {
+                dev.endlesssea.player.PlaybackQueuePolicy.RepeatMode.OFF
+            },
+        )
+        if (!PlayerUiPrefs.queueShuffle.value || size <= 1) return base
+        val order = dev.endlesssea.player.PlaybackQueuePolicy.shuffledOrder(
+            size, index.coerceIn(0, size - 1), PlayerUiPrefs.queueShuffleSeed.value,
+        )
+        return base.copy(
+            shuffle = true,
+            shuffleOrder = order,
+            shufflePosition = order.indexOf(index).coerceAtLeast(0),
+        )
+    }
+
+    fun setQueueShuffle(enabled: Boolean) {
+        PlayerUiPrefs.setQueueShuffle(enabled)
+        safeLaunch { refreshQueueFlags() }
+        showBriefToast(
+            if (enabled) "File aléatoire : chaque élément une fois, sans répétition"
+            else "File dans l'ordre",
+        )
+    }
+
+    fun setQueueRepeatAll(enabled: Boolean) {
+        PlayerUiPrefs.setQueueRepeatAll(enabled)
+        safeLaunch { refreshQueueFlags() }
+        showBriefToast(if (enabled) "Boucle de la file activée" else "Boucle de la file coupée")
+    }
+
+    fun setAudioOnly(enabled: Boolean) {
+        PlayerUiPrefs.setAudioOnly(enabled)
+        engine.setAudioOnly(enabled)
+        showBriefToast(
+            if (enabled) "Audio seul : vidéo coupée, sous-titres gardés"
+            else "Vidéo réactivée",
+        )
+    }
+
+    fun seekToLiveEdge() {
+        if (engine.seekToLiveEdge()) {
+            showBriefToast("Retour au direct")
+        } else {
+            showBriefToast("Ce flux n'est pas un direct")
+        }
+    }
+
+    fun repairExternalSubtitle() {
+        engine.repairExternalSubtitle()
+        showBriefToast(engine.subtitleNotice.value.ifBlank { "Réparation terminée" }, 3_500L)
+    }
+
+    /** Langues préférées : locale de l'appareil, puis français/anglais. */
+    fun preferredTrackLanguages(): List<String> {
+        val locale = java.util.Locale.getDefault().language
+        return listOf(locale, "fr", "en").filter { it.isNotBlank() }.distinct()
+    }
+
+    /** Applique les pistes recommandées (politique de sélection 15-D). */
+    fun applyRecommendedTracks() {
+        val languages = preferredTrackLanguages()
+        val sub = engine.recommendedSubtitle(languages)
+        val audio = engine.recommendedAudio(languages)
+        if (sub == null && audio == null) {
+            showBriefToast("Aucune piste à recommander pour ce flux")
+            return
+        }
+        sub?.let { engine.selectSubtitle(it) }
+        audio?.takeIf { !it.selected }?.let { engine.selectAudio(it.id) }
+        showBriefToast(
+            buildString {
+                append("Pistes recommandées appliquées")
+                sub?.let { append(" · sous-titres : ${it.label}") }
+                audio?.let { append(" · audio : ${it.label}") }
+            },
+            3_500L,
+        )
+    }
+
+    /**
+     * Profil de contenu détecté (anime/film/série…) — branche
+     * PlayerProfileMemory, jusque-là jamais appelée. Suggestion
+     * seulement : rien n'est appliqué sans le geste de Lea.
+     */
+    fun suggestedContentProfile(): dev.endlesssea.player.MediaContentProfile =
+        dev.endlesssea.player.PlayerProfileMemory()
+            .detectContentProfile(null, _uiState.value.title)
+
+    fun applySuggestedContentProfile() {
+        val profile = suggestedContentProfile()
+        prefs.extra.setEqPreset(profile.defaultEqPreset.id)
+        showBriefToast(
+            "Profil ${profile.label} appliqué : égaliseur ${profile.defaultEqPreset.label}",
+            3_500L,
+        )
     }
 
     /**
@@ -998,36 +1568,128 @@ class PlayerViewModel @Inject constructor(
      * Fonctionne pour les épisodes d'extension (liens résolus à la demande) comme
      * pour les vidéos locales (liens déjà connus).
      */
-    fun playQueueOffset(offset: Int) = safeLaunch {
-        if (_uiState.value.loading) return@safeLaunch
+    fun playQueueOffset(
+        offset: Int,
+        fromAutoAdvance: Boolean = false,
+        autoAdvanceGeneration: Long? = null,
+        viaQueuePolicy: Boolean = false,
+    ) {
+        if (viaQueuePolicy && (offset == 1 || offset == -1)) {
+            val state = queuePolicyState()
+            val action = if (offset == 1) {
+                dev.endlesssea.player.PlaybackQueuePolicy.next(state)
+            } else {
+                dev.endlesssea.player.PlaybackQueuePolicy.previous(
+                    state, engine.positionMs.value,
+                )
+            }
+            when (action) {
+                is dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Play ->
+                    playQueueOffset(action.index - PlayerLaunchStore.queueIndex)
+                dev.endlesssea.player.PlaybackQueuePolicy.NextAction.ReplayCurrent -> {
+                    engine.seekTo(0L)
+                    engine.play()
+                }
+                dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Stop ->
+                    showBriefToast(
+                        if (offset == 1) "Fin de la file" else "Début de la file",
+                    )
+            }
+            return
+        }
+        // Garde synchrone : deux appuis (ou appui + fin d'épisode) avant le
+        // premier tour de coroutine ne doivent pas lancer deux transitions.
+        if (queueTransitionInProgress || _uiState.value.loading) return
         val queue = PlayerLaunchStore.queue
         val target = PlayerLaunchStore.queueIndex + offset
-        if (target !in queue.indices) return@safeLaunch
+        if (target !in queue.indices) return
+        queueTransitionInProgress = true
+        val transitionGeneration = ++queueTransitionGeneration
+        if (!fromAutoAdvance) resetAutoAdvanceCount()
         _uiState.value = _uiState.value.copy(loading = true, error = null)
         val item = queue[target]
-        try {
-        kotlinx.coroutines.withTimeout(90_000) {
-        persistPosition()
-        // The resolver rechecks local availability, so deletion/download during playback takes effect.
-        val resolver = PlayerLaunchStore.resolver
-        val id = item.episodeId
-        val links = if (resolver != null && id != null) resolver(id) else item.links
-        check(links.isNotEmpty()) { "Aucun lien pour « ${item.title} »" }
-        PlayerLaunchStore.queueIndex = target
-        PlayerLaunchStore.updateMarkers(item.markers)
-        prepare(
-            mediaId = item.mediaId ?: mediaId, episodeId = item.episodeId,
-            title = item.title, links = links, startIndex = 0,
-        ).join()
+        val previousEpisodeId = episodeId
+        val wasPlaying = engine.playbackRequested.value &&
+            engine.player.playbackState != androidx.media3.common.Player.STATE_ENDED
+        queueTransitionJob = safeLaunch {
+            var switched = false
+            try {
+                kotlinx.coroutines.withTimeout(90_000) {
+                    persistPosition()
+                    // Pendant la résolution (jusqu'à 90 s), l'ancien épisode
+                    // ne doit pas continuer à jouer : sa progression après
+                    // la persistance serait perdue, et l'audio doublait.
+                    engine.pause()
+                    // The resolver rechecks local availability, so deletion/download during playback takes effect.
+                    val resolver = PlayerLaunchStore.resolver
+                    val id = item.episodeId
+                    val links = if (resolver != null && id != null) resolver(id) else item.links
+                    check(links.isNotEmpty()) { "Aucun lien pour « ${item.title} »" }
+                    PlayerLaunchStore.queueIndex = target
+                    PlayerLaunchStore.updateMarkers(item.markers)
+                    prepareInternal(
+                        mediaId = item.mediaId ?: mediaId, episodeId = item.episodeId,
+                        title = item.title, links = links, startIndex = 0,
+                        recoveryPositionMs = item.positionMs.takeIf { it > 0L },
+                    )
+                    switched = true
+                }
+                if (fromAutoAdvance) {
+                    _uiState.value = _uiState.value.copy(
+                        autoAdvancedEpisodes = _uiState.value.autoAdvancedEpisodes + 1,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                onQueueTransitionFailed(item.title, "La source ne répond pas.", fromAutoAdvance, autoAdvanceGeneration, wasPlaying, previousEpisodeId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onQueueTransitionFailed(item.title, e.message ?: "Épisode indisponible", fromAutoAdvance, autoAdvanceGeneration, wasPlaying, previousEpisodeId)
+            } finally {
+                // Une transition annulée par un nouveau lancement ne doit
+                // pas éteindre le chargement de la nouvelle session.
+                if (transitionGeneration == queueTransitionGeneration) {
+                    queueTransitionInProgress = false
+                    if (!switched) {
+                        _uiState.value = _uiState.value.copy(loading = false)
+                    }
+                }
+            }
         }
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            showBriefToast("La source ne répond pas. Réessayez.")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            showBriefToast(e.message ?: "Épisode indisponible")
-        } finally {
-            _uiState.value = _uiState.value.copy(loading = false)
+    }
+
+    private fun onQueueTransitionFailed(
+        targetTitle: String,
+        reason: String,
+        fromAutoAdvance: Boolean,
+        autoAdvanceGeneration: Long?,
+        wasPlaying: Boolean,
+        previousEpisodeId: String?,
+    ) {
+        // Rendre la génération au gate : une relance explicite doit pouvoir
+        // réessayer l'enchaînement (l'état ENDED ne réémet pas tout seul).
+        autoAdvanceGeneration?.let { autoAdvanceGate.release(it) }
+        if (fromAutoAdvance) {
+            _uiState.value = _uiState.value.copy(
+                loading = false,
+                error = "Épisode suivant indisponible (« $targetTitle ») : $reason",
+                nextEpisodeRetryAvailable = true,
+            )
+        } else {
+            if (episodeId != previousEpisodeId) {
+                // La préparation du nouvel épisode avait déjà commencé :
+                // ne pas relancer l'ancien média sous la nouvelle identité
+                // (sa position serait écrite sur le mauvais épisode).
+                _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    error = "Épisode indisponible (« $targetTitle ») : $reason",
+                    nextEpisodeRetryAvailable = true,
+                )
+            } else {
+                showBriefToast("$reason Réessayez ou choisissez un autre épisode.")
+                // L'ancien épisode est toujours là : reprendre où il en était.
+                if (wasPlaying && _uiState.value.error == null) engine.play()
+            }
         }
     }
 
@@ -1041,13 +1703,22 @@ class PlayerViewModel @Inject constructor(
                     durationMs = saved?.durationMs?.takeIf { it > 0L } ?: item.durationMs, watched = saved?.watched ?: item.watched)
             },
             playlistIndex = i,
-            hasPrev = i > 0 && q.isNotEmpty(),
-            hasNext = i >= 0 && i < q.lastIndex,
+            hasPrev = q.isNotEmpty() && (
+                dev.endlesssea.player.PlaybackQueuePolicy.previous(
+                    queuePolicyState(), engine.positionMs.value,
+                ) is dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Play ||
+                    engine.positionMs.value > 3_000L
+                ),
+            hasNext = q.isNotEmpty() &&
+                dev.endlesssea.player.PlaybackQueuePolicy.next(queuePolicyState()) is
+                dev.endlesssea.player.PlaybackQueuePolicy.NextAction.Play,
         )
     }
 
     fun playPlaylistIndex(index: Int) {
-        if (_uiState.value.loading || index == PlayerLaunchStore.queueIndex) return
+        if (queueTransitionInProgress || _uiState.value.loading ||
+            index == PlayerLaunchStore.queueIndex
+        ) return
         playQueueOffset(index - PlayerLaunchStore.queueIndex)
     }
     val seekThumb get() = prefs.seekThumb
@@ -1057,12 +1728,50 @@ class PlayerViewModel @Inject constructor(
     fun setSeekBuffer(v: Int) = prefs.setSeekBuffer(v)
     fun setSeekHideThumb(v: Boolean) = prefs.setSeekHideThumb(v)
 
+    // §max13c : reprise après longue pause (opt-in, défaut OFF).
+    private var pausedAtElapsedMs: Long? = null
+
+    private fun notePausedForResumeRewind() {
+        pausedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+    }
+
+    private fun applyResumeRewindIfEnabled() {
+        val pausedAt = pausedAtElapsedMs ?: return
+        pausedAtElapsedMs = null
+        val target = dev.endlesssea.app.max13c.ComfortPolicy.resumeRewindTargetMs(
+            positionMs = engine.player.currentPosition.coerceAtLeast(0L),
+            durationMs = engine.player.duration.coerceAtLeast(0L),
+            pausedForMs = android.os.SystemClock.elapsedRealtime() - pausedAt,
+            enabled = dev.endlesssea.app.max13c.Max13cPrefs.resumeRewind.value,
+        )
+        if (target != null) engine.seekTo(target)
+    }
+
+    /**
+     * §max13c : répliques d'une piste externe pour navigation/recherche/
+     * boucle. Réutilise la lecture bornée d'AutoSync (en-têtes même hôte).
+     * Piste intégrée/illisible = liste vide, l'UI explique.
+     */
+    suspend fun loadCuesForTools(
+        track: dev.endlesssea.extensions.api.model.SubtitleTrack,
+    ): List<dev.endlesssea.player.SubtitleCue> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            fetchSubtitleCues(track)
+        }
+
     fun togglePlayback() {
         if (dev.endlesssea.player.playbackButtonShowsPause(engine.player.playWhenReady,
                 engine.player.playbackState, engine.player.playerError != null)) {
+            notePausedForResumeRewind()
             engine.pause()
+        } else if (_uiState.value.error != null && _uiState.value.links.isNotEmpty()) {
+            // En erreur, « Lecture » relance proprement la source courante
+            // (réinitialise les tentatives de repli) au lieu de rappeler
+            // play sur un item en erreur.
+            retryCurrentPlayback()
         } else {
             _uiState.value = _uiState.value.copy(error = null)
+            applyResumeRewindIfEnabled()
             engine.play()
         }
     }
@@ -1083,19 +1792,19 @@ class PlayerViewModel @Inject constructor(
     /** §qualité-lecteur : bascule vers le lien i (même position) sans relancer l'activité. */
     fun switchQuality(index: Int) {
         if (index !in _uiState.value.links.indices || index == _uiState.value.currentLinkIndex) return
+        if (queueTransitionInProgress) return
         _uiState.value.links.getOrNull(index)?.let { link ->
             mediaId?.takeIf { it.isNotBlank() && countThisSession }?.let { prefs.rememberPlayback(it, link.server, link.audioLang.name) }
         }
-        val pos = engine.player.currentPosition.coerceAtLeast(0)
         attemptedLinkIndexes.clear()
         attemptedLinkIndexes += index
         fallbackInProgress = false
-        engine.selectLink(index, pos)
-        engine.play()
-        _uiState.value = _uiState.value.copy(currentLinkIndex = index, error = null)
+        switchToLink(index, resumePositionMs())
     }
 
-    fun megaJump(deltaSec: Int) { engine.seekBy(deltaSec * 1000L) }
+    fun megaJump(deltaSec: Int) {
+        engine.seekBy(deltaSec.coerceIn(-86_400, 86_400) * 1000L)
+    }
 
     // ------------------------------------------------------------------ megaskip
 
@@ -1125,7 +1834,14 @@ class PlayerViewModel @Inject constructor(
             return@safeLaunch
         }
         _uiState.value = _uiState.value.copy(skipLoading = true)
-        val cacheOnly = !force && batterySaverController.state.value.suppressBackgroundNetworkLookups
+        // §chantier-M : hors ligne (strict ou sans réseau), cache local
+        // uniquement — la lecture d'un fichier local ne déclenche aucun
+        // appel AniSkip/TheIntroDB imposé.
+        val cacheOnly = !force && (
+            batterySaverController.state.value.suppressBackgroundNetworkLookups ||
+                !dev.endlesssea.app.net.MobileData.availability(appContext)
+                    .allowsAutomaticPublicCall
+            )
         val segments = runCatching {
             skipRepository.load(target, _uiState.value.skipSettings, force, cacheOnly = cacheOnly)
         }.getOrDefault(emptyList())
@@ -1230,10 +1946,11 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
-        _uiState.value = state.copy(
-            activeSkip = if (auto && !state.skipSettings.showButton) null else segment,
-            skipCountdown = if (auto) remaining else null,
-        )
+        val nextActive = if (auto && !state.skipSettings.showButton) null else segment
+        val nextCountdown = if (auto) remaining else null
+        if (state.activeSkip != nextActive || state.skipCountdown != nextCountdown) {
+            _uiState.value = state.copy(activeSkip = nextActive, skipCountdown = nextCountdown)
+        }
     }
 
     /** Saut manuel du segment courant (« Passer l'intro »). */
@@ -1275,7 +1992,10 @@ class PlayerViewModel @Inject constructor(
     val megaSkipSide: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.megaSkipSide
     val playerToolOrder: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.playerToolOrder
     fun movePlayerTool(id: String, delta: Int) {
-        prefs.setPlayerToolOrder(dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(prefs.playerToolOrder.value, id, delta))
+        val next = dev.endlesssea.app.ui.player.themes.PlayerToolOrder
+            .move(prefs.playerToolOrder.value, id, delta)
+        prefs.setPlayerToolOrder(next)
+        PlayerUiPrefs.setToolOrderRaw(next)
     }
     /** §habillages-lecteur : habillage choisi pour les commandes. */
     val playerTheme: kotlinx.coroutines.flow.StateFlow<String> get() = prefs.playerTheme
@@ -1295,7 +2015,13 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun togglePlayPause() {
-        if (engine.player.isPlaying) engine.pause() else engine.play()
+        if (engine.player.isPlaying) {
+            notePausedForResumeRewind()
+            engine.pause()
+        } else {
+            applyResumeRewindIfEnabled()
+            engine.play()
+        }
     }
     fun setMegaSkipSide(v: String) = prefs.setMegaSkipSide(v)
 
@@ -1522,8 +2248,155 @@ class PlayerViewModel @Inject constructor(
 
     /** §audio : applique le boost (100–200 %) et le retient. */
     fun setAudioBoost(percent: Int) {
-        engine.setAudioBoost(percent)
-        prefs.setAudioBoostPercent(percent)
+        // Tranche 14-N : plafond de boost choisi (contexte nuit/enfant…).
+        val capped = dev.endlesssea.player.cappedBoostPercent(
+            percent,
+            PlayerUiPrefs.boostCapPercent.value,
+        )
+        engine.setAudioBoost(capped)
+        prefs.setAudioBoostPercent(capped)
+        if (capped != percent) {
+            showBriefToast("Boost plafonné à $capped % (réglage plafond)", 1_600L)
+        }
+    }
+
+    fun setBoostCapPercent(cap: Int) {
+        PlayerUiPrefs.setBoostCapPercent(cap)
+        val capped = dev.endlesssea.player.cappedBoostPercent(
+            prefs.audioBoostPercent.value,
+            PlayerUiPrefs.boostCapPercent.value,
+        )
+        if (capped != prefs.audioBoostPercent.value) setAudioBoost(capped)
+    }
+
+    /**
+     * Tranche 14-N : mode décodeur simple. Écrit les clés historiques
+     * (tryHwDec/requestedDecoder) pour préserver les réglages, pose le
+     * mode dans le moteur et le mémorise pour ce titre si demandé.
+     */
+    fun setDecoderMode(mode: dev.endlesssea.player.DecoderMode, rememberForTitle: Boolean = true) {
+        prefs.setTryHwDec(mode.legacyTryHwDec)
+        prefs.setRequestedDecoder(mode.legacyRequested.id)
+        engine.setDecoderMode(mode)
+        if (rememberForTitle) {
+            PlayerUiPrefs.setDecoderModeForTitle(
+                dev.endlesssea.player.decoderTitleKey(mediaId, episodeId),
+                mode,
+            )
+        }
+        showBriefToast("Décodeur : ${mode.label}", 1_600L)
+    }
+
+    fun forgetDecoderModeForTitle() {
+        PlayerUiPrefs.setDecoderModeForTitle(
+            dev.endlesssea.player.decoderTitleKey(mediaId, episodeId),
+            null,
+        )
+        engine.setDecoderMode(null)
+        showBriefToast("Décodeur : retour au réglage global", 1_600L)
+    }
+
+    fun clearDecoderFailures() {
+        engine.clearDecoderFailures()
+        PlayerUiPrefs.setDecoderFailures(engine.decoderFailureMemory())
+        showBriefToast("Mémoire des décodeurs en échec effacée", 1_600L)
+    }
+
+    /** Mode décodeur vivant (simple), pour l'interface. */
+    fun currentDecoderMode(): dev.endlesssea.player.DecoderMode = engine.decoderMode
+
+    /**
+     * Tranche 14-N : appliquer un profil par contexte (aperçu montré
+     * avant côté interface). Chaque valeur reste modifiable ensuite.
+     */
+    fun applyContextProfile(context: dev.endlesssea.player.PlayerContext) {
+        val settings = dev.endlesssea.player.contextProfileSettings(context)
+        settings.speed?.let { setSpeed(it) }
+        settings.skipSilenceMode?.let { PlayerUiPrefs.setSkipSilenceMode(it.id) }
+        settings.sensitivities?.let { PlayerUiPrefs.setSensitivities(it) }
+        settings.subtitleScaleMultiplier?.let { PlayerUiPrefs.setSubtitleScaleMultiplier(it) }
+        settings.subtitleBottomFraction?.let { PlayerUiPrefs.setSubtitleBottomOverride(it) }
+        settings.boostCapPercent?.let { setBoostCapPercent(it) }
+        settings.pipAutoHome?.let { PlayerUiPrefs.setPipAutoHome(it) }
+        settings.dockCompact?.let { PlayerUiPrefs.setDockCompact(it) }
+        settings.dataSaverCapBps?.let { engine.setDataSaverCapBps(it) }
+        settings.preciseDoubleTapSeek?.let { PlayerUiPrefs.setPreciseDoubleTapSeek(it) }
+        PlayerUiPrefs.setActiveContext(context.id)
+        showBriefToast("Contexte « ${context.label} » appliqué", 1_800L)
+    }
+
+    /**
+     * Tranche 14-N : empreinte du fichier local courant pour la
+     * recherche de sous-titres. Null si flux réseau ou fichier petit :
+     * on ne télécharge rien pour empreinter.
+     */
+    suspend fun currentLocalFileHash(): Pair<String, Long>? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val url = engine.currentLinkUrl() ?: return@withContext null
+            if (!dev.endlesssea.player.LocalFileHash.isLocalFileUri(url)) {
+                return@withContext null
+            }
+            val path = runCatching {
+                android.net.Uri.parse(url).path
+            }.getOrNull() ?: url
+            dev.endlesssea.player.LocalFileHash.computeForFile(java.io.File(path))
+        }
+
+    /** Tranche 14-N : action corrective du diagnostic, en un appui. */
+    fun applyDiagnosticAction(action: dev.endlesssea.player.DiagnosticAction) {
+        when (action) {
+            dev.endlesssea.player.DiagnosticAction.NONE,
+            dev.endlesssea.player.DiagnosticAction.OPEN_QUALITY -> Unit
+            dev.endlesssea.player.DiagnosticAction.CAP_BITRATE -> {
+                engine.setDataSaverCapBps(2_500_000)
+                showBriefToast("Débit plafonné à 2,5 Mb/s pour stabiliser", 1_800L)
+            }
+            dev.endlesssea.player.DiagnosticAction.ENABLE_ABR ->
+                setAdaptiveBitrateEnabled(true)
+            dev.endlesssea.player.DiagnosticAction.USE_HARDWARE_DECODER ->
+                setDecoderMode(dev.endlesssea.player.DecoderMode.HARDWARE)
+            dev.endlesssea.player.DiagnosticAction.USE_SOFTWARE_DECODER ->
+                setDecoderMode(dev.endlesssea.player.DecoderMode.SOFTWARE)
+            dev.endlesssea.player.DiagnosticAction.DISABLE_GPU_EFFECTS -> {
+                resetVideoEffectSettings()
+                showBriefToast("Effets GPU coupés (réglages d'image remis à plat)", 1_800L)
+            }
+            dev.endlesssea.player.DiagnosticAction.MATCH_REFRESH_RATE -> {
+                PlayerUiPrefs.setMatchRefreshRate(true)
+                showBriefToast("Cadence écran accordée à la vidéo", 1_800L)
+            }
+        }
+    }
+
+    fun clearDataSaverCap() {
+        engine.setDataSaverCapBps(0)
+        showBriefToast("Plafond de débit retiré", 1_600L)
+    }
+
+    /** Instantané de file courant (identifiants seuls, sans URL). */
+    fun currentQueueSnapshot(): dev.endlesssea.player.QueueSnapshot {
+        val queue = PlayerLaunchStore.queue
+        return dev.endlesssea.player.QueueSnapshot(
+            items = queue.map { item ->
+                dev.endlesssea.player.QueueSnapshotItem(
+                    mediaId = item.mediaId,
+                    episodeId = item.episodeId,
+                    title = item.title,
+                    season = item.season,
+                    episodeNumber = item.episodeNumber,
+                )
+            },
+            index = PlayerLaunchStore.queueIndex,
+            positionMs = engine.player.currentPosition.coerceAtLeast(0L),
+            speed = _uiState.value.speed,
+            subtitleDelayMs = engine.subtitleDelayMs.value,
+            subtitleSpeed = PlayerUiPrefs.subtitleSpeed.value,
+            audioTrackLabel = engine.availableAudio.value
+                .firstOrNull { it.selected }?.label,
+            subtitleTrackLabel = engine.activeSubtitle.value?.label,
+            decoderMode = engine.decoderMode,
+            savedAtMs = System.currentTimeMillis(),
+        )
     }
 
     fun resetAudioEffects() {
@@ -1545,6 +2418,7 @@ class PlayerViewModel @Inject constructor(
         get() = engine.resolvedBackend
     val secondarySubtitleTrack = engine.secondarySubtitleTrack
     val secondarySubtitleText = engine.secondarySubtitleText
+    val secondarySubtitleError = engine.secondarySubtitleError
 
     val isVulkanSupported: Boolean get() = prefs.isVulkanSupported
     val debanding: StateFlow<String> get() = prefs.debanding
@@ -1593,6 +2467,205 @@ class PlayerViewModel @Inject constructor(
         val key = mediaId?.takeIf { it.isNotBlank() } ?: episodeId ?: "global"
         prefs.extra.removeBookmark(key, posMs)
         refreshBookmarks()
+    }
+
+
+    /** §es-093 : applique un preset lecteur complet (thème+masqués+ordre+…). */
+    fun applyHudPreset(preset: PlayerHudPreset) {
+        val p = preset.sanitized()
+        if (p.themeId == "cinema" || p.themeId == "epure") {
+            PlayerUiPrefs.setThemeOverride(null)
+            prefs.setPlayerTheme(p.themeId)
+        } else {
+            PlayerUiPrefs.setThemeOverride(p.themeId)
+        }
+        applyButtonLayoutPreset(p.hiddenButtons)
+        prefs.setPlayerToolOrder(p.toolOrder.joinToString(","))
+        PlayerUiPrefs.setToolOrderRaw(p.toolOrder.joinToString(","))
+        PlayerUiPrefs.setSeekbarAtTop(p.seekbarAtTop)
+        PlayerUiPrefs.setToolsAtTop(p.toolsAtTop)
+        prefs.extra.setHudOpacity(p.hudOpacity)
+        prefs.extra.setHudCompactMode(p.hudCompact)
+        // Tranche 14-N : disposition complète (dock, sous-titres, gestes).
+        PlayerUiPrefs.setDockCompact(p.dockCompactTools)
+        PlayerUiPrefs.setSubtitleScaleMultiplier(p.subtitleScaleMultiplier)
+        PlayerUiPrefs.setSubtitleBottomOverride(p.subtitleBottomOverride)
+        PlayerUiPrefs.setSensitivities(
+            dev.endlesssea.player.GestureSensitivities(
+                seek = p.seekSensitivity,
+                volume = p.volumeSensitivity,
+                brightness = p.brightnessSensitivity,
+            ),
+        )
+        prefs.setProgressThickness(p.progressThickness)
+        prefs.setProgressRounded(p.progressRounded)
+        showBriefToast("Preset « ${p.name} » appliqué", 1_800L)
+    }
+
+    /** Preset complet courant, pour export.esui.json. */
+    fun currentHudPreset(name: String): PlayerHudPreset = PlayerHudPreset(
+        name = name,
+        themeId = PlayerUiPrefs.themeOverride.value ?: prefs.playerTheme.value,
+        hiddenButtons = prefs.extra.hiddenPlayerButtons.value,
+        toolOrder = dev.endlesssea.app.ui.player.themes.PlayerToolOrder
+            .parse(prefs.playerToolOrder.value),
+        seekbarAtTop = PlayerUiPrefs.seekbarAtTop.value,
+        toolsAtTop = PlayerUiPrefs.toolsAtTop.value,
+        hudOpacity = prefs.extra.hudOpacity.value,
+        hudCompact = prefs.extra.hudCompactMode.value,
+        progressThickness = prefs.progressThickness.value,
+        progressRounded = prefs.progressRounded.value,
+        dockCompactTools = PlayerUiPrefs.dockCompact.value,
+        subtitleScaleMultiplier = PlayerUiPrefs.subtitleScaleMultiplier.value,
+        subtitleBottomOverride = PlayerUiPrefs.subtitleBottomOverride.value,
+        seekSensitivity = PlayerUiPrefs.seekSensitivity.value,
+        volumeSensitivity = PlayerUiPrefs.volumeSensitivity.value,
+        brightnessSensitivity = PlayerUiPrefs.brightnessSensitivity.value,
+    )
+
+    /** §es-104 : délai indépendant du second sous-titre, mémorisé. */
+    val secondarySubtitleDelayMs: kotlinx.coroutines.flow.StateFlow<Long> =
+        engine.secondarySubtitleDelayMs
+
+    fun setSecondarySubtitleDelayMs(ms: Long) {
+        engine.setSecondarySubtitleDelayMs(ms)
+        PlayerUiPrefs.setSecondarySubDelayMs(engine.secondarySubtitleDelayMs.value)
+    }
+
+    /**
+     * §es-105 : AutoSync local. Aligne la piste cible sur la piste de
+     * référence, toutes deux lues localement (URL de la piste déjà
+     * choisie ou fichier local), corrélation bornée, aucun envoi réseau
+     * nouveau, aucune IA. Annulable : la coroutine appelante peut être
+     * annulée, rien n'est appliqué avant confirmation dans l'interface.
+     */
+    suspend fun autoSyncSubtitles(
+        reference: dev.endlesssea.extensions.api.model.SubtitleTrack,
+        target: dev.endlesssea.extensions.api.model.SubtitleTrack,
+    ): dev.endlesssea.player.SubtitleAutoSync.Outcome =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val refCues = fetchSubtitleCues(reference)
+            val targetCues = fetchSubtitleCues(target)
+            when {
+                refCues.isEmpty() -> dev.endlesssea.player.SubtitleAutoSync.Outcome.Refused(
+                    "Piste de référence illisible ou intégrée à la vidéo : " +
+                        "choisissez une piste externe des deux côtés.",
+                )
+                targetCues.isEmpty() -> dev.endlesssea.player.SubtitleAutoSync.Outcome.Refused(
+                    "Piste à aligner illisible ou intégrée à la vidéo.",
+                )
+                else -> dev.endlesssea.player.SubtitleAutoSync.alignCues(refCues, targetCues)
+            }
+        }
+
+    private fun fetchSubtitleCues(
+        track: dev.endlesssea.extensions.api.model.SubtitleTrack,
+    ): List<dev.endlesssea.player.SubtitleCue> {
+        // Lecture bornée (4 Mio) et en-têtes du lien courant transmis
+        // uniquement si la piste est sur le même hôte : sans eux, les
+        // pistes protégées répondaient 403 et AutoSync échouait en
+        // silence ; readBytes non borné pouvait saturer la mémoire.
+        val maxBytes = 4 * 1024 * 1024
+        fun readBounded(input: java.io.InputStream): ByteArray? = input.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                if (out.size() + read > maxBytes) return null
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
+        val bytes = runCatching {
+            if (track.url.startsWith("http://", true) ||
+                track.url.startsWith("https://", true)
+            ) {
+                val link = _uiState.value.links
+                    .getOrNull(_uiState.value.currentLinkIndex)
+                val sameHost = link != null &&
+                    runCatching {
+                        java.net.URI(link.url).host.equals(
+                            java.net.URI(track.url).host, ignoreCase = true,
+                        )
+                    }.getOrDefault(false)
+                val request = okhttp3.Request.Builder().url(track.url).apply {
+                    if (sameHost) {
+                        dev.endlesssea.player.ExternalPlayerLaunch
+                            .sanitizeHeaders(link.headers)
+                            .forEach { (name, value) -> header(name, value) }
+                    }
+                }.build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null
+                    else response.body?.byteStream()?.let(::readBounded)
+                }
+            } else {
+                appContext.contentResolver
+                    .openInputStream(android.net.Uri.parse(track.url))
+                    ?.let(::readBounded)
+            }
+        }.getOrNull() ?: return emptyList()
+        val raw = dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
+        val srt = if (raw.contains("[Script Info]", ignoreCase = true) ||
+            raw.contains("Dialogue:", ignoreCase = true)
+        ) {
+            dev.endlesssea.core.subtitle.AssDialogue.toSrt(raw) ?: raw
+        } else {
+            raw
+        }
+        return dev.endlesssea.player.SubtitleCueParser.parse(srt)
+    }
+
+    /**
+     * §es-107 : réintègre la progression du lecteur externe dans
+     * l'historique / Reprendre, avec le seuil « vu » réglable. La
+     * position estimée est annoncée comme estimation par l'appelant.
+     */
+    fun applyExternalReturn(outcome: dev.endlesssea.player.ExternalPlaybackReturn.Outcome) {
+        // Sans retour exploitable, on ne touche à rien : l'ancien code
+        // réécrivait l'historique avec la position de départ (parfois
+        // périmée) et une durée possiblement à 0, effaçant la vraie durée.
+        if (outcome is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Unknown) return
+        val (rawPos, rawDur) = when (outcome) {
+            is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Reported ->
+                outcome.positionMs to outcome.durationMs
+            is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Estimated ->
+                outcome.positionMs to outcome.durationMs
+            is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Unknown -> 0L to 0L
+        }
+        val logic = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+        val dur = logic.mergeDurationMs(_uiState.value.durationMs, rawDur)
+        val pos = logic.persistablePositionMs(rawPos, dur, ended = dur > 0L && rawPos >= dur)
+        if (pos > 0L) engine.seekTo(pos)
+        _uiState.value = _uiState.value.copy(positionMs = pos, durationMs = dur)
+        val ep = episodeId ?: return
+        if (!countThisSession) return
+        val watched = logic.mergeWatched(
+            previouslyWatched = ep in knownWatchedEpisodes,
+            computedWatched = dev.endlesssea.player.PlayerWatchedThreshold.isWatched(
+                positionMs = pos,
+                durationMs = dur,
+                ended = dur > 0L && pos >= dur,
+                thresholdPercent = PlayerUiPrefs.watchedThresholdPercent.value,
+            ),
+        )
+        if (watched) knownWatchedEpisodes += ep
+        // Même chemin de persistance que la lecture interne : mutex,
+        // déduplication, tracker une seule fois, file rafraîchie.
+        safeLaunch {
+            persistRequest(
+                PersistRequest(
+                    episodeId = ep,
+                    mediaId = mediaId,
+                    positionMs = pos,
+                    durationMs = dur,
+                    ended = dur > 0L && pos >= dur,
+                    countThisSession = true,
+                ),
+            )
+            runCatching { refreshQueueFlags() }
+        }
     }
 
     fun applyButtonLayoutPreset(hiddenButtons: Set<String>) {
@@ -1646,18 +2719,136 @@ class PlayerViewModel @Inject constructor(
         prefs.extra.setShowLyricsOverlay(track != null)
     }
 
+    /**
+     * Recherche de sous-titres en ligne avec l'identité complète du média.
+     *
+     * Reste du rapport 11-L §6.1 : avant, seuls titre/langues/saison/
+     * épisode partaient, donc Wyzie et OpenSubtitles v3 (IMDb/TMDB
+     * obligatoires) ne répondaient jamais pour un film ou une série
+     * non-anime. On transmet maintenant, quand ils sont connus localement,
+     * IMDb/TMDB/AniList, l'année et les titres alternatifs/romaji/anglais
+     * de la fiche, plus le nom de fichier du lien courant comme indice de
+     * release pour le classement (local, jamais envoyé).
+     *
+     * [allowEpisodeFallback]/[allowYearFallback]: le panneau les coupe
+     * quand Lea a effacé elle-même le champ ou demandé « sans l'épisode »,
+     * pour ne pas réinjecter en silence ce qu'elle vient de retirer.
+     */
     suspend fun searchOnlineSubtitlesDetailed(
         query: String,
         langs: String,
         season: Int?,
         episode: Int?,
-    ): SubtitleSearchOutcome = PlayerSubtitleHelper.searchOnlineSubtitlesDetailed(
-        prefs = prefs,
-        query = query,
-        langs = langs,
-        season = season,
-        episode = episode,
-    )
+        year: Int? = null,
+        allowEpisodeFallback: Boolean = true,
+        allowYearFallback: Boolean = true,
+    ): SubtitleSearchOutcome {
+        // §chantier-M : recherche en ligne demandée hors ligne — réponse
+        // claire immédiate, les pistes locales/embarquées restent là.
+        val availability = dev.endlesssea.app.net.MobileData.availability(appContext)
+        if (!availability.allowsAutomaticPublicCall) {
+            val message = availability.emptyStateMessage() +
+                " Les sous-titres locaux et embarqués restent disponibles."
+            return SubtitleSearchOutcome(
+                results = emptyList(),
+                errorsByProvider = mapOf("Hors ligne" to message),
+                providerStatuses = listOf(
+                    ProviderStatus(
+                        provider = "Hors ligne",
+                        state = ProviderState.ERROR,
+                        message = message,
+                    ),
+                ),
+                querySummary = message,
+            )
+        }
+        val identity = resolveOnlineSubtitleIdentity(query)
+        val (fallbackSeason, fallbackEpisode) =
+            if (allowEpisodeFallback) identity.season to identity.episode
+            else null to null
+        // Tranche 14-N : empreinte du fichier local, si lecture locale.
+        val localHash = runCatching { currentLocalFileHash() }.getOrNull()
+        return PlayerSubtitleHelper.searchOnlineSubtitlesDetailed(
+            prefs = prefs,
+            query = query,
+            langs = langs,
+            season = season?.takeIf { it > 0 } ?: fallbackSeason,
+            episode = episode?.takeIf { it > 0 } ?: fallbackEpisode,
+            year = OnlineSubtitleIdentityResolver.plausibleYear(year)
+                ?: identity.year.takeIf { allowYearFallback },
+            altTitles = identity.altTitles,
+            imdbId = identity.imdbId,
+            tmdbId = identity.tmdbId,
+            anilistId = identity.anilistId,
+            releaseHint = identity.releaseHint,
+            movieHash = localHash?.first,
+            movieByteSize = localHash?.second,
+        )
+    }
+
+    /**
+     * Identité locale du média courant pour les sous-titres : fiche Room
+     * (ids externes, année, titres alternatifs), lien tracker déjà établi
+     * (AniList/TMDB), file de lecture et lien courant. Lecture seule,
+     * aucun réseau ; chaque source est optionnelle et un échec de lecture
+     * dégrade en recherche par titre, comme avant.
+     */
+    private suspend fun resolveOnlineSubtitleIdentity(
+        query: String,
+    ): OnlineSubtitleIdentity {
+        val state = _uiState.value
+        val queueItem = PlayerLaunchStore.queue.getOrNull(state.playlistIndex)
+            ?: PlayerLaunchStore.queue.getOrNull(PlayerLaunchStore.queueIndex)
+        // La file peut porter un mediaId plus frais que le champ du VM
+        // pendant une transition : essayer les deux, dans cet ordre.
+        val candidateMediaIds = listOfNotNull(queueItem?.mediaId, mediaId)
+            .filter { it.isNotBlank() }.distinct()
+        val stored = candidateMediaIds.firstNotNullOfOrNull { id ->
+            runCatching { mediaDao.byId(id) }.getOrNull()
+        }
+        var (imdb, tmdb, anilist) =
+            OnlineSubtitleIdentityResolver.idsFromExternalIdsJson(stored?.externalIdsJson)
+        if (anilist == null || tmdb == null) {
+            for (id in candidateMediaIds) {
+                val link = runCatching { trackers.linkOf(id) }.getOrNull() ?: continue
+                when (link.service) {
+                    "ANILIST" -> if (anilist == null) {
+                        anilist = OnlineSubtitleIdentityResolver
+                            .normalizeNumericId(link.remoteId)
+                    }
+                    "TMDB" -> if (tmdb == null) {
+                        tmdb = OnlineSubtitleIdentityResolver
+                            .normalizeNumericId(link.remoteId)
+                    }
+                }
+                if (anilist != null && tmdb != null) break
+            }
+        }
+        val (season, episode) = OnlineSubtitleIdentityResolver.seasonEpisode(
+            queueSeason = queueItem?.season,
+            queueEpisode = queueItem?.episodeNumber,
+            episodeId = queueItem?.episodeId ?: episodeId,
+            title = queueItem?.title ?: state.title,
+        )
+        return OnlineSubtitleIdentity(
+            imdbId = imdb,
+            tmdbId = tmdb,
+            anilistId = anilist,
+            year = OnlineSubtitleIdentityResolver.plausibleYear(stored?.year),
+            altTitles = OnlineSubtitleIdentityResolver.altTitles(
+                query = query,
+                altTitlesJson = stored?.altTitlesJson,
+                storedTitle = stored?.title,
+                customTitle = stored?.customTitle,
+                externalIdsJson = stored?.externalIdsJson,
+            ),
+            season = season,
+            episode = episode,
+            releaseHint = OnlineSubtitleIdentityResolver.releaseHint(
+                state.links.getOrNull(state.currentLinkIndex)?.url,
+            ),
+        )
+    }
 
     fun downloadOnlineSubtitleToStorage(sub: OnlineSubtitle, attachAfter: Boolean = false) {
         safeLaunch {
@@ -1708,12 +2899,41 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun captureScreenshot(videoSurface: android.view.View?) {
+    fun captureScreenshot(
+        videoSurface: android.view.View?,
+        currentSubtitleLine: String? = null,
+    ) {
         safeLaunch {
+            val withSubs = PlayerUiPrefs.captureWithSubtitles.value
+            val positionMs = engine.player.currentPosition.coerceAtLeast(0L)
+            val chapter = media3Chapters()
+                .lastOrNull { it.startMs <= positionMs }?.title
+            val subtitleText = if (withSubs) {
+                dev.endlesssea.player.captureSubtitleText(
+                    currentSubtitleLine ?: engine.secondarySubtitleText.value,
+                )
+            } else {
+                null
+            }
             val res = PlayerMediaHelpers.captureVideoScreenshot(
                 context = appContext,
                 videoSurface = videoSurface,
                 format = prefs.extra.screenshotFormat.value,
+                fileName = dev.endlesssea.player.captureFileName(
+                    template = PlayerUiPrefs.captureTemplate.value,
+                    title = _uiState.value.title,
+                    positionMs = positionMs,
+                    extension = prefs.extra.screenshotFormat.value,
+                    epochMs = System.currentTimeMillis(),
+                ),
+                subtitleText = subtitleText,
+                note = dev.endlesssea.player.captureNote(
+                    title = _uiState.value.title,
+                    positionMs = positionMs,
+                    chapterTitle = chapter,
+                    subtitleLine = subtitleText,
+                    includeSubtitle = withSubs,
+                ),
             )
             res.onSuccess { name -> showBriefToast("Capture enregistrée : $name") }
                 .onFailure { err -> showBriefToast(err.message ?: "Capture impossible") }
@@ -1786,34 +3006,167 @@ class PlayerViewModel @Inject constructor(
 
     fun setSubtitleStyle(style: SubtitleStyle) = engine.setSubtitleStyle(style)
 
-    suspend fun persistPosition() {
-        val ep = episodeId ?: return
-        val pos = engine.positionMs.value
-        val dur = engine.durationMs.value
-        val ended = engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED
-        if (!ended && (pos <= 0 || dur <= 0)) return
-        if (!countThisSession) return
-        recoveryStore.updatePosition(mediaId, ep, pos)
-        val nearEnd = dur > 0 && (dur - pos) <= 15_000L
-        val watched = ended || nearEnd || (dur > 0 && pos.toFloat() / dur >= 0.9f)
-        if (prefs.recordHistory.value) historyDao.upsert(
-            WatchHistoryEntity(
-                episodeId = ep,
-                mediaId = mediaId ?: "",
-                positionMs = pos,
-                durationMs = dur,
-                watched = watched,
-                profileId = prefs.activeProfileId.value,
-            )
-        )
-        // §suivi (conversation 11) : à 90 % de lecture, l'épisode est coché sur
-        // AniList / MAL / Shikimori (si un compte est connecté et le réglage
-        // activé). Hors ligne, la progression est gardée localement.
-        if (watched) {
-            mediaId?.let { dev.endlesssea.app.ui.details.recordLocalEpisode(appContext, it, PlayerLaunchStore.queue.firstOrNull { item -> item.episodeId == ep }?.episodeNumber?.toInt() ?: 0) }
+    /** Instantané synchrone de ce qu'il faut persister (avant release/fermeture). */
+    private data class PersistRequest(
+        val episodeId: String,
+        val mediaId: String?,
+        val positionMs: Long,
+        val durationMs: Long,
+        val ended: Boolean,
+        val countThisSession: Boolean,
+        /** Tranche 14-N : instantané de file capturé sur le fil principal. */
+        val queueSnapshotEncoded: String = "",
+        val speed: Float = 1f,
+    )
+
+    private fun capturePersistRequest(): PersistRequest? {
+        val ep = episodeId ?: return null
+        // Préparation en cours : le moteur porte encore l'ancien média,
+        // sa position ne doit pas être écrite sur le nouvel épisode.
+        if (preparingEpisodeId == ep && _uiState.value.loading) return null
+        // Position lue sur le lecteur, pas sur le flux positionMs du moteur :
+        // celui-ci n'est mis à jour qu'en lecture, donc un seek en pause
+        // suivi d'une fermeture écrivait l'ancienne position.
+        val playerPos = engine.player.currentPosition.coerceAtLeast(0L)
+        // Lecteur chargé : sa position fait foi, y compris 0 après un seek
+        // au début en pause. Sinon (pas encore préparé), repli sur l'UI.
+        val pos = if (engine.player.mediaItemCount > 0 &&
+            engine.player.playbackState != androidx.media3.common.Player.STATE_IDLE
+        ) {
+            playerPos
+        } else {
+            _uiState.value.positionMs.coerceAtLeast(0L)
         }
-        if (watched && prefs.autoMarkWatched.value) {
-            val id = mediaId
+        val dur = maxOf(
+            engine.player.duration.coerceAtLeast(0L),
+            engine.durationMs.value,
+            _uiState.value.durationMs,
+        )
+        return PersistRequest(
+            episodeId = ep,
+            mediaId = mediaId,
+            positionMs = pos,
+            durationMs = dur,
+            ended = engine.player.playbackState == androidx.media3.common.Player.STATE_ENDED,
+            countThisSession = countThisSession,
+            queueSnapshotEncoded = currentQueueSnapshot().copy(positionMs = pos).encode(),
+            speed = _uiState.value.speed,
+        )
+    }
+
+    suspend fun persistPosition() {
+        val request = capturePersistRequest() ?: return
+        persistRequest(request)
+    }
+
+    /**
+     * Persistance « feu et oublie » pour onPause/onStop/onCleared : le
+     * scope du ViewModel/de l'activité est annulé pendant la fermeture,
+     * donc l'ancien `safeLaunch { persistPosition }` dans onCleared ne
+     * s'exécutait jamais. L'instantané est pris synchroniquement, l'écriture
+     * part sur un scope IO indépendant borné à cette seule écriture.
+     */
+    fun persistPositionAsync() {
+        val request = capturePersistRequest() ?: return
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
+            runCatching { persistRequest(request) }
+        }
+    }
+
+    private suspend fun persistRequest(request: PersistRequest) {
+        if (!request.countThisSession) return
+        val logic = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic
+        val previousSnapshot = lastPersistedSnapshot
+        val dur = logic.mergeDurationMs(
+            knownDurationMs = if (previousSnapshot?.episodeId == request.episodeId) {
+                previousSnapshot.durationMs
+            } else {
+                0L
+            },
+            reportedDurationMs = request.durationMs,
+        )
+        val pos = logic.persistablePositionMs(request.positionMs, dur, request.ended)
+        // Rien d'exploitable : ne pas écraser l'historique avec 0/0, même
+        // en état ENDED (flux sans durée, erreur dès le démarrage…).
+        // Exception : retour explicite au début (seek à 0 après une
+        // position déjà persistée) doit être enregistré.
+        val seekedBackToStart = pos <= 0L && previousSnapshot?.episodeId == request.episodeId &&
+            previousSnapshot.positionMs > 0L
+        if (pos <= 0L && !request.ended && !seekedBackToStart) return
+        if (dur <= 0L && pos <= 0L) return
+        // §es-109 : seuil « vu » réglable (défaut 90 % = historique).
+        // « Vu » collant : un revisionnage ne décoche pas l'épisode.
+        val computedWatched = dev.endlesssea.player.PlayerWatchedThreshold.isWatched(
+            positionMs = pos,
+            durationMs = dur,
+            ended = request.ended,
+            thresholdPercent = PlayerUiPrefs.watchedThresholdPercent.value,
+        )
+        val watched = logic.mergeWatched(
+            previouslyWatched = request.episodeId in knownWatchedEpisodes,
+            computedWatched = computedWatched,
+        )
+        if (watched) knownWatchedEpisodes += request.episodeId
+        val snapshot = dev.endlesssea.app.ui.player.session.ReliabilityBSessionLogic.PersistSnapshot(request.episodeId, pos, dur, watched, request.ended)
+        // Mutex : les appels concurrents (boucle 5 s, fin, pause, changement
+        // d'épisode) ne doivent pas s'écrire dans le désordre.
+        persistMutex.lock()
+        try {
+            if (!logic.shouldPersist(lastPersistedSnapshot, snapshot)) return
+            recoveryStore.updatePosition(request.mediaId, request.episodeId, pos)
+            recoveryStore.updateQueueSnapshot(
+                request.mediaId,
+                request.episodeId,
+                request.queueSnapshotEncoded,
+                request.speed,
+            )
+            // Tranche 15 F : incognito du profil appliqué à l'écriture.
+            if (dev.endlesssea.app.max13g.PrivacyGate.shouldRecordHistory(
+                    appContext, prefs.activeProfileId.value,
+                    adultContent = false,
+                    recordHistoryEnabled = prefs.recordHistory.value,
+                )
+            ) historyDao.upsert(
+                WatchHistoryEntity(
+                    episodeId = request.episodeId,
+                    mediaId = request.mediaId ?: "",
+                    positionMs = pos,
+                    durationMs = dur,
+                    watched = watched,
+                    profileId = prefs.activeProfileId.value,
+                )
+            )
+            lastPersistedSnapshot = snapshot
+        } finally {
+            persistMutex.unlock()
+        }
+        // §suivi (conversation 11) : au seuil « vu », l'épisode est coché sur
+        // AniList / MAL / Shikimori (si un compte est connecté et le réglage
+        // activé). Une seule fois par épisode et par session : avant, la
+        // boucle de persistance repoussait le tracker toutes les 5 s.
+        // §tranche15-E : progression rapportée au serveur personnel de
+        // l'utilisateur (et à lui seul) quand le titre en vient.
+        dev.endlesssea.app.mediaserver.PersonalServerClient
+            .itemIdFromMediaId(request.mediaId)?.let { serverItemId ->
+                runCatching {
+                    val client = dev.endlesssea.app.mediaserver
+                        .PersonalServerClient(appContext)
+                    if (request.ended) client.reportStopped(serverItemId, pos)
+                    else client.reportProgress(serverItemId, pos, paused = false)
+                }
+            }
+        if (!logic.shouldNotifyTracker(trackerNotifiedEpisodes, request.episodeId, watched)) return
+        trackerNotifiedEpisodes += request.episodeId
+        val ep = request.episodeId
+        request.mediaId?.let { dev.endlesssea.app.ui.details.recordLocalEpisode(appContext, it, PlayerLaunchStore.queue.firstOrNull { item -> item.episodeId == ep }?.episodeNumber?.toInt() ?: 0) }
+        if (prefs.autoMarkWatched.value &&
+            dev.endlesssea.app.max13g.PrivacyGate.shouldSyncTracker(
+                appContext, prefs.activeProfileId.value, adultContent = false,
+            )
+        ) {
+            val id = request.mediaId
             if (!id.isNullOrBlank()) {
                 val queue = PlayerLaunchStore.queue
                 val index = queue.indexOfFirst { it.episodeId == ep }
@@ -1833,10 +3186,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        safeLaunch { persistPosition() }
+        // Instantané + écriture IO indépendante AVANT de libérer le moteur
+        // (viewModelScope est déjà annulé ici, safeLaunch ne partait pas).
+        persistPositionAsync()
         batteryMonitor.stop()
         batterySaverController.stop()
         castController.release()
+        // Libère file/résolveur statiques (capture de l'écran Détails),
+        // sauf si un nouveau lancement attend déjà.
+        PlayerLaunchStore.clearSession()
         engine.release()
         super.onCleared()
     }

@@ -17,11 +17,11 @@ import dev.endlesssea.extensions.api.model.MediaType
  * La tentation serait d'écrire en dur « Animés », « Films », « Musique » et
  * d'y ranger les extensions connues. Ce serait faux dès la quatrième
  * extension : le catalogue est ouvert, n'importe qui peut en publier une
- * qui sert des documentaires, des livres audio ou du sport. Une liste figée
+ * qui sert des documentaires ou du sport en direct. Une liste figée
  * les rangerait toutes dans « Autre », et il faudrait modifier
  * l'application pour chaque nouveau genre.
  *
- * La nature est donc **déduite de ce que l'extension renvoie réellement** :
+ * La nature est donc **déduite de ce que l'extension renvoie réellement**:
  * d'abord le `MediaType` majoritaire des éléments de la rangée, qui est une
  * donnée et non une supposition ; en second recours seulement, le libellé,
  * pour les natures que l'énumération ne sait pas encore exprimer.
@@ -35,11 +35,15 @@ enum class HomeSectionKind(val id: String, val label: String, val order: Int) {
     MOVIE("movie", "Films", 2),
     MUSIC("music", "Musique", 3),
     DOCUMENTARY("documentary", "Documentaires", 4),
-    READING("reading", "Lecture", 5),
-    LIVE("live", "Direct", 6),
-    OTHER("other", "Autres", 7);
+    LIVE("live", "Direct", 5),
+    OTHER("other", "Autres", 6);
 
     companion object {
+        /**
+         * Id inconnu ou retiré (ex. l'ancienne catégorie de lecture,
+         * hors périmètre anime/films/séries) : retombe sur [OTHER] au
+         * lieu de planter, pour les préférences déjà enregistrées.
+         */
         fun of(id: String?): HomeSectionKind =
             entries.firstOrNull { it.id == id } ?: OTHER
 
@@ -55,7 +59,6 @@ enum class HomeSectionKind(val id: String, val label: String, val order: Int) {
         private val LABEL_HINTS: List<Pair<HomeSectionKind, List<String>>> = listOf(
             MUSIC to listOf("musique", "music", "album", "chanson", "song", "audio", "ost", "soundtrack", "concert", "clip", "mp3"),
             DOCUMENTARY to listOf("documentaire", "documentary", "docu", "reportage"),
-            READING to listOf("manga", "manhwa", "manhua", "comic", "bd", "webtoon", "roman", "novel", "livre", "book", "lecture"),
             LIVE to listOf("direct", "live", "chaine", "channel", "tv", "iptv", "stream", "sport", "match"),
             ANIME to listOf("anime", "animes", "animation", "ova", "ona"),
             MOVIE to listOf("film", "movie", "cinema", "long metrage"),
@@ -131,7 +134,7 @@ enum class HomeSectionKind(val id: String, val label: String, val order: Int) {
 
         /** Natures qu'aucun `MediaType` ne peut exprimer aujourd'hui. */
         private val HomeSectionKind.beyondMediaType: Boolean
-            get() = this == MUSIC || this == READING || this == LIVE || this == DOCUMENTARY
+            get() = this == MUSIC || this == LIVE || this == DOCUMENTARY
 
         private fun labelKind(text: String): HomeSectionKind? {
             if (text.isBlank()) return null
@@ -145,8 +148,8 @@ enum class HomeSectionKind(val id: String, val label: String, val order: Int) {
         /**
          * Cherche un mot entier, au singulier ou au pluriel.
          *
-         * Le mot entier est indispensable : sans cela « bd » déclencherait
-         * sur « bdrip », « tv » sur « tvshow », et « live » sur
+         * Le mot entier est indispensable : sans cela « tv » déclencherait
+         * sur « tvshow », et « live » sur
          * « delivered ». Une correspondance sur sous-chaîne classe de
          * travers, et en silence.
          *

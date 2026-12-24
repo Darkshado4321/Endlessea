@@ -12,7 +12,7 @@ class HttpSizeProbe(private val client: OkHttpClient) {
             header("Accept-Encoding", "identity")
             removeHeader("Range")
         }
-        // The downloader uses GET: a range response is preferable to a possibly inconsistent HEAD.
+        // The downloader uses GET : a range response is preferable to a possibly inconsistent HEAD.
         val ranged = runCatching {
             val call = client.newCall(request().header("Range", "bytes=0-0").get().build())
             call.execute().use { response ->

@@ -23,7 +23,7 @@ import kotlin.random.Random
  * Extracteurs natifs intégrés en Kotlin pur dans `:extensions-loader`.
  *
  * Avantages :
- * - Aucune dépendance circulaire : `extractors.resolve()` fonctionne même si aucune extension
+ * - Aucune dépendance circulaire : `extractors.resolve` fonctionne même si aucune extension
  *   compilée `.esx` n'est installée (toutes les sources en `.js` sont utilisables immédiatement).
  * - Exécution native ultra-rapide : déchiffrement Packer `p,a,c,k,e,d` et extraction regex/DOM
  *   compilés en bytecode ART sans démarrage de VM JS ni chargement DEX dynamique, tout en
@@ -114,16 +114,27 @@ object BuiltInExtractors {
         url: String,
         referer: String? = null,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): EsResponse? = runCatching {
+    ): EsResponse? = try {
         val headers = buildMap {
             put("User-Agent", http.userAgent)
             if (!referer.isNullOrBlank()) put("Referer", referer)
             putAll(extraHeaders)
         }
         http.execute(EsRequest(url = url, method = EsRequest.Method.GET, headers = headers))
-    }.onFailure { err ->
-        EsLog.e("BuiltInExtractor", url.substringBefore('/', url), "Requête extracteur échouée", err.javaClass.simpleName, recoverable = true)
-    }.getOrNull()
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        // Ne pas avaler l'annulation : les timeouts d'extracteur doivent
+        // réellement interrompre le travail.
+        throw c
+    } catch (err: Throwable) {
+        EsLog.e(
+            "BuiltInExtractor",
+            EngineGuards.normalizedHost(url) ?: "hôte inconnu",
+            "Requête extracteur échouée",
+            err.javaClass.simpleName,
+            recoverable = true,
+        )
+        null
+    }
 
     internal fun normalizeHost(url: String): String? {
         val candidate = if ("://" in url) url else "https://$url"
@@ -175,7 +186,7 @@ object BuiltInExtractors {
             )
         }
 
-        // Priority patterns: explicit player sources first
+        // Priority patterns : explicit player sources first
         PLAYER_SOURCE_REGEX.findAll(expanded).forEach { m ->
             val label = m.groups[1]?.value ?: m.groups[3]?.value
             val link = m.groups[2]?.value ?: m.groups[1]?.value ?: return@forEach

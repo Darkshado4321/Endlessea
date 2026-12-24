@@ -13,7 +13,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +116,7 @@ internal fun SettingsDialogsOverlay(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
-                    // §telechargements : c'est ICI que vivent les « 64 » d'AniZen
+                    // §telechargements : c'est ICI que vivent les « 64 » d'la référence
                     // (MAX_CONNS_PER_EPISODE = 64), et non dans le nombre de fichiers.
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -192,7 +192,7 @@ internal fun SettingsDialogsOverlay(
     }
 
     state.editingExt?.let { editing ->
-        ExtensionSettingsDialog(editing = editing, onSave = viewModel::saveExtSetting, onDismiss = viewModel::closeExtSettings)
+        ExtensionSettingsDialog(editing = editing, onSave = viewModel::saveExtSetting, onDismiss = viewModel::closeExtSettings, onReset = viewModel::resetExtSettings)
     }
 
     state.availableUpdate?.let { update ->
@@ -223,7 +223,7 @@ internal fun SettingsDialogsOverlay(
     if (showGenreManager) GenreManagerDialog(state.genres, viewModel, onDismissGenres)
 
     if (showSkipDialog) {
-        val buttons by viewModel.skipButtons.collectAsState(initial = emptyList())
+        val buttons by viewModel.skipButtons.collectAsStateWithLifecycle(initialValue = emptyList())
         CustomSkipDialog(
             buttons = buttons,
             onAdd = { label, seconds -> viewModel.addSkipButton(label, seconds) },

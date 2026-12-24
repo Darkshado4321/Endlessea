@@ -4,13 +4,13 @@ package dev.endlesssea.app.ui.search
  * §recherche — ordre d'affichage des résultats multi-extensions.
  *
  * La recherche interrogeait déjà toutes les extensions en parallèle, mais
- * elle rendait les résultats **triés par rang de source** : toutes les
+ * elle rendait les résultats **triés par rang de source**: toutes les
  * fiches de la première source, puis toutes celles de la deuxième, et ainsi
  * de suite. Quand la source la mieux classée renvoyait quarante résultats,
  * les autres étaient hors écran — l'intérêt d'une recherche multi-sources
  * disparaissait à l'affichage.
  *
- * Cloudstream résout cela par un **tourniquet** (`bundleSearch`) : une fiche
+ * la référence résout cela par un **tourniquet** (`bundleSearch`) : une fiche
  * de chaque source à tour de rôle. Le rang de source reste respecté, mais à
  * l'intérieur de chaque tour.
  *
@@ -20,7 +20,7 @@ object SearchOrdering {
 
     /** Ordre d'affichage demandé par l'utilisateur. */
     enum class Mode {
-        /** Tourniquet : une fiche par source à tour de rôle (Cloudstream). */
+        /** Tourniquet : une fiche par source à tour de rôle. */
         INTERLEAVED,
 
         /** Par source : tout le lot d'une source, puis le suivant. */
@@ -37,7 +37,7 @@ object SearchOrdering {
      * Regroupe par source en respectant le rang, sans rien réordonner à
      * l'intérieur d'un groupe.
      *
-     * Le tri est **stable** : à rang égal, l'ordre d'arrivée est conservé,
+     * Le tri est **stable**: à rang égal, l'ordre d'arrivée est conservé,
      * donc l'affichage ne sautille pas pendant que les réponses arrivent.
      */
     fun <T> grouped(items: List<T>, sourceOf: (T) -> String, rankOf: (String) -> Int): List<T> =
@@ -46,7 +46,7 @@ object SearchOrdering {
     /**
      * Tourniquet entre les sources.
      *
-     * L'ordre des sources suit [rankOf] ; à rang égal, c'est la source qui a
+     * L'ordre des sources suit [rankOf]; à rang égal, c'est la source qui a
      * répondu la première. Une source épuisée est simplement sautée, ce qui
      * évite les trous quand les sources ne renvoient pas le même nombre de
      * résultats.

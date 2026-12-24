@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * §suivi (conversation 11) — façade unique pour les services de suivi.
  *
  * Principes :
- *  · **jamais de réseau sans compte** : si aucun jeton n'est enregistré, aucune
+ *  · **jamais de réseau sans compte**: si aucun jeton n'est enregistré, aucune
  *    requête n'est émise (hors recherche TMDB explicitement demandée) ;
  *  · la progression est **écrite en local d'abord** puis poussée au service —
  *    un épisode vu hors ligne est donc marqué, et le `pendingSync` indique
@@ -33,6 +33,34 @@ class TrackerRepository @Inject constructor(
 ) {
 
     private val tokenVault by lazy { dev.endlesssea.app.security.SecureTokenVault(context) }
+
+    /** §p6-suivi : base synchronisée, file hors ligne, conflits, pause. */
+    val syncStore = TrackerSyncStore(context)
+
+    fun conflicts(): List<TrackerConflict> = syncStore.conflicts()
+
+    fun mutationQueue(): List<TrackerMutation> = syncStore.queue()
+
+    var scrobblingPaused: Boolean
+        get() = syncStore.scrobblingPaused
+        set(value) {
+            syncStore.scrobblingPaused = value
+        }
+
+    private fun enqueueMutation(link: TrackerLinkEntity) {
+        if (link.remoteId.isBlank()) return
+        syncStore.enqueue(
+            TrackerMutation(
+                mediaId = link.mediaId,
+                service = link.service,
+                remoteId = link.remoteId,
+                title = link.title,
+                progress = link.progress,
+                status = link.status,
+                queuedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     private val services: List<TrackerService> = TrackerRegistry.all(http, context)
 
@@ -415,7 +443,12 @@ class TrackerRepository @Inject constructor(
             }
         }
 
-    suspend fun unlink(mediaId: String) = withContext(Dispatchers.IO) { dao.deleteLink(mediaId) }
+    suspend fun unlink(mediaId: String) = withContext(Dispatchers.IO) {
+        dao.deleteLink(mediaId)
+        syncStore.dequeue(mediaId)
+        syncStore.clearConflict(mediaId)
+        syncStore.clearBaseline(mediaId)
+    }
 
     suspend fun linkOf(mediaId: String): TrackerLinkEntity? =
         withContext(Dispatchers.IO) { dao.link(mediaId) }
@@ -449,6 +482,7 @@ class TrackerRepository @Inject constructor(
                 pendingSync = true, updatedAt = System.currentTimeMillis(),
             )
             dao.upsertLink(updated)
+            enqueueMutation(updated)
             push(updated, next, total, status)
         }
     }
@@ -517,6 +551,7 @@ class TrackerRepository @Inject constructor(
                 updatedAt = System.currentTimeMillis(),
             )
             dao.upsertLink(updated)
+            enqueueMutation(updated)
             pushExact(updated, progress, total, newStatus)
         }
     }
@@ -528,6 +563,7 @@ class TrackerRepository @Inject constructor(
         status: String,
     ): Boolean {
         if (link.remoteId.isBlank()) return false
+        if (syncStore.scrobblingPaused) return false // en file, rien n'est poussé
         val account = activeAccount(link.service) ?: return false
         val svc = service(link.service) ?: return false
         val ok = runCatching {
@@ -541,6 +577,14 @@ class TrackerRepository @Inject constructor(
         if (ok) {
             dao.setLastError(link.service, null)
             dao.acknowledge(link.mediaId, link.remoteId, link.service, progress, status, link.updatedAt)
+            syncStore.setBaseline(
+                link.mediaId,
+                TrackerSyncLogic.State(progress, status),
+            )
+            syncStore.dequeue(link.mediaId)
+            syncStore.clearConflict(link.mediaId)
+        } else {
+            syncStore.recordFailure(link.mediaId)
         }
         return ok
     }
@@ -558,11 +602,20 @@ class TrackerRepository @Inject constructor(
                     updatedAt = System.currentTimeMillis(),
                 )
                 dao.upsertLink(updated)
+                enqueueMutation(updated)
                 push(updated, progress, total, newStatus)
             }
         }
 
-    /** Pousse l'état vers le service ; en cas d'échec le drapeau reste levé. */
+    /**
+     * Pousse l'état vers le service après lecture du distant (ES-131) :
+     *  - seul le local a divergé de la base → push ;
+     *  - seul le distant a divergé → adoption (pull), jamais d'écrasement
+     *    d'une mutation locale en attente ;
+     *  - les deux ont divergé → conflit enregistré et présenté, rien
+     *    n'est poussé ni adopté, la mutation reste en file.
+     * En cas d'échec réseau le drapeau et la file restent levés.
+     */
     private suspend fun push(
         link: TrackerLinkEntity,
         progress: Int,
@@ -570,29 +623,160 @@ class TrackerRepository @Inject constructor(
         status: String,
     ): Boolean {
         if (link.remoteId.isBlank()) return false
+        if (syncStore.scrobblingPaused) return false
         val account = activeAccount(link.service) ?: return false
         val svc = service(link.service) ?: return false
-        var reconciled = link
-        val ok = runCatching {
+        if (link.service == "LOCAL") {
+            // Liste locale : pas de distant, donc pas de conflit possible ;
+            // l'écriture locale est la synchronisation.
+            val ok = runCatching {
+                withFreshAccount(account) { fresh ->
+                    svc.pushProgress(fresh, link.remoteId, progress, total, status)
+                }
+            }.getOrDefault(false)
+            if (ok) {
+                dao.acknowledge(
+                    link.mediaId, link.remoteId, link.service,
+                    progress, status, link.updatedAt,
+                )
+                syncStore.setBaseline(
+                    link.mediaId,
+                    TrackerSyncLogic.State(progress, status),
+                )
+                syncStore.dequeue(link.mediaId)
+            }
+            return ok
+        }
+        // §chantier-M : hors ligne, aucun appel tracker imposé — la
+        // mutation reste en file (pendingSync) et partira à la
+        // reconnexion, la progression locale est déjà écrite.
+        if (!dev.endlesssea.app.net.MobileData.availability(context)
+                .allowsAutomaticPublicCall
+        ) {
+            return false
+        }
+        val local = TrackerSyncLogic.State(progress, status)
+        var outcome = false
+        runCatching {
             withFreshAccount(account) { fresh ->
                 val remote = svc.readProgress(fresh, link.remoteId)
-                if (remote != null && remote.progress > progress) {
-                    reconciled = link.copy(progress = remote.progress, status = remote.status)
-                    dao.upsertLink(reconciled)
+                    ?.let { TrackerSyncLogic.State(it.progress, it.status) }
+                when (
+                    TrackerSyncLogic.decide(
+                        local = local,
+                        remote = remote,
+                        baseline = syncStore.baseline(link.mediaId),
+                        localPending = link.pendingSync,
+                    )
+                ) {
+                    TrackerSyncLogic.Decision.InSync -> {
+                        syncStore.setBaseline(link.mediaId, local)
+                        dao.acknowledge(
+                            link.mediaId, link.remoteId, link.service,
+                            progress, status, link.updatedAt,
+                        )
+                        syncStore.dequeue(link.mediaId)
+                        outcome = true
+                    }
+                    TrackerSyncLogic.Decision.Push -> {
+                        val pushed = svc.pushProgress(
+                            fresh, link.remoteId, progress, total, status,
+                        )
+                        if (pushed) {
+                            syncStore.setBaseline(link.mediaId, local)
+                            dao.acknowledge(
+                                link.mediaId, link.remoteId, link.service,
+                                progress, status, link.updatedAt,
+                            )
+                            syncStore.dequeue(link.mediaId)
+                            syncStore.clearConflict(link.mediaId)
+                        }
+                        outcome = pushed
+                    }
+                    TrackerSyncLogic.Decision.Pull -> {
+                        // Distant seul divergé et aucune mutation locale en
+                        // attente : adoption explicite, base mise à jour.
+                        val adopted = link.copy(
+                            progress = remote!!.progress,
+                            status = remote.status,
+                            pendingSync = false,
+                            updatedAt = System.currentTimeMillis(),
+                        )
+                        dao.upsertLink(adopted)
+                        syncStore.setBaseline(link.mediaId, remote)
+                        syncStore.dequeue(link.mediaId)
+                        outcome = true
+                    }
+                    TrackerSyncLogic.Decision.Conflict -> {
+                        syncStore.recordConflict(
+                            TrackerConflict(
+                                mediaId = link.mediaId,
+                                service = link.service,
+                                remoteId = link.remoteId,
+                                title = link.title,
+                                localProgress = progress,
+                                localStatus = status,
+                                remoteProgress = remote?.progress ?: 0,
+                                remoteStatus = remote?.status ?: "",
+                                detectedAtMs = System.currentTimeMillis(),
+                            ),
+                        )
+                        outcome = false
+                    }
                 }
-                svc.pushProgress(fresh, link.remoteId, reconciled.progress, total, reconciled.status)
             }
-        }.getOrElse { e ->
+        }.onFailure { e ->
             dao.setLastError(link.service, e.message)
             TrackerRegistry.log("push", "${link.service} : ${e.message}")
-            false
+            syncStore.recordFailure(link.mediaId)
+            outcome = false
         }
-        if (ok) {
-            dao.setLastError(link.service, null)
-            dao.acknowledge(link.mediaId, link.remoteId, link.service, reconciled.progress, reconciled.status, reconciled.updatedAt)
-        }
-        return ok
+        if (outcome) dao.setLastError(link.service, null)
+        return outcome
     }
+
+    /**
+     * Résolution d'un conflit présenté (ES-131) : le choix de l'utilisateur
+     * est le seul écrasement autorisé. [keepLocal] pousse l'état local tel
+     * quel ; sinon l'état distant est adopté et la mutation abandonnée.
+     */
+    suspend fun resolveConflict(mediaId: String, keepLocal: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            progressMutex.withLock {
+                val conflict = syncStore.conflicts()
+                    .firstOrNull { it.mediaId == mediaId } ?: return@withLock false
+                val link = dao.link(mediaId) ?: run {
+                    syncStore.clearConflict(mediaId)
+                    return@withLock false
+                }
+                if (keepLocal) {
+                    val total = link.totalEpisodes.takeIf { it > 0 }
+                    // pushExact contourne la détection : c'est le choix explicite.
+                    val wasPaused = syncStore.scrobblingPaused
+                    if (wasPaused) syncStore.scrobblingPaused = false
+                    try {
+                        pushExact(link, link.progress, total, link.status)
+                    } finally {
+                        if (wasPaused) syncStore.scrobblingPaused = true
+                    }
+                } else {
+                    val adopted = link.copy(
+                        progress = conflict.remoteProgress,
+                        status = conflict.remoteStatus.ifBlank { link.status },
+                        pendingSync = false,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                    dao.upsertLink(adopted)
+                    syncStore.setBaseline(
+                        mediaId,
+                        TrackerSyncLogic.State(adopted.progress, adopted.status),
+                    )
+                    syncStore.dequeue(mediaId)
+                    syncStore.clearConflict(mediaId)
+                    true
+                }
+            }
+        }
 
     /**
      * Rejoue les mises à jour en attente (appelé à l'ouverture de l'écran
@@ -600,11 +784,22 @@ class TrackerRepository @Inject constructor(
      * une fois le réseau revenu.
      */
     suspend fun syncPending(): Int = withContext(Dispatchers.IO) {
+        if (syncStore.scrobblingPaused) return@withContext 0
         var done = 0
         progressMutex.withLock {
-            dao.pendingLinks().forEach { link ->
-                val total = link.totalEpisodes.takeIf { it > 0 }
-                if (push(link, link.progress, total, link.status)) done++
+            // File d'abord (échéances respectées), puis les liens en attente
+            // antérieurs à la file. Un conflit ne compte pas comme synchronisé.
+            val dueIds = TrackerMutationQueueLogic
+                .due(syncStore.queue(), System.currentTimeMillis())
+                .map { it.mediaId }
+                .toSet()
+            val pending = dao.pendingLinks()
+            val ordered = pending.sortedByDescending { it.mediaId in dueIds }
+            ordered.forEach { link ->
+                if (link.mediaId in dueIds || syncStore.queue().none { it.mediaId == link.mediaId }) {
+                    val total = link.totalEpisodes.takeIf { it > 0 }
+                    if (push(link, link.progress, total, link.status)) done++
+                }
             }
         }
         done
@@ -635,10 +830,49 @@ class TrackerRepository @Inject constructor(
         if (activeAccount(id)?.accessToken != account.accessToken) throw TrackerError("Compte changé pendant l'import ; réessayez")
         progressMutex.withLock {
             val byId = entries.associateBy { it.id }
-            dao.observeLinks().first().filter { it.service == id && !it.pendingSync }.forEach { local ->
-                byId[local.remoteId]?.let { remote ->
-                    dao.upsertLink(local.copy(progress = remote.progress, status = remote.status,
-                        totalEpisodes = remote.total ?: local.totalEpisodes, updatedAt = System.currentTimeMillis()))
+            dao.observeLinks().first().filter { it.service == id }.forEach { local ->
+                val remote = byId[local.remoteId] ?: return@forEach
+                val remoteState = TrackerSyncLogic.State(remote.progress, remote.status)
+                when (
+                    TrackerSyncLogic.decide(
+                        local = TrackerSyncLogic.State(local.progress, local.status),
+                        remote = remoteState,
+                        baseline = syncStore.baseline(local.mediaId),
+                        localPending = local.pendingSync,
+                    )
+                ) {
+                    TrackerSyncLogic.Decision.Pull,
+                    TrackerSyncLogic.Decision.InSync,
+                    -> {
+                        dao.upsertLink(
+                            local.copy(
+                                progress = remote.progress,
+                                status = remote.status,
+                                totalEpisodes = remote.total ?: local.totalEpisodes,
+                                pendingSync = false,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                        syncStore.setBaseline(local.mediaId, remoteState)
+                        syncStore.dequeue(local.mediaId)
+                    }
+                    TrackerSyncLogic.Decision.Conflict -> {
+                        // Présenté, jamais écrasé : la mutation locale reste.
+                        syncStore.recordConflict(
+                            TrackerConflict(
+                                mediaId = local.mediaId,
+                                service = local.service,
+                                remoteId = local.remoteId,
+                                title = local.title,
+                                localProgress = local.progress,
+                                localStatus = local.status,
+                                remoteProgress = remote.progress,
+                                remoteStatus = remote.status,
+                                detectedAtMs = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                    TrackerSyncLogic.Decision.Push -> Unit // le push partira via la file
                 }
             }
         }

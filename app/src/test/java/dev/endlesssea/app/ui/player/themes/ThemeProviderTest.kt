@@ -22,11 +22,26 @@ class ThemeProviderTest {
      * objet redonnerait le faux choix d'avant.
      */
     @Test fun registeredPlayerThemesResolveToTheirOwnLayout() {
-        assertEquals(listOf("cinema", "epure"), ThemeProvider.all.keys.toList())
+        // §es-092 tranche 3 + tranche 14-J : neuf habillages maintenus.
+        assertEquals(
+            listOf(
+                "cinema", "epure", "minimal_gestes", "pro", "liquide_verre", "tv_focus",
+                "cinematique", "minimal", "gestes",
+            ),
+            ThemeProvider.all.keys.toList(),
+        )
         assertSame(CinemaTheme, ThemeProvider.of("cinema"))
         assertSame(EpureTheme, ThemeProvider.of("epure"))
-        assertEquals("cinema", ThemeProvider.migrate("cinema"))
-        assertEquals("epure", ThemeProvider.migrate("epure"))
+        assertSame(MinimalGestesTheme, ThemeProvider.of("minimal_gestes"))
+        assertSame(ProTheme, ThemeProvider.of("pro"))
+        assertSame(LiquideVerreTheme, ThemeProvider.of("liquide_verre"))
+        assertSame(TvFocusTheme, ThemeProvider.of("tv_focus"))
+        assertSame(CinematiqueTheme, ThemeProvider.of("cinematique"))
+        assertSame(MinimalTheme, ThemeProvider.of("minimal"))
+        assertSame(GestesTheme, ThemeProvider.of("gestes"))
+        ThemeProvider.all.keys.forEach { id ->
+            assertEquals(id, ThemeProvider.migrate(id))
+        }
         ThemeProvider.all.forEach { (id, theme) -> assertEquals(id, theme.id) }
     }
 

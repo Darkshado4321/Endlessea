@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,8 +26,27 @@ import dev.endlesssea.app.ui.player.themes.fmtTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaylistSheet(state: PlayerUiState, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFF0A0A0A)) {
+fun PlaylistSheet(
+    state: PlayerUiState,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+    shuffle: Boolean = false,
+    repeatAll: Boolean = false,
+    onShuffleChange: (Boolean) -> Unit = {},
+    onRepeatAllChange: (Boolean) -> Unit = {},
+) {
+    // §max13c : feuille playlist en verre fumé (texte blanc historique
+    // conservé, donc base sombre quel que soit le thème de l'app).
+    val max13cOnMenus by dev.endlesssea.app.max13c.Max13cPrefs.materialOnMenus.collectAsState()
+    val max13cSpec = dev.endlesssea.app.max13c.LocalPlayerMaterial.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = if (max13cOnMenus) {
+            Color(0xFF0B111C).copy(alpha = maxOf(max13cSpec.baseAlpha, 0.96f))
+        } else {
+            Color(0xFF0A0A0A)
+        },
+    ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -35,6 +56,30 @@ fun PlaylistSheet(state: PlayerUiState, onDismiss: () -> Unit, onSelect: (Int) -
                 }
                 IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer", tint = Color.White) }
             }
+            // Tranche 15-D : file aléatoire / boucle, mêmes réglages
+            // persistés que le hub lecteur, effet immédiat.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = shuffle,
+                    onClick = { onShuffleChange(!shuffle) },
+                    label = { Text("Aléatoire") },
+                )
+                FilterChip(
+                    selected = repeatAll,
+                    onClick = { onRepeatAllChange(!repeatAll) },
+                    label = { Text("Boucler la file") },
+                )
+            }
+            Text(
+                when {
+                    shuffle && repeatAll -> "Ordre mélangé sans répétition, puis la file repart."
+                    shuffle -> "Ordre mélangé, chaque élément une fois."
+                    repeatAll -> "Après le dernier, retour au premier."
+                    else -> "Ordre de la file, arrêt à la fin."
+                },
+                color = Color.LightGray,
+                style = MaterialTheme.typography.labelSmall,
+            )
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(state.playlist) { index, item ->
                     val current = index == state.playlistIndex

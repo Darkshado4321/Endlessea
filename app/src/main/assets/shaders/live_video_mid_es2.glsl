@@ -52,7 +52,9 @@ void main() {
     c = (c - 0.5) * uContrast + 0.5;
 
     // Saturation par rapport a la luminance.
-    c = mix(vec3(luma(c)), c, uSaturation);
+    // uSaturation est un ecart (-1..1, neutre 0), pas un facteur :
+    // sans le 1+, le neutre donnait du noir et blanc.
+    c = mix(vec3(luma(c)), c, 1.0 + uSaturation);
 
     // Teinte : rotation dans le plan chroma.
     if (abs(uHue) > 0.0001) {

@@ -16,17 +16,37 @@ import org.mockito.Mockito.mock
 class TrackerRegistryAndLocalListTest {
 
     @Test
-    fun registryRegistersAllElevenTrackerServices() {
+    fun registryRegistersTheNineAnimeFilmSeriesTrackerServices() {
         val ctx = mock(Context::class.java)
         `when`(ctx.applicationContext).thenReturn(ctx)
         val services = TrackerRegistry.all(OkHttpClient(), ctx).map { it.id }.toSet()
+        // Périmètre anime/films/séries, sans lecture : les anciens services
+        // de suivi de lecture ne sont ni instanciés ni proposés dans l'UI
+        // (LABELS/HINTS/TOKEN_PAGES pilotent l'écran des comptes). Leurs
+        // comptes déjà enregistrés restent en base mais sont ignorés.
         val expected = setOf(
             "LOCAL", "ANILIST", "MAL", "KITSU", "SHIKIMORI",
-            "SIMKL", "TRAKT", "BANGUMI", "MANGAUPDATES", "MANGABAKA", "TMDB",
+            "SIMKL", "TRAKT", "BANGUMI", "TMDB",
         )
         assertEquals(expected, services)
-        assertEquals(11, TrackerRegistry.LABELS.size)
+        assertEquals(9, TrackerRegistry.LABELS.size)
+        assertEquals(expected, TrackerRegistry.LABELS.keys)
+        assertEquals(expected, TrackerRegistry.HINTS.keys)
+        assertEquals(expected, TrackerRegistry.TOKEN_PAGES.keys)
         assertTrue(TrackerRegistry.TOKEN_PAGES["LOCAL"].orEmpty().isBlank())
+    }
+
+    @Test
+    fun remoteReadingFormatsProduceNoLabelButVideoFormatsStillDo() {
+        // Donnée distante existante de lecture : aucun badge, pas de crash.
+        assertEquals(null, mediaKindLabel("MANGA", "MANGA"))
+        assertEquals(null, mediaKindLabel("NOVEL", null))
+        assertEquals(null, mediaKindLabel("ONE_SHOT", null))
+        assertEquals(null, mediaKindLabel(null, "MANGA"))
+        assertEquals("Film", mediaKindLabel("MOVIE", "ANIME"))
+        assertEquals("Série", mediaKindLabel("TV", "ANIME"))
+        assertEquals("Anime", mediaKindLabel(null, "ANIME"))
+        assertEquals(null, mediaKindLabel(null, null))
     }
 
     @Test

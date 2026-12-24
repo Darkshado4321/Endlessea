@@ -41,7 +41,7 @@ object LocalTitleGuess {
      *
      * ATTENTION : en Java/Kotlin, [RegexOption.COMMENTS] ignore les espaces
      * **y compris à l'intérieur des classes de caractères** — contrairement à
-     * Python ou Perl. Un `[ ._-]` écrit ici devient silencieusement `[._-]` et
+     * Python ou Perl. Un `[._-]` écrit ici devient silencieusement `[._-]` et
      * cesse de reconnaître l'espace. Toujours écrire `\s`, jamais un espace
      * littéral, dans les classes de ce motif.
      */
@@ -119,7 +119,7 @@ object LocalTitleGuess {
         text = BRACKETS.replace(text, " ")
         text = NOISE.replace(text, " ")
         if (year != null) text = text.replace(year, " ")
-        // Coupe le groupe de publication en fin de nom (« ... - GROUPE »).
+        // Coupe le groupe de publication en fin de nom («... - GROUPE »).
         text = text.trim().trimEnd('-', '–', '.', ' ')
         text = text.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '–', '.', ',')
         if (text.isBlank()) text = raw.trim()

@@ -26,7 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +38,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.max13a.MaterialPickerSection
+import dev.endlesssea.app.max13a.Max13aPrefs
+import dev.endlesssea.app.max13a.Max13aToggle
+import dev.endlesssea.app.max13a.rememberMax13aBool
 
 /**
  * « Paramètres de la fiche » fusionné :
@@ -53,8 +57,8 @@ internal fun DetailsParamsSheet(
     onOpenServerOrder: () -> Unit,
     onOpenLocalTool: (String) -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val privateOn by viewModel.privatePlayback.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val privateOn by viewModel.privatePlayback.collectAsStateWithLifecycle()
 
     var titleDraft by remember(state.details?.title) { mutableStateOf(state.details?.title.orEmpty()) }
     var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
@@ -227,6 +231,19 @@ internal fun DetailsParamsSheet(
                             Text(t("Bande-annonce"))
                         }
                     }
+                }
+            }
+            // §max13-A : bilan de progression + matériau des cartes.
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val (progressOn, setProgressOn) =
+                        rememberMax13aBool(Max13aPrefs.KEY_DETAILS_PROGRESS)
+                    Max13aToggle(
+                        "Bilan de progression sur la fiche",
+                        "Épisodes vus, temps restant estimé et prochain épisode non vu.",
+                        progressOn, setProgressOn, "max13a_details_progress_toggle",
+                    )
+                    MaterialPickerSection()
                 }
             }
             Spacer(Modifier.height(8.dp))

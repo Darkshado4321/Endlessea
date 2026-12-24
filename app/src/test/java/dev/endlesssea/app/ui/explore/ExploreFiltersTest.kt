@@ -20,6 +20,14 @@ class ExploreFiltersTest {
     @Test fun translatesFrenchSeriesLabel() {
         assertEquals(listOf(series), filterExploreRows(rows, null, null, "Série").single().items)
     }
+    @Test fun frenchGenreLabelsMatchEnglishSourceGenres() {
+        // §audit-13b : dialogue FR, genres sources EN (AniList).
+        val adv = SearchItemUi("adv", "Adv", genres = listOf("Adventure", "Sci-Fi"))
+        val r = listOf(ExploreRowUi("Catalogue", listOf(adv), "source"))
+        assertEquals(listOf(adv), filterExploreRows(r, "Aventure", null, null).single().items)
+        assertEquals(listOf(adv), filterExploreRows(r, "SF", null, null).single().items)
+        assertTrue(filterExploreRows(r, "Horreur", null, null).isEmpty())
+    }
     @Test fun removesEmptyRowsAndDoesNotMatchUnknownMetadata() {
         assertTrue(filterExploreRows(rows, "Action", 2024, null).isEmpty())
         assertTrue(filterExploreRows(rows, null, null, "OVA").isEmpty())

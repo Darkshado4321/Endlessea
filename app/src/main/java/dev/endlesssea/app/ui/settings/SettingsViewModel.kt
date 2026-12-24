@@ -29,6 +29,12 @@ data class ExtSettingEntryUi(
     val value: String,
     /** Choix proposés quand type = LIST (puces sélectionnables). */
     val options: List<String> = emptyList(),
+    /** §tranche15-E : curseur, catégorie et valeur par défaut déclarés. */
+    val minValue: Float = 0f,
+    val maxValue: Float = 100f,
+    val stepValue: Float = 1f,
+    val category: String = "",
+    val defaultValue: String = "",
 )
 
 /** Ensemble de réglages d'une extension, ouvert dans la boîte de dialogue. */
@@ -89,7 +95,7 @@ data class SettingsUiState(
     val extWithSettings: List<Pair<String, String>> = emptyList(),
     /** §filtre-catalogue : (pkg → nom) de chaque extension active, pour la liste a cocher. */
     val installedSources: List<Pair<String, String>> = emptyList(),
-    /** Dépôts configurés pour les modules d'extension (.esx / .json). */
+    /** Dépôts configurés pour les modules d'extension (.esx /.json). */
     val repos: List<SettingsRepoUi> = emptyList(),
     val reposSyncing: Boolean = false,
     /** Boîte de dialogue de réglages d'extension actuellement ouverte. */
@@ -176,6 +182,8 @@ class SettingsViewModel @Inject constructor(
     val customThemes: StateFlow<List<dev.endlesssea.app.ui.theme.CustomUserTheme>> = themeManager.customThemes
     val analyticsSummary: StateFlow<dev.endlesssea.core.analytics.ExtensionAnalyticsSummary> = analytics.summary
     val autoLocalBackup: StateFlow<Boolean> = prefs.autoLocalBackup
+    /** Profil actif, pour nommer la copie locale du fond (ES-040). */
+    val activeProfileId: StateFlow<String> = prefs.activeProfileId
     val autoBackupStatus: StateFlow<dev.endlesssea.app.data.AutoBackupStatus> = backupCoordinator.autoStatus
 
     data class PendingBackupImport(
@@ -225,6 +233,8 @@ class SettingsViewModel @Inject constructor(
     val usePosterColor = prefs.usePosterColor
     val followCoverTheme = prefs.followCoverTheme
     fun setFollowCoverTheme(v: Boolean) = prefs.setFollowCoverTheme(v)
+    /** Intensité couleur d'affiche (thème global, tranche 14-M). */
+    fun setPosterColorIntensity(v: Float) = themeManager.setPosterColorIntensity(v)
     fun setUsePosterColor(v: Boolean) = prefs.setUsePosterColor(v)
     val bloom = prefs.bloom
     fun setBloom(v: Boolean) = prefs.setBloom(v)
@@ -639,6 +649,23 @@ class SettingsViewModel @Inject constructor(
     fun setCardScale(v: Float) { prefs.setCardScale(v) }
     fun setCardGap(v: Int) { prefs.setCardGap(v) }
     fun setLogoScale(v: Float) { prefs.setLogoScale(v) }
+    // §chantier-L : opt-ins F–K (défaut désactivé, consommateurs branchés).
+    val compassEnabled = prefs.compassEnabled
+    fun setCompassEnabled(v: Boolean) = prefs.setCompassEnabled(v)
+    val memoriesEnabled = prefs.memoriesEnabled
+    fun setMemoriesEnabled(v: Boolean) = prefs.setMemoriesEnabled(v)
+    val weeklyGoalTarget = prefs.weeklyGoalTarget
+    fun setWeeklyGoalTarget(v: Int) = prefs.setWeeklyGoalTarget(v)
+    val dynamicCategoriesEnabled = prefs.dynamicCategoriesEnabled
+    fun setDynamicCategoriesEnabled(v: Boolean) = prefs.setDynamicCategoriesEnabled(v)
+    val historyInsightsEnabled = prefs.historyInsightsEnabled
+    fun setHistoryInsightsEnabled(v: Boolean) = prefs.setHistoryInsightsEnabled(v)
+    val spoilerLevel = prefs.spoilerLevel
+    fun setSpoilerLevel(v: String) = prefs.setSpoilerLevel(v)
+    val trustExplainedEnabled = prefs.trustExplainedEnabled
+    fun setTrustExplainedEnabled(v: Boolean) = prefs.setTrustExplainedEnabled(v)
+    val forYouPlace = prefs.forYouPlace
+    fun setForYouPlace(v: String) = prefs.setForYouPlace(v)
     fun setWifiPrefetch(v: Boolean) { prefs.setWifiPrefetch(v) }
     fun setPipEnabled(v: Boolean) { prefs.setPipEnabled(v) }
     fun setJimakuKey(v: String) { prefs.setJimakuKey(v) }
@@ -767,6 +794,14 @@ class SettingsViewModel @Inject constructor(
         if (v == 720 || v == 1080) prefs.setVideoRender("texture")
     }
     val forYouPlace: StateFlow<String> = prefs.forYouPlace
+
+    /**
+     * §chantier-C : choix du serveur avant lecture. Le consommateur
+     * existait (DetailsViewModel.routeOpen) mais aucun écran ne
+     * permettait de changer la valeur : réglage réel inaccessible.
+     */
+    val askServerBeforePlay: StateFlow<Boolean> = prefs.askServerBeforePlay
+    fun setAskServerBeforePlay(v: Boolean) = prefs.setAskServerBeforePlay(v)
 
     /** §accueil : sections masquees, pour pouvoir les retablir. */
     val hiddenHomeSections: StateFlow<List<dev.endlesssea.app.ui.home.HomeSectionPref>> =
@@ -942,8 +977,8 @@ class SettingsViewModel @Inject constructor(
     val hdrLastSelectedMode: StateFlow<String> = prefs.hdrLastSelectedMode
     val boostSdrToHdr: StateFlow<Boolean> = prefs.boostSdrToHdr
     fun setBoostSdrToHdr(v: Boolean) = prefs.setBoostSdrToHdr(v)
-    val liquidGlassInHdr: StateFlow<Boolean> = prefs.liquidGlassInHdr
-    fun setLiquidGlassInHdr(v: Boolean) = prefs.setLiquidGlassInHdr(v)
+    // §fantomes (tranche 1) : liquidGlassInHdr retiré de l'UI (aucun
+    // consommateur) ; le stockage AppPrefs est conservé.
     val enableHdrToys: StateFlow<Boolean> = prefs.enableHdrToys
     fun setEnableHdrToys(v: Boolean) = prefs.setEnableHdrToys(v)
     val hdrToysToneMapping: StateFlow<String> = prefs.hdrToysToneMapping
@@ -1031,7 +1066,7 @@ class SettingsViewModel @Inject constructor(
     fun setPalette(id: String) {
         val palette = dev.endlesssea.app.ui.theme.AppPalettes.byId(id)
         prefs.setPalette(palette.id)
-        prefs.setAccent(palette.accent)
+        prefs.setAccent(dev.endlesssea.app.ui.theme.ThemeConfig.ACCENT_FOLLOW_PALETTE)
         themeDataStore.setPaletteId(palette.id)
         toastState("Ambiance ${palette.label}")
     }
@@ -1054,7 +1089,10 @@ class SettingsViewModel @Inject constructor(
                             ExtSettingEntryUi(
                                 key = s.key, title = s.title, summary = s.summary, type = s.type,
                                 options = s.options,
-                                value = values[s.key] ?: s.defaultValue,
+                                minValue = s.minValue, maxValue = s.maxValue,
+                                stepValue = s.stepValue, category = s.category,
+                                defaultValue = s.defaultValue,
+                                value = s.sanitizeValue(values[s.key] ?: s.defaultValue),
                             )
                         },
                     ),
@@ -1078,6 +1116,20 @@ class SettingsViewModel @Inject constructor(
             )
         }
         toastState("Réglage enregistré — pris en compte à la prochaine ouverture")
+    }
+
+    /** §tranche15-E : réinitialise les réglages de l'extension (défauts déclarés). */
+    fun resetExtSettings(pkg: String) {
+        extSettingsStore.clear(pkg)
+        safeLaunch { registry.invalidate(pkg) }
+        set {
+            copy(
+                editingExt = editingExt?.let { cur ->
+                    cur.copy(entries = cur.entries.map { it.copy(value = it.defaultValue) })
+                },
+            )
+        }
+        toastState("Réglages de l'extension réinitialisés")
     }
 
     fun closeExtSettings() { set { copy(editingExt = null) } }
@@ -1241,8 +1293,8 @@ class SettingsViewModel @Inject constructor(
                 toastState("Dépôt déjà à jour")
             }
             is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Failed -> {
-                repoErrors[url] = result.reason
-                toastState("Échec synchronisation : ${result.reason}")
+                repoErrors[url] = dev.endlesssea.core.net.OfflinePolicy.humanMessage(result.reason)
+                toastState("Échec synchronisation : " + dev.endlesssea.core.net.OfflinePolicy.humanMessage(result.reason) + " Cache local conservé.")
             }
         }
         set { copy(reposSyncing = false) }

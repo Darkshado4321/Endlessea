@@ -87,7 +87,7 @@ class PlayerSleepTimer(
         )
     }
 
-    /** Called by the player when the active item completes; returns true if playback should stop. */
+    /** Called by the player when the active item completes ; returns true if playback should stop. */
     fun notifyItemEnded(): Boolean {
         if (!_state.value.stopAtEndOfItem) return false
         _state.value = SleepTimerState()

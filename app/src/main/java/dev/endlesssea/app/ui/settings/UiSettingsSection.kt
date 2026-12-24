@@ -32,7 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,27 +62,27 @@ import dev.endlesssea.app.ui.search.SearchItemUi
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part: String = "layout") {
-    val enableAnimation by viewModel.enableAnimation.collectAsState()
-    val translucentNav by viewModel.translucentNav.collectAsState()
+    val enableAnimation by viewModel.enableAnimation.collectAsStateWithLifecycle()
+    val translucentNav by viewModel.translucentNav.collectAsStateWithLifecycle()
     val cardStyle = state.cardStyle
     val cardSpecJson = state.cardSpecJson
-    val historyStyle by viewModel.historyCardStyle.collectAsState()
-    val carouselStyle by viewModel.carouselStyle.collectAsState()
-    val navStyle by viewModel.navBarStyle.collectAsState()
-    val glow by viewModel.glowMultiplier.collectAsState()
-    val radius by viewModel.radiusMultiplier.collectAsState()
-    val blur by viewModel.blurMultiplier.collectAsState()
-    val roundness by viewModel.cardRoundness.collectAsState()
-    val cardAnimation by viewModel.cardAnimation.collectAsState()
-    val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsState()
-    val autoTranslate by viewModel.autoTranslate.collectAsState()
+    val historyStyle by viewModel.historyCardStyle.collectAsStateWithLifecycle()
+    val carouselStyle by viewModel.carouselStyle.collectAsStateWithLifecycle()
+    val navStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
+    val glow by viewModel.glowMultiplier.collectAsStateWithLifecycle()
+    val radius by viewModel.radiusMultiplier.collectAsStateWithLifecycle()
+    val blur by viewModel.blurMultiplier.collectAsStateWithLifecycle()
+    val roundness by viewModel.cardRoundness.collectAsStateWithLifecycle()
+    val cardAnimation by viewModel.cardAnimation.collectAsStateWithLifecycle()
+    val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsStateWithLifecycle()
+    val autoTranslate by viewModel.autoTranslate.collectAsStateWithLifecycle()
 
     var dialog by remember { mutableStateOf<String?>(null) }
 
-    val cardScale by viewModel.cardScale.collectAsState()
-    val cardGap by viewModel.cardGap.collectAsState()
-    val wifiPrefetch by viewModel.wifiPrefetch.collectAsState()
-    val pipEnabled by viewModel.pipEnabled.collectAsState()
+    val cardScale by viewModel.cardScale.collectAsStateWithLifecycle()
+    val cardGap by viewModel.cardGap.collectAsStateWithLifecycle()
+    val wifiPrefetch by viewModel.wifiPrefetch.collectAsStateWithLifecycle()
+    val pipEnabled by viewModel.pipEnabled.collectAsStateWithLifecycle()
     var jimaku by remember { mutableStateOf(viewModel.jimakuKey.value) }
 
     if (part == "playback") {
@@ -270,9 +270,9 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         GroupCard {
             NavRow("", "Style des cartes", CARD_STYLE_LABELS[StyleFamilies.CARDS.normalize(cardStyle)].orEmpty()) { dialog = "card" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            val posterShape by viewModel.posterShape.collectAsState()
-            val seasonPosterShape by viewModel.seasonPosterShape.collectAsState()
-            val localPosterShape by viewModel.localPosterShape.collectAsState()
+            val posterShape by viewModel.posterShape.collectAsStateWithLifecycle()
+            val seasonPosterShape by viewModel.seasonPosterShape.collectAsStateWithLifecycle()
+            val localPosterShape by viewModel.localPosterShape.collectAsStateWithLifecycle()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PosterShapeRow("Catalogue", posterShape) { viewModel.setPosterShape(it) }
                 PosterShapeRow("Saisons", seasonPosterShape) { viewModel.setSeasonPosterShape(it) }
@@ -285,7 +285,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §accueil : rattrapage des sections masquees depuis l'accueil.
             // Sans cet ecran, masquer une section serait irreversible.
-            val hiddenSections by viewModel.hiddenHomeSections.collectAsState()
+            val hiddenSections by viewModel.hiddenHomeSections.collectAsStateWithLifecycle()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(dev.endlesssea.app.i18n.t("Sections de l'accueil"), style = MaterialTheme.typography.bodyLarge)
                 if (hiddenSections.isEmpty()) {
@@ -317,25 +317,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            val forYouPlace by viewModel.forYouPlace.collectAsState()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text(dev.endlesssea.app.i18n.t("Pour vous"), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    dev.endlesssea.app.i18n.t("Afficher cette rangée dans la bibliothèque."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("library" to "Bibliothèque", "off" to "Masquer").forEach { (id, label) ->
-                        androidx.compose.material3.FilterChip(
-                            selected = forYouPlace == id,
-                            onClick = { viewModel.setForYouPlace(id) },
-                            label = { Text(dev.endlesssea.app.i18n.t(label), maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            }
+            // §chantier-C : le choix « Pour vous » (Bibliothèque/Masquer)
+            // a été retiré de cet écran : aucun rendu de la bibliothèque
+            // ne lisait `for_you_place` (seul un passthrough ViewModel
+            // existait), le contrôle promettait une rangée absente.
+            // La valeur stockée est conservée telle quelle ; ré-exposer
+            // exige d'abord la rangée réelle dans la bibliothèque.
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow(
                 "", "Style de la barre",
@@ -354,7 +341,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §bordures : « trop de bordures, et des bordures à l'intérieur »
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                val borders by viewModel.borderStrength.collectAsState()
+                val borders by viewModel.borderStrength.collectAsStateWithLifecycle()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(dev.endlesssea.app.i18n.t("Liserés des cartes"), style = MaterialTheme.typography.bodyLarge)

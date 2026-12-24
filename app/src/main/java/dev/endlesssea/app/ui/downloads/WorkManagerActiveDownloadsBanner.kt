@@ -20,14 +20,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,9 +56,6 @@ fun WorkManagerActiveDownloadsSection(
     aggregateSpeedBps: Long = 0L,
     failedCount: Int = 0,
     strictWifiOnly: Boolean = true,
-    onPauseAll: () -> Unit,
-    onResumeAll: () -> Unit,
-    onRetryFailed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -69,7 +65,7 @@ fun WorkManagerActiveDownloadsSection(
                 .getWorkInfosForUniqueWorkFlow(DownloadWorkCoordinator.UNIQUE_WORK_NAME)
         }.getOrElse { flowOf(emptyList()) }
     }
-    val workInfos by workInfosFlow.collectAsState(initial = emptyList())
+    val workInfos by workInfosFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeInfo = workInfos.firstOrNull { !it.state.isFinished } ?: workInfos.firstOrNull()
 
     val hasQueueOrFailedRows = rows.any {
@@ -219,34 +215,6 @@ fun WorkManagerActiveDownloadsSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
-                            )
-                        }
-                    }
-                    if (activeCount > 0 || queuedCount > 0) {
-                        FilledTonalIconButton(
-                            onClick = onPauseAll,
-                            modifier = Modifier.size(48.dp).testTag("workmanager_pause_all"),
-                        ) {
-                            Icon(Icons.Filled.Pause, contentDescription = t("Tout mettre en pause"))
-                        }
-                    }
-                    if (pausedCount > 0) {
-                        FilledTonalIconButton(
-                            onClick = onResumeAll,
-                            modifier = Modifier.size(48.dp).testTag("workmanager_resume_all"),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = t("Tout reprendre"))
-                        }
-                    }
-                    if (failedCount > 0) {
-                        FilledTonalIconButton(
-                            onClick = onRetryFailed,
-                            modifier = Modifier.size(48.dp).testTag("workmanager_retry_failed"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Refresh,
-                                contentDescription = t("Relancer les échecs"),
-                                tint = MaterialTheme.colorScheme.error,
                             )
                         }
                     }

@@ -25,13 +25,31 @@ object ExtensionAddress {
 
     /** Candidate index.json addresses, best first. Empty when [raw] is a package. */
     fun indexCandidates(raw: String): List<String> {
-        val url = raw.trim()
-        if (url.isBlank() || isDirectPackage(url)) return emptyList()
+        // §chantier-E : espaces et identifiants dans l'URL refusés (ils
+        // finiraient dans les journaux et le cache de dépôts).
+        val trimmed = raw.trim()
+        // Adresse collée sans schéma (« github.com/… ») : HTTPS implicite.
+        val url = if ("://" !in trimmed && trimmed.contains('.')) {
+            "https://$trimmed"
+        } else {
+            trimmed
+        }
+        if (url.isBlank() || url.any { it.isWhitespace() } || isDirectPackage(url)) {
+            return emptyList()
+        }
+        val authority = url.substringAfter("://", "").substringBefore('/')
+        if ('@' in authority) return emptyList()
         val blob = githubBlob.find(url)
         if (blob != null) {
             val (user, repo, branch, path) = blob.destructured
             return listOf("https://raw.githubusercontent.com/$user/${repo.removeSuffix(".git")}/$branch/$path")
         }
+        // HTTPS seulement (localhost excepté) : RepoManager refuserait
+        // de toute façon, autant ne pas proposer de candidats morts.
+        val lower = url.lowercase()
+        val isHttps = lower.startsWith("https://") ||
+            lower.startsWith("http://localhost") || lower.startsWith("http://127.0.0.1")
+        if (!isHttps) return emptyList()
         if (url.substringBefore('?').endsWith("index.json", ignoreCase = true)) return listOf(url)
         val repo = githubRepo.find(url) ?: return listOf(url, url.trimEnd('/') + "/index.json").distinct()
         val user = repo.groupValues[1]

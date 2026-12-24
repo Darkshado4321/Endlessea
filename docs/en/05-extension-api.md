@@ -206,3 +206,53 @@ Full working example: `demo-extensions/archive-org/` in this repository. Declara
 3. Respect rate limits; use the shared `ExtensionHttpClient` so users can inspect traffic.
 4. No ads, no trackers, no coin miners, no dynamic code downloads beyond the packaged DEX.
 5. Version bumps must be monotonic (`version` + 1) with changelog in the repo index.
+
+## 11. Stream metadata, error kinds, extractor ordering (chantier E)
+
+- `VideoLink` carries additive metadata outside the constructor (binary
+  compatible): `mimeType`, `bitrateKbps`, `width`, `height`, `codec`,
+  `isLive`, `expiresAtMs` (0/null = undeclared, never invented).
+  `effectiveMimeType()` derives HLS/DASH MIME from the stream type — the
+  player must never force `video/mp4` on an HLS/DASH link. Use
+  `VideoLink.derive(...)` instead of `copy(...)` so metadata survives.
+  JS providers may declare the same fields (`mimeType`, `bitrateKbps`,
+  `width`, `height`, `codec`, `isLive`, `expiresAt`/`expiresAtMs`) plus
+  subtitle `forced`/`default`/`headers`.
+- Quality labels accepted: `Q720`, `720p`, `720p60`, `1280x720`, `HD`,
+  `FHD`, `2K`, `4K`. A bitrate (`2500kbps`) is not a height.
+  Declared stream types accept MIME aliases (`application/x-mpegURL`,
+  `application/dash+xml`, `video/mp4`); the URL path wins over a generic
+  file alias.
+- Errors are classified once (`SourceErrorKind`): user message,
+  retryability, and whether the failure counts against source health.
+  Captcha, rate-limit, auth-required and no-results prove the source
+  answers — they never trip the circuit breaker. `CaptchaRequired`'s
+  message contains no URL (logs/diagnostics stay clean); the URL travels
+  in `pageUrl` only.
+- A 403/503 is a captcha only with challenge markers; 429 is
+  `RateLimited` (honouring `Retry-After`, seconds or HTTP date).
+  An unreadable catalog/details payload is a `ParseError`, never an empty
+  result disguised as "no results".
+- Extractor ordering: host specificity first (exact > subdomain/`*.host`
+  > generic `*`), then non-NSFW before NSFW, extension before built-in,
+  declared priority (clamped) last. A generic extractor pack therefore
+  never receives embed URLs a named extractor can handle, and NSFW
+  extractors are skipped entirely unless adult sources are shown.
+- The per-extension HTTP facade enforces the declared `INTERNET`
+  permission and binds `dumpCookies` to the manifest `sourceUrl` domain.
+  Headers are sanitized (no CRLF, no transport headers, bounded).
+
+## 12. Per-extension settings and changelog (tranche 15-E)
+
+JS providers declare settings from `settings()`; each entry supports
+`key`, `title`, `summary`, `type`, `defaultValue`, `options`, and the
+additive fields `min`/`max`/`step` (for `SLIDER`) and `category`
+(group heading). Types: `SWITCH`, `TEXT`, `PASSWORD`, `LIST`,
+`SLIDER` (bounded, snapped to step), `MULTI_LIST` (comma-joined subset
+of `options`). Values are sanitized by the app before display and the
+user can reset an extension's settings to the declared defaults.
+
+Repository index entries and manifests may declare `changelog`
+(plain text, bounded to 2000 characters by the reader); it is shown
+in the extension detail, and its absence on an update is stated
+honestly instead of being invented.

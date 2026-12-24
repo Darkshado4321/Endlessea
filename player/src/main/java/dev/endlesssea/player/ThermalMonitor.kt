@@ -37,25 +37,21 @@ class ThermalMonitor(
     val status: StateFlow<Int> = _status
 
     /** Libellé lisible, affiché dans la surimpression de statistiques. */
-    val label: String
-        get() = when (_status.value) {
-            0 -> "normal"
-            1 -> "léger"
-            2 -> "modéré"
-            3 -> "sévère"
-            4 -> "critique"
-            5 -> "urgence"
-            else -> "arrêt"
-        }
+    val label: String get() = thermalLabel(_status.value)
 
     private fun currentStatus(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
         } else 0
 
-    /** Démarre la surveillance (10 s) ; sans effet avant Android 10. */
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Démarre la surveillance (10 s) ; sans effet avant Android 10. Idempotent. */
     fun start() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        // start etait rappele a chaque recreation du ViewModel : autant
+        // de boucles de sondage concurrentes sur le meme scope.
+        if (!started.compareAndSet(false, true)) return
         scope.launch(Dispatchers.Default) {
             while (isActive) {
                 _status.value = currentStatus()
@@ -63,6 +59,18 @@ class ThermalMonitor(
             }
         }
     }
+}
+
+/** Libelle d'un statut thermique Android (0..6) ; inconnu = dit comme tel. */
+fun thermalLabel(status: Int): String = when (status) {
+    0 -> "normal"
+    1 -> "léger"
+    2 -> "modéré"
+    3 -> "sévère"
+    4 -> "critique"
+    5 -> "urgence"
+    6 -> "arrêt"
+    else -> "inconnu ($status)"
 }
 
 /** Niveau d'upscaling de la conversation 1, du plus léger au plus lourd. */

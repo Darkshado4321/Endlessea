@@ -18,6 +18,8 @@ internal fun LogoSettingsSection(
     onSelect: (String) -> Unit,
     tint: String = dev.endlesssea.app.branding.LogoTint.ORIGINAL,
     onSelectTint: (String) -> Unit = {},
+    scale: Float = 1.9f,
+    onSelectScale: (Float) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(dev.endlesssea.app.i18n.t("Logos de l'application"), style = MaterialTheme.typography.titleMedium)
@@ -43,6 +45,24 @@ internal fun LogoSettingsSection(
             }
         }
         LogoTintRow(tint = tint, onSelect = onSelectTint)
+        // §chantier-L : logo_scale exposé avec aperçu (défaut 1,9 inchangé).
+        Text(dev.endlesssea.app.i18n.t("Taille du logo dans l'interface"), style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(AppLogos.resolve(selected).drawable),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size((64f * scale / 1.9f).dp)
+                    .testTag("logo_scale_preview"),
+            )
+            Slider(
+                value = scale,
+                onValueChange = onSelectScale,
+                valueRange = 1.2f..2.4f,
+                modifier = Modifier.weight(1f).testTag("logo_scale_slider"),
+            )
+            Text("%.1f".format(scale), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

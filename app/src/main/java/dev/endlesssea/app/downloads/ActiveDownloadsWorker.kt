@@ -190,9 +190,13 @@ class ActiveDownloadsWorker(
                 ),
             )
 
-            if (downloading.isEmpty() && queued.isEmpty()) {
+            // §chantier-M : file en attente sans rien d'actif (hors ligne,
+            // contraintes non remplies) — avant, la boucle tournait sans
+            // fin. On publie l'état puis on s'arrête ; un nouvel enqueue
+            // relancera le suivi quand une tâche démarrera vraiment.
+            if (downloading.isEmpty()) {
                 idleTicks++
-                if (idleTicks >= 3) break
+                if (idleTicks >= if (queued.isEmpty()) 3 else 45) break
             } else {
                 idleTicks = 0
             }

@@ -5,6 +5,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.baselineprofile)
+}
+
+// ES-168 — Baseline Profile : aucun profil n'est inventé à la main.
+// Le profil de l'app sera généré sur appareil (voir baselineprofile/ et
+// le rapport 10-parts/E-startup.md) ; en attendant, ProfileInstaller
+// installe déjà les profils embarqués par les bibliothèques AndroidX.
+// automaticGenerationDuringBuild reste à false : un build ordinaire
+// (CI, zone compile) n'exige donc aucun appareil connecté.
+baselineProfile {
+    automaticGenerationDuringBuild = false
 }
 
 android {
@@ -137,6 +148,16 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.workmanager.ktx)
     implementation(libs.androidx.documentfile)
+
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
+
+    // Dépendances directes explicites (chantier A) : le code de :app
+    // importe massivement kotlinx.coroutines et okhttp3 ; ils n'arrivaient
+    // que par transitivité (Coil/Media3/DataStore), ce qui casserait à la
+    // première montée de version qui les rendrait `implementation`.
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.squareup.okhttp)
 
     implementation(libs.dagger.hilt.android)
     ksp(libs.dagger.hilt.compiler)

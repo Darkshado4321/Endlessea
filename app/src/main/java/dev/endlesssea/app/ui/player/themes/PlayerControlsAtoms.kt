@@ -1,14 +1,25 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
 
 package dev.endlesssea.app.ui.player.themes
 
+import dev.endlesssea.app.max13c.materialSurface
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,30 +30,47 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import dev.endlesssea.app.skip.CustomSkipButton
-import dev.endlesssea.app.skip.SkipSegment
 
 /**
- * §ui-lecteur-v2 : briques visuelles repensées façon lecteurs modernes
- * (YouTube / Netflix / MX) —
- *  - boutons icône TRANSPARENTS par défaut (plus de pastilles opaques) ;
- *  - bouton lecture en verre avec anneau discret ;
- *  - barre fine, buffer visible, curseur avec halo blanc ;
- *  - chips pilulaires (pill) en verre fumé.
- * Les signatures publiques sont inchangées : les thèmes et PlayerActivity
- * compilent sans modification.
+ * Briques visuelles partagées des thèmes lecteur.
+ *
+ * Chantier H : chaque atome garantit désormais
+ *  - une cible tactile ≥ 48 dp ([PlayerHudMetrics.MIN_TOUCH_DP]), même si
+ *    l'appelant demande plus petit (avant : 40/44 dp, chips ≈ 28 dp) ;
+ *  - un anneau de focus visible (D-pad/TV) sur tous les thèmes, pas
+ *    seulement TV focus ;
+ *  - une sémantique TalkBack complète (rôle, libellé, état, raison si
+ *    désactivé) en un seul nœud fusionné ;
+ *  - un contraste tenu sur vidéo claire (ombres portées, fonds fumés),
+ *    sans aucun flou plein écran.
+ * Les signatures historiques sont préservées (paramètres ajoutés = défauts).
  */
 
 /** « 1:02:03 » / « 12:34 » — jamais de zéro inutile. */
@@ -55,42 +83,101 @@ fun fmtTime(ms: Long): String {
 }
 
 /** Verre fumé partagé : noir translucide, jamais opaque. */
-internal val GlassDark: Color = Color(0x59000000)
-internal val Hairline: Color = Color(0x2EFFFFFF)
+internal val GlassDark: Color = Color(0x73000000)
+internal val Hairline: Color = Color(0x40FFFFFF)
 
-/** Bouton d'icône commun — transparent par défaut (façon YouTube), verre au besoin. */
+/** Ombre portée des textes/icônes posés sur la vidéo (contraste image claire). */
+internal val HudTextShadow: Shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 4f)
+
+/**
+ * Anneau de focus D-pad/TV partagé : visible sur tous les thèmes dès
+ * qu'un contrôle reçoit le focus, invisible sinon (aucun coût au repos).
+ */
+@Composable
+fun Modifier.playerFocusRing(accent: Color, shape: Shape): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return this
+        .onFocusChanged { focused = it.isFocused }
+        .then(
+            if (focused) {
+                Modifier
+                    .border(3.dp, accent, shape)
+                    .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
+            } else {
+                Modifier
+            },
+        )
+}
+
+/** Bouton d'icône commun — transparent par défaut, cible ≥ 48 dp. */
 @Composable
 fun SkinIconButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
     tint: Color = Color.White,
-    size: Int = 40,
-    iconSize: Int = 20,
+    size: Int = 48,
+    iconSize: Int = 22,
     enabled: Boolean = true,
     shape: Shape = CircleShape,
     background: Color = Color.Transparent,
     border: Color? = null,
+    /** Raison annoncée par TalkBack quand [enabled] est faux. */
+    disabledDescription: String? = null,
+    /** État annoncé (ex. « Activé ») pour les bascules. */
+    stateDescription: String? = null,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val visual = PlayerButtonVisualState(pressed = pressed, enabled = enabled)
+    val scale by animateFloatAsState(visual.scale, tween(90), label = "iconPress")
     Box(
         Modifier
-            .size(size.dp)
+            .size(size.coerceAtLeast(PlayerHudMetrics.MIN_TOUCH_DP).dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
-            .then(if (background != Color.Transparent) Modifier.background(background) else Modifier)
+            .then(
+                when {
+                    visual.accentBackgroundAlpha > 0f ->
+                        Modifier.background(accent.copy(alpha = visual.accentBackgroundAlpha))
+                    background != Color.Transparent -> Modifier.background(background)
+                    else -> Modifier
+                },
+            )
             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick),
+            .playerFocusRing(accent, shape)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = dev.endlesssea.app.i18n.t(description)
+                if (stateDescription != null) {
+                    this.stateDescription = dev.endlesssea.app.i18n.t(stateDescription)
+                }
+                if (!enabled) {
+                    disabled()
+                    if (disabledDescription != null) {
+                        this.stateDescription = dev.endlesssea.app.i18n.t(disabledDescription)
+                    }
+                }
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
-            description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.3f),
+            contentDescription = null,
+            tint = tint.copy(alpha = visual.contentAlpha),
             modifier = Modifier.size(iconSize.dp),
         )
     }
 }
 
-/** Bouton lecture central : anneau de verre, icône blanche nette. */
+/** Bouton lecture central : anneau de verre, icône blanche nette, focus visible. */
 @Composable
 fun SkinPlayButton(
     playing: Boolean,
@@ -100,106 +187,74 @@ fun SkinPlayButton(
     filled: Boolean = false,
     square: Boolean = false,
     iconColor: Color = Color.White,
+    /** Chargement en cours : anneau de progression, appui suspendu. */
+    loading: Boolean = false,
 ) {
     val shape = if (square) RoundedCornerShape(6.dp) else CircleShape
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val visual = PlayerButtonVisualState(pressed = pressed, loading = loading)
+    val scale by animateFloatAsState(visual.scale, tween(90), label = "playPress")
     Box(
         Modifier
-            .size(size.dp)
-            .clip(shape)
-            .background(if (filled) accent else Color(0x66000000))
+            .size(size.coerceAtLeast(PlayerHudMetrics.MIN_TOUCH_DP).dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(
-                if (!filled) {
-                    Modifier.border(1.5.dp, Color.White.copy(alpha = 0.55f), shape)
-                } else Modifier,
+                if (filled) {
+                    Modifier.clip(shape).background(accent)
+                } else {
+                    // §max13c : anneau verre du matériau courant.
+                    Modifier.materialSurface(
+                        dev.endlesssea.app.max13c.LocalPlayerMaterial.current,
+                        shape,
+                        accent,
+                    )
+                },
             )
-            .clickable(onClick = onClick),
+            .playerFocusRing(accent, shape)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = dev.endlesssea.app.i18n.t(
+                    when {
+                        loading -> "Chargement"
+                        playing -> "Mettre en pause"
+                        else -> "Lire"
+                    },
+                )
+                if (loading) stateDescription = dev.endlesssea.app.i18n.t("Chargement")
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = visual.actionable,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            if (playing) "Pause" else "Lecture",
-            tint = if (filled) dev.endlesssea.app.ui.theme.contrastForeground(accent) else iconColor,
-            modifier = Modifier.size(((size * 0.58f).toInt()).dp),
-        )
-    }
-}
-
-/**
- * Barre de progression moderne : piste fine grisée, buffer visible,
- * progression accent, curseur avec anneau blanc (halo façon YouTube).
- */
-@Composable
-fun SkinSeekBar(
-    state: PlayerControlsState,
-    actions: PlayerControlsActions,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    thickness: Int = state.progressThickness,
-    rounded: Boolean = state.progressRounded,
-    showTimes: Boolean = true,
-    remaining: Boolean = false,
-    timeColor: Color = Color.White,
-    thumbSize: Int = state.thumbSize,
-) {
-    val duration = state.durationMs.coerceAtLeast(1L)
-    val fraction = (state.dragFraction ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
-    val shape: Shape = if (rounded) RoundedCornerShape(50) else RoundedCornerShape(1.dp)
-
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showTimes) {
-            Text(
-                fmtTime(state.dragFraction?.let { (it * duration).toLong() } ?: state.positionMs),
-                color = timeColor,
-                style = MaterialTheme.typography.labelMedium,
+        if (loading) {
+            CircularProgressIndicator(
+                color = accent,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(((size * 0.52f).toInt()).dp),
             )
-        }
-        Slider(
-            value = fraction,
-            onValueChange = { actions.onDrag(it) },
-            onValueChangeFinished = { actions.onDragFinished(fraction) },
-            enabled = state.durationMs > 0,
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-            thumb = { _ -> },
-            track = { sliderState ->
-                val frac = (sliderState.value - sliderState.valueRange.start) /
-                    (sliderState.valueRange.endInclusive - sliderState.valueRange.start)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(maxOf(thickness, state.bufferThickness).dp)
-                        .clip(shape)
-                        .background(Color.White.copy(alpha = 0.20f)),
-                ) {
-                    Box(
-                        Modifier.align(Alignment.CenterStart)
-                            .fillMaxWidth((state.bufferedPositionMs.toFloat() / duration).coerceIn(0f, 1f))
-                            .height(state.bufferThickness.dp)
-                            .background(Color.White.copy(alpha = 0.38f)),
-                    )
-                    Box(
-                        Modifier.align(Alignment.CenterStart)
-                            .fillMaxWidth(frac.coerceIn(0f, 1f))
-                            .height(thickness.dp)
-                            .clip(shape)
-                            .background(accent),
-                    )
-                }
-            },
-        )
-        if (showTimes) {
-            Text(
-                if (remaining) "-" + fmtTime(duration - state.positionMs) else fmtTime(duration),
-                color = timeColor,
-                style = MaterialTheme.typography.labelMedium,
+        } else {
+            Icon(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = if (filled) {
+                    dev.endlesssea.app.ui.theme.contrastForeground(accent)
+                } else {
+                    iconColor
+                },
+                modifier = Modifier.size(((size * 0.58f).toInt()).dp),
             )
         }
     }
 }
 
-/** Puce d'action pilulaire en verre fumé — active = accent plein, texte noir. */
+// Tranche 15-D : SkinSeekBar (variante Slider) supprimée — aucun
+// appelant, la vraie barre vit dans PlayerHudThemes ; doublon mort.
+
 @Composable
 fun SkinChip(
     label: String,
@@ -209,37 +264,72 @@ fun SkinChip(
     icon: ImageVector? = null,
     border: Boolean = true,
     textColor: Color = Color.White,
+    onLongClick: (() -> Unit)? = null,
+    /** Description TalkBack si le libellé seul ne suffit pas. */
+    description: String? = null,
 ) {
     val shape = RoundedCornerShape(50)
+    val fgColor = if (active) dev.endlesssea.app.ui.theme.contrastForeground(accent) else textColor
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val visual = PlayerButtonVisualState(pressed = pressed, selected = active)
+    val scale by animateFloatAsState(visual.scale, tween(90), label = "chipPress")
+    val poster = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
     Row(
         Modifier
-            .clip(shape)
+            .defaultMinSize(minHeight = PlayerHudMetrics.MIN_TOUCH_DP.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(
-                when {
-                    active -> Modifier.background(accent)
-                    else -> Modifier.background(GlassDark)
+                if (active) {
+                    Modifier.clip(shape).background(accent)
+                } else if (poster != null) {
+                    // Tranche 14-J : verre teinté par l'affiche, alpha
+                    // plancher lisible sur vidéo claire comme sombre.
+                    Modifier.clip(shape)
+                        .background(poster.glassColor)
+                        .border(1.dp, poster.outlineTintColor.copy(alpha = 0.55f), shape)
+                } else if (border) {
+                    // §max13c : pastille verre (base fumée + reflet + bord).
+                    Modifier.materialSurface(
+                        dev.endlesssea.app.max13c.LocalPlayerMaterial.current,
+                        shape,
+                        accent,
+                    )
+                } else {
+                    Modifier.clip(shape).background(GlassDark)
                 },
             )
-            .then(
-                if (!active && border) Modifier.border(1.dp, Hairline, shape) else Modifier,
+            .playerFocusRing(accent, shape)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = dev.endlesssea.app.i18n.t(description ?: label)
+                selected = active
+                if (active) stateDescription = dev.endlesssea.app.i18n.t("Activé")
+            }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        val fgColor = if (active) dev.endlesssea.app.ui.theme.contrastForeground(accent) else textColor
         if (icon != null) {
             Icon(
                 icon, null,
                 tint = fgColor,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(5.dp))
         }
         Text(
             dev.endlesssea.app.i18n.t(label),
             color = fgColor,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge.copy(
+                shadow = if (active) null else HudTextShadow,
+            ),
             maxLines = 1,
             softWrap = false,
         )

@@ -1,5 +1,6 @@
 package dev.endlesssea.app.ui.history
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.ui.common.safeLaunch
 
 import androidx.lifecycle.ViewModel
@@ -12,13 +13,25 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsBeautyLogic
+import dev.endlesssea.app.ui.components.EsChoiceChip
+import dev.endlesssea.app.ui.components.EsEmptyBlock
+import dev.endlesssea.app.ui.components.EsErrorBanner
+import dev.endlesssea.app.ui.components.EsFilterBar
+import dev.endlesssea.app.ui.components.EsFilterGroup
+import dev.endlesssea.app.ui.components.EsFilterSheet
+import dev.endlesssea.app.ui.components.EsHeaderMode
+import dev.endlesssea.app.ui.components.EsLocalFilterField
+import dev.endlesssea.app.ui.components.EsScreenHeader
+import dev.endlesssea.app.ui.components.EsSkeletonList
+import dev.endlesssea.app.ui.components.EsSpace
+import dev.endlesssea.app.ui.components.EsTonalCard
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
 import dev.endlesssea.app.ui.components.UiTuning
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,7 +42,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -38,6 +51,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.flatMapLatest
+import dev.endlesssea.app.max13a.HistoryLogic
+import dev.endlesssea.app.max13a.HistoryStatsCard
+import dev.endlesssea.app.max13a.MaterialPickerSection
+import dev.endlesssea.app.max13a.Max13aPrefs
+import dev.endlesssea.app.max13a.Max13aToggle
+import dev.endlesssea.app.max13a.rememberMax13aBool
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -67,7 +86,7 @@ class HistoryViewModel @Inject constructor(
                 .flatMapLatest { dao.observeAll(it) }
                 .map { rows -> resolveSnapshot(rows) }
                 .catch { error ->
-                    android.util.Log.e("HistoryViewModel", "Impossible de charger l’historique", error)
+                    dev.endlesssea.core.diag.EsLog.e("History", "HistoryViewModel", "Impossible de charger l’historique", error.javaClass.simpleName)
                     _loadError.value = "Impossible de charger l’historique. Réessayez plus tard."
                 }
                 .collect { (rows, titles, posters) ->
@@ -116,9 +135,74 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun setRecord(v: Boolean) = prefs.setRecordHistory(v)
+
+    /** §p6-historique (ES-134) : source d'une entrée = préfixe d'extension de l'id média. */
+    fun sourceOf(mediaId: String): String = when {
+        mediaId.startsWith("local:") -> "Local"
+        ':' in mediaId -> mediaId.substringBefore(':').ifBlank { "Sans source" }
+        else -> "Sans source"
+    }
+
+    /** Efface les entrées d'une source, profil actif seulement. */
+    fun deleteBySource(source: String) = safeLaunch {
+        val profileId = prefs.activeProfileId.value
+        _entries.value.filter { sourceOf(it.mediaId) == source }
+            .forEach { dao.deleteEpisode(profileId, it.episodeId) }
+    }
+
+    /** Export JSON de l'historique du profil actif (titres résolus inclus). */
+    fun exportJson(): String {
+        val array = org.json.JSONArray()
+        _entries.value.forEach { entry ->
+            array.put(
+                org.json.JSONObject()
+                    .put("mediaId", entry.mediaId)
+                    .put("title", _titles.value[entry.mediaId] ?: entry.mediaId)
+                    .put("episodeId", entry.episodeId)
+                    .put("source", sourceOf(entry.mediaId))
+                    .put("positionMs", entry.positionMs)
+                    .put("durationMs", entry.durationMs)
+                    .put("watched", entry.watched)
+                    .put("updatedAtMs", entry.updatedAt),
+            )
+        }
+        return org.json.JSONObject()
+            .put("format", "endlesssea_history_export")
+            .put("entries", array)
+            .toString(2)
+    }
+    /**
+     * §tranche15-C : import de l'export historique EndlessSea, fusion
+     * seulement dans le profil actif, doublons jamais écrasés (le plan est
+     * calculé par SurfacesLogic et confirmé par l'utilisateur avant appel).
+     */
+    fun importHistory(plan: dev.endlesssea.app.ui.surfaces.SurfacesLogic.HistoryImportPlan) =
+        safeLaunch {
+            if (plan.toInsert.isEmpty()) return@safeLaunch
+            val profileId = prefs.activeProfileId.value
+            plan.toInsert.chunked(400).forEach { batch ->
+                dao.upsertAll(batch.map { entry ->
+                    dev.endlesssea.data.db.WatchHistoryEntity(
+                        episodeId = entry.episodeId,
+                        mediaId = entry.mediaId,
+                        positionMs = entry.positionMs,
+                        durationMs = entry.durationMs,
+                        watched = entry.watched,
+                        updatedAt = if (entry.updatedAtMs > 0L) entry.updatedAtMs
+                        else System.currentTimeMillis(),
+                        profileId = profileId,
+                    )
+                })
+            }
+        }
+
     fun setCardStyle(v: String) = prefs.setHistoryCardStyle(v)
     val cardStyle = prefs.historyCardStyle
+    val historyInsightsEnabled = prefs.historyInsightsEnabled
     fun deleteEpisode(id: String) = safeLaunch { dao.deleteEpisode(prefs.activeProfileId.value, id) }
+    /** §max13-A : annulation de suppression (instantané restauré tel quel). */
+    fun restoreEntries(snapshot: List<dev.endlesssea.data.db.WatchHistoryEntity>) =
+        safeLaunch { if (snapshot.isNotEmpty()) dao.upsertAll(snapshot) }
     fun deleteMedia(id: String) = safeLaunch { dao.deleteMedia(prefs.activeProfileId.value, id) }
     fun clear(action: String) = safeLaunch {
         // §profils : un nettoyage n'efface jamais l'historique d'un autre profil.
@@ -185,19 +269,23 @@ private fun formatRelativeClock(timestampMs: Long): String {
     return instant.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM · HH:mm"))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+)
 @Composable
 fun HistoryScreen(
     onBack: () -> Unit,
     onMediaClick: (String) -> Unit = {},
     viewModel: HistoryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val entries by viewModel.entries.collectAsState()
-    val titles by viewModel.titles.collectAsState()
-    val posters by viewModel.posters.collectAsState()
-    val cardStyle by viewModel.cardStyle.collectAsState()
-    val loadError by viewModel.loadError.collectAsState()
-    val record by viewModel.recordHistory.collectAsState()
+    val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val titles by viewModel.titles.collectAsStateWithLifecycle()
+    val posters by viewModel.posters.collectAsStateWithLifecycle()
+    val cardStyle by viewModel.cardStyle.collectAsStateWithLifecycle()
+    val historyInsightsEnabled by viewModel.historyInsightsEnabled.collectAsStateWithLifecycle()
+    val loadError by viewModel.loadError.collectAsStateWithLifecycle()
+    val record by viewModel.recordHistory.collectAsStateWithLifecycle()
     var pending by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     var searchInput by remember { mutableStateOf("") }
@@ -211,16 +299,114 @@ fun HistoryScreen(
         }
     }
     var statusFilter by remember { mutableStateOf(HistoryStatusFilter.ALL) }
+    var sourceFilter by remember { mutableStateOf<String?>(null) }
+    val historyContext = androidx.compose.ui.platform.LocalContext.current
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+            "application/json",
+        ),
+    ) { uri ->
+        if (uri != null) {
+            exportMessage = runCatching {
+                historyContext.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(viewModel.exportJson().toByteArray(Charsets.UTF_8))
+                } ?: error("Écriture impossible")
+                "Historique exporté"
+            }.getOrElse { "Export impossible : ${it.message}" }
+        }
+    }
+    // §tranche15-C : import historique avec aperçu avant écriture.
+    var importPlan by remember {
+        mutableStateOf<dev.endlesssea.app.ui.surfaces.SurfacesLogic.HistoryImportPlan?>(null)
+    }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                historyContext.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size <= 8 * 1024 * 1024) { "Fichier trop volumineux" }
+                    bytes.toString(Charsets.UTF_8)
+                } ?: error("Lecture impossible")
+            }.getOrElse {
+                importMessage = "Import impossible : ${it.message}"
+                null
+            }
+            if (text != null) {
+                val parsed = dev.endlesssea.app.ui.surfaces.SurfacesLogic
+                    .parseHistoryExport(text)
+                if (parsed == null) {
+                    importMessage =
+                        "Fichier non reconnu : export historique EndlessSea attendu."
+                } else {
+                    importPlan = dev.endlesssea.app.ui.surfaces.SurfacesLogic
+                        .planHistoryImport(
+                            parsed,
+                            entries.map { it.episodeId }.toSet(),
+                        )
+                }
+            }
+        }
+    }
     var groupMode by remember { mutableStateOf(HistoryGroupMode.BY_EPISODE) }
+    // §max13-A : tri, focus, sélection multiple, annulation, stats opt-in.
+    var sortMode by remember { mutableStateOf(HistoryLogic.Sort.RECENT) }
+    var focusMode by remember { mutableStateOf(HistoryLogic.Focus.ALL) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedEpisodeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var undoSnapshot by remember {
+        mutableStateOf<Pair<List<dev.endlesssea.data.db.WatchHistoryEntity>, Long>?>(null)
+    }
+    var pendingSnapshot by remember {
+        mutableStateOf<List<dev.endlesssea.data.db.WatchHistoryEntity>>(emptyList())
+    }
+    val (historyStatsOn, setHistoryStatsOn) =
+        rememberMax13aBool(Max13aPrefs.KEY_HISTORY_STATS)
     var manageExpanded by remember { mutableStateOf(false) }
+    // §chantier H : variante candidate en aperçu, pas encore appliquée.
+    var candidateStyle by remember { mutableStateOf<String?>(null) }
     var visibleLimit by remember { mutableIntStateOf(HISTORY_PAGE_STEP) }
+    // §14-I : beauté historique — défaut reprendre (en-tête compact,
+    // filtres en feuille, dates collantes), params famille history.
+    val historyParams = dev.endlesssea.app.ui.config.LocalUiConfig.current
+        .params["history"].orEmpty()
+    val beautyVariant = EsBeautyLogic.beautyVariant(
+        "history", null, historyParams,
+    )
+    val headerMode = EsBeautyLogic.headerMode(
+        historyParams,
+        if (beautyVariant == "dense") EsHeaderMode.FIXED_COMPACT
+        else EsHeaderMode.COLLAPSING,
+    )
+    var showFilterSheet by remember { mutableStateOf(false) }
+    val historyListState = rememberLazyListState()
+    val headerCollapsed by remember(headerMode) {
+        derivedStateOf {
+            EsBeautyLogic.headerCollapsed(
+                headerMode,
+                historyListState.firstVisibleItemIndex,
+                historyListState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
 
-    LaunchedEffect(query, statusFilter, groupMode) {
+    LaunchedEffect(query, statusFilter, groupMode, sourceFilter, sortMode, focusMode) {
         visibleLimit = HISTORY_PAGE_STEP
     }
 
-    val filteredItems = remember(entries, titles, posters, query, statusFilter, groupMode) {
-        val statusFiltered = entries.filter { entry ->
+    val filteredItems = remember(
+        entries, titles, posters, query, statusFilter, groupMode, sourceFilter,
+        sortMode, focusMode,
+    ) {
+        val sourceFiltered = if (sourceFilter == null) {
+            entries
+        } else {
+            entries.filter { viewModel.sourceOf(it.mediaId) == sourceFilter }
+        }
+        val statusFiltered = sourceFiltered.filter { entry ->
             when (statusFilter) {
                 HistoryStatusFilter.ALL -> true
                 HistoryStatusFilter.IN_PROGRESS -> !entry.watched
@@ -264,14 +450,36 @@ fun HistoryScreen(
                     )
                 }
         }
-        if (query.isBlank()) {
+        val searched = if (query.isBlank()) {
             mapped
         } else {
-            val q = query.lowercase()
+            // Recherche locale tolérante (accents/multi-mots), comme la
+            // bibliothèque, au lieu d'un contains sensible aux accents.
             mapped.filter { item ->
-                item.title.lowercase().contains(q) ||
-                    item.episodeLabel.lowercase().contains(q)
+                dev.endlesssea.app.ui.common.TextSearch.matches(
+                    query, item.title, item.episodeLabel,
+                )
             }
+        }
+        // §max13-A : focus + tri (logique pure). En mode série, le focus
+        // juge l'épisode le plus récent de la série (dit dans le rapport).
+        fun logicEntry(item: HistoryDisplayItem) = HistoryLogic.Entry(
+            episodeId = item.key,
+            mediaId = item.primaryEntry.mediaId,
+            title = item.title,
+            positionMs = item.primaryEntry.positionMs,
+            durationMs = item.primaryEntry.durationMs,
+            watched = item.primaryEntry.watched,
+            updatedAtMs = item.primaryEntry.updatedAt,
+        )
+        val focusedKeys = HistoryLogic.focus(searched.map(::logicEntry), focusMode)
+            .map { it.episodeId }.toSet()
+        val focused = searched.filter { it.key in focusedKeys }
+        if (sortMode == HistoryLogic.Sort.RECENT) focused else {
+            val order = HistoryLogic.sort(focused.map(::logicEntry), sortMode)
+                .map { it.episodeId }
+            val byKey = focused.associateBy { it.key }
+            order.mapNotNull { byKey[it] }
         }
     }
 
@@ -279,95 +487,202 @@ fun HistoryScreen(
         filteredItems.take(visibleLimit)
     }
     val remainingCount = (filteredItems.size - visibleItems.size).coerceAtLeast(0)
-    val inProgressCount = remember(entries) { entries.count { !it.watched } }
+    val inProgressCount = remember(entries) { entries.count { !it.watched && it.positionMs > 0L } }
+    val completedCount = remember(entries) { entries.count { it.watched } }
 
+    // Sources présentes (filtre feuille) : calculé avant l'en-tête.
+    val historySources = remember(entries) {
+        entries.map { viewModel.sourceOf(it.mediaId) }.distinct().sorted()
+    }
     Column(Modifier.fillMaxSize()) {
-        GlassCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            cornerRadius = 22.dp,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp).testTag("history_back_button"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${t("Historique")} (${entries.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "$inProgressCount ${t("en cours")} · ${entries.size - inProgressCount} ${t("terminé(s)")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        // §14-I : en-tête unique compact, champ « Filtrer », une rangée
+        // de filtres + feuille (avant : ~230 dp fixes, 3 rangées, « │ »).
+        EsScreenHeader(
+            title = "Historique",
+            subtitle = "${entries.size} " + t("entrée(s)") +
+                " · $inProgressCount " + t("en cours") +
+                " · $completedCount " + t("terminé(s)"),
+            mode = headerMode,
+            collapsed = headerCollapsed,
+            onBack = onBack,
+            actions = {
                 FilledTonalButton(
                     onClick = { manageExpanded = !manageExpanded },
-                    modifier = Modifier.testTag("history_manage_toggle"),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("history_manage_toggle"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
                         t(if (manageExpanded) "Masquer" else "Gérer"),
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 1, softWrap = false,
                     )
                 }
-            }
-        }
-
+            },
+        )
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = EsSpace.LG.dp),
+            verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
         ) {
-            OutlinedTextField(
+            EsLocalFilterField(
                 value = searchInput,
                 onValueChange = { searchInput = it },
-                modifier = Modifier.fillMaxWidth().testTag("history_search_input"),
-                placeholder = { Text(t("Rechercher un titre ou épisode dans l'historique…")) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchInput.isNotEmpty()) {
-                        IconButton(
-                            onClick = { searchInput = "" },
-                            modifier = Modifier.size(48.dp).testTag("history_search_clear"),
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = t("Effacer"))
-                        }
-                    }
-                },
+                scope = t("votre historique"),
+                testTag = "history_search_input",
+                clearTestTag = "history_search_clear",
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            EsFilterBar(
+                activeCount = EsBeautyLogic.activeFilterCount(
+                    statusFilter != HistoryStatusFilter.ALL,
+                    groupMode != HistoryGroupMode.BY_EPISODE,
+                    sortMode != HistoryLogic.Sort.RECENT,
+                    focusMode != HistoryLogic.Focus.ALL,
+                    sourceFilter != null,
+                ),
+                onOpenFilters = { showFilterSheet = true },
+                filtersTestTag = "history_filters_button",
             ) {
-                HistoryGroupMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = groupMode == mode,
-                        onClick = { groupMode = mode },
-                        modifier = Modifier.testTag("history_group_${mode.name.lowercase()}"),
-                        label = { Text(t(mode.label), maxLines = 1, softWrap = false) },
-                    )
-                }
-                Text("│", color = MaterialTheme.colorScheme.outline)
                 HistoryStatusFilter.entries.forEach { st ->
-                    FilterChip(
+                    EsChoiceChip(
+                        label = st.label,
                         selected = statusFilter == st,
                         onClick = { statusFilter = st },
-                        modifier = Modifier.testTag("history_status_${st.name.lowercase()}"),
-                        label = { Text(t(st.label), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag(
+                            "history_status_${st.name.lowercase()}",
+                        ),
                     )
+                }
+                EsChoiceChip(
+                    label = "Sélection",
+                    selected = selectionMode,
+                    onClick = {
+                        selectionMode = !selectionMode
+                        if (!selectionMode) selectedEpisodeIds = emptySet()
+                    },
+                    modifier = Modifier.testTag("history_selection_toggle"),
+                )
+                if (selectionMode && selectedEpisodeIds.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = {
+                            pendingSnapshot = entries.filter {
+                                it.episodeId in selectedEpisodeIds
+                            }
+                            pending = "Supprimer les entrées sélectionnées ?" to {
+                                selectedEpisodeIds.forEach { viewModel.deleteEpisode(it) }
+                                selectedEpisodeIds = emptySet()
+                                selectionMode = false
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .testTag("history_delete_selected"),
+                    ) {
+                        Text(
+                            t("Supprimer") + " (${selectedEpisodeIds.size})",
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            undoSnapshot?.let { (snapshot, deletedAt) ->
+                if (HistoryLogic.undoStillValid(deletedAt, System.currentTimeMillis())) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            t("Suppression effectuée") + " (${snapshot.size})",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                viewModel.restoreEntries(snapshot)
+                                undoSnapshot = null
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                                .testTag("history_undo_delete"),
+                        ) { Text(t("Annuler")) }
+                        TextButton(
+                            onClick = { undoSnapshot = null },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(t("OK"))
+                        }
+                    }
+                }
+            }
+            exportMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (showFilterSheet) {
+            EsFilterSheet(
+                onDismiss = { showFilterSheet = false },
+                onReset = {
+                    statusFilter = HistoryStatusFilter.ALL
+                    groupMode = HistoryGroupMode.BY_EPISODE
+                    sortMode = HistoryLogic.Sort.RECENT
+                    focusMode = HistoryLogic.Focus.ALL
+                    sourceFilter = null
+                },
+            ) {
+                EsFilterGroup(t("Regrouper")) {
+                    HistoryGroupMode.entries.forEach { mode ->
+                        EsChoiceChip(
+                            label = mode.label,
+                            selected = groupMode == mode,
+                            onClick = { groupMode = mode },
+                            modifier = Modifier.testTag(
+                                "history_group_${mode.name.lowercase()}",
+                            ),
+                        )
+                    }
+                }
+                EsFilterGroup(t("Statut")) {
+                    HistoryStatusFilter.entries.forEach { st ->
+                        EsChoiceChip(
+                            label = st.label,
+                            selected = statusFilter == st,
+                            onClick = { statusFilter = st },
+                        )
+                    }
+                }
+                EsFilterGroup(t("Trier")) {
+                    HistoryLogic.Sort.entries.forEach { mode ->
+                        EsChoiceChip(
+                            label = mode.labelFr,
+                            selected = sortMode == mode,
+                            onClick = { sortMode = mode },
+                            modifier = Modifier.testTag(
+                                "history_sort_${mode.name.lowercase()}",
+                            ),
+                        )
+                    }
+                }
+                EsFilterGroup(t("Focus")) {
+                    HistoryLogic.Focus.entries.forEach { mode ->
+                        EsChoiceChip(
+                            label = mode.labelFr,
+                            selected = focusMode == mode,
+                            onClick = { focusMode = mode },
+                            modifier = Modifier.testTag(
+                                "history_focus_${mode.name.lowercase()}",
+                            ),
+                        )
+                    }
+                }
+                if (historySources.size > 1) {
+                    EsFilterGroup(t("Source")) {
+                        EsChoiceChip(
+                            label = "Toutes sources",
+                            selected = sourceFilter == null,
+                            onClick = { sourceFilter = null },
+                        )
+                        historySources.forEach { source ->
+                            EsChoiceChip(
+                                label = source,
+                                selected = sourceFilter == source,
+                                onClick = { sourceFilter = source },
+                                modifier = Modifier.testTag("history_source_$source"),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -376,32 +691,171 @@ fun HistoryScreen(
 
         // §styles-historique : l'ecart entre fiches est un reglage global ;
         // l'historique l'ignorait et gardait 10 dp en dur.
-        val historyGap by UiTuning.cardGap.collectAsState()
+        val historyGap by UiTuning.cardGap.collectAsStateWithLifecycle()
         LazyColumn(
             Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(historyGap.dp),
+            state = historyListState,
+            contentPadding = PaddingValues(
+                start = EsSpace.LG.dp, end = EsSpace.LG.dp,
+                top = 2.dp, bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (beautyVariant == "dense") 4.dp else historyGap.dp,
+            ),
         ) {
+            if ((historyStatsOn || beautyVariant == "journal") &&
+                beautyVariant != "dense" && beautyVariant != "calme" &&
+                entries.isNotEmpty()
+            ) {
+                item(key = "history_max13a_stats") {
+                    val stats = remember(entries, titles) {
+                        val zone = java.time.ZoneId.systemDefault()
+                        val offset = zone.rules.getOffset(java.time.Instant.now())
+                            .totalSeconds * 1000L
+                        HistoryLogic.stats(
+                            entries.map { e ->
+                                HistoryLogic.Entry(
+                                    episodeId = e.episodeId,
+                                    mediaId = e.mediaId,
+                                    title = titles[e.mediaId] ?: e.mediaId,
+                                    positionMs = e.positionMs,
+                                    durationMs = e.durationMs,
+                                    watched = e.watched,
+                                    updatedAtMs = e.updatedAt,
+                                )
+                            },
+                            zoneOffsetMs = offset,
+                        )
+                    }
+                    HistoryStatsCard(stats)
+                }
+            }
+            if (historyInsightsEnabled && beautyVariant != "dense" &&
+                beautyVariant != "calme" && entries.isNotEmpty()
+            ) {
+                item(key = "history_streak") {
+                    val streak = remember(entries) {
+                        val zone = java.time.ZoneId.systemDefault()
+                        val offset = zone.rules.getOffset(java.time.Instant.now())
+                            .totalSeconds * 1000L
+                        dev.endlesssea.app.transposable.HistoryInsights.streak(
+                            events = entries.map {
+                                dev.endlesssea.app.transposable.HistoryEvent(
+                                    mediaId = it.mediaId,
+                                    title = titles[it.mediaId] ?: it.mediaId,
+                                    watchedAtMs = it.updatedAt,
+                                    finished = it.watched,
+                                )
+                            },
+                            nowMs = System.currentTimeMillis(),
+                            zoneOffsetMs = offset,
+                        )
+                    }
+                    EsTonalCard(
+                        modifier = Modifier.fillMaxWidth().testTag("history_streak_card"),
+                        cornerRadius = 22.dp,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                t("Série de visionnage"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "${streak.currentDays} " + t("jour(s) de suite") +
+                                    " · " + t("record") + " ${streak.longestDays}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                streak.last7Days.forEach { active ->
+                                    Surface(
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        color = if (active) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        modifier = Modifier.size(14.dp),
+                                    ) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "history_management_panel") {
                 androidx.compose.animation.AnimatedVisibility(visible = manageExpanded) {
-                    GlassCard(
+                    EsTonalCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 22.dp,
                         contentPadding = PaddingValues(14.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // §chantier H : variantes générées depuis le
+                            // registre `history`; toucher = aperçu dédié
+                            // (vraie carte, données factices), appliquer
+                            // seulement via le bouton — avant/après visible.
+                            Text(
+                                t("Cartes d'historique"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
                             Row(
                                 Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                listOf("regular" to "Classique", "frosted" to "Verre", "bootiful" to "Affiche").forEach { (id, label) ->
+                                dev.endlesssea.app.ui.styles.StyleFamilies.HISTORY.styles.forEach { style ->
+                                    val shown = candidateStyle ?: cardStyle
                                     FilterChip(
-                                        selected = cardStyle == id,
-                                        onClick = { viewModel.setCardStyle(id) },
-                                        modifier = Modifier.testTag("history_style_$id"),
-                                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                                        selected = shown == style.id,
+                                        onClick = {
+                                            candidateStyle =
+                                                if (style.id == cardStyle) null else style.id
+                                        },
+                                        modifier = Modifier.testTag("history_style_${style.id}"),
+                                        label = {
+                                            Text(
+                                                t(style.label) + when {
+                                                    style.id == cardStyle -> " · " + t("actuel")
+                                                    style.id == dev.endlesssea.app.ui.styles.StyleFamilies.HISTORY.defaultId ->
+                                                        " · " + t("défaut")
+                                                    else -> ""
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        },
                                     )
                                 }
+                            }
+                            val previewStyle = candidateStyle ?: cardStyle
+                            dev.endlesssea.app.ui.components.HistoryCardPreview(
+                                variantId = previewStyle,
+                                cardWidthDp = null,
+                            )
+                            Text(
+                                t("Aperçu") + " : " +
+                                    t(
+                                        dev.endlesssea.app.ui.styles.StyleFamilies.HISTORY
+                                            .definition(previewStyle).label,
+                                    ) +
+                                    if (candidateStyle != null) {
+                                        " (" + t("pas encore appliqué") + ")"
+                                    } else {
+                                        " (" + t("actuel") + ")"
+                                    },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (candidateStyle != null) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        viewModel.setCardStyle(candidateStyle!!)
+                                        candidateStyle = null
+                                    },
+                                    modifier = Modifier.testTag("history_style_apply"),
+                                ) { Text(t("Appliquer cette carte")) }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(t("Enregistrer l'historique"), modifier = Modifier.weight(1f))
@@ -411,6 +865,13 @@ fun HistoryScreen(
                                     modifier = Modifier.testTag("history_record_switch"),
                                 )
                             }
+                            Max13aToggle(
+                                "Statistiques d'historique",
+                                "Temps regardé, jours actifs et titre le plus présent, en local.",
+                                historyStatsOn, setHistoryStatsOn,
+                                "max13a_history_stats_toggle",
+                            )
+                            MaterialPickerSection()
                             Text(
                                 t("Effacer l'historique ne supprime ni les vidéos ni le suivi envoyé aux trackers."),
                                 style = MaterialTheme.typography.bodySmall,
@@ -421,12 +882,41 @@ fun HistoryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 FilledTonalButton(
-                                    onClick = { pending = "Tout effacer ?" to { viewModel.clear("all") } },
+                                    onClick = { pendingSnapshot = entries; pending = "Tout effacer ?" to { viewModel.clear("all") } },
                                     modifier = Modifier.testTag("history_clear_all"),
                                 ) { Text(t("Tout effacer")) }
                                 OutlinedButton(
-                                    onClick = { pending = "Effacer les épisodes marqués vus ou lus à 95 % ?" to { viewModel.clear("completed") } },
+                                    onClick = { pendingSnapshot = entries.filter { it.watched }; pending = "Effacer les épisodes marqués vus ou lus à 95 % ?" to { viewModel.clear("completed") } },
                                 ) { Text(t("Effacer les vus")) }
+                                OutlinedButton(
+                                    onClick = {
+                                        exportLauncher.launch("endlesssea_historique.json")
+                                    },
+                                    modifier = Modifier.testTag("history_export"),
+                                ) { Text(t("Exporter")) }
+                                OutlinedButton(
+                                    onClick = {
+                                        importLauncher.launch(
+                                            arrayOf("application/json", "text/plain"),
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("history_import"),
+                                ) { Text(t("Importer")) }
+                                if (sourceFilter != null) {
+                                    TextButton(
+                                        onClick = {
+                                            val source = sourceFilter!!
+                                            pending =
+                                                "Effacer l'historique de la source $source ?" to
+                                                    { viewModel.deleteBySource(source) }
+                                        },
+                                    ) {
+                                        Text(
+                                            t("Effacer cette source"),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
                                 listOf(7, 30, 90).forEach { days ->
                                     TextButton(onClick = { pending = "Effacer les entrées de plus de $days jours ?" to { viewModel.clear(days.toString()) } }) {
                                         Text("$days ${t("jours")}")
@@ -440,47 +930,88 @@ fun HistoryScreen(
 
             loadError?.let { errorText ->
                 item(key = "history_error") {
-                    dev.endlesssea.app.ui.components.EsErrorCard(message = errorText)
+                    EsErrorBanner(message = errorText)
                 }
             }
 
             if (filteredItems.isEmpty()) {
                 item(key = "history_empty") {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 22.dp,
-                        contentPadding = PaddingValues(24.dp),
-                    ) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                t(if (entries.isEmpty()) "Aucun historique pour le moment" else "Aucune entrée ne correspond aux filtres"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    EsEmptyBlock(
+                        title = (
+                            if (entries.isEmpty()) {
+                                "Aucun historique pour le moment"
+                            } else {
+                                "Aucune entrée ne correspond aux filtres"
+                            },
+                        ),
+                        message = (
+                            if (entries.isEmpty()) {
+                                "Les titres que vous regardez apparaîtront ici pour reprendre où vous vous étiez arrêté."
+                            } else {
+                                "Effacez la recherche et les filtres pour tout réafficher."
+                            },
+                        ),
+                        icon = Icons.Default.History,
+                        actionLabel = if (entries.isEmpty()) null else t("Réinitialiser les filtres"),
+                        onAction = if (entries.isEmpty()) {
+                            null
+                        } else {
+                            {
+                                searchInput = ""
+                                statusFilter = HistoryStatusFilter.ALL
+                                sourceFilter = null
+                                sortMode = HistoryLogic.Sort.RECENT
+                                focusMode = HistoryLogic.Focus.ALL
+                            }
+                        },
+                    )
                 }
             }
 
-            val groupedByDate = visibleItems.groupBy { it.dateBucket }
+            // §max13-A : les en-têtes de date n'ont de sens qu'en tri
+            // chronologique ; les autres tris affichent une liste unique.
+            val groupedByDate = if (sortMode == HistoryLogic.Sort.RECENT) {
+                visibleItems.groupBy { it.dateBucket }
+            } else {
+                mapOf(HistoryDateBucket.TODAY to visibleItems)
+            }
             HistoryDateBucket.entries.forEach { bucket ->
                 val bucketItems = groupedByDate[bucket].orEmpty()
                 if (bucketItems.isNotEmpty()) {
-                    item(key = "bucket_${bucket.name}") {
-                        Text(
-                            t(bucket.label).uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                        )
+                    if (sortMode == HistoryLogic.Sort.RECENT) {
+                        // §14-I : en-tête de date collant, lisible.
+                        stickyHeader(key = "bucket_${bucket.name}") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 2.dp),
+                            ) {
+                                Text(
+                                    t(bucket.label),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(
+                                        horizontal = 12.dp, vertical = 8.dp,
+                                    ),
+                                )
+                            }
+                        }
                     }
-                    items(bucketItems, key = { it.key }) { item ->
+                    val bucketKeys = dev.endlesssea.app.ui.components.EsSurfaceLogic
+                        .stableLazyKeys(bucketItems.map { it.key }, prefix = bucket.name)
+                    itemsIndexed(
+                        bucketItems,
+                        key = { index, _ -> bucketKeys[index] },
+                    ) { _, item ->
                         val entry = item.primaryEntry
                         val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
                             if (value != SwipeToDismissBoxValue.Settled) {
+                                pendingSnapshot = if (groupMode == HistoryGroupMode.BY_SERIES && entry.mediaId.isNotBlank()) {
+                                    entries.filter { it.mediaId == entry.mediaId }
+                                } else {
+                                    entries.filter { it.episodeId == entry.episodeId }
+                                }
                                 pending = if (groupMode == HistoryGroupMode.BY_SERIES && entry.mediaId.isNotBlank()) {
                                     "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) }
                                 } else {
@@ -501,13 +1032,36 @@ fun HistoryScreen(
                                 }
                             },
                         ) {
+                            Column {
+                                if (selectionMode) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = entry.episodeId in selectedEpisodeIds,
+                                            onCheckedChange = {
+                                                selectedEpisodeIds = HistoryLogic
+                                                    .toggleSelection(
+                                                        selectedEpisodeIds, entry.episodeId,
+                                                    )
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("history_select_${entry.episodeId}"),
+                                        )
+                                        Text(
+                                            item.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             HistoryEntry(
                                 style = cardStyle,
                                 title = item.title,
                                 episode = item.episodeLabel,
                                 poster = item.poster,
-                                position = dev.endlesssea.app.ui.player.themes.fmtTime(entry.positionMs),
-                                duration = dev.endlesssea.app.ui.player.themes.fmtTime(entry.durationMs),
+                                positionMs = entry.positionMs,
+                                durationMs = entry.durationMs,
                                 progress = if (entry.durationMs > 0L) entry.positionMs.toFloat() / entry.durationMs else 0f,
                                 watched = entry.watched,
                                 timeLabel = item.timeLabel,
@@ -517,11 +1071,18 @@ fun HistoryScreen(
                                 onOpen = if (entry.mediaId.isNotBlank() && !entry.mediaId.startsWith("local:")) {
                                     { onMediaClick(entry.mediaId) }
                                 } else null,
-                                onDelete = { pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) } },
+                                onDelete = {
+                                    pendingSnapshot = entries.filter { it.episodeId == entry.episodeId }
+                                    pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) }
+                                },
                                 onDeleteSeries = if (entry.mediaId.isNotBlank()) {
-                                    { pending = "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) } }
+                                    {
+                                        pendingSnapshot = entries.filter { it.mediaId == entry.mediaId }
+                                        pending = "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) }
+                                    }
                                 } else null,
                             )
+                            }
                         }
                     }
                 }
@@ -529,7 +1090,7 @@ fun HistoryScreen(
 
             if (remainingCount > 0) {
                 item(key = "history_load_more") {
-                    GlassCard(
+                    EsTonalCard(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 18.dp,
                         contentPadding = PaddingValues(12.dp),
@@ -560,55 +1121,81 @@ fun HistoryScreen(
             }
         }
     }
+    importPlan?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { importPlan = null },
+            title = { Text(t("Importer l'historique ?")) },
+            text = {
+                Text(
+                    t(plan.summaryFr) + "\n" + t(
+                        "Fusion seulement, dans le profil actif : rien d'existant n'est écrasé.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.importHistory(plan)
+                        importMessage = plan.summaryFr
+                        importPlan = null
+                    },
+                    enabled = plan.toInsert.isNotEmpty(),
+                    modifier = Modifier.testTag("history_import_confirm"),
+                ) { Text(t("Importer")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { importPlan = null }) { Text(t("Annuler")) }
+            },
+        )
+    }
+    importMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { importMessage = null },
+            title = { Text(t("Historique")) },
+            text = { Text(t(message)) },
+            confirmButton = {
+                TextButton(onClick = { importMessage = null }) { Text(t("OK")) }
+            },
+        )
+    }
+
     pending?.let { (label, action) ->
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(t(label)) },
-            confirmButton = { TextButton(onClick = { action(); pending = null }) { Text(t("Confirmer")) } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(t("Annuler")) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pendingSnapshot.isNotEmpty()) {
+                        undoSnapshot = pendingSnapshot to System.currentTimeMillis()
+                    }
+                    action(); pending = null; pendingSnapshot = emptyList()
+                }) { Text(t("Confirmer")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null; pendingSnapshot = emptyList() }) {
+                    Text(t("Annuler"))
+                }
+            },
         )
     }
 }
 
 /**
- * Coque d'une carte d'historique.
- *
- * §styles-historique : « Classique » doit etre sobre et plat — une surface
- * pleine, sans verre ni transparence. Les deux autres styles passent par le
- * verre commun. Auparavant les trois empruntaient `GlassCard`, ce qui rendait
- * le choix « Classique » / « Verre depoli » purement decoratif dans les
- * reglages, sans aucun effet a l'ecran.
+ * §chantier H — entrée d'historique rendue par la carte partagée
+ * ([dev.endlesssea.app.ui.components.HistoryResumeCard]) selon la
+ * variante déclarée du registre `history`: même rendu que l'accueil
+ * et que les aperçus. Défaut `bootiful` = héros affiche actuel.
+ * Reprendre = ouvrir la fiche (reprendre la lecture s'y fait),
+ * retirer = supprimer l'entrée, « Toute la série » en action extra.
  */
-@Composable
-private fun HistoryShell(
-    modifier: Modifier = Modifier,
-    glass: Boolean,
-    cornerRadius: androidx.compose.ui.unit.Dp,
-    contentPadding: PaddingValues,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-) {
-    if (glass) {
-        GlassCard(modifier = modifier, cornerRadius = cornerRadius, contentPadding = contentPadding, content = content)
-    } else {
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(cornerRadius),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            tonalElevation = 0.dp,
-        ) {
-            Box(Modifier.padding(contentPadding), content = content)
-        }
-    }
-}
-
 @Composable
 private fun HistoryEntry(
     style: String,
     title: String,
     episode: String,
     poster: String?,
-    position: String,
-    duration: String,
+    positionMs: Long,
+    durationMs: Long,
     progress: Float,
     watched: Boolean,
     timeLabel: String,
@@ -617,121 +1204,35 @@ private fun HistoryEntry(
     onDelete: () -> Unit,
     onDeleteSeries: (() -> Unit)?,
 ) {
-    // §styles-historique : les trois styles proposes dans les reglages
-    // rendaient exactement la meme carte pour « Classique » et « Verre
-    // depoli » — seul « Affiche immersive » changeait quelque chose. Le nom
-    // existait, le changement non. Chacun a desormais sa propre mise en page,
-    // et toutes suivent l'echelle generale des cartes.
-    val bootiful = style == "bootiful"
-    val frosted = style == "frosted"
-    val scale by UiTuning.cardScale.collectAsState()
-    val shape = RoundedCornerShape(16.dp)
-    val pct = (progress * 100f).toInt().coerceIn(0, 100)
-    val heroHeight = (148f * scale).dp
-    val thumbWidth = (46f * scale).dp
-    val thumbHeight = (66f * scale).dp
-    val clickable = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
-
-    HistoryShell(
-        modifier = Modifier.fillMaxWidth().then(clickable),
-        glass = bootiful || frosted,
-        cornerRadius = if (bootiful) 20.dp else 18.dp,
-        contentPadding = PaddingValues(if (bootiful) 10.dp else 12.dp),
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            if (bootiful) {
-                Box(
-                    Modifier.fillMaxWidth().height(heroHeight)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    if (!poster.isNullOrBlank()) {
-                        SafeAsyncImage(
-                            url = poster,
-                            contentDescription = title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (watched) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    ) {
-                        Text(
-                            if (watched) t("Vu") else "$pct%",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (watched) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(3.dp).background(MaterialTheme.colorScheme.primary),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
+    val remainingMinutes =
+        dev.endlesssea.app.ui.components.historyRemainingMinutes(positionMs, durationMs)
+    dev.endlesssea.app.ui.components.HistoryResumeCard(
+        variantId = style,
+        data = dev.endlesssea.app.ui.components.HistoryCardData(
+            title = title,
+            episodeLabel = episode,
+            posterUrl = poster,
+            progress = progress,
+            remainingLabel = when {
+                watched || remainingMinutes == null -> ""
+                remainingMinutes <= 1L -> t("moins d'une minute restante")
+                else -> "$remainingMinutes " + t("min restantes")
+            },
+            positionLabel = dev.endlesssea.app.ui.player.themes.fmtTime(positionMs) +
+                " / " + dev.endlesssea.app.ui.player.themes.fmtTime(durationMs),
+            watched = watched,
+            timeLabel = timeLabel,
+            seriesSummary = seriesSummary,
+        ),
+        onOpen = onOpen,
+        onResume = onOpen,
+        resumeLabel = "Ouvrir",
+        onRemove = onDelete,
+        removeLabel = "Supprimer",
+        extraActions = {
+            if (onDeleteSeries != null) {
+                TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!bootiful && !poster.isNullOrBlank()) {
-                    SafeAsyncImage(
-                        url = poster,
-                        contentDescription = title,
-                        modifier = Modifier.size(width = thumbWidth, height = thumbHeight).clip(RoundedCornerShape(10.dp)),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (watched) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Text(
-                                    t("Vu"),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                    Text(episode, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!seriesSummary.isNullOrBlank()) {
-                        Text(seriesSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                    }
-                    Text(
-                        listOfNotNull("$position / $duration ($pct%)", timeLabel.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (!bootiful && progress > 0f) {
-                        Box(
-                            Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDelete) { Text(t("Supprimer")) }
-                if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
-                if (onOpen != null) TextButton(onClick = onOpen) { Text(t("Ouvrir")) }
-            }
-        }
-    }
+        },
+    )
 }

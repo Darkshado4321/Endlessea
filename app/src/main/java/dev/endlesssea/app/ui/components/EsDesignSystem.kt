@@ -11,22 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Briques unifiées pour tous les écrans hors Accueil
@@ -57,6 +60,7 @@ fun EsSectionHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
+                modifier = Modifier.semantics { heading() },
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -74,13 +78,27 @@ fun EsSectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(text = actionLabel, maxLines = 1)
-            }
+            // §tranche14-H : action de section unifiée (48 dp, pressé, focus TV).
+            EsButton(
+                label = actionLabel,
+                onClick = onAction,
+                role = EsButtonRole.Ghost,
+            )
         }
     }
 }
 
+/**
+ * État vide partagé, actionnable.
+ *
+ * Chantier D : ne réclame plus `fillMaxSize` — dans un item de LazyColumn
+ * (téléchargements, fiche) la hauteur est non bornée et l'état vide
+ * s'étirait/cassait la liste ; l'appelant qui veut le plein écran passe
+ * son propre modifier. Largeur bornée à 560 dp : sur TV/tablette la carte
+ * ne traverse plus tout l'écran. Action secondaire optionnelle (ex.
+ * « Effacer le filtre » à côté de « Réessayer »), titre en en-tête
+ * sémantique, annonce polie à TalkBack quand l'état apparaît.
+ */
 @Composable
 fun EsEmptyState(
     title: String,
@@ -89,17 +107,20 @@ fun EsEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
-    val logoId by dev.endlesssea.app.branding.ActiveAppLogo.currentId.collectAsState()
+    val logoId by dev.endlesssea.app.branding.ActiveAppLogo.currentId.collectAsStateWithLifecycle()
     val logoRes = dev.endlesssea.app.branding.AppLogos.resolve(logoId).drawable
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center,
     ) {
         GlassCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
             contentPadding = PaddingValues(24.dp),
         ) {
             Column(
@@ -115,11 +136,14 @@ fun EsEmptyState(
                             1.dp,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
                         ),
-                        modifier = Modifier.size(64.dp),
+                        // §chantier-L : logo_scale agit enfin (1,9 = taille historique 64 dp).
+                        modifier = Modifier.size(
+                            (64f * UiTuning.logoScale.collectAsStateWithLifecycle().value / 1.9f).dp,
+                        ),
                     ) {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(logoRes),
-                            contentDescription = "Endless Sea",
+                            contentDescription = null, // décoratif : le titre porte le sens
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -149,6 +173,7 @@ fun EsEmptyState(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = message,
@@ -158,9 +183,18 @@ fun EsEmptyState(
                 )
                 if (actionLabel != null && onAction != null) {
                     Spacer(Modifier.height(4.dp))
-                    Button(onClick = onAction) {
-                        Text(text = actionLabel)
-                    }
+                    EsButton(
+                        label = actionLabel,
+                        onClick = onAction,
+                        role = EsButtonRole.Primary,
+                    )
+                }
+                if (secondaryActionLabel != null && onSecondaryAction != null) {
+                    EsButton(
+                        label = secondaryActionLabel,
+                        onClick = onSecondaryAction,
+                        role = EsButtonRole.Ghost,
+                    )
                 }
             }
         }
@@ -176,8 +210,10 @@ fun EsErrorCard(
 ) {
     GlassCard(
         modifier = modifier
+            .widthIn(max = 720.dp)
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         contentPadding = PaddingValues(16.dp),
     ) {
         Row(
@@ -197,15 +233,12 @@ fun EsErrorCard(
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(text = retryLabel)
-                }
+                EsButton(
+                    label = retryLabel,
+                    onClick = onRetry,
+                    icon = Icons.Default.Refresh,
+                    role = EsButtonRole.Secondary,
+                )
             }
         }
     }
@@ -218,8 +251,12 @@ fun EsLoadingState(
 ) {
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
+            .fillMaxWidth()
+            .padding(24.dp)
+            .clearAndSetSemantics {
+                contentDescription = label ?: "Endless Sea"
+                liveRegion = LiveRegionMode.Polite
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(

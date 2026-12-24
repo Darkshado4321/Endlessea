@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 
 /**
- * Choix de la ou des listes de destination, a la maniere d'Aniyomi.
+ * Choix de la ou des listes de destination, a la maniere d'la référence.
  *
  * Jusqu'ici, « Ajouter a ma liste » rangeait le titre d'office dans une
  * categorie deduite de son type, sans jamais demander. Les categories

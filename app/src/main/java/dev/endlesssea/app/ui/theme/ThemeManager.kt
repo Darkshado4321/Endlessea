@@ -32,6 +32,7 @@ data class CustomUserTheme(
     val uiBrightness: Int = 18,
     val textOutline: Boolean = true,
     val fontId: String = "system",
+    val posterColorIntensity: Float = PosterPalette.DEFAULT_INTENSITY,
 ) {
     fun toThemeConfig(): ThemeConfig = ThemeConfig(
         themeMode = themeMode,
@@ -44,6 +45,7 @@ data class CustomUserTheme(
         uiBrightness = uiBrightness,
         textOutline = textOutline,
         fontId = fontId,
+        posterColorIntensity = posterColorIntensity,
     )
 
     fun effectiveAccentArgb(): Long = toThemeConfig().effectiveAccentArgb()
@@ -62,6 +64,7 @@ data class CustomUserTheme(
             uiBrightness = config.uiBrightness,
             textOutline = config.textOutline,
             fontId = config.fontId,
+            posterColorIntensity = config.posterColorIntensity,
         )
     }
 }
@@ -88,6 +91,12 @@ class ThemeManager internal constructor(
         syncLegacyPrefs = { cfg ->
             appPrefs.setThemeMode(cfg.themeMode)
             appPrefs.setPalette(cfg.paletteId)
+            // §accent-palette (ES-013, reste tranche 1) : "palette"
+            // (suivre l'ambiance) est mirroitée telle quelle — depuis la
+            // tranche 1, AppPrefs.normalizeAccent l'accepte, donc le
+            // miroir legacy ne diverge plus du DataStore. Seul "custom"
+            // reste non mirroité : sa couleur vit dans le DataStore et
+            // le legacy n'a pas de champ pour l'ARGB.
             if (cfg.accentKey != ThemeConfig.CUSTOM_ACCENT_KEY) {
                 appPrefs.setAccent(cfg.accentKey)
             }
@@ -180,6 +189,13 @@ class ThemeManager internal constructor(
         return true
     }
 
+    /**
+     * Variante sombre préférée (sombre/AMOLED), sans changer le mode
+     * courant. Point d'entrée de la restauration backup pour
+     * `preferred_dark_mode`; validation bornée dans [ThemeDataStore].
+     */
+    fun setPreferredDarkMode(mode: Int): Int = themeDataStore.setPreferredDarkMode(mode)
+
     fun setDynamicColor(enabled: Boolean) = themeDataStore.setDynamicColor(enabled)
     fun setAccentPreset(accentKey: String) = themeDataStore.setAccentPreset(accentKey)
     fun setCustomAccentArgb(argb: Long) = themeDataStore.setCustomAccentArgb(argb)
@@ -189,6 +205,8 @@ class ThemeManager internal constructor(
     fun setUiBrightness(brightness: Int) = themeDataStore.setUiBrightness(brightness)
     fun setTextOutline(enabled: Boolean) = themeDataStore.setTextOutline(enabled)
     fun setFontId(fontId: String) = themeDataStore.setFontId(fontId)
+    fun setPosterColorIntensity(intensity: Float) =
+        themeDataStore.setPosterColorIntensity(intensity)
 
     /**
      * §personnalisation : applique un thème JSON importé.
@@ -230,6 +248,7 @@ class ThemeManager internal constructor(
                     .put("uiBrightness", t.uiBrightness)
                     .put("textOutline", t.textOutline)
                     .put("fontId", t.fontId)
+                    .put("posterColorIntensity", t.posterColorIntensity.toDouble())
                 if (t.customAccentArgb != null) {
                     obj.put("customAccentArgb", t.customAccentArgb)
                 }
@@ -256,7 +275,15 @@ class ThemeManager internal constructor(
                     themeMode = o.optInt("themeMode", AppPrefs.THEME_SYSTEM)
                         .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),
                     dynamicColor = o.optBoolean("dynamicColor", false),
-                    accentKey = o.optString("accentKey", AppPrefs.DEFAULT_ACCENT),
+                    // Meme validation qu'a la relecture DataStore :
+                    // "palette" (suivre l'ambiance) et "custom" avec
+                    // couleur survivent a l'aller-retour JSON, une cle
+                    // inconnue retombe sur le defaut au lieu d'etre
+                    // conservee telle quelle.
+                    accentKey = ThemeDataStore.normalizeAccentKey(
+                        o.optString("accentKey", AppPrefs.DEFAULT_ACCENT),
+                        customAccentArgb = customArgb,
+                    ),
                     customAccentArgb = customArgb,
                     paletteId = AppPalettes.byId(o.optString("paletteId", "mer")).id,
                     paletteStyle = PaletteStyle.of(o.optString("paletteStyle")),
@@ -264,6 +291,12 @@ class ThemeManager internal constructor(
                     uiBrightness = o.optInt("uiBrightness", 18).coerceIn(0, 40),
                     textOutline = o.optBoolean("textOutline", true),
                     fontId = o.optString("fontId", "system").ifBlank { "system" },
+                    posterColorIntensity = PosterPalette.sanitizeIntensity(
+                        o.optDouble(
+                            "posterColorIntensity",
+                            PosterPalette.DEFAULT_INTENSITY.toDouble(),
+                        ).toFloat(),
+                    ),
                 )
             }
         }.getOrDefault(emptyList())

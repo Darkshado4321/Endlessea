@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13j_audit_title">Bilan technique local</string>
+    <string name="max13j_audit_hint">Inventaire calculé sur l\'appareil : écrans, réglages, états et traductions. Rien n\'est envoyé.</string>
+    <string name="max13j_setting_ghost">Réglage sans effet repéré</string>
+    <string name="max13j_setting_ok">Réglage actif</string>
+    <string name="max13j_screen_gap">État manquant : %1$s</string>
+    <string name="max13j_no_gap">Aucun manque repéré</string>
+</resources>

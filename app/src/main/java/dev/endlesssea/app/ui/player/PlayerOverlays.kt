@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,9 +37,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.ui.player.themes.clampedPercent
 import dev.endlesssea.app.ui.player.themes.fmtTime
 import dev.endlesssea.player.AmbientConfig
 import dev.endlesssea.player.AmbientStyle
@@ -61,17 +67,23 @@ internal fun AmbientBackdropOverlay(
     if (!config.enabled) return
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.tertiary
-    val pulse by rememberInfiniteTransition(label = "ambient").animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
-        label = "ambientPulse",
-    )
+    // Chantier H (perf) : en pause, aucune animation infinie ne tourne.
+    val pulse = if (isPlaying) {
+        val animated by rememberInfiniteTransition(label = "ambient").animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
+            label = "ambientPulse",
+        )
+        animated
+    } else {
+        0f
+    }
     val phase = if (isPlaying) pulse + (positionMs % 10_000L) / 10_000f else 0.4f
     val alpha = (0.28f + config.intensity * 0.48f).coerceIn(0.15f, 0.78f)
     val spread = config.spread.coerceIn(0.3f, 1.5f)
 
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().clearAndSetSemantics { }) {
         val cx = size.width * (0.5f + 0.14f * cos(phase))
         val cy = size.height * (0.5f + 0.12f * sin(phase * 0.7f))
         val r = maxOf(size.width, size.height) * 0.55f * spread
@@ -132,14 +144,21 @@ internal fun AudioVisualizerOverlay(
 ) {
     if (style == AudioVisualizerStyle.OFF) return
     val accent = MaterialTheme.colorScheme.primary
-    val t by rememberInfiniteTransition(label = "vis").animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
-        label = "visT",
-    )
-    val activeT = if (isPlaying) t else 0f
-    Canvas(modifier.fillMaxWidth().height(92.dp).padding(horizontal = 24.dp)) {
+    val activeT = if (isPlaying) {
+        val animated by rememberInfiniteTransition(label = "vis").animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+            label = "visT",
+        )
+        animated
+    } else {
+        0f
+    }
+    Canvas(
+        modifier.fillMaxWidth().height(92.dp).padding(horizontal = 24.dp)
+            .clearAndSetSemantics { },
+    ) {
         when (style) {
             AudioVisualizerStyle.CUBOID -> {
                 val count = 28
@@ -195,7 +214,8 @@ internal fun SyncedLyricsOverlay(
     }
     if (currentLine.isNullOrBlank()) return
     Surface(
-        modifier = modifier.padding(horizontal = 24.dp),
+        modifier = modifier.padding(horizontal = 24.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(14.dp),
         color = Color(0x9E090C14),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
@@ -220,7 +240,10 @@ internal fun DanmakuOverlay(
 ) {
     val active = comments.filter { positionMs in it.timeMs..(it.timeMs + 6_500L) }.take(8)
     if (active.isEmpty()) return
-    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 56.dp).height(180.dp)) {
+    BoxWithConstraints(
+        modifier.fillMaxWidth().padding(top = 56.dp).height(180.dp)
+            .clearAndSetSemantics { },
+    ) {
         val widthPx = maxWidth
         active.forEachIndexed { idx, comment ->
             val progress = ((positionMs - comment.timeMs).toFloat() / 6_500f).coerceIn(0f, 1f)
@@ -259,18 +282,69 @@ internal fun PlayerStatsOverlay(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text("STATISTIQUES VIDÉO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "STATISTIQUES VIDÉO",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+            // Etat reel, pas etat demande : activeA4k est le reglage
+            // coche, qui peut etre bloque (surface, embed, refus GPU,
+            // palier reduit). L'afficher tel quel faisait croire a un
+            // effet absent.
+            val tier = dev.endlesssea.player.LiveVideoEffect.currentTier()
+            val tierProbed = dev.endlesssea.player.LiveVideoEffect.tierProbed()
+            val chain = dev.endlesssea.player.shaders.ShaderChainEffect.status()
+            val a4kLabel = when {
+                !stats.gpuEffectsActive -> "$activeA4k (inactif : pipeline GPU arrêté)"
+                tierProbed && tier != dev.endlesssea.player.LiveVideoEffect.Tier.FULL ->
+                    "$activeA4k (inactif : palier shader réduit)"
+                else -> activeA4k
+            }
             listOf(
                 "Moteur / VO" to "${stats.activeEngineLabel} (${stats.voBackend})",
                 "Résolution" to stats.resolution,
                 "Plage / HDR" to stats.dynamicRangeLabel,
                 "FPS / Écran" to stats.fpsLabel,
-                "PlayerFlow" to if (activeFlowFps > 0) "${activeFlowFps} fps cible" else "Off",
-                "Anime4K" to activeA4k,
+                "PlayerFlow" to if (activeFlowFps > 0) "${activeFlowFps} fps cible" else "Arrêté",
+                "Anime4K" to a4kLabel,
+                "Effets GPU" to when {
+                    !stats.gpuEffectsActive -> "inactifs"
+                    !tierProbed -> "demandés, pas encore dessinés"
+                    else -> "actifs (palier ${tier.name.lowercase()}, " +
+                        "${dev.endlesssea.player.LiveVideoEffect.framesDrawn()} images)"
+                },
+                "Shaders" to when {
+                    chain.error != null -> "désactivés : ${chain.error}"
+                    chain.active -> "${chain.activePasses}/${chain.requestedPasses} passes"
+                    chain.requestedPasses > 0 -> "0/${chain.requestedPasses} passes (inactifs)"
+                    else -> "aucun"
+                },
                 "Débit" to stats.bitrateLabel,
                 "Bande passante" to stats.bandwidthEstimateLabel,
                 "Codec" to stats.codec.ifBlank { "—" },
-                "Décodeur" to stats.decoderName.ifBlank { "—" },
+                // Tranche 14-N : étiquette décodeur vivant complète.
+                "Décodeur" to stats.decoderLabel,
+                "Mode décodeur" to stats.decoderMode.label,
+                "Audio" to buildString {
+                    append(stats.audioDecoderLabel)
+                    val codec = dev.endlesssea.player.codecDisplayName(stats.audioCodec)
+                    if (codec != null) append(" · ").append(codec)
+                    dev.endlesssea.player.channelLabel(stats.audioChannels)
+                        ?.let { append(" · ").append(it) }
+                    if (stats.audioSampleRateHz > 0) {
+                        append(" · ").append(stats.audioSampleRateHz / 1000).append(" kHz")
+                    }
+                },
+                "Cadence écran" to stats.displayModeLabel.ifBlank {
+                    if (stats.displayRefreshHz > 0f) {
+                        dev.endlesssea.player.formatHz(stats.displayRefreshHz)
+                    } else {
+                        "—"
+                    }
+                },
+                "Silences" to if (stats.skipSilenceArmed) "raccourcis (armé)" else "normaux",
+                "Vitesse ST" to dev.endlesssea.player.subtitleSpeedLabel(stats.subtitleSpeed),
                 "Thermique" to thermalLabel,
                 "Perdues" to stats.droppedFrames.toString(),
                 "Tampon" to stats.bufferedLabel,
@@ -316,9 +390,13 @@ internal fun PlayerGestureHud(
             } else {
                 it
             }
+        }.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = label
         },
         shape = RoundedCornerShape(20.dp),
-        color = Color(0xDC080C15),
+        color = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
+            ?.glassColor?.copy(alpha = 0.92f) ?: Color(0xDC080C15),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
         shadowElevation = 10.dp,
     ) {
@@ -335,7 +413,7 @@ internal fun PlayerGestureHud(
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = label,
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -348,6 +426,13 @@ internal fun PlayerGestureHud(
                 )
             }
             if (fraction != null) {
+                Text(
+                    text = "${clampedPercent(fraction)} %",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
                 LinearProgressIndicator(
                     progress = { fraction.coerceIn(0f, 1f) },
                     color = MaterialTheme.colorScheme.primary,
@@ -370,8 +455,10 @@ internal fun PlayerSideSwipeHud(
     val isVolume = g.mode == dev.endlesssea.player.PlayerDragMode.VOLUME
     if (!isBrightness && !isVolume) return
 
-    val fraction = (g.progressFraction ?: 0f).coerceIn(0f, 1f)
-    val percent = kotlin.math.round(fraction * 100f).toInt().coerceIn(0, 100)
+    val fraction = (g.progressFraction ?: 0f).let {
+        if (it.isFinite()) it else 0f
+    }.coerceIn(0f, 1f)
+    val percent = clampedPercent(fraction)
     val alignLeft = if (isBrightness) brightnessOnLeft else !brightnessOnLeft
 
     val icon = if (isBrightness) {
@@ -398,9 +485,14 @@ internal fun PlayerSideSwipeHud(
         contentAlignment = if (alignLeft) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Surface(
-            modifier = Modifier.testTag(tag),
+            modifier = Modifier.testTag(tag).semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription =
+                    (if (isBrightness) "Luminosité" else "Volume") + " $percent %"
+            },
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xDC080C15),
+            color = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
+                ?.glassColor?.copy(alpha = 0.92f) ?: Color(0xDC080C15),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
             shadowElevation = 12.dp,
         ) {
@@ -413,7 +505,7 @@ internal fun PlayerSideSwipeHud(
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = g.overlayText ?: "",
+                    contentDescription = null,
                     tint = accent,
                     modifier = Modifier.size(22.dp),
                 )
@@ -448,6 +540,12 @@ internal fun PlayerSideSwipeHud(
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Text(
+                    text = if (isBrightness) "Luminosité" else "Volume",
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                 )
             }

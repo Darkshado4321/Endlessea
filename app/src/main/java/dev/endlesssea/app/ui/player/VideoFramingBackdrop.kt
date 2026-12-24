@@ -23,7 +23,7 @@ import dev.endlesssea.app.ui.local.LocalVideoThumbnail
 
 /**
  * Optional backdrop for the no-crop framing mode. The foreground PlayerView stays FIT,
- * so every source pixel remains visible; this low-resolution still only fills the bars.
+ * so every source pixel remains visible ; this low-resolution still only fills the bars.
  * Blur is skipped on low-RAM and pre-Android-12 devices to keep the mode lightweight.
  */
 @Composable

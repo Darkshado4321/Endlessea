@@ -22,7 +22,7 @@ import androidx.room.RoomDatabase
         SearchHistoryEntity::class,
         ProfileEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 abstract class EsDatabase : RoomDatabase() {

@@ -47,9 +47,9 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 /**
- * Audio Tracks vs Boost & Equalizer Settings Dialog cleanly separated into two Material 3 tabs:
- *  - Tab 0: "Pistes audio" (active selected state chip + checkmark badge per track + quick sync)
- *  - Tab 1: "Boost & Égaliseur" (LoudnessEnhancer + 7-Band EQ + DRC + Spatializer + Pitch correction)
+ * Audio Tracks vs Boost & Equalizer Settings Dialog cleanly separated into two Material 3 tabs :
+ *  - Tab 0 : "Pistes audio" (active selected state chip + checkmark badge per track + quick sync)
+ *  - Tab 1 : "Boost & Égaliseur" (LoudnessEnhancer + 7-Band EQ + DRC + Spatializer + Pitch correction)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,7 +164,7 @@ internal fun PlayerAudioEqualizerDialog(
                     }
                 }
 
-                // Clean two-tab switcher: Pistes audio vs Boost & Égaliseur
+                // Clean two-tab switcher : Pistes audio vs Boost & Égaliseur
                 PrimaryTabRow(selectedTabIndex = selectedTab) {
                     Tab(
                         selected = selectedTab == 0,
@@ -346,7 +346,7 @@ internal fun PlayerAudioEqualizerDialog(
                             }
                         }
                     } else {
-                        // Tab 1: LoudnessEnhancer Boost Card
+                        // Tab 1 : LoudnessEnhancer Boost Card
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,

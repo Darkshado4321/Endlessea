@@ -4,7 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 
-/** Preserve completed bytes; discard only an uncheckpointed tail from an interrupted append. */
+/** Preserve completed bytes ; discard only an uncheckpointed tail from an interrupted append. */
 internal fun prepareHlsResume(part: File, marker: File, fingerprint: String, checkpointEnd: Long?) {
     if (checkpointEnd == null) {
         marker.writeText(fingerprint)

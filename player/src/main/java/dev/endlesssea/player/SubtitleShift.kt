@@ -59,35 +59,92 @@ internal object SubtitleShift {
         }
     }
 
-    /** Lit un fichier local (content:// ou file://) avec détection automatique d'encodage. */
-    fun readText(context: Context, uri: String): String? = runCatching {
+    /** Un fichier de sous-titres légitime ne dépasse pas cette taille. */
+    const val MAX_SUBTITLE_BYTES = 16 * 1024 * 1024
+
+    private fun readBounded(input: java.io.InputStream): ByteArray? {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            if (buffer.size() + read > MAX_SUBTITLE_BYTES) return null
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray()
+    }
+
+    /**
+     * Lit un fichier local (content:// ou file://). Encodage choisi par
+     * l'utilisatrice (tranche 14-N) ou détection automatique.
+     */
+    fun readText(
+        context: Context,
+        uri: String,
+        encoding: SubtitleEncodingChoice = SubtitleEncodingChoice.AUTO,
+    ): String? = runCatching {
         val u = Uri.parse(uri)
+        // Lecture bornée : un fichier choisi par erreur (vidéo, archive)
+        // ne doit pas être chargé entier en mémoire pour un décalage.
         val bytes = when (u.scheme) {
-            "content" -> context.contentResolver.openInputStream(u)?.use { it.readBytes() }
-            "file", null -> File(u.path ?: uri).takeIf { it.isFile }?.readBytes()
+            "content" -> context.contentResolver.openInputStream(u)?.use { readBounded(it) }
+            "file", null -> File(u.path ?: uri)
+                .takeIf { it.isFile && it.length() in 1..MAX_SUBTITLE_BYTES.toLong() }
+                ?.inputStream()?.use { readBounded(it) }
             else -> null
         } ?: return@runCatching null
-        dev.endlesssea.core.subtitle.SubtitleEncodingDetector.decode(bytes).text
+        if (bytes.isEmpty()) return@runCatching null
+        decodeSubtitleBytes(bytes, encoding).text
     }.getOrNull()
 
     /**
      * Écrit une copie décalée de [offsetMs] millisecondes dans le cache et
      * renvoie son URI (`file://…`) ; `null` si le fichier est illisible
      * (URL distante, format inconnu…).
+     *
+     * La clé de cache contient l'empreinte du CONTENU : avant, elle ne
+     * tenait qu'à l'URI (et, pour content://, à rien d'autre), donc un
+     * sidecar remplacé/corrigé à la même adresse resservait l'ancien texte
+     * décalé. L'écriture est atomique (fichier temporaire + renommage) :
+     * une écriture interrompue ne laisse plus un fichier tronqué mais non
+     * vide, réutilisé tel quel à chaque lecture suivante.
      */
-    fun shiftToCache(context: Context, uri: String, offsetMs: Long): String? {
-        val text = readText(context, uri) ?: return null
-        val format = detectFormat(uri, text)
-        val shifted = shift(text, offsetMs, format)
+    fun shiftToCache(
+        context: Context,
+        uri: String,
+        offsetMs: Long,
+        speed: Float = 1f,
+        encoding: SubtitleEncodingChoice = SubtitleEncodingChoice.AUTO,
+    ): String? {
+        val rawText = readText(context, uri, encoding) ?: return null
+        // Tranche 15-D : SBV/SAMI/MicroDVD/MPL2/SubViewer/LRC sont
+        // convertis en SRT (réparé) avant décalage ; avant, un .lrc
+        // repartait tel quel avec un MIME SubRip, donc illisible.
+        val legacy = LegacySubtitleFormats.convert(uri, rawText)
+        val text = legacy?.srt ?: rawText
+        val format = if (legacy != null) SubtitleShiftFormat.SRT else detectFormat(uri, text)
+        val shifted = shift(text, offsetMs, format, speed)
         val dir = File(context.cacheDir, "subs").apply { mkdirs() }
-        val u = Uri.parse(uri)
-        val stamp = if (u.scheme == "file" || u.scheme == null) {
-            File(u.path ?: uri).let { "${it.length()}_${it.lastModified()}" }
-        } else "0"
-        val out = File(dir, "shift_${offsetMs}_${uri.hashCode()}_$stamp.${format.extension}")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((text + "|15d").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(16)
+        val speedTag = (sanitizeSubtitleSpeed(speed) * 1000f).toInt()
+        val out = File(dir, "shift_${offsetMs}_${speedTag}_$digest.${format.extension}")
         return runCatching {
             if (!out.isFile || out.length() == 0L) {
-                out.writeText(shifted)
+                val tmp = File(dir, out.name + ".tmp-" + System.nanoTime())
+                try {
+                    tmp.writeText(shifted)
+                    if (!tmp.renameTo(out)) {
+                        // Renommage refusé (cible créée entre-temps) : la
+                        // copie en place reste préférable à un échec.
+                        if (!out.isFile || out.length() == 0L) out.writeText(shifted)
+                        tmp.delete()
+                    }
+                } catch (t: Throwable) {
+                    tmp.delete()
+                    throw t
+                }
             }
             Uri.fromFile(out).toString()
         }.getOrNull()
@@ -97,21 +154,31 @@ internal object SubtitleShift {
     fun shift(text: String, offsetMs: Long, vtt: Boolean): String =
         shift(text, offsetMs, if (vtt) SubtitleShiftFormat.VTT else SubtitleShiftFormat.SRT)
 
-    /** Décale tous les horodatages d'un fichier SRT, WebVTT, ASS/SSA, LRC ou TTML. */
-    fun shift(text: String, offsetMs: Long, format: SubtitleShiftFormat): String {
-        if (offsetMs == 0L) return text
+    /**
+     * Décale (et, tranche 14-N, met à la vitesse propre) tous les
+     * horodatages d'un fichier SRT, WebVTT, ASS/SSA, LRC ou TTML.
+     */
+    fun shift(
+        text: String,
+        offsetMs: Long,
+        format: SubtitleShiftFormat,
+        speed: Float = 1f,
+    ): String {
+        val safeSpeed = sanitizeSubtitleSpeed(speed)
+        if (offsetMs == 0L && safeSpeed == 1f) return text
+        val map: (Long) -> Long = { transformSubtitleTimeMs(it, offsetMs, safeSpeed) }
         val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n")
         return when (format) {
-            SubtitleShiftFormat.SRT, SubtitleShiftFormat.VTT -> shiftCueText(normalized, offsetMs)
-            SubtitleShiftFormat.ASS, SubtitleShiftFormat.SSA -> shiftAss(normalized, offsetMs)
-            SubtitleShiftFormat.LRC -> shiftLrc(normalized, offsetMs)
-            SubtitleShiftFormat.TTML -> shiftTtml(normalized, offsetMs)
+            SubtitleShiftFormat.SRT, SubtitleShiftFormat.VTT -> shiftCueText(normalized, map)
+            SubtitleShiftFormat.ASS, SubtitleShiftFormat.SSA -> shiftAss(normalized, map)
+            SubtitleShiftFormat.LRC -> shiftLrc(normalized, map)
+            SubtitleShiftFormat.TTML -> shiftTtml(normalized, map)
         }
     }
 
-    private fun shiftCueText(text: String, offsetMs: Long): String =
+    private fun shiftCueText(text: String, map: (Long) -> Long): String =
         text.lineSequence().joinToString("\n") { line ->
-            if (TIME_LINE.containsMatchIn(line)) shiftCueLine(line, offsetMs) else line
+            if (TIME_LINE.containsMatchIn(line)) shiftCueLine(line, map) else line
         }
 
     private val TIME_LINE = Regex(
@@ -119,11 +186,11 @@ internal object SubtitleShift {
     )
     private val STAMP = Regex("""(\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{3}""")
 
-    private fun shiftCueLine(line: String, offsetMs: Long): String =
+    private fun shiftCueLine(line: String, map: (Long) -> Long): String =
         STAMP.replace(line) { match ->
             val raw = match.value
             val ms = parse(raw) ?: return@replace raw
-            format(ms + offsetMs, raw.contains(','), raw.split(":").size >= 3)
+            format(map(ms), raw.contains(','), raw.split(":").size >= 3)
         }
 
     private fun parse(stamp: String): Long? = runCatching {
@@ -156,10 +223,14 @@ internal object SubtitleShift {
 
     private val ASS_STAMP = Regex("""^\s*(\d{1,2}):(\d{2}):(\d{2})[.,](\d{2})\s*$""")
 
-    private fun shiftAss(text: String, offsetMs: Long): String {
+    private fun shiftAss(text: String, map: (Long) -> Long): String {
         var inEvents = false
         var startIdx = 1
         var endIdx = 2
+        // Nombre de colonnes du Format déclaré : le texte (dernière
+        // colonne) peut contenir des virgules, un découpage figé à 10
+        // décalait les champs des formats à plus de 10 colonnes.
+        var fieldCount = 10
         return text.lineSequence().joinToString("\n") { line ->
             val trimmed = line.trimStart()
             when {
@@ -171,6 +242,7 @@ internal object SubtitleShift {
                     val cols = trimmed.substringAfter(':').split(',').map { it.trim().lowercase() }
                     cols.indexOf("start").takeIf { it >= 0 }?.let { startIdx = it }
                     cols.indexOf("end").takeIf { it >= 0 }?.let { endIdx = it }
+                    if (cols.size >= 3) fieldCount = cols.size
                     line
                 }
                 trimmed.startsWith("Dialogue:", ignoreCase = true) ||
@@ -179,11 +251,11 @@ internal object SubtitleShift {
                     val prefix = line.substring(0, colonPos + 1)
                     val afterColon = line.substring(colonPos + 1)
                     val leadingSpace = afterColon.takeWhile { it == ' ' }
-                    val fields = afterColon.trimStart().split(',', limit = 10).toMutableList()
+                    val fields = afterColon.trimStart().split(',', limit = fieldCount).toMutableList()
                     var changed = false
                     for (idx in listOf(startIdx, endIdx)) {
                         if (idx in fields.indices) {
-                            val shifted = shiftAssStamp(fields[idx], offsetMs)
+                            val shifted = shiftAssStamp(fields[idx], map)
                             if (shifted != null) {
                                 fields[idx] = shifted
                                 changed = true
@@ -197,14 +269,14 @@ internal object SubtitleShift {
         }
     }
 
-    private fun shiftAssStamp(raw: String, offsetMs: Long): String? {
+    private fun shiftAssStamp(raw: String, map: (Long) -> Long): String? {
         val m = ASS_STAMP.matchEntire(raw) ?: return null
         val h = m.groupValues[1].toLongOrNull() ?: return null
         val min = m.groupValues[2].toLongOrNull() ?: return null
         val s = m.groupValues[3].toLongOrNull() ?: return null
         val cs = m.groupValues[4].toLongOrNull() ?: return null
         val totalMs = ((h * 3600L + min * 60L + s) * 1000L) + cs * 10L
-        val clamped = (totalMs + offsetMs).coerceAtLeast(0L)
+        val clamped = map(totalMs)
         val outH = clamped / 3_600_000L
         val outM = (clamped % 3_600_000L) / 60_000L
         val outS = (clamped % 60_000L) / 1000L
@@ -217,7 +289,7 @@ internal object SubtitleShift {
     private val LRC_LINE_PROBE = Regex("""(?m)^\s*\[\d{1,3}:\d{2}(?:[.,:]\d{1,3})?]""")
     private val LRC_TAG = Regex("""\[(\d{1,3}):(\d{2})(?:([.,:])(\d{1,3}))?]""")
 
-    private fun shiftLrc(text: String, offsetMs: Long): String =
+    private fun shiftLrc(text: String, map: (Long) -> Long): String =
         LRC_TAG.replace(text) { m ->
             val min = m.groupValues[1].toLongOrNull() ?: return@replace m.value
             val sec = m.groupValues[2].toLongOrNull() ?: return@replace m.value
@@ -230,7 +302,7 @@ internal object SubtitleShift {
                 else -> fracRaw.take(3).toLong()
             }
             val totalMs = (min * 60L + sec) * 1000L + fracMs
-            val clamped = (totalMs + offsetMs).coerceAtLeast(0L)
+            val clamped = map(totalMs)
             val outMin = clamped / 60_000L
             val outSec = (clamped % 60_000L) / 1000L
             val outMilli = clamped % 1000L
@@ -247,16 +319,16 @@ internal object SubtitleShift {
     private val TTML_CLOCK = Regex("""^(\d{1,3}):(\d{2}):(\d{2})(?:[.,:](\d{1,3}))?$""")
     private val TTML_OFFSET = Regex("""^(\d+(?:\.\d+)?)\s*(ms|s|m|h)$""")
 
-    private fun shiftTtml(text: String, offsetMs: Long): String =
+    private fun shiftTtml(text: String, map: (Long) -> Long): String =
         TTML_ATTR.replace(text) { m ->
             val attr = m.groupValues[1]
             val quote = m.groupValues[2]
             val rawVal = m.groupValues[3].trim()
-            val shiftedVal = shiftTtmlTime(rawVal, offsetMs) ?: rawVal
+            val shiftedVal = shiftTtmlTime(rawVal, map) ?: rawVal
             "$attr=$quote$shiftedVal$quote"
         }
 
-    private fun shiftTtmlTime(raw: String, offsetMs: Long): String? {
+    private fun shiftTtmlTime(raw: String, map: (Long) -> Long): String? {
         TTML_CLOCK.matchEntire(raw)?.let { m ->
             val h = m.groupValues[1].toLongOrNull() ?: return null
             val min = m.groupValues[2].toLongOrNull() ?: return null
@@ -264,7 +336,7 @@ internal object SubtitleShift {
             val fracStr = m.groupValues[4]
             val fracMs = if (fracStr.isEmpty()) 0L else fracStr.padEnd(3, '0').take(3).toLong()
             val totalMs = ((h * 3600L + min * 60L + sec) * 1000L) + fracMs
-            val clamped = (totalMs + offsetMs).coerceAtLeast(0L)
+            val clamped = map(totalMs)
             val outH = clamped / 3_600_000L
             val outM = (clamped % 3_600_000L) / 60_000L
             val outS = (clamped % 60_000L) / 1000L
@@ -282,7 +354,7 @@ internal object SubtitleShift {
                 else -> return null
             }
             val totalMs = kotlin.math.round(value * multiplier).toLong()
-            val clamped = (totalMs + offsetMs).coerceAtLeast(0L)
+            val clamped = map(totalMs)
             return when (unit) {
                 "ms" -> "${clamped}ms"
                 "s" -> formatTtmlSeconds(clamped)

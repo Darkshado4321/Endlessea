@@ -12,9 +12,9 @@ class PlayerPictureInPictureTest {
     fun `aspect ratio falls back to 16 by 9 for invalid dims and clamps extreme ratios`() {
         assertEquals(16 to 9, computePipAspectRatio(0, 0))
         assertEquals(16 to 9, computePipAspectRatio(1920, -1))
-        assertEquals(1920 to 1080, computePipAspectRatio(1920, 1080))
+        assertEquals(16 to 9, computePipAspectRatio(1920, 1080))
         assertEquals(239 to 100, computePipAspectRatio(3840, 1080))
-        assertEquals(100 to 238, computePipAspectRatio(400, 1600))
+        assertEquals(100 to 239, computePipAspectRatio(400, 1600))
     }
 
     @Test
@@ -38,5 +38,34 @@ class PlayerPictureInPictureTest {
             assertEquals(action, PipRemoteActionType.fromWire(action.wireValue))
         }
         assertNull(PipRemoteActionType.fromWire("unknown"))
+    }
+
+    @Test
+    fun `mini player navigation enters pip instead of closing`() {
+        assertTrue(
+            shouldEnterPipForNavigation(
+                miniMode = true, isInPipMode = false, sdkInt = 34, hasError = false,
+            ),
+        )
+        assertFalse(
+            shouldEnterPipForNavigation(
+                miniMode = false, isInPipMode = false, sdkInt = 34, hasError = false,
+            ),
+        )
+        assertFalse(
+            shouldEnterPipForNavigation(
+                miniMode = true, isInPipMode = true, sdkInt = 34, hasError = false,
+            ),
+        )
+        assertFalse(
+            shouldEnterPipForNavigation(
+                miniMode = true, isInPipMode = false, sdkInt = 25, hasError = false,
+            ),
+        )
+        assertFalse(
+            shouldEnterPipForNavigation(
+                miniMode = true, isInPipMode = false, sdkInt = 34, hasError = true,
+            ),
+        )
     }
 }

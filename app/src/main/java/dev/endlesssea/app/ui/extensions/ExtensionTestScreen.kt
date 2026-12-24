@@ -32,7 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsScreenHeader
+import dev.endlesssea.app.ui.components.EsTonalCard
 
 @Composable
 fun ExtensionTestScreen(
@@ -54,56 +55,22 @@ fun ExtensionTestScreen(
     onOpen: (String) -> Unit,
     viewModel: ExtensionTestViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.ui.collectAsState()
+    val state by viewModel.ui.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        GlassCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            cornerRadius = 22.dp,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp).testTag("ext_test_back_button"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Fermer"))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.name.ifBlank { t("Tester") },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        t("Bac à sable d'extension"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.results.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        Text(
-                            "${state.results.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-        }
+        EsScreenHeader(
+            title = state.name.ifBlank { "Tester" },
+            subtitle = if (state.results.isNotEmpty()) {
+                t("Bac à sable d'extension") + " · ${state.results.size} " + t("résultat(s)")
+            } else {
+                "Bac à sable d'extension"
+            },
+            onBack = onBack,
+        )
 
         if (state.busy) {
             LinearProgressIndicator(
@@ -114,7 +81,7 @@ fun ExtensionTestScreen(
             )
         }
 
-        GlassCard(
+        EsTonalCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             cornerRadius = 22.dp,
             contentPadding = PaddingValues(14.dp),
@@ -168,11 +135,11 @@ fun ExtensionTestScreen(
 
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(state.results, key = { "${it.url}|${it.title}" }) { hit ->
-                GlassCard(
+                EsTonalCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 18.dp,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),

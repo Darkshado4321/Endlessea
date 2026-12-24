@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -54,8 +55,7 @@ class ThemeDataStore internal constructor(
     val customThemesJson: StateFlow<String> = _customThemesJson
 
     private val _preferredDarkMode = MutableStateFlow(
-        _themeConfig.value.themeMode.takeIf { it == AppPrefs.THEME_DARK || it == AppPrefs.THEME_AMOLED }
-            ?: AppPrefs.THEME_DARK,
+        normalizePreferredDarkMode(_themeConfig.value.themeMode),
     )
     val preferredDarkMode: StateFlow<Int> = _preferredDarkMode
 
@@ -69,10 +69,12 @@ class ThemeDataStore internal constructor(
                 .collect { prefs ->
                     _themeConfig.value = prefs.toThemeConfig()
                     _customThemesJson.value = prefs[KEY_CUSTOM_THEMES_JSON] ?: "[]"
-                    val prefDark = prefs[KEY_PREFERRED_DARK_MODE]
-                    if (prefDark == AppPrefs.THEME_DARK || prefDark == AppPrefs.THEME_AMOLED) {
-                        _preferredDarkMode.value = prefDark
-                    }
+                    // Valeur absente ou hors domaine : on garde la
+                    // préférence courante (repli sûr, jamais clair/système).
+                    _preferredDarkMode.value = normalizePreferredDarkMode(
+                        prefs[KEY_PREFERRED_DARK_MODE],
+                        fallback = _preferredDarkMode.value,
+                    )
                 }
         }
     }
@@ -114,6 +116,28 @@ class ThemeDataStore internal constructor(
         }
     }
 
+    /**
+     * §backup-restauration (ES-010, reste tranche 1) : setter dédié de la
+     * variante sombre préférée (`preferred_dark_mode`), sans toucher au
+     * mode courant. Avant, seul [setThemeMode]/[applyFullConfig] avec un
+     * mode sombre/AMOLED la mettaient à jour : restaurer un backup dont
+     * le mode est clair/système laissait l'ancienne préférence sombre en
+     * place, et le basculeur clair/sombre repartait sur la mauvaise
+     * variante.
+     *
+     * Validation bornée : seules [AppPrefs.THEME_DARK] et
+     * [AppPrefs.THEME_AMOLED] sont acceptées ; toute autre valeur
+     * (clair, système, hors domaine, backup d'une version future)
+     * retombe sur [AppPrefs.THEME_DARK]. Retourne la valeur appliquée,
+     * pour que l'appelant (restauration) puisse la journaliser.
+     */
+    fun setPreferredDarkMode(mode: Int): Int {
+        val safe = normalizePreferredDarkMode(mode)
+        _preferredDarkMode.value = safe
+        persist { it[KEY_PREFERRED_DARK_MODE] = safe }
+        return safe
+    }
+
     fun setDynamicColor(enabled: Boolean) {
         updateState { copy(dynamicColor = enabled) }
         persist { it[KEY_DYNAMIC_COLOR] = enabled }
@@ -127,11 +151,7 @@ class ThemeDataStore internal constructor(
      * retablit cet accord.
      */
     fun setAccentPreset(accentKey: String) {
-        val safeKey = when {
-            accentKey == ThemeConfig.ACCENT_FOLLOW_PALETTE -> ThemeConfig.ACCENT_FOLLOW_PALETTE
-            AppPrefs.ACCENTS.containsKey(accentKey) -> accentKey
-            else -> AppPrefs.DEFAULT_ACCENT
-        }
+        val safeKey = normalizeAccentKey(accentKey, customAccentArgb = null)
         updateState { copy(accentKey = safeKey) }
         persist { it[KEY_ACCENT_KEY] = safeKey }
     }
@@ -185,6 +205,17 @@ class ThemeDataStore internal constructor(
         persist { it[KEY_TEXT_OUTLINE] = enabled }
     }
 
+    /**
+     * Tranche 14-M : intensité de la couleur d'affiche (0..1, 0 = aucune
+     * teinte). Persistée dans le DataStore thème ; le lecteur garde sa
+     * surcharge dédiée pendant la lecture.
+     */
+    fun setPosterColorIntensity(intensity: Float) {
+        val safe = PosterPalette.sanitizeIntensity(intensity)
+        updateState { copy(posterColorIntensity = safe) }
+        persist { it[KEY_POSTER_COLOR_INTENSITY] = safe }
+    }
+
     fun setFontId(fontId: String) {
         val safe = fontId.takeIf { it in SUPPORTED_FONTS } ?: "system"
         updateState { copy(fontId = safe) }
@@ -194,7 +225,7 @@ class ThemeDataStore internal constructor(
     /**
      * §personnalisation : applique un thème JSON importé.
      *
-     * Le texte est **validé avant d'être enregistré** : un fichier refusé
+     * Le texte est **validé avant d'être enregistré**: un fichier refusé
      * remonte une [ThemeImportException] à l'appelant, qui peut l'afficher,
      * plutôt que d'être persisté puis ignoré en silence à chaque démarrage.
      * Une chaîne vide retire le thème importé.
@@ -227,13 +258,15 @@ class ThemeDataStore internal constructor(
     fun applyFullConfig(config: ThemeConfig) {
         val safeMode = config.themeMode.coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED)
         val safePalette = AppPalettes.byId(config.paletteId)
-        val safeAccent = when {
-            config.accentKey == ThemeConfig.CUSTOM_ACCENT_KEY && config.customAccentArgb != null ->
-                ThemeConfig.CUSTOM_ACCENT_KEY
-            AppPrefs.ACCENTS.containsKey(config.accentKey) -> config.accentKey
-            else -> safePalette.accent
-        }
+        val safeAccent = normalizeAccentKey(
+            config.accentKey,
+            customAccentArgb = config.customAccentArgb,
+            fallback = safePalette.accent,
+        )
         val normalized = config.copy(
+            posterColorIntensity = PosterPalette.sanitizeIntensity(
+                config.posterColorIntensity,
+            ),
             themeMode = safeMode,
             accentKey = safeAccent,
             paletteId = safePalette.id,
@@ -263,6 +296,7 @@ class ThemeDataStore internal constructor(
             prefs[KEY_TEXT_OUTLINE] = normalized.textOutline
             prefs[KEY_FONT_ID] = normalized.fontId
             prefs[KEY_IMPORTED_THEME_JSON] = normalized.customThemeJson
+            prefs[KEY_POSTER_COLOR_INTENSITY] = normalized.posterColorIntensity
         }
     }
 
@@ -284,6 +318,7 @@ class ThemeDataStore internal constructor(
             prefs[KEY_UI_BRIGHTNESS] = defaults.uiBrightness
             prefs[KEY_TEXT_OUTLINE] = defaults.textOutline
             prefs[KEY_FONT_ID] = defaults.fontId
+            prefs[KEY_POSTER_COLOR_INTENSITY] = defaults.posterColorIntensity
             prefs[KEY_CUSTOM_THEMES_JSON] = existingThemes
         }
     }
@@ -304,11 +339,7 @@ class ThemeDataStore internal constructor(
     private fun Preferences.toThemeConfig(): ThemeConfig {
         val accentRaw = this[KEY_ACCENT_KEY]
         val customArgb = this[KEY_CUSTOM_ACCENT_ARGB]
-        val safeAccent = when {
-            accentRaw == ThemeConfig.CUSTOM_ACCENT_KEY && customArgb != null -> ThemeConfig.CUSTOM_ACCENT_KEY
-            accentRaw != null && AppPrefs.ACCENTS.containsKey(accentRaw) -> accentRaw
-            else -> AppPrefs.DEFAULT_ACCENT
-        }
+        val safeAccent = normalizeAccentKey(accentRaw, customAccentArgb = customArgb)
         return ThemeConfig(
             themeMode = (this[KEY_THEME_MODE] ?: AppPrefs.THEME_SYSTEM)
                 .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),
@@ -322,6 +353,9 @@ class ThemeDataStore internal constructor(
             textOutline = this[KEY_TEXT_OUTLINE] ?: true,
             fontId = (this[KEY_FONT_ID] ?: "system").takeIf { it in SUPPORTED_FONTS } ?: "system",
             customThemeJson = this[KEY_IMPORTED_THEME_JSON].orEmpty(),
+            posterColorIntensity = PosterPalette.sanitizeIntensity(
+                this[KEY_POSTER_COLOR_INTENSITY] ?: PosterPalette.DEFAULT_INTENSITY,
+            ),
         )
     }
 
@@ -343,14 +377,63 @@ class ThemeDataStore internal constructor(
         private val KEY_CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
         // §personnalisation : thème importé par l'utilisateur (CustomJsonTheme).
         private val KEY_IMPORTED_THEME_JSON = stringPreferencesKey("imported_theme_json")
+        private val KEY_POSTER_COLOR_INTENSITY =
+            floatPreferencesKey("poster_color_intensity")
+
+        /**
+         * §accent-palette (ES-013) : validation unique d'une cle d'accent,
+         * utilisee a l'ecriture comme a **toutes** les relectures
+         * (DataStore, config complete, amorce legacy).
+         *
+         * Le bug corrige : « suivre la palette »
+         * ([ThemeConfig.ACCENT_FOLLOW_PALETTE], valeur "palette") etait
+         * bien ecrite par setAccentPreset/setPaletteId, mais la relecture
+         * DataStore ne reconnaissait que "custom" et les accents nommes :
+         * "palette" retombait sur le bleu par defaut des le redemarrage
+         * (ou des la premiere emission du flux), et l'accord
+         * ambiance/accent etait perdu. Meme oubli dans applyFullConfig,
+         * qui figeait l'accent de la palette du moment.
+         *
+         * Regles : suivre-la-palette est toujours valide ; "custom"
+         * n'est valide qu'avec une couleur associee ; un accent nomme
+         * connu est conserve ; tout le reste (null, inconnu, "custom"
+         * orphelin) retombe sur [fallback].
+         */
+        /**
+         * §backup-restauration : validation unique de
+         * `preferred_dark_mode`, utilisée à l'écriture
+         * ([setPreferredDarkMode]), à l'amorce et à la relecture
+         * DataStore. Domaine fermé : sombre ou AMOLED ; tout le reste
+         * (null, clair, système, valeur inconnue) retombe sur
+         * [fallback], lui-même ramené dans le domaine.
+         */
+        internal fun normalizePreferredDarkMode(
+            raw: Int?,
+            fallback: Int = AppPrefs.THEME_DARK,
+        ): Int = when (raw) {
+            AppPrefs.THEME_DARK, AppPrefs.THEME_AMOLED -> raw
+            else -> if (fallback == AppPrefs.THEME_AMOLED) {
+                AppPrefs.THEME_AMOLED
+            } else {
+                AppPrefs.THEME_DARK
+            }
+        }
+
+        internal fun normalizeAccentKey(
+            raw: String?,
+            customAccentArgb: Long?,
+            fallback: String = AppPrefs.DEFAULT_ACCENT,
+        ): String = when {
+            raw == ThemeConfig.ACCENT_FOLLOW_PALETTE -> ThemeConfig.ACCENT_FOLLOW_PALETTE
+            raw == ThemeConfig.CUSTOM_ACCENT_KEY && customAccentArgb != null ->
+                ThemeConfig.CUSTOM_ACCENT_KEY
+            raw != null && AppPrefs.ACCENTS.containsKey(raw) -> raw
+            else -> fallback
+        }
 
         internal fun readLegacySeed(legacy: SharedPreferences): ThemeConfig {
             val rawAccent = legacy.getString("accent", AppPrefs.DEFAULT_ACCENT)
-            val safeAccent = if (rawAccent != null && AppPrefs.ACCENTS.containsKey(rawAccent)) {
-                rawAccent
-            } else {
-                AppPrefs.DEFAULT_ACCENT
-            }
+            val safeAccent = normalizeAccentKey(rawAccent, customAccentArgb = null)
             return ThemeConfig(
                 themeMode = legacy.getInt("theme_mode", AppPrefs.THEME_SYSTEM)
                     .coerceIn(AppPrefs.THEME_SYSTEM, AppPrefs.THEME_AMOLED),

@@ -18,19 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.local.LocalMediaType
+import dev.endlesssea.app.ui.components.EsButton
+import dev.endlesssea.app.ui.components.EsButtonRole
+import dev.endlesssea.app.ui.components.EsChipAction
+import dev.endlesssea.app.ui.components.EsConfirmDialog
+import dev.endlesssea.app.ui.components.EsFeedbackHost
+import dev.endlesssea.app.ui.components.EsFeedbackKind
+import dev.endlesssea.app.ui.components.EsIconButton
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.rememberEsFeedbackController
 import dev.endlesssea.app.ui.library.DownloadedEpisodeUi
 import dev.endlesssea.app.ui.library.LibrarySource
 import dev.endlesssea.app.ui.library.LibraryViewModel
@@ -66,22 +70,31 @@ fun DownloadedFolderScreen(
     viewModel: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val group = state.downloadedGroups.firstOrNull { it.key == folderKey }
     val episodes = remember(state.downloadedEpisodes, folderKey) {
         viewModel.downloadedEpisodesOf(folderKey)
     }
     /** §gestion : épisode en attente de confirmation de suppression. */
+    val feedback = rememberEsFeedbackController()
     var confirmAllWatched by remember(folderKey) { mutableStateOf(false) }
     if (confirmAllWatched) {
-        androidx.compose.material3.AlertDialog(onDismissRequest = { confirmAllWatched = false },
-            title = { Text(t("Tout marquer vu ?")) },
-            text = { Text("Les ${episodes.size} épisodes téléchargés seront marqués vus dans l'historique local, sans modifier le tracker.") },
-            confirmButton = { TextButton(onClick = { viewModel.markDownloadedWatched(episodes); confirmAllWatched = false }) { Text(t("Confirmer")) } },
-            dismissButton = { TextButton(onClick = { confirmAllWatched = false }) { Text(t("Annuler")) } })
+        EsConfirmDialog(
+            title = t("Tout marquer vu ?"),
+            message = "Les ${episodes.size} épisodes téléchargés seront marqués vus " +
+                "dans l'historique local, sans modifier le suivi connecté.",
+            confirmLabel = t("Tout marquer vu"),
+            onConfirm = {
+                viewModel.markDownloadedWatched(episodes)
+                confirmAllWatched = false
+                feedback.success(t("Épisodes marqués vus"))
+            },
+            onDismiss = { confirmAllWatched = false },
+        )
     }
     var deleteCandidate by remember { mutableStateOf<DownloadedEpisodeUi?>(null) }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 110.dp),
@@ -97,9 +110,12 @@ fun DownloadedFolderScreen(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("downloaded_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
-                    }
+                    EsIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = t("Retour"),
+                        onClick = onBack,
+                        modifier = Modifier.testTag("downloaded_back_button"),
+                    )
                     Text(
                         group?.title ?: t("Téléchargements"),
                         style = MaterialTheme.typography.titleLarge,
@@ -118,7 +134,7 @@ fun DownloadedFolderScreen(
                 contentPadding = PaddingValues(14.dp),
             ) {
                 Row(Modifier.fillMaxWidth()) {
-                    val localShape by dev.endlesssea.app.ui.components.UiTuning.localPosterShape.collectAsState()
+                    val localShape by dev.endlesssea.app.ui.components.UiTuning.localPosterShape.collectAsStateWithLifecycle()
                     val posterShape = dev.endlesssea.app.ui.details.posterShapeOf(localShape)
                     Box(
                         Modifier
@@ -158,10 +174,10 @@ fun DownloadedFolderScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 LocalMediaType.options.forEach { option ->
-                                    FilterChip(
+                                    EsChipAction(
+                                        label = option.second,
                                         selected = group.mediaType == option.first,
                                         onClick = { viewModel.saveDownloadedMediaType(folderKey, group.mediaId, option.first) },
-                                        label = { Text(option.second) },
                                     )
                                 }
                             }
@@ -172,14 +188,13 @@ fun DownloadedFolderScreen(
                         Spacer(Modifier.height(8.dp))
                         if (episodes.isNotEmpty()) {
                             val next = viewModel.nextDownloaded(episodes) ?: episodes.first()
-                            androidx.compose.material3.Button(
+                            EsButton(
+                                label = t("Lire"),
+                                icon = Icons.Filled.PlayArrow,
                                 onClick = { playDownloaded(context, episodes, next, group?.title) },
+                                role = EsButtonRole.Primary,
                                 modifier = Modifier.testTag("downloaded_play_button"),
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(t("Lire"), maxLines = 1, softWrap = false)
-                            }
+                            )
                         }
                     }
                 }
@@ -196,11 +211,18 @@ fun DownloadedFolderScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                TextButton(
+                EsButton(
+                    label = t("Tout marquer vu"),
                     onClick = { confirmAllWatched = true },
                     enabled = episodes.isNotEmpty(),
+                    disabledReason = if (episodes.isEmpty()) {
+                        t("Aucun épisode téléchargé")
+                    } else {
+                        null
+                    },
+                    role = EsButtonRole.Ghost,
                     modifier = Modifier.testTag("downloaded_mark_watched_button"),
-                ) { Text(t("Tout marquer vu")) }
+                )
             }
         }
         if (episodes.isEmpty()) {
@@ -218,7 +240,7 @@ fun DownloadedFolderScreen(
                 }
             }
         }
-        items(episodes, key = { it.uri }) { episode ->
+        items(episodes, key = { it.taskId.ifBlank { it.uri } + "|" + it.uri }) { episode ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 cornerRadius = 14.dp,
@@ -243,6 +265,7 @@ fun DownloadedFolderScreen(
                         )
                         Text(
                             listOf(
+                                t("Prêt hors ligne"),
                                 episode.humanSize,
                                 episode.quality.takeIf { it != "UNKNOWN" },
                                 LibrarySource.label(episode.storageKind),
@@ -251,38 +274,68 @@ fun DownloadedFolderScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = { playDownloaded(context, episodes, episode, group?.title) }) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Lire")
-                    }
+                    EsIconButton(
+                        icon = Icons.Filled.PlayArrow,
+                        contentDescription = t("Lire"),
+                        onClick = { playDownloaded(context, episodes, episode, group?.title) },
+                    )
+                    EsIconButton(
+                        icon = Icons.Filled.Share,
+                        contentDescription = t("Partager le fichier"),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "video/*"
+                                            putExtra(
+                                                Intent.EXTRA_STREAM,
+                                                android.net.Uri.parse(episode.uri),
+                                            )
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                        t("Partager le fichier"),
+                                    ),
+                                )
+                            }.onFailure {
+                                feedback.show(
+                                    t("Aucune application ne peut recevoir ce fichier."),
+                                    EsFeedbackKind.Error,
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag(
+                            "downloaded_share_${episode.taskId.ifBlank { episode.uri }}",
+                        ),
+                    )
                     // §gestion (conversation 7) : libérer l'espace d'un épisode
-                    IconButton(onClick = { deleteCandidate = episode }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Supprimer le téléchargement")
-                    }
+                    EsIconButton(
+                        icon = Icons.Filled.Delete,
+                        contentDescription = t("Supprimer le téléchargement"),
+                        onClick = { deleteCandidate = episode },
+                    )
                 }
             }
         }
     }
 
+    EsFeedbackHost(controller = feedback)
+    }
+
     // Confirmation : la suppression efface vraiment le fichier de l'appareil.
     deleteCandidate?.let { episode ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteDownloadedEpisode(episode.taskId, episode.uri)
-                    deleteCandidate = null
-                }) { Text(dev.endlesssea.app.i18n.t("Supprimer")) }
+        EsConfirmDialog(
+            title = t("Supprimer ce téléchargement ?"),
+            message = "${episode.displayName} — ${episode.humanSize} libérés. " +
+                "Le fichier est effacé de l'appareil ; tu pourras le retélécharger plus tard.",
+            confirmLabel = t("Supprimer le téléchargement"),
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteDownloadedEpisode(episode.taskId, episode.uri)
+                deleteCandidate = null
+                feedback.success(t("Téléchargement supprimé"))
             },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text(dev.endlesssea.app.i18n.t("Annuler")) }
-            },
-            title = { Text(dev.endlesssea.app.i18n.t("Supprimer ce téléchargement ?")) },
-            text = {
-                Text(
-                    "${episode.displayName} — ${episode.humanSize} libérés. " +
-                        "Le fichier est effacé de l'appareil ; tu pourras le retélécharger plus tard.",
-                )
-            },
+            onDismiss = { deleteCandidate = null },
         )
     }
 }
@@ -294,7 +347,7 @@ fun DownloadedFolderScreen(
  */
 @Composable
 private fun AutoCleanControls(viewModel: LibraryViewModel) {
-    val days by viewModel.autoCleanDays.collectAsState()
+    val days by viewModel.autoCleanDays.collectAsStateWithLifecycle()
     var freeText by remember { mutableStateOf("") }
     Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,21 +357,18 @@ private fun AutoCleanControls(viewModel: LibraryViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             listOf(0 to "jamais", 3 to "3 j", 7 to "7 j", 30 to "30 j").forEach { (value, label) ->
-                Text(
-                    dev.endlesssea.app.i18n.t(label),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (days == value) FontWeight.Bold else FontWeight.Normal,
-                    color = if (days == value) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .clickable { viewModel.setAutoCleanDays(value) },
+                EsChipAction(
+                    label = t(label),
+                    selected = days == value,
+                    onClick = { viewModel.setAutoCleanDays(value) },
                 )
             }
         }
-        TextButton(onClick = { viewModel.cleanNow { freeText = it } }) {
-            Text(dev.endlesssea.app.i18n.t("Vérifier maintenant — ") + freeText.ifBlank { "calculer l'espace" })
-        }
+        EsButton(
+            label = t("Vérifier maintenant — ") + freeText.ifBlank { "calculer l'espace" },
+            onClick = { viewModel.cleanNow { freeText = it } },
+            role = EsButtonRole.Ghost,
+        )
     }
 }
 
@@ -353,29 +403,65 @@ internal fun playDownloaded(
     current: DownloadedEpisodeUi,
     seriesTitle: String? = null,
 ) {
+    // Fichier supprimé, déplacé, tronqué ou encore en cours (.part)
+    // depuis l'affichage de la liste : le dire ici plutôt que d'ouvrir le
+    // lecteur sur une erreur générique sans position ni reprise.
+    if (!dev.endlesssea.app.local.DownloadLocator.isPlayable(context, current.uri)) {
+        android.widget.Toast.makeText(
+            context,
+            dev.endlesssea.app.i18n.t(
+                "Fichier introuvable ou incomplet sur l'appareil : " +
+                    "il a peut-être été déplacé ou supprimé.",
+            ),
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        return
+    }
     fun labelOf(ep: DownloadedEpisodeUi): String {
-        val number = ep.exactEpisodeNumber?.toInt()?.takeIf { it > 0 } ?: ep.episodeNumber?.takeIf { it > 0 }
+        // Numéro fractionnaire (12.5, spécial) conservé tel quel.
+        val exact = ep.exactEpisodeNumber?.takeIf { it > 0f }
+        val numberLabel = when {
+            exact != null && exact % 1f != 0f -> exact.toString().trimEnd('0').trimEnd('.')
+            exact != null -> exact.toInt().toString()
+            ep.episodeNumber != null && ep.episodeNumber > 0 -> ep.episodeNumber.toString()
+            else -> null
+        }
         val season = ep.season?.takeIf { it > 0 } ?: 1
         val series = seriesTitle?.takeIf { it.isNotBlank() }
         return when {
-            series != null && number != null -> "$series S${season}E$number"
+            series != null && numberLabel != null -> "$series S${season}E$numberLabel"
             series != null -> series
             else -> ep.displayName
         }
     }
+    fun qualityOf(ep: DownloadedEpisodeUi) =
+        runCatching {
+            dev.endlesssea.extensions.api.model.Quality.valueOf(ep.quality.trim().uppercase())
+        }.getOrDefault(dev.endlesssea.extensions.api.model.Quality.UNKNOWN)
     val links: (DownloadedEpisodeUi) -> List<dev.endlesssea.extensions.api.model.VideoLink> = { ep ->
         listOf(
             dev.endlesssea.extensions.api.model.VideoLink(
                 url = ep.uri,
                 streamType = dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE,
-                quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
+                // Qualité connue du téléchargement, pas « ? » : le dialogue
+                // qualité/serveur doit distinguer deux copies du même épisode.
+                quality = qualityOf(ep),
                 server = "Téléchargement",
             ),
         )
     }
+    // File triée et sans doublon d'URI : l'enchaînement automatique suit
+    // l'ordre des épisodes, pas l'ordre d'arrivée des tâches.
+    val queueEpisodes = (all + current)
+        .distinctBy { it.uri }
+        .sortedWith(
+            compareBy<DownloadedEpisodeUi> { it.season ?: 0 }
+                .thenBy { it.exactEpisodeNumber ?: it.episodeNumber?.toFloat() ?: Float.MAX_VALUE }
+                .thenBy { it.displayName.lowercase() },
+        )
     PlayerLaunchStore.resolver = null
     PlayerLaunchStore.setQueue(
-        all.map {
+        queueEpisodes.map {
             PlayerLaunchStore.QueueItem(
                 title = labelOf(it),
                 // clé d'historique stable : l'id d'épisode de la fiche quand il existe
@@ -385,7 +471,7 @@ internal fun playDownloaded(
                 episodeNumber = it.exactEpisodeNumber, season = it.season, durationMs = it.durationMs,
             )
         },
-        all.indexOfFirst { it.uri == current.uri }.coerceAtLeast(0),
+        queueEpisodes.indexOfFirst { it.uri == current.uri }.coerceAtLeast(0),
     )
     PlayerLaunchStore.set(
         title = labelOf(current),

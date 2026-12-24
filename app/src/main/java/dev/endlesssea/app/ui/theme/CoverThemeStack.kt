@@ -3,15 +3,15 @@ package dev.endlesssea.app.ui.theme
 /**
  * §3 — le thème suit les couleurs de l'affiche consultée.
  *
- * Reprise du `FollowCoverTheme` de Dartotsu, dont deux détails de conception
- * font toute la différence et qu'une implémentation naïve manque :
+ * Deux détails de conception font toute la différence et qu'une
+ * implémentation naïve manque :
  *
  * 1. **Une pile de propriétaires, pas une variable globale.** Chaque écran
  *    déclare la couverture qu'il affiche ; seul le **sommet** décide. Avec une
  *    simple variable, quitter une fiche laisserait le thème bloqué sur la
  *    dernière affiche vue, y compris sur l'écran d'accueil. La pile fait
  *    revenir le thème de l'écran précédent toute seule.
- * 2. **Un amortissement avant d'appliquer** (450 ms chez Dartotsu). Sans lui,
+ * 2. **Un amortissement avant d'appliquer** (450 ms). Sans lui,
  *    parcourir une liste de fiches ferait clignoter l'interface entière à
  *    chaque affiche survolée. Le dépilement, lui, s'applique immédiatement :
  *    revenir en arrière doit être franc.
@@ -28,14 +28,22 @@ class CoverThemeStack(
     val settleMillis: Long = DEFAULT_SETTLE_MILLIS,
 ) {
 
-    /** Un écran et la couleur qu'il revendique. */
-    private data class Owner(val id: String, val argb: Int?)
+    /** Un écran, la couleur qu'il revendique et ses échantillons d'affiche. */
+    private data class Owner(
+        val id: String,
+        val argb: Int?,
+        val swatches: List<CoverColorChoice.Swatch> = emptyList(),
+    )
 
     private val owners = ArrayList<Owner>()
 
     /** Couleur qui doit régner : celle du sommet de la pile. */
     val currentArgb: Int?
         get() = owners.lastOrNull()?.argb
+
+    /** Échantillons d'affiche du sommet (palette complète, tranche 14-J). */
+    val currentSwatches: List<CoverColorChoice.Swatch>
+        get() = owners.lastOrNull()?.swatches ?: emptyList()
 
     /** Identifiant du propriétaire au sommet, utile aux tests et aux traces. */
     val currentOwner: String?
@@ -54,13 +62,17 @@ class CoverThemeStack(
      *
      * @return vrai si la couleur régnante a changé.
      */
-    fun push(ownerId: String, argb: Int?): Boolean {
+    fun push(
+        ownerId: String,
+        argb: Int?,
+        swatches: List<CoverColorChoice.Swatch> = emptyList(),
+    ): Boolean {
         val before = currentArgb
         val existing = owners.indexOfFirst { it.id == ownerId }
         if (existing >= 0) {
-            owners[existing] = Owner(ownerId, argb)
+            owners[existing] = Owner(ownerId, argb, swatches)
         } else {
-            owners += Owner(ownerId, argb)
+            owners += Owner(ownerId, argb, swatches)
         }
         return currentArgb != before
     }
@@ -98,7 +110,7 @@ class CoverThemeStack(
     }
 
     companion object {
-        /** Valeur de Dartotsu, retenue telle quelle : assez longue pour ne pas clignoter, assez courte pour ne pas sembler en retard. */
+        /** Assez longue pour ne pas clignoter, assez courte pour ne pas sembler en retard. */
         const val DEFAULT_SETTLE_MILLIS = 450L
     }
 }

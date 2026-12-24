@@ -6,7 +6,7 @@ import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.UnstableApi
 
 /**
- * Exécute un [MpvShaderPlan.Plan] : plusieurs passes OpenGL enchaînées, avec
+ * Exécute un [MpvShaderPlan.Plan]: plusieurs passes OpenGL enchaînées, avec
  * leurs textures intermédiaires.
  *
  * ## Pourquoi un exécuteur à nous
@@ -34,7 +34,7 @@ import androidx.media3.common.util.UnstableApi
  * ## Prudence volontaire
  *
  * Ce code ne peut pas être vérifié par la CI : il demande un vrai pilote
- * GPU. Il est donc écrit pour **échouer visiblement mais sans casse** :
+ * GPU. Il est donc écrit pour **échouer visiblement mais sans casse**:
  * toute erreur de compilation ou de complétude de framebuffer désactive la
  * chaîne entière et laisse l'image passer intacte, plutôt que d'afficher un
  * écran noir. La raison de l'échec est conservée dans [lastError] pour que
@@ -124,6 +124,9 @@ class MpvShaderRuntime {
     }
 
     private fun createTarget(width: Int, height: Int): Target? {
+        if (width !in 1..MpvShaderPlan.MAX_DIMENSION ||
+            height !in 1..MpvShaderPlan.MAX_DIMENSION
+        ) return null
         val tex = IntArray(1)
         GLES20.glGenTextures(1, tex, 0)
         if (tex[0] == 0) return null
@@ -162,7 +165,7 @@ class MpvShaderRuntime {
      * Rend la chaîne.
      *
      * La dernière passe écrit dans le framebuffer **déjà lié par
-     * l'appelant** : c'est Media3 qui possède la cible finale, et la lui
+     * l'appelant**: c'est Media3 qui possède la cible finale, et la lui
      * reprendre ferait disparaître l'image. Les passes intermédiaires
      * écrivent dans les cibles internes.
      *
@@ -175,6 +178,11 @@ class MpvShaderRuntime {
     fun draw(inputTexId: Int, inputWidth: Int, inputHeight: Int, outWidth: Int, outHeight: Int): Boolean {
         val p = plan ?: return false
         if (failed || p.isEmpty || programs.size != p.passes.size) return false
+        // Dimensions nulles/négatives : les uniformes 1/w deviendraient
+        // infinis et le viewport invalide. Repli passthrough de l'appelant.
+        if (inputTexId == 0 || inputWidth <= 0 || inputHeight <= 0 ||
+            outWidth <= 0 || outHeight <= 0
+        ) return false
 
         val previousFbo = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, previousFbo, 0)

@@ -5,11 +5,11 @@ import org.json.JSONObject
 /**
  * §personnalisation — description **paramétrique** d'une carte média.
  *
- * Transposition du `CardStyle` de Dartotsu, qui décrit une carte par une
+ * Transposition du `CardStyle` de la référence, qui décrit une carte par une
  * quinzaine de champs réglables plutôt que par un nom de style figé.
  *
  * Jusqu'ici, le rendu d'une carte était déterminé par une cascade de `when
- * (style)` dans [MediaCard] : largeur, hauteur d'affiche, hauteur du bandeau,
+ * (style)` dans [MediaCard]: largeur, hauteur d'affiche, hauteur du bandeau,
  * nombre de lignes du titre, arrondi. Chacune de ces valeurs était un nombre
  * en dur, donc non réglable, et ajouter un style demandait de toucher à cinq
  * endroits.

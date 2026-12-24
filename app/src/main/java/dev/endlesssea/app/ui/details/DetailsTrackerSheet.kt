@@ -38,7 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,12 +63,12 @@ internal fun DetailsTrackerSheet(
     onDismiss: () -> Unit,
     onOpenTrackers: () -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val link by viewModel.trackerLink.collectAsState()
-    val services by viewModel.connectedServices.collectAsState()
-    val preferredTracker by viewModel.defaultTrackerService.collectAsState()
-    val search by viewModel.trackerSearch.collectAsState()
-    val tick by viewModel.trackerTick.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val link by viewModel.trackerLink.collectAsStateWithLifecycle()
+    val services by viewModel.connectedServices.collectAsStateWithLifecycle()
+    val preferredTracker by viewModel.defaultTrackerService.collectAsStateWithLifecycle()
+    val search by viewModel.trackerSearch.collectAsStateWithLifecycle()
+    val tick by viewModel.trackerTick.collectAsStateWithLifecycle()
 
     var changeTracker by remember { mutableStateOf(false) }
     var matchQuery by remember { mutableStateOf("") }
@@ -313,7 +313,7 @@ internal fun DetailsTrackerSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         hit.posterUrl?.let { url ->
-                                            SafeAsyncImage(url = url, contentDescription = null, modifier = Modifier.padding(end = 10.dp).size(40.dp, 58.dp))
+                                            SafeAsyncImage(url = url, contentDescription = null, modifier = Modifier.padding(end = 10.dp).size(40.dp, 58.dp), targetWidthDp = 40f, targetHeightDp = 58f)
                                         }
                                         Column(Modifier.weight(1f)) {
                                             Text(t(hit.title), style = MaterialTheme.typography.bodyMedium, maxLines = 2)

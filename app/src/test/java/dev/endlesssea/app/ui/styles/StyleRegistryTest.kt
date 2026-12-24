@@ -8,13 +8,20 @@ class StyleRegistryTest {
 
     @Test
     fun `the card family matches the values already persisted`() {
-        // Si ces deux listes divergent, un utilisateur voit son style de carte
-        // se reinitialiser a la mise a jour. Le test verrouille l'egalite.
-        assertThat(StyleFamilies.CARDS.ids).containsExactlyElementsIn(AppPrefPalettes.CARD_STYLES).inOrder()
+        // Tranche 2 : les 6 valeurs historiques restent en tete, dans le
+        // meme ordre (aucun reglage reinitialise), suivies des variantes P2.
+        assertThat(StyleFamilies.CARDS.ids.take(AppPrefPalettes.CARD_STYLES.size))
+            .containsExactlyElementsIn(AppPrefPalettes.CARD_STYLES).inOrder()
+        assertThat(StyleFamilies.CARDS.ids.drop(AppPrefPalettes.CARD_STYLES.size))
+            .containsExactly(
+                "landscape_rich", "dense_library", "m3_expressive", "glass", "poster_meta",
+            ).inOrder()
     }
 
     @Test
     fun `the registry agrees with the old card migration on every input`() {
+        // Hors variantes P2 (inconnues de l'ancien migrateCardStyle, qui
+        // les ramenait a portrait ; le registre les conserve desormais).
         val inputs = AppPrefPalettes.CARD_STYLES +
             listOf("detail", "saikou", "poster", "minimal", "inconnu", "", "  ")
         for (v in inputs) {
@@ -29,8 +36,11 @@ class StyleRegistryTest {
         assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful").inOrder()
         assertThat(StyleFamilies.HISTORY.normalize(null)).isEqualTo("bootiful")
         // setNavBarStyle ne validait rien : le registre doit refuser l'inconnu.
-        assertThat(StyleFamilies.NAVBAR.ids).containsExactly("classic", "dynamic", "reference").inOrder()
-        assertThat(StyleFamilies.NAVBAR.normalize("n'importe quoi")).isEqualTo("classic")
+        assertThat(StyleFamilies.NAVBAR.ids).containsExactly(
+            "classic", "dynamic", "reference",
+            "docked_m3", "orb_pill", "liquid_glass", "top_bar", "drawer", "rail",
+        ).inOrder()
+        assertThat(StyleFamilies.NAVBAR.normalize("n'importe quoi")).isEqualTo("reference")
     }
 
     @Test
@@ -57,7 +67,14 @@ class StyleRegistryTest {
     @Test
     fun `the carousel family uses the persisted identifiers`() {
         // La preference enregistre « classic », pas « classique ».
-        assertThat(StyleFamilies.CAROUSEL.ids).containsExactly("classic", "portrait", "affiches").inOrder()
+        assertThat(StyleFamilies.CAROUSEL.ids).containsExactly(
+            "classic", "portrait", "affiches",
+            "cinematic", "landscape", "top10", "minimal", "none",
+            "spotlight", "shelf", "editorial_top", "collections",
+            "resume_next", "pinned_searches", "panorama", "hero_tv",
+            "poster_wall", "mosaic", "genre_hubs", "queue_next",
+            "calendar_day", "ambient",
+        ).inOrder()
         assertThat(StyleFamilies.CAROUSEL.normalize(null)).isEqualTo("classic")
     }
 

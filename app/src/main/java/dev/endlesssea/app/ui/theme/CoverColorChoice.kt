@@ -17,7 +17,7 @@ import kotlin.math.min
  * blanche ne fait pas un accent lisible — tout en tenant compte de sa
  * présence dans l'image.
  *
- * Tout est calculé en Kotlin pur, sans `android.graphics` : ces fonctions
+ * Tout est calculé en Kotlin pur, sans `android.graphics`: ces fonctions
  * restent ainsi testables en test unitaire ordinaire, sans Robolectric.
  */
 object CoverColorChoice {

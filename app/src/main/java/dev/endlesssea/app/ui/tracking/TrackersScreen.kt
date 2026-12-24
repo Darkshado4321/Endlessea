@@ -38,7 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +59,8 @@ fun TrackersScreen(
     onBack: () -> Unit,
     viewModel: TrackersViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val defaultService by viewModel.defaultService.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val defaultService by viewModel.defaultService.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pendingCount = state.links.count { it.pendingSync }
 
@@ -111,9 +111,80 @@ fun TrackersScreen(
             }
         }
 
+        // §p6 : conflits présentés + file hors ligne + pause scrobbling.
+        if (state.conflicts.isNotEmpty() || state.queueSize > 0 || state.scrobblingPaused) {
+            item {
+                GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            t("Synchronisation du suivi"),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        if (state.queueSize > 0) {
+                            Text(
+                                "${state.queueSize} " +
+                                    t("mutation(s) en file hors ligne, rejouée(s) au retour du réseau"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        state.conflicts.forEach { conflict ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .testTag("tracker_conflict_${conflict.mediaId}"),
+                            ) {
+                                Text(
+                                    conflict.title.ifBlank { conflict.mediaId },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    "Ici : ${conflict.localProgress} · " +
+                                        "${conflict.service} : ${conflict.remoteProgress}" +
+                                        " — rien n'a été écrasé",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.resolveConflict(
+                                                conflict.mediaId, keepLocal = true,
+                                            )
+                                        },
+                                    ) { Text(t("Garder ici")) }
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.resolveConflict(
+                                                conflict.mediaId, keepLocal = false,
+                                            )
+                                        },
+                                    ) { Text(t("Garder le distant")) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Pause du suivi (scrobbling)"), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                t("Les progressions sont mises en file, rien n'est envoyé."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.scrobblingPaused,
+                            onCheckedChange = { viewModel.setScrobblingPaused(it) },
+                            modifier = Modifier.testTag("trackers_pause_switch"),
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(t("Marquer automatiquement les épisodes vus"), style = MaterialTheme.typography.titleSmall)
@@ -214,6 +285,33 @@ fun TrackersScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                        // §tranche15-E : capacités réelles du service, en puces.
+                        dev.endlesssea.app.tracking.TrackerCapabilities.of(id)
+                            ?.labelsFr()?.let { labels ->
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(top = 6.dp),
+                                ) {
+                                    labels.forEach { label ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme
+                                                .secondaryContainer,
+                                            shape = RoundedCornerShape(8.dp),
+                                        ) {
+                                            Text(
+                                                t(label),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSecondaryContainer,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp, vertical = 3.dp,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         account?.lastError?.let { err ->
                             Text(
                                 "${t("Dernière erreur")} : $err",

@@ -10,8 +10,8 @@ import kotlin.math.roundToLong
 /**
  * Live audio synchronization [BaseAudioProcessor] for Media3's AudioSink.
  *
- * - Positive delay (> 0 ms): inserts bounded zero-PCM silence frames so audio lags smoothly behind video.
- * - Negative delay (< 0 ms): skips bounded incoming PCM frames so audio advances to match video/subtitles.
+ * - Positive delay (> 0 ms) : inserts bounded zero-PCM silence frames so audio lags smoothly behind video.
+ * - Negative delay (< 0 ms) : skips bounded incoming PCM frames so audio advances to match video/subtitles.
  * - Live adjustments via [setDelayMs] apply immediately without recreating ExoPlayer.
  */
 @UnstableApi
@@ -26,14 +26,22 @@ class AudioDelayProcessor : BaseAudioProcessor() {
     private var pendingSilenceBytes: Long = 0L
     private var pendingSkipBytes: Long = 0L
 
+    /**
+     * [setDelayMs] vient du fil UI, [queueInput]/[onFlush] du fil audio :
+     * sans verrou, les compteurs en attente perdaient des mises à jour
+     * (délai appliqué différent du délai affiché, surtout en glissant le
+     * curseur de synchro).
+     */
+    private val lock = Any()
+
     fun currentDelayMs(): Long = targetDelayMs
 
-    fun setDelayMs(delayMs: Long): Long {
+    fun setDelayMs(delayMs: Long): Long = synchronized(lock) {
         val clamped = clampManualAudioSyncMs(delayMs)
         val delta = clamped - targetDelayMs
         targetDelayMs = clamped
         reconcilePendingDelta(delta)
-        return clamped
+        clamped
     }
 
     private fun reconcilePendingDelta(deltaMs: Long) {
@@ -61,15 +69,32 @@ class AudioDelayProcessor : BaseAudioProcessor() {
         }
     }
 
-    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        return if (inputAudioFormat.bytesPerFrame > 0 && inputAudioFormat.sampleRate > 0) {
-            inputAudioFormat
-        } else {
-            AudioFormat.NOT_SET
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat = synchronized(lock) {
+        if (inputAudioFormat.bytesPerFrame <= 0 || inputAudioFormat.sampleRate <= 0) {
+            return@synchronized AudioFormat.NOT_SET
         }
+        // Changement de piste/source : les octets en attente ont été
+        // calculés dans l'ancien format. Les réinterpréter tels quels
+        // dans le nouveau (autre fréquence/canaux) faussait la durée du
+        // silence ou du saut restant ; on convertit la durée restante.
+        val old = this.inputAudioFormat
+        if (old != AudioFormat.NOT_SET && old.bytesPerFrame > 0 && old.sampleRate > 0 &&
+            (old.sampleRate != inputAudioFormat.sampleRate ||
+                old.bytesPerFrame != inputAudioFormat.bytesPerFrame)
+        ) {
+            fun convert(bytes: Long): Long {
+                if (bytes <= 0L) return 0L
+                val frames = bytes / old.bytesPerFrame
+                val ms = frames * 1_000L / old.sampleRate
+                return msToAlignedBytes(ms, inputAudioFormat)
+            }
+            pendingSilenceBytes = convert(pendingSilenceBytes)
+            pendingSkipBytes = convert(pendingSkipBytes)
+        }
+        inputAudioFormat
     }
 
-    override fun onFlush() {
+    override fun onFlush(): Unit = synchronized(lock) {
         val format = inputAudioFormat
         if (format != AudioFormat.NOT_SET && format.bytesPerFrame > 0 && format.sampleRate > 0) {
             if (targetDelayMs > 0L) {
@@ -89,13 +114,13 @@ class AudioDelayProcessor : BaseAudioProcessor() {
         }
     }
 
-    override fun onReset() {
+    override fun onReset(): Unit = synchronized(lock) {
         pendingSilenceBytes = 0L
         pendingSkipBytes = 0L
         appliedDelayMs = 0L
     }
 
-    override fun queueInput(inputBuffer: ByteBuffer) {
+    override fun queueInput(inputBuffer: ByteBuffer): Unit = synchronized(lock) {
         if (!inputBuffer.hasRemaining()) return
         val format = inputAudioFormat
         val bpf = format.bytesPerFrame.coerceAtLeast(1)
@@ -112,6 +137,9 @@ class AudioDelayProcessor : BaseAudioProcessor() {
                 pendingSilenceBytes -= alignedChunk
                 return
             }
+            // Reste inférieur à une frame : jamais émis, il bloquait le
+            // compteur pour les ajustements suivants.
+            pendingSilenceBytes = 0L
         }
 
         if (pendingSkipBytes > 0L) {
@@ -120,6 +148,8 @@ class AudioDelayProcessor : BaseAudioProcessor() {
             if (alignedSkip > 0) {
                 inputBuffer.position(inputBuffer.position() + alignedSkip)
                 pendingSkipBytes -= alignedSkip
+            } else if (pendingSkipBytes < bpf) {
+                pendingSkipBytes = 0L
             }
             if (!inputBuffer.hasRemaining()) return
         }

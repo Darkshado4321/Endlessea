@@ -13,16 +13,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.ui.player.ShaderChainLoader
 import dev.endlesssea.player.shaders.ShaderLibrary
+import dev.endlesssea.player.shaders.UserShaderStore
 
 /**
  * Réglage de la chaîne de shaders.
@@ -90,7 +105,7 @@ fun summarizeShaderChain(ids: List<String>, scaleRatio: Float): ShaderChainSumma
 fun ShaderChainSection(
     selected: List<String>,
     scaleRatio: Float,
-    /** Message d'exécution réel, venant de `ShaderChainEffect.status()`. */
+    /** Message d'exécution réel, venant de `ShaderChainEffect.status`. */
     runtimeNotice: String?,
     onChange: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
@@ -183,6 +198,173 @@ fun ShaderChainSection(
                 }
             }
         }
+
+        UserShadersSection(selected = selected, onChange = onChange)
+    }
+}
+
+/**
+ * §es-101 tranche 3 — shaders `.glsl` importés par l'utilisateur.
+ *
+ * Le magasin ([UserShaderStore]) et le chargeur de chaîne
+ * ([ShaderChainLoader]) existaient sans interface : un shader importé ne
+ * pouvait ni être ajouté ni activé. Ici : import borné (1 Mio, rejet
+ * expliqué si aucune passe exploitable), liste avec passes et
+ * avertissements, activation dans la même chaîne que les shaders livrés
+ * (identifiants `user:…`, déjà compris par le chargeur), suppression
+ * qui retire aussi de la chaîne.
+ */
+@Composable
+private fun UserShadersSection(
+    selected: List<String>,
+    onChange: (List<String>) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { ShaderChainLoader.store(context) }
+    var imported by remember { mutableStateOf(store.list()) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    val name = uri.lastPathSegment?.substringAfterLast('/')
+                        ?: "shader.glsl"
+                    val bytes = runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            // Lecture bornée : 1 Mio + 1 octet pour détecter le dépassement.
+                            val buffer = ByteArray((UserShaderStore.MAX_BYTES + 1).toInt())
+                            var total = 0
+                            while (total < buffer.size) {
+                                val read = input.read(buffer, total, buffer.size - total)
+                                if (read < 0) break
+                                total += read
+                            }
+                            buffer.copyOf(total)
+                        }
+                    }.getOrNull()
+                    when {
+                        bytes == null -> UserShaderStore.ImportResult.Rejected(
+                            "fichier illisible",
+                        )
+                        bytes.size > UserShaderStore.MAX_BYTES ->
+                            UserShaderStore.ImportResult.Rejected(
+                                "le fichier dépasse la limite de " +
+                                    "${UserShaderStore.MAX_BYTES / 1024} Ko",
+                            )
+                        else -> store.import(
+                            name,
+                            bytes.toString(Charsets.UTF_8),
+                        )
+                    }
+                }
+                message = when (result) {
+                    is UserShaderStore.ImportResult.Ok -> {
+                        imported = store.list()
+                        t("Shader importé :") + " " + result.entry.label +
+                            " (${result.entry.passes} " + t("passes") + ")"
+                    }
+                    is UserShaderStore.ImportResult.Rejected ->
+                        t("Import refusé :") + " " + result.reason
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text(t("Shaders importés (.glsl)"), style = MaterialTheme.typography.titleMedium)
+    Text(
+        t(
+            "Shaders mpv fournis par vous, exécutés sur le GPU dans la chaîne " +
+                "ci-dessus. Limite 1 Mio, au moins une passe « hook » requise ; " +
+                "tout rejet est expliqué.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(
+        onClick = { picker.launch(arrayOf("*/*")) },
+        modifier = Modifier.testTag("shader_import_btn"),
+    ) { Text(t("Importer un shader .glsl")) }
+    message?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall)
+    }
+    if (imported.isEmpty()) {
+        Text(
+            t("Aucun shader importé."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    for (entry in imported) {
+        val on = entry.id in selected
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant
+                        .copy(alpha = if (on) 0.9f else 0.35f),
+                )
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = on,
+                enabled = entry.usable,
+                onCheckedChange = { want ->
+                    onChange(if (want) selected + entry.id else selected - entry.id)
+                },
+                modifier = Modifier.testTag("shader_user_${entry.fileName}"),
+            )
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                Text(entry.label, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "${entry.fileName} · ${entry.passes} " + t("passes") +
+                        " · ${entry.sizeBytes / 1024} Ko",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                entry.warnings.forEach { warning ->
+                    Text(
+                        warning,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (!entry.usable) {
+                    Text(
+                        t("Aucune passe exploitable : ce shader ne peut pas être activé."),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    if (store.delete(entry.id)) {
+                        if (on) onChange(selected - entry.id)
+                        imported = store.list()
+                        message = t("Shader supprimé :") + " " + entry.label
+                    }
+                },
+                modifier = Modifier.testTag("shader_delete_${entry.fileName}"),
+            ) { Text(t("Supprimer")) }
+        }
+    }
+    val activeUser = imported.filter { it.id in selected && it.usable }
+    if (activeUser.isNotEmpty()) {
+        Text(
+            t("Shaders importés actifs :") + " " +
+                activeUser.joinToString(", ") { it.label } +
+                " (${activeUser.sumOf { it.passes }} " + t("passes") + ")",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -197,8 +379,8 @@ fun ShaderChainSection(
  */
 @Composable
 fun PlayerShaderChainPart(viewModel: dev.endlesssea.app.ui.settings.SettingsViewModel) {
-    val selected by viewModel.shaderChain.collectAsState()
-    val embed by viewModel.mediacodecEmbed.collectAsState()
+    val selected by viewModel.shaderChain.collectAsStateWithLifecycle()
+    val embed by viewModel.mediacodecEmbed.collectAsStateWithLifecycle()
 
     if (embed) {
         Column(

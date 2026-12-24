@@ -15,7 +15,7 @@ fun serverResolutions(links: List<VideoLink>): Map<String, String> =
         }
         .filterValues { it.isNotBlank() }
 
-/** Short line for a bulk-download row: server name plus the resolutions found on it. */
+/** Short line for a bulk-download row : server name plus the resolutions found on it. */
 fun episodeServerLine(links: List<VideoLink>): String {
     if (links.isEmpty()) return ""
     val grouped = links.groupBy { it.server.trim().ifBlank { "Source" } }

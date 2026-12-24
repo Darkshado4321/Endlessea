@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13j_audit_title">Local technical report</string>
+    <string name="max13j_audit_hint">Inventory computed on the device: screens, settings, states and translations. Nothing is sent.</string>
+    <string name="max13j_setting_ghost">Setting with no detected effect</string>
+    <string name="max13j_setting_ok">Active setting</string>
+    <string name="max13j_screen_gap">Missing state: %1$s</string>
+    <string name="max13j_no_gap">No gap detected</string>
+</resources>

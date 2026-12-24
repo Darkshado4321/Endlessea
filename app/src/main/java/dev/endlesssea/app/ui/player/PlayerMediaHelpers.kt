@@ -28,30 +28,11 @@ data class DanmakuComment(
     val colorArgb: Long = 0xFFFFFFFFL,
 )
 
-data class CustomScriptButton(
-    val id: String,
-    val label: String,
-    val scriptCommand: String,
-)
-
 object PlayerMediaHelpers {
 
-    fun parseCustomScriptButtons(json: String): List<CustomScriptButton> = runCatching {
-        val arr = JSONArray(json)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val id = o.optString("id").ifBlank { "script_$i" }
-            val label = o.optString("label").ifBlank { return@mapNotNull null }
-            val cmd = o.optString("cmd").ifBlank { return@mapNotNull null }
-            CustomScriptButton(id, label, cmd)
-        }
-    }.getOrDefault(emptyList())
-
-    fun encodeCustomScriptButtons(list: List<CustomScriptButton>): String = JSONArray().apply {
-        list.forEach { b ->
-            put(JSONObject().put("id", b.id).put("label", b.label).put("cmd", b.scriptCommand))
-        }
-    }.toString()
+    // Tranche 15-D : boutons script personnalisés retirés (aucun
+    // moteur, aucune UI, scripts arbitraires écartés) ; la clé de
+    // stockage historique reste conservée telle quelle.
 
     /** Parses Bilibili/Niconico XML (`<d p="timeSec,mode,size,decColor,...">text</d>`) or JSON danmaku list. */
     fun parseDanmakuPayload(raw: String): List<DanmakuComment> {
@@ -86,10 +67,18 @@ object PlayerMediaHelpers {
         }.sortedBy { it.timeMs }.toList()
     }
 
+    /**
+     * Capture d'image. Tranche 14-N : nom de fichier modèle, réplique
+     * courante dessinée sur l'image si demandée, note locale en
+     * description MediaStore. Sans ces options, comportement historique.
+     */
     suspend fun captureVideoScreenshot(
         context: Context,
         videoSurface: View?,
         format: String,
+        fileName: String? = null,
+        subtitleText: String? = null,
+        note: String? = null,
     ): Result<String> = withContext(Dispatchers.Main) {
         runCatching {
             val bitmap = when (videoSurface) {
@@ -118,6 +107,10 @@ object PlayerMediaHelpers {
                 else -> error("Activez le rendu texture ou lisez une vidéo pour capturer")
             }
 
+            // Dessiner la réplique avant écriture, sur le fil principal.
+            if (!subtitleText.isNullOrBlank()) {
+                drawSubtitleOnBitmap(bitmap, subtitleText)
+            }
             withContext(Dispatchers.IO) {
                 val safeFmt = format.lowercase().takeIf { it in setOf("png", "jpg", "webp") } ?: "png"
                 val compressFormat = when (safeFmt) {
@@ -130,12 +123,16 @@ object PlayerMediaHelpers {
                     "webp" -> "image/webp"
                     else -> "image/png"
                 }
-                val fileName = "EndlessSea_${System.currentTimeMillis()}.$safeFmt"
+                val fileName = fileName?.takeIf { it.isNotBlank() }
+                    ?: "EndlessSea_${System.currentTimeMillis()}.$safeFmt"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Images.Media.MIME_TYPE, mime)
                         put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EndlessSea")
+                        if (!note.isNullOrBlank()) {
+                            put(MediaStore.Images.Media.DESCRIPTION, note.take(500))
+                        }
                     }
                     val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                         ?: error("MediaStore indisponible")
@@ -150,6 +147,51 @@ object PlayerMediaHelpers {
                 }
                 bitmap.recycle()
                 fileName
+            }
+        }
+    }
+
+    /**
+     * Dessine la réplique en bas de l'image : fond sombre translucide,
+     * texte blanc centré, taille proportionnelle à la largeur.
+     */
+    private fun drawSubtitleOnBitmap(bitmap: Bitmap, text: String) {
+        runCatching {
+            val canvas = android.graphics.Canvas(bitmap)
+            val width = bitmap.width.toFloat()
+            val height = bitmap.height.toFloat()
+            if (width <= 0f || height <= 0f) return
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = (width * 0.032f).coerceIn(14f, 72f)
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = android.graphics.Typeface.create(
+                    android.graphics.Typeface.SANS_SERIF,
+                    android.graphics.Typeface.BOLD,
+                )
+                setShadowLayer(4f, 0f, 2f, android.graphics.Color.BLACK)
+            }
+            val lines = text.lines().filter { it.isNotBlank() }.take(3)
+            if (lines.isEmpty()) return
+            val lineHeight = paint.textSize * 1.25f
+            val blockHeight = lineHeight * lines.size + paint.textSize * 0.7f
+            val bottom = height - height * 0.045f
+            val top = bottom - blockHeight
+            val bgPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.argb(150, 0, 0, 0)
+            }
+            val maxTextWidth = lines.maxOf { paint.measureText(it) }
+            val padX = paint.textSize * 0.7f
+            val left = (width - maxTextWidth) / 2f - padX
+            val right = (width + maxTextWidth) / 2f + padX
+            canvas.drawRoundRect(
+                left.coerceAtLeast(0f), top,
+                right.coerceAtMost(width), bottom,
+                18f, 18f, bgPaint,
+            )
+            lines.forEachIndexed { index, line ->
+                val y = top + paint.textSize * 0.55f + lineHeight * (index + 0.8f)
+                canvas.drawText(line, width / 2f, y, paint)
             }
         }
     }

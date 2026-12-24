@@ -174,8 +174,8 @@ class SkipProviders @Inject constructor(http: OkHttpClient) {
 
     /**
      * Parse défensivement les TROIS formes possibles d'une réponse :
-     *  - TheIntroDB / IntroDB : `{"intro":[{"start_ms":null,"end_ms":90000}], "credits":[…]}` ;
-     *  - AniSkip : `{"found":true,"results":[{"interval":{"startTime":…,"endTime":…},"skipType":"op"}]}` ;
+     *  - TheIntroDB / IntroDB : `{"intro":[{"start_ms":null,"end_ms":90000}], "credits":[…]}`;
+     *  - AniSkip : `{"found":true,"results":[{"interval":{"startTime":…,"endTime":…},"skipType":"op"}]}`;
      *  - IntroDB (variante) : `{"segments":[{"type":"intro","start":12.5,"end":75}]}`.
      */
     private fun parse(json: JSONObject?, durationMs: Long, provider: String): List<SkipSegment> {

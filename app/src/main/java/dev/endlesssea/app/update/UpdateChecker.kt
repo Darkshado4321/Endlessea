@@ -53,7 +53,7 @@ class UpdateChecker @Inject constructor(
                 val body = res.body?.string() ?: return@withContext null
                 val json = JSONObject(body)
                 val assets = json.optJSONArray("assets")
-                // On prend le premier .apk NON « debug » : la release publie les
+                // On prend le premier.apk NON « debug » : la release publie les
                 // deux, et le debug fait 37 Mo contre 12 pour la version
                 // normale. Prendre le premier venu servait le mauvais fichier.
                 var apkUrl: String? = null

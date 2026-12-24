@@ -24,6 +24,13 @@ class OffPeakDownloadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        // §chantier-M : hors-ligne strict lu depuis la préférence
+        // persistée (ce module ne connaît pas AppPrefs) — les tâches
+        // programmées restent en attente, sans échec en boucle.
+        val strictOffline = applicationContext
+            .getSharedPreferences("endless_sea_prefs", Context.MODE_PRIVATE)
+            .getBoolean("dl_strict_offline", false)
+        if (strictOffline) return Result.success()
         val engine = DownloadWorkerBridge.engine() ?: return Result.retry()
         engine.runScheduledDue()
         return Result.success()

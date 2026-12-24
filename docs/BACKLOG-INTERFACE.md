@@ -1,5 +1,14 @@
 # Carnet d'améliorations — interface et fonctionnalités
 
+> **Statut au 23 décembre 2026 — document historique, partiellement périmé.**
+> L'état réel du code et le plan en vigueur sont dans le dépôt de travail
+> `reports/02-code-audit.md`, `reports/03-ui-architecture.md` et
+> `reports/04-matrice-plan.md` (matrice d'écarts + phases P0–P8), résumés
+> dans `docs/ETAT-ET-PLAN.md`. Plusieurs écarts listés ci-dessous sont déjà
+> corrigés dans le code 2.0.29 ; ne pas les réimplémenter sans revérifier
+> dans le code. Périmètre permanent : anime, films, séries, **sans manga**.
+> Aucune release tant que l'ensemble du chantier n'est pas terminé.
+
 Relevé du 11/12/2026. Chaque point est rattaché aux fichiers concernés pour
 qu'il soit directement actionnable.
 

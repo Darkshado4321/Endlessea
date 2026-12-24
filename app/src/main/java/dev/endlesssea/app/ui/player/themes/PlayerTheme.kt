@@ -73,6 +73,25 @@ data class PlayerControlsState(
     val syncBarVisible: Boolean = false,
     val audioDelayMs: Long = 0L,
     val subtitleDelayMs: Long = 0L,
+    /** §es-004 : positions fantômes enfin branchées (haut = true). */
+    val seekbarAtTop: Boolean = false,
+    val toolsAtTop: Boolean = false,
+    /** §es-097 : mini-lecteur déplaçable actif. */
+    val miniPlayerActive: Boolean = false,
+    /**
+     * Chantier H : PiP réellement supporté par l'appareil
+     * (`FEATURE_PICTURE_IN_PICTURE`). Défaut `true` = comportement
+     * historique ; PlayerActivity doit le renseigner pour que le bouton
+     * PiP disparaisse là où il serait mort (certaines TV/tablettes).
+     */
+    val pipSupported: Boolean = true,
+    /**
+     * Tranche 14-J : dock compact (5 outils directs + hub unique).
+     * Défaut activé ; le lecteur le renseigne depuis les préférences.
+     */
+    val dockCompact: Boolean = true,
+    /** Tranche 14-J : un chargement (tampon/source) est en cours. */
+    val buffering: Boolean = false,
 )
 
 /** Toutes les actions d'un thème — aucun thème ne touche directement au moteur. */
@@ -83,6 +102,13 @@ class PlayerControlsActions(
     val onNext: () -> Unit = {},
     val onDrag: (Float) -> Unit = {},
     val onDragFinished: (Float) -> Unit = {},
+    /**
+     * Geste de seek annulé par le système : l'appelant doit effacer sa
+     * position d'aperçu SANS chercher. À câbler dans PlayerActivity
+     * (`onDragCancelled = { slidingPos = null }`) ; sans câblage,
+     * l'aperçu reste figé après annulation.
+     */
+    val onDragCancelled: () -> Unit = {},
     val onJumpRelative: (Int) -> Unit = {},
     val onOpenQuality: () -> Unit = {},
     val onOpenSubtitles: () -> Unit = {},
@@ -122,6 +148,8 @@ class PlayerControlsActions(
     val onOpenSleepTimer: () -> Unit = {},
     val onToggleQuickFitCrop: () -> Unit = {},
     val onToggleSyncBar: () -> Unit = {},
+    val onToggleMiniPlayer: () -> Unit = {},
+    val onOpenAutoSync: () -> Unit = {},
 )
 
 /** Un habillage complet du lecteur. */
@@ -133,7 +161,7 @@ interface PlayerTheme {
     val accent: Color?
         get() = null
 
-    /** Opacité du voile bas (0 = aucun voile, façon YouTube). */
+    /** Opacité du voile bas (0 = aucun voile). */
     val scrim: Float
         get() = 0.55f
 
@@ -149,6 +177,18 @@ interface PlayerTheme {
     val playSize: Int
         get() = 78
 
+    /**
+     * Outils que ce thème sait rendre. Défaut : tout le registre — un
+     * thème ne peut exclure un outil qu'en le déclarant ici, et le test de
+     * cohérence vérifie qu'aucun outil du dock n'est orphelin partout.
+     */
+    val supportedToolIds: Set<String>
+        get() = PlayerToolRegistry.ALL.map { it.id }.toSet()
+
+    /** Description affichée dans les réglages (chaîne FR, passée à t). */
+    val description: String
+        get() = ""
+
     @Composable
     fun TopControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier = Modifier)
 
@@ -159,11 +199,24 @@ interface PlayerTheme {
     fun BottomControls(state: PlayerControlsState, actions: PlayerControlsActions, modifier: Modifier = Modifier)
 }
 
-/** Seul habillage maintenu : les anciens identifiants sont migrés vers Essentiel. */
+/**
+ * Habillages maintenus (§es-092 tranche 3 : minimal gestes, pro, liquide
+ * verre borné, TV focus, en plus de cinema/épuré). Tous honorent la même
+ * personnalisation : masqués, ordre, presets, seekbar, positions.
+ * Les anciens identifiants restent migrés vers Essentiel.
+ */
 object ThemeProvider {
     val all: Map<String, PlayerTheme> = linkedMapOf(
         CinemaTheme.id to CinemaTheme,
         EpureTheme.id to EpureTheme,
+        MinimalGestesTheme.id to MinimalGestesTheme,
+        ProTheme.id to ProTheme,
+        LiquideVerreTheme.id to LiquideVerreTheme,
+        TvFocusTheme.id to TvFocusTheme,
+        // Tranche 14-J : cinématique, minimal, gestes (ids neutres).
+        CinematiqueTheme.id to CinematiqueTheme,
+        MinimalTheme.id to MinimalTheme,
+        GestesTheme.id to GestesTheme,
     )
     fun of(id: String?): PlayerTheme = all[id] ?: CinemaTheme
 

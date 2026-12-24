@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -21,12 +22,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.player.MAX_USER_PLAYBACK_SPEED
 import dev.endlesssea.player.MIN_USER_PLAYBACK_SPEED
 import dev.endlesssea.player.USER_PLAYBACK_SPEED_PRESETS
+import dev.endlesssea.app.ui.player.themes.formatPlayerSpeed
 import dev.endlesssea.player.clampUserPlaybackSpeed
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -51,6 +61,10 @@ internal fun PlayerSpeedOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
+            .semantics {
+                role = Role.Button
+                contentDescription = "Fermer le panneau de vitesse"
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -64,11 +78,9 @@ internal fun PlayerSpeedOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
+                // Consomme les touches sans créer de contrôle mort pour
+                // TalkBack (avant : clickable onClick = {}).
+                .pointerInput(Unit) { detectTapGestures { } },
             shape = RoundedCornerShape(24.dp),
             color = Color(0xF00B111C),
             contentColor = Color.White,
@@ -164,7 +176,11 @@ internal fun PlayerSpeedOverlay(
                             }
 
                             Text(
-                                text = "%.2f×".format(clamped),
+                                text = "${formatPlayerSpeed(clamped)}×",
+                                modifier = Modifier.semantics {
+                                    contentDescription =
+                                        "Vitesse actuelle ${formatPlayerSpeed(clamped)} fois"
+                                },
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -193,25 +209,28 @@ internal fun PlayerSpeedOverlay(
                             valueRange = MIN_USER_PLAYBACK_SPEED..MAX_USER_PLAYBACK_SPEED,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    contentDescription =
+                                        "Vitesse de lecture, ${formatPlayerSpeed(clamped)} fois"
+                                }
                                 .testTag("player_speed_slider"),
                         )
                     }
                 }
 
-                // Quick preset chips (0.5x .. 3.0x)
+                // Quick preset chips (0.5x.. 3.0x)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     USER_PLAYBACK_SPEED_PRESETS.forEach { preset ->
-                        val label = "%.2f".format(java.util.Locale.US, preset)
-                            .trimEnd('0')
-                            .trimEnd('.') + "×"
+                        val label = formatPlayerSpeed(preset) + "×"
                         FilterChip(
                             selected = abs(clamped - preset) < 0.025f,
                             onClick = { onSelectSpeed(preset) },
                             label = { Text(label, maxLines = 1, softWrap = false) },
-                            modifier = Modifier.testTag("player_speed_chip_${preset}"),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_speed_chip_${preset}"),
                         )
                     }
                 }
@@ -221,6 +240,13 @@ internal fun PlayerSpeedOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Switch
+                            contentDescription = "Correction de tonalité"
+                            toggleableState =
+                                if (pitchCorrection) ToggleableState.On else ToggleableState.Off
+                            stateDescription = if (pitchCorrection) "Activée" else "Désactivée"
+                        }
                         .clickable { viewModel.extra.setAudioPitchCorrection(!pitchCorrection) }
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +266,9 @@ internal fun PlayerSpeedOverlay(
                     }
                     Switch(
                         checked = pitchCorrection,
-                        onCheckedChange = viewModel.extra::setAudioPitchCorrection,
+                        // La ligne entière est le contrôle ; l'interrupteur
+                        // visuel ne crée pas un second nœud TalkBack.
+                        onCheckedChange = null,
                     )
                 }
             }

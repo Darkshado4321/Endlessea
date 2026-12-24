@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Endless Sea</string>
+    <string name="widget_resume_title">Reprendre</string>
+    <string name="widget_resume_desc">Reprendre la lecture du profil en cours</string>
+    <string name="widget_new_episodes_title">Nouveaux épisodes</string>
+    <string name="widget_new_episodes_desc">Épisodes non vus du profil en cours</string>
+    <string name="widget_downloads_title">Téléchargements</string>
+    <string name="widget_downloads_desc">Téléchargements du profil en cours</string>
+    <string name="widget_shortcuts_title">Raccourcis</string>
+    <string name="widget_shortcuts_desc">Recherche, bibliothèque, calendrier, téléchargements</string>
+    <string name="shortcut_downloads">Téléchargements</string>
+    <string name="shortcut_search">Recherche</string>
+    <string name="shortcut_library">Bibliothèque</string>
+    <string name="shortcut_agenda">Calendrier</string>
     <string name="download_channel_name">Téléchargements</string>
-    <string name="download_channel_desc">Progression des téléchargements en arrière-plan</string>
+    <string name="download_channel_desc">Avancement des téléchargements en arrière-plan</string>
 
     <!-- Navigation & Onglets -->
     <string name="nav_home">Accueil</string>
@@ -18,11 +30,11 @@
     <string name="nav_search">Recherche</string>
 
     <!-- Lecteur vidéo -->
-    <string name="player_fit_screen">Ajuster à l\'écran</string>
+    <string name="player_fit_screen">Ajuster à l’écran</string>
     <string name="player_crop_fullscreen">Recadrer plein écran</string>
-    <string name="player_live_sync">Synchro live</string>
+    <string name="player_live_sync">Synchro en direct</string>
     <string name="player_audio_tracks_tab">Pistes audio</string>
-    <string name="player_audio_eq_tab">Boost &amp; Égaliseur</string>
+    <string name="player_audio_eq_tab">Égaliseur et volume</string>
     <string name="player_subtitles_label">Sous-titres</string>
     <string name="player_audio_label">Audio</string>
 
@@ -30,25 +42,25 @@
     <string name="downloads_title">Téléchargements</string>
     <string name="downloads_pause_all">Tout mettre en pause</string>
     <string name="downloads_resume_all">Tout reprendre</string>
-    <string name="downloads_retry_failed">Relancer les échecs</string>
+    <string name="downloads_retry_failed">Relancer les téléchargements en échec</string>
     <string name="downloads_refresh_link">Rafraîchir le lien</string>
-    <string name="downloads_switch_server">Serveur alternatif</string>
+    <string name="downloads_switch_server">Autre serveur</string>
     <string name="downloads_edit_link">Mettre à jour le lien</string>
-    <string name="downloads_clean_temp">Nettoyer temp.</string>
-    <string name="downloads_pick_sd">Dossier SD / SAF</string>
-    <string name="downloads_filters_title">Filtres, tri &amp; outils</string>
+    <string name="downloads_clean_temp">Effacer les fichiers temporaires</string>
+    <string name="downloads_pick_sd">Dossier sur la carte SD</string>
+    <string name="downloads_filters_title">Filtres, tri et outils</string>
 
     <!-- Paramètres -->
     <string name="settings_mode_essential">Essentiel</string>
     <string name="settings_mode_advanced">Avancé</string>
-    <string name="settings_essential_playback">Lecture &amp; Sous-titres</string>
+    <string name="settings_essential_playback">Lecture et sous-titres</string>
     <string name="settings_essential_downloads">Téléchargements</string>
     <string name="settings_essential_appearance">Apparence</string>
-    <string name="settings_essential_extensions">Extensions &amp; Suivi</string>
-    <string name="settings_essential_data">Données &amp; À propos</string>
-    <string name="settings_search_placeholder">Rechercher un réglage (Vulkan, Anime4K, SMB, Wi-Fi…)</string>
+    <string name="settings_essential_extensions">Extensions et suivi</string>
+    <string name="settings_essential_data">Données et à propos</string>
+    <string name="settings_search_placeholder">Rechercher : Anime4K, SMB, Wi-Fi…</string>
     <string name="player_audio_tracks">Pistes audio</string>
-    <string name="player_boost_eq">Égaliseur et amplification</string>
+    <string name="player_boost_eq">Égaliseur et volume</string>
     <string name="player_sync_audio">Synchroniser l’audio</string>
     <string name="player_sync_subtitles">Synchroniser les sous-titres</string>
     <string name="player_crop_fit">Ajuster</string>
@@ -56,13 +68,22 @@
     <string name="downloads_alt_server">Autre serveur</string>
     <string name="downloads_pick_folder">Choisir un dossier</string>
     <string name="downloads_options_filters">Options et filtres</string>
-    <string name="settings_door_playback">Lecture</string>
+    <string name="settings_door_playback">Lecture et sous-titres</string>
     <string name="settings_door_downloads">Téléchargements</string>
     <string name="settings_door_look">Apparence</string>
     <string name="settings_door_extensions_tracking">Extensions et suivi</string>
     <string name="settings_door_data_about">Données et à propos</string>
-    <string name="ext_manifest_invalid">Manifeste d’extension invalide</string>
-    <string name="ext_missing_function">Fonction manquante dans l’extension</string>
+    <string name="ext_manifest_invalid">Cette extension est illisible (description invalide)</string>
+    <string name="ext_missing_function">Il manque une fonction dans cette extension</string>
     <string name="iptv_epg_guide">Guide des programmes</string>
     <string name="iptv_xtream_login">Connexion Xtream</string>
+    <!-- Démarrage, mode sans échec, diagnostic (ES-168/169/170) -->
+    <string name="safe_mode_title">Mode sans échec actif</string>
+    <string name="safe_mode_body">Des plantages répétés ont été détectés. Les synchronisations et les tâches en arrière-plan sont en pause jusqu’au prochain démarrage. Vos données et vos téléchargements sont intacts.</string>
+    <string name="safe_mode_exit">Sortir du mode sans échec</string>
+    <string name="safe_mode_exit_hint">Le démarrage normal reprendra au prochain lancement.</string>
+    <string name="diagnostics_title">Diagnostic et plantages</string>
+    <string name="diagnostics_redacted_notice">Journal nettoyé : mots de passe, liens complets et informations personnelles sont retirés avant l’export. Rien n’est envoyé automatiquement.</string>
+    <string name="crash_report_title">Dernier rapport de plantage</string>
+    <string name="crash_report_none">Aucun plantage critique enregistré.</string>
 </resources>

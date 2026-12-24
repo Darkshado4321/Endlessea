@@ -122,7 +122,7 @@ internal class StreamWishExtractor(private val http: ExtensionHttpClient) : Extr
 
 /**
  * Famille XFileSharing a lecteur jwplayer : la page d'embed porte le flux dans
- * un `sources: [{ file: '...' }]`, parfois derriere un bloc `eval(p,a,c,k,e,d)`
+ * un `sources : [{ file : '...' }]`, parfois derriere un bloc `eval(p,a,c,k,e,d)`
  * que [BuiltInExtractors.extractMediaLinks] depaquette deja.
  *
  * Utilise par Anime-Sama, dont certains episodes ne passent que par la.

@@ -9,6 +9,13 @@ data class DownloadParallelism(
     val parts: Int,
     /** Tâches simultanées autorisées sur une **même** source. */
     val perSource: Int = tasks,
+    /**
+     * §es-111 : connexions simultanées autorisées sur un **même hôte**,
+     * segments compris. Dérivé des réglages (tâches/source × segments)
+     * mais plafonné dur : demander 64×64 ne doit pas ouvrir 4096
+     * connexions sur un CDN. L'AIMD resserre encore en marche.
+     */
+    val perHostConnections: Int = (perSource * parts).coerceIn(1, MAX_PER_HOST_CONNECTIONS),
 )
 
 /** Plafond haut du nombre de téléchargements simultanés proposé à l'utilisateur. */
@@ -17,14 +24,14 @@ const val MAX_PARALLEL_TASKS = 64
 /**
  * Plafond du nombre de segments (connexions) par fichier.
  *
- * **C'est ici que vivent les « 64 » d'AniZen.** Vérification faite dans son
+ * **C'est ici que vivent les « 64 » d'la référence.** Vérification faite dans son
  * code (`Downloader.kt`) : `MAX_CONNS_PER_EPISODE = 64` désigne 64 connexions
  * **par épisode**, tandis que le nombre d'épisodes simultanés y est plafonné à
  * `MAX_GLOBAL_EPISODES = 10` (réglage par défaut : 5, segments par défaut : 8).
  */
 const val MAX_PARTS_PER_TASK = 64
 
-/** Segments par fichier sur un appareil déclaré « peu de mémoire » (AniZen : 8). */
+/** Segments par fichier sur un appareil déclaré « peu de mémoire » (la référence : 8). */
 const val LOW_RAM_PARTS_PER_TASK = 8
 
 /**
@@ -36,7 +43,7 @@ const val LOW_RAM_PARTS_PER_TASK = 8
  * fichiers à la fois est ce que l'utilisateur perçoit, tandis que le
  * découpage en segments n'est qu'une optimisation de débit par fichier.
  *
- * AniZen retient 128 (`MAX_GLOBAL_CONNECTIONS`). Nous montons à 256 pour une
+ * la référence retient 128 (`MAX_GLOBAL_CONNECTIONS`). Nous montons à 256 pour une
  * raison précise : avec 128, demander 64 tâches **et** 64 segments donnait
  * silencieusement 2 segments par fichier (128 / 64). L'utilisateur voyait
  * « 64 » coché et obtenait 2, sans explication. 256 est exactement ce que le
@@ -44,15 +51,16 @@ const val LOW_RAM_PARTS_PER_TASK = 8
  * plafond cesse d'être un goulot plus bas que la couche qu'il protège.
  *
  * La vraie protection des serveurs n'a jamais été ce nombre global mais la
- * limite **par hôte** (`maxRequestsPerHost = 64`, abaissée toute seule par le
- * contrôleur AIMD dès qu'un hôte proteste).
+ * limite **par hôte**: plafond dur [MAX_PER_HOST_CONNECTIONS] connexions
+ * segments compris (gate compteur), abaissée toute seule par le contrôleur
+ * AIMD dès qu'un hôte proteste, et dispatcher OkHttp aligné (16/hôte).
  */
 const val MAX_TOTAL_CONNECTIONS = 256
 
 /**
  * Tâches simultanées par défaut sur une **même** source.
  *
- * Aniyomi n'en autorise qu'**une** par source ; AniZen laisse le réglage
+ * la référence n'en autorise qu'**une** par source ; la référence laisse le réglage
  * global s'appliquer par source mais le borne à 10. Nous prenons une valeur
  * intermédiaire : assez pour que le parallélisme se voie, assez basse pour ne
  * pas déclencher un 429. Le [HostConcurrencyController] abaisse encore cette
@@ -106,38 +114,4 @@ fun effectiveDownloadParallelism(
         parts = cappedParts,
         perSource = requestedPerSource.coerceIn(1, maxTasksForMemory),
     )
-}
-
-/**
- * Choisit les prochaines tâches à lancer en **diversifiant les sources**.
- *
- * Transposition de l'ordonnanceur d'AniZen (et, en plus souple, du
- * `groupBy { it.source }` d'Aniyomi) : on parcourt la file dans l'ordre, et on
- * saute un candidat dont la source a déjà atteint son quota. Résultat : les 64
- * créneaux se remplissent réellement quand la file couvre plusieurs sources,
- * et une source unique n'est jamais submergée.
- *
- * @param queued identifiants en attente, dans l'ordre de la file, avec la
- *   source de chacun.
- * @param activeSources nombre de tâches déjà en cours, par source.
- */
-fun <T> selectNextDownloads(
-    queued: List<Pair<T, String>>,
-    activeSources: Map<String, Int>,
-    activeTotal: Int,
-    limits: DownloadParallelism,
-): List<T> {
-    if (activeTotal >= limits.tasks) return emptyList()
-    val perSource = activeSources.toMutableMap()
-    var total = activeTotal
-    val picked = ArrayList<T>()
-    for ((item, source) in queued) {
-        if (total >= limits.tasks) break
-        val running = perSource[source] ?: 0
-        if (running >= limits.perSource) continue
-        perSource[source] = running + 1
-        total++
-        picked += item
-    }
-    return picked
 }

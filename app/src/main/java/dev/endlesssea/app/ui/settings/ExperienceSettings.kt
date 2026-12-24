@@ -19,7 +19,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,22 +32,22 @@ import androidx.compose.ui.unit.dp
 /** Réglages groupés avec un aperçu, pour voir l'effet avant de quitter la page. */
 @Composable
 fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
-    val hideBar by viewModel.hideFloatingBar.collectAsState()
-    val labels by viewModel.navLabelMode.collectAsState()
-    val barScale by viewModel.barScale.collectAsState()
-    val barLift by viewModel.barLift.collectAsState()
-    val barWide by viewModel.barWide.collectAsState()
-    val subScale by viewModel.subScale.collectAsState()
-    val subBg by viewModel.subBgAlpha.collectAsState()
-    val subBottom by viewModel.subBottom.collectAsState()
-    val subTextColor by viewModel.subTextColor.collectAsState()
-    val nsfw by viewModel.showNsfw.collectAsState()
+    val hideBar by viewModel.hideFloatingBar.collectAsStateWithLifecycle()
+    val labels by viewModel.navLabelMode.collectAsStateWithLifecycle()
+    val barScale by viewModel.barScale.collectAsStateWithLifecycle()
+    val barLift by viewModel.barLift.collectAsStateWithLifecycle()
+    val barWide by viewModel.barWide.collectAsStateWithLifecycle()
+    val subScale by viewModel.subScale.collectAsStateWithLifecycle()
+    val subBg by viewModel.subBgAlpha.collectAsStateWithLifecycle()
+    val subBottom by viewModel.subBottom.collectAsStateWithLifecycle()
+    val subTextColor by viewModel.subTextColor.collectAsStateWithLifecycle()
+    val nsfw by viewModel.showNsfw.collectAsStateWithLifecycle()
     // Le résolveur DNS se règle une seule fois, dans Téléchargement.
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (part == "layout") {
-        val floating by viewModel.floatingBar.collectAsState()
-        val navStyle by viewModel.navBarStyle.collectAsState()
+        val floating by viewModel.floatingBar.collectAsStateWithLifecycle()
+        val navStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
         Text(dev.endlesssea.app.i18n.t("Aperçu de la barre"), style = MaterialTheme.typography.titleMedium)
         // L'apercu montre desormais QUATRE onglets et suit le style choisi.
         // Avec un seul onglet, « pilule dynamique » et « pilule flottante »
@@ -68,7 +68,7 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val glassOn by viewModel.glassEnabled.collectAsState()
+        val glassOn by viewModel.glassEnabled.collectAsStateWithLifecycle()
         SwitchRow("Barre flottante", floating, viewModel::setFloatingBar)
         SwitchRow("Verre", glassOn, viewModel::setGlassEnabled)
         SwitchRow("Masquer la barre flottante", hideBar, viewModel::setHideFloatingBar)

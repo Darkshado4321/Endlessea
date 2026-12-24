@@ -38,7 +38,14 @@ fun parseTorrent(bytes: ByteArray): TorrentMeta {
     val pieces = (info.get("pieces") as? BValue.Bytes)?.value ?: error("Empreintes de pièces absentes")
     if (pieces.isEmpty() || pieces.size % 20 != 0) error("Empreintes de pièces illisibles")
     val files = torrentFiles(info, name)
-    val total = files.sumOf { it.length }
+    if (files.size > TorrentLimits.MAX_FILES) error("Trop de fichiers dans ce torrent")
+    if (files.any { it.length < 0 }) error("Taille de fichier négative dans ce torrent")
+    // Somme vérifiée : un total qui déborde Long fausserait tous les
+    // contrôles disque en aval.
+    val total = files.fold(0L) { acc, file ->
+        if (acc > Long.MAX_VALUE - file.length) error("Taille totale du torrent illisible")
+        acc + file.length
+    }
     if (total <= 0L) error("Torrent vide")
     val expectedPieces = ((total + pieceLength - 1) / pieceLength).toInt()
     if (expectedPieces != pieces.size / 20) error("Le nombre de pièces ne correspond pas aux fichiers")
@@ -58,10 +65,13 @@ private fun torrentFiles(info: BValue.Dict, fallback: String): List<TorrentFile>
     val single = (info.get("length") as? BValue.Int)?.value
     if (single != null) return listOf(TorrentFile(listOf(safeTorrentName(fallback)), single))
     val list = (info.get("files") as? BValue.List)?.value ?: error("Fichiers du torrent absents")
+    if (list.size > TorrentLimits.MAX_FILES) error("Trop de fichiers dans ce torrent")
     return list.map { item ->
         val file = item as? BValue.Dict ?: error("Fichier torrent illisible")
         val length = (file.get("length") as? BValue.Int)?.value ?: error("Taille de fichier absente")
-        val path = ((file.get("path") as? BValue.List)?.value.orEmpty()).map {
+        val rawPath = (file.get("path") as? BValue.List)?.value.orEmpty()
+        if (rawPath.size > TorrentLimits.MAX_PATH_DEPTH) error("Chemin de fichier trop profond dans ce torrent")
+        val path = rawPath.map {
             safeTorrentName((it as? BValue.Bytes)?.text ?: "fichier")
         }.ifEmpty { listOf(safeTorrentName(fallback)) }
         TorrentFile(path, length)
@@ -77,7 +87,9 @@ private fun trackersOf(root: BValue.Dict): List<String> {
             else -> emptyList()
         }
     }
-    return (listOfNotNull(direct) + lists).map { it.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("udp://") }.distinct()
+    return (listOfNotNull(direct) + lists).map { it.trim() }
+        .filter { it.length <= 2_048 && (it.startsWith("http://") || it.startsWith("https://") || it.startsWith("udp://")) }
+        .distinct().take(TorrentLimits.MAX_TRACKERS)
 }
 
 private fun webSeedsOf(root: BValue.Dict): List<String> {
@@ -87,7 +99,9 @@ private fun webSeedsOf(root: BValue.Dict): List<String> {
         is BValue.List -> raw.value.mapNotNull { (it as? BValue.Bytes)?.text }
         else -> emptyList()
     }
-    return urls.map { it.trim() }.filter { it.startsWith("https://") || it.startsWith("http://") }.distinct()
+    return urls.map { it.trim() }
+        .filter { it.length <= 2_048 && (it.startsWith("https://") || it.startsWith("http://")) }
+        .distinct().take(TorrentLimits.MAX_WEB_SEEDS)
 }
 
 data class MagnetLink(val infoHash: ByteArray, val name: String, val trackers: List<String>, val fileIndex: Int? = null) {
@@ -97,6 +111,7 @@ data class MagnetLink(val infoHash: ByteArray, val name: String, val trackers: L
 
 fun parseMagnet(uri: String): MagnetLink {
     val raw = uri.trim()
+    if (raw.length > 16_384) error("Lien magnet trop long")
     if (!raw.startsWith("magnet:?", ignoreCase = true)) error("Ce n'est pas un lien magnet")
     val params = raw.substringAfter('?').split('&').mapNotNull { part ->
         val key = part.substringBefore('=').lowercase()
@@ -104,11 +119,17 @@ fun parseMagnet(uri: String): MagnetLink {
         key to value
     }
     val xt = params.firstOrNull { it.first == "xt" }?.second ?: error("Empreinte magnet absente")
+    if (xt.contains("urn:btmh:", ignoreCase = true)) {
+        // Magnet v2 seul : le dire, au lieu d'un « illisible » trompeur.
+        // (Pas d'ajout de format : v2 reste non pris en charge.)
+        error("Magnet BitTorrent v2 seul : non pris en charge, importe le fichier .torrent.")
+    }
     val hash = xt.substringAfter("urn:btih:", "").ifBlank { error("Empreinte magnet absente") }
     val info = decodeInfoHash(hash)
-    val name = params.firstOrNull { it.first == "dn" }?.second?.takeIf { it.isNotBlank() } ?: "magnet"
+    val name = params.firstOrNull { it.first == "dn" }?.second?.take(200)?.takeIf { it.isNotBlank() } ?: "magnet"
     val trackers = params.filter { it.first == "tr" }.map { it.second.trim() }
-        .filter { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("udp://") }
+        .filter { it.length <= 2_048 && (it.startsWith("http://") || it.startsWith("https://") || it.startsWith("udp://")) }
+        .take(TorrentLimits.MAX_TRACKERS)
     val fileIndex = params.firstOrNull { it.first == "index" || it.first == "so" }?.second?.toIntOrNull()?.takeIf { it >= 0 }
     return MagnetLink(info, safeTorrentName(name), trackers.distinct(), fileIndex)
 }

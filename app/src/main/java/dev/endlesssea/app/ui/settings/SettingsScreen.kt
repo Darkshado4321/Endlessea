@@ -1,34 +1,39 @@
 package dev.endlesssea.app.ui.settings
 
 import android.content.Intent
+import dev.endlesssea.app.ui.components.EsBeautyLogic
+import dev.endlesssea.app.ui.components.EsHeaderMode
+import dev.endlesssea.app.ui.components.EsScreenHeader
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,36 +43,58 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.BuildConfig
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.glass
+import dev.endlesssea.app.max13e.GuidedTasks
+import dev.endlesssea.app.max13e.RecentSettings
+import dev.endlesssea.app.max13e.SettingsFuzzy
+import dev.endlesssea.app.navigation.LocalEsFormFactor
+import dev.endlesssea.app.ui.focus.esFocusRestorer
 import dev.endlesssea.app.ui.motion.motionReveal
+import kotlinx.coroutines.launch
 
-private data class SettingsDoorMeta(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val keywords: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-)
-
+/**
+ * Écran Paramètres refait (chantier I, demande de Lea : « change
+ * complètement la paramètre… C'est difficile »).
+ *
+ * Hiérarchie, du plus simple au plus fin :
+ * 1. une recherche globale toujours visible, résultats directs classés,
+ *    avec le chemin « famille · catégorie » et les mentions Secret/Aperçu ;
+ * 2. des raccourcis fréquents (atelier avec aperçus, extensions, sauvegarde,
+ *    sous-titres) ;
+ * 3. UNE seule liste de catégories groupées en familles nommées
+ *    ([SettingsCatalog]) — l'ancien écran alignait deux hiérarchies
+ *    concurrentes (portes « essentiel » fusionnées + portes « avancé »)
+ *    dont les libellés ne correspondaient pas toujours à la destination.
+ *
+ * Le mode Simple/Complet (clé historique `settings_essential_mode`,
+ * inchangée) filtre cette même liste ; il ne renomme ni ne fusionne rien,
+ * et la recherche voit toujours toutes les catégories. Aucun réglage n'a
+ * changé de catégorie ni de clé de stockage : les contenus de catégorie
+ * existants sont réutilisés tels quels, seule l'entrée est refaite.
+ */
 @Composable
 fun SettingsScreen(
     onOpenExtensions: () -> Unit = {},
@@ -75,10 +102,11 @@ fun SettingsScreen(
     onOpenHistory: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenPersonalServer: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val essentialMode by viewModel.settingsEssentialMode.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val essentialMode by viewModel.settingsEssentialMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
 
@@ -97,12 +125,32 @@ fun SettingsScreen(
     var editLock by remember { mutableStateOf(false) }
     var lockDraft by remember { mutableStateOf("") }
 
+    // L'image choisie est copiée en stockage interne (bornée, EXIF retiré,
+    // nom stable par profil) et bg_image_uri pointe la copie. Échec de copie
+    // = ancien fond conservé + message, jamais de bascule silencieuse vers
+    // l'URI SAF fragile.
+    val bgScope = rememberCoroutineScope()
     val bgImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        uri?.let { picked ->
+            bgScope.launch {
+                val copied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    CustomBackgroundStore.copyFromUri(
+                        context,
+                        picked,
+                        viewModel.activeProfileId.value,
+                    )
+                }
+                copied.fold(
+                    onSuccess = { local -> viewModel.setBgImage(local.toString()) },
+                    onFailure = {
+                        viewModel.toastState(
+                            "Copie locale de l'image impossible : " +
+                                (it.message ?: "image illisible") +
+                                ". Fond inchangé.",
+                        )
+                    },
+                )
             }
-            viewModel.setBgImage(it.toString())
         }
     }
     val storagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -121,23 +169,12 @@ fun SettingsScreen(
         state.message?.let { snackbar.showSnackbar(it); viewModel.clearMessage() }
     }
 
-    val doorTitle = when (openCategoryFull) {
-        "look" -> "Thème & couleurs"
-        "interface" -> "Interface & disposition"
-        "playback" -> "Lecteur, HDR & Image"
-        "downloads" -> "Téléchargements & Réseau"
-        "library" -> "Bibliothèque & Historique"
-        "sources" -> "Extensions & Dépôts"
-        "data" -> "Confidentialité & Maintenance"
-        "about" -> "À propos & Diagnostic"
-        else -> "Paramètres"
-    }
+    val openCategory = openCategoryFull?.let { SettingsCatalog.category(it) }
 
     BackHandler(enabled = openCategoryFull != null) { openCategoryFull = null }
 
-    // §surlignage-recherche : tag de la ligne a faire clignoter en arrivant
-    // sur la page. On l'eteint au bout de 3 s pour que le fond ne reste pas
-    // colore si l'utilisateur reste sur la page.
+    // Tag de la ligne à faire clignoter en arrivant sur la page (recherche).
+    // Éteint au bout de 3 s pour ne pas laisser le fond coloré.
     var highlightTag by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(highlightTag) {
         if (highlightTag != null) {
@@ -146,13 +183,25 @@ fun SettingsScreen(
         }
     }
 
+    // §13-E : catégories récentes, locales à l'appareil (aucun envoi).
+    val recentPrefs = remember(context) {
+        context.getSharedPreferences("max13e_settings", android.content.Context.MODE_PRIVATE)
+    }
+    var recentIds by remember {
+        mutableStateOf(RecentSettings.decode(recentPrefs.getString("recent_categories", null)))
+    }
+
     fun navigateToTarget(doorId: String, subPart: String, rowTag: String? = null) {
         highlightTag = rowTag
+        if (doorId != "trackers") {
+            val updated = RecentSettings.push(recentPrefs.getString("recent_categories", null), doorId)
+            recentPrefs.edit().putString("recent_categories", updated).apply()
+            recentIds = RecentSettings.decode(updated)
+        }
         when (doorId) {
             "trackers" -> onOpenTrackers()
             else -> {
-                // Un resultat de recherche vise une partie precise. « layout »
-                // vit desormais derriere la porte « interface », pas « look ».
+                // « layout » vit derrière la porte « interface », pas « look ».
                 if (doorId == "look" && subPart == "layout") {
                     openCategoryFull = "interface"
                     return
@@ -164,347 +213,484 @@ fun SettingsScreen(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsHighlight provides highlightTag) {
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().motionReveal(openCategoryFull),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (openCategoryFull != null) {
-                item {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_back_button")
-                            .clickable { openCategoryFull = null }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+    fun badgeFor(cat: SettingsCategoryMeta): String? = when (cat.id) {
+        "sources" -> buildList {
+            if (state.repos.isNotEmpty()) add("${state.repos.size} dépôts")
+            if (state.extWithSettings.isNotEmpty()) add("${state.extWithSettings.size} actives")
+        }.joinToString(" · ").ifEmpty { null }
+        "library" -> "${state.genres.size} genres"
+        // §chantier-C : dérivé du registre, jamais codé en dur.
+        "trackers" -> "${dev.endlesssea.app.tracking.TrackerRegistry.LABELS.size} services"
+        "interface" -> t("Aperçu")
+        else -> null
+    }
+
+    // Deux panneaux en Expanded/TV (catégories | contenu), colonne de lecture
+    // plafonnée en Medium, inchangé en Compact.
+    val formFactor = LocalEsFormFactor.current
+    val twoPaneSettings = formFactor.twoPane
+
+    fun LazyListScope.settingsHome() {
+        item(key = "settings_header") {
+            // §14-I : en-tête unique (seul changement de cet écran ici),
+            // mode effectif via params document famille settings.
+            val settingsParams = dev.endlesssea.app.ui.config.LocalUiConfig.current
+                .params["settings"].orEmpty()
+            EsScreenHeader(
+                title = "Paramètres",
+                subtitle = t("Cherchez un réglage, ou choisissez une catégorie.") +
+                    " · Endless Sea v${BuildConfig.VERSION_NAME}",
+                mode = EsBeautyLogic.headerMode(
+                    settingsParams, EsHeaderMode.COLLAPSING,
+                ),
+            )
+        }
+        item(key = "settings_search") {
+            OutlinedTextField(
+                value = settingsQuery,
+                onValueChange = { settingsQuery = it },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (settingsQuery.isNotEmpty()) {
+                        IconButton(onClick = { settingsQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = t("Effacer la recherche"))
+                        }
+                    }
+                },
+                label = { Text(t("Rechercher un réglage")) },
+                placeholder = { Text(t("Wi-Fi, sous-titres, thème, sauvegarde…")) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .testTag("settings_search_input"),
+            )
+        }
+
+        val query = settingsQuery.trim()
+        if (query.isNotEmpty()) {
+            val hits = SettingsSearchIndex.search(query)
+            if (hits.isEmpty()) {
+                item(key = "settings_search_empty") {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(10.dp))
-                        Text(t(doorTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            t("Aucun réglage ne correspond à « $query »."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            t("Essayez un mot plus simple (wifi, thème, pin…), ou parcourez les catégories ci-dessous."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        // §13-E : suggestion orthographique plutôt qu'une impasse.
+                        val suggestion = SettingsFuzzy.suggest(
+                            query,
+                            SettingsSearchIndex.entries.flatMap { entry ->
+                                (entry.title + " " + entry.keywords).split(" ")
+                            },
+                        )
+                        if (suggestion != null) {
+                            TextButton(
+                                onClick = { settingsQuery = suggestion },
+                                modifier = Modifier.testTag("settings_search_suggestion"),
+                            ) {
+                                Text(t("Vouliez-vous dire « $suggestion » ?"))
+                            }
+                        }
+                        TextButton(onClick = { settingsQuery = "" }) {
+                            Text(t("Effacer la recherche"))
+                        }
                     }
                 }
             } else {
-                item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .glass(cornerRadius = 20.dp),
-                        color = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                "Endless Sea v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                t("Centre de configuration : apparence liquide, HDR/Vulkan/Anime4K, audio EQ, réseau SMB/Proxy et suivi."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                item(key = "settings_search_results") {
+                    SettingsSectionTitle(t("Réglages correspondants") + " (${hits.size})")
+                    SettingsGlassCard {
+                        hits.forEachIndexed { idx, hit ->
+                            if (idx > 0) SettingsDivider()
+                            val notes = buildList {
+                                add(SettingsCatalog.breadcrumb(hit.doorId))
+                                if (hit.hasPreview) add(t("avec aperçu"))
+                                if (hit.sensitive) add(t("secret — ne pas partager"))
+                            }.joinToString(" · ")
+                            SettingsActionRow(
+                                title = hit.title,
+                                subtitle = notes,
+                                tag = "settings_search_hit_${hit.id}",
+                                onClick = { navigateToTarget(hit.doorId, hit.subPart, hit.rowTag) },
                             )
                         }
                     }
                 }
-                item {
-                    OutlinedTextField(
-                        value = settingsQuery,
-                        onValueChange = { settingsQuery = it },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (settingsQuery.isNotEmpty()) {
-                                IconButton(onClick = { settingsQuery = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = t("Effacer"))
-                                }
-                            }
-                        },
-                        placeholder = { Text(t("Rechercher un réglage (Vulkan, Anime4K, SMB, Wi-Fi…)")) },
-                        modifier = Modifier
+            }
+        } else {
+            item(key = "settings_shortcuts") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SettingsSectionTitle(t("Fréquent"))
+                    Row(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .testTag("settings_search_input"),
-                    )
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AssistChip(
+                            onClick = { navigateToTarget("interface", "layout", "workshop_card") },
+                            leadingIcon = { Icon(Icons.Filled.Visibility, contentDescription = null) },
+                            label = { Text(t("Atelier & aperçus")) },
+                            modifier = Modifier.testTag("settings_shortcut_workshop"),
+                        )
+                        AssistChip(
+                            onClick = onOpenExtensions,
+                            leadingIcon = { Icon(Icons.Filled.Extension, contentDescription = null) },
+                            label = { Text(t("Extensions")) },
+                            modifier = Modifier.testTag("settings_shortcut_extensions"),
+                        )
+                        AssistChip(
+                            onClick = { navigateToTarget("playback", "langues") },
+                            leadingIcon = { Icon(Icons.Filled.PlayCircle, contentDescription = null) },
+                            label = { Text(t("Audio & sous-titres")) },
+                            modifier = Modifier.testTag("settings_shortcut_subtitles"),
+                        )
+                        AssistChip(
+                            onClick = { navigateToTarget("data", "data", "settings_export_backup_row") },
+                            leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
+                            label = { Text(t("Sauvegarde")) },
+                            modifier = Modifier.testTag("settings_shortcut_backup"),
+                        )
+                    }
                 }
-                item {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier
+            }
+            // §13-E : buts en mots simples + reprise où l'on était.
+            item(key = "settings_guided") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SettingsSectionTitle(t("Je veux…"))
+                    Row(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .testTag("settings_mode_toggle"),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GuidedTasks.all.forEach { task ->
+                            AssistChip(
+                                onClick = { navigateToTarget(task.doorId, task.subPart, task.rowTag) },
+                                label = { Text(t(task.label), maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("settings_guided_" + task.id),
+                            )
+                        }
+                    }
+                    val recentCats = recentIds.mapNotNull { SettingsCatalog.category(it) }
+                    if (recentCats.isNotEmpty()) {
+                        SettingsSectionTitle(t("Récemment ouvert"))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            recentCats.forEach { cat ->
+                                AssistChip(
+                                    onClick = { navigateToTarget(cat.id, cat.defaultSubPart) },
+                                    label = { Text(t(cat.title), maxLines = 1, softWrap = false) },
+                                    modifier = Modifier.testTag("settings_recent_" + cat.id),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "settings_mode") {
+                Column(
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().testTag("settings_mode_toggle"),
                     ) {
                         SegmentedButton(
                             selected = essentialMode,
                             onClick = { viewModel.setSettingsEssentialMode(true) },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                             modifier = Modifier.testTag("settings_mode_essential"),
-                        ) {
-                            Text(t("Essentiel"), maxLines = 1)
-                        }
+                        ) { Text(t("Simple"), maxLines = 1) }
                         SegmentedButton(
                             selected = !essentialMode,
                             onClick = { viewModel.setSettingsEssentialMode(false) },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                             modifier = Modifier.testTag("settings_mode_advanced"),
-                        ) {
-                            Text(t("Avancé"), maxLines = 1)
-                        }
+                        ) { Text(t("Complet"), maxLines = 1) }
                     }
+                    Text(
+                        if (essentialMode) {
+                            t("Simple : seulement les catégories du quotidien. La recherche trouve quand même tout.")
+                        } else {
+                            t("Complet : toutes les catégories, y compris les réglages avancés du lecteur.")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                if (settingsQuery.isBlank() && !essentialMode) {
-                    item {
-                        SettingsSectionTitle(t("Préréglages rapides"))
+            }
+            if (!essentialMode) {
+                item(key = "settings_quick_presets") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsSectionTitle(t("Préréglages rapides du lecteur"))
+                        Text(
+                            t("Modifie plusieurs réglages du lecteur d'un coup. Réversible en changeant chaque réglage ensuite."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         Row(
-                            modifier = Modifier
+                            Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            androidx.compose.material3.AssistChip(
+                            AssistChip(
                                 onClick = { viewModel.applyQuickPreset("balanced") },
                                 label = { Text(t("Équilibré")) },
                             )
-                            androidx.compose.material3.AssistChip(
+                            AssistChip(
                                 onClick = { viewModel.applyQuickPreset("eco") },
                                 label = { Text(t("Économie")) },
                             )
-                            androidx.compose.material3.AssistChip(
+                            AssistChip(
                                 onClick = { viewModel.applyQuickPreset("cinema") },
                                 label = { Text(t("Qualité max")) },
                             )
                         }
                     }
                 }
-                val directHits = SettingsSearchIndex.search(settingsQuery)
-                if (settingsQuery.isNotBlank() && directHits.isNotEmpty()) {
-                    item {
-                        SettingsSectionTitle("Réglages correspondants (${directHits.size})")
-                        SettingsGlassCard {
-                            directHits.forEachIndexed { idx, hit ->
-                                if (idx > 0) SettingsDivider()
-                                SettingsActionRow(
-                                    title = hit.title,
-                                    // §recherche-reglages : on dit d'ou vient
-                                    // le reglage, pas seulement son nom.
-                                    subtitle = SettingsCatalog.breadcrumb(hit.doorId),
-                                    tag = "settings_search_hit_${hit.id}",
-                                    onClick = { navigateToTarget(hit.doorId, hit.subPart, hit.rowTag) },
-                                )
-                            }
-                        }
-                    }
-                }
-                item {
-                    val advancedDoors = listOf(
-                        SettingsDoorMeta(
-                            "playback", "Lecteur & Image",
-                            "Qualité, sous-titres, audio, saut d'intro, gestes et options HDR/upscaling",
-                            "hdr fps hz upscale cas megaskip aniskip vulkan astra anime4k playerflow ambient eq autoeq hud danmaku ass",
-                            Icons.Filled.PlayCircle,
-                        ),
-                        SettingsDoorMeta(
-                            "downloads", "Téléchargements & Réseau",
-                            "Dossier de stockage, Wi-Fi uniquement, vitesse, batterie et réseau (Proxy/DNS)",
-                            "dossier stockage wifi donnees batterie segments debit dns doh proxy smb webdav jellyfin torrserver",
-                            Icons.Filled.Download,
-                        ),
-                        SettingsDoorMeta(
-                            "look", "Apparence & Thème",
-                            "Palettes de couleurs, mode AMOLED, style des cartes, onglets et langue",
-                            "theme palette accent couleur oled amoled verre liquide police logo langue barre",
-                            Icons.Filled.Dashboard,
-                        ),
-                        SettingsDoorMeta(
-                            "library", "Bibliothèque & Historique",
-                            "Fusion locale/en ligne, genres, historique, statistiques et TMDB",
-                            "fusion local bibliotheque historique statistiques genres tmdb notifications fichiers caches",
-                            Icons.AutoMirrored.Filled.Label,
-                        ),
-                        SettingsDoorMeta(
-                            "sources", "Extensions & Sources",
-                            "Catalogue d'extensions, dépôts, mises à jour auto et réglages par source",
-                            "extensions depots sources mise a jour scraper catalogue",
-                            Icons.Filled.Extension,
-                        ),
-                        SettingsDoorMeta(
-                            "trackers", "Comptes & suivi",
-                            "LocalList, AniList, MAL, Kitsu, Shikimori, Simkl, Trakt, Bangumi, MangaUpdates, TMDB",
-                            "locallist anilist mal kitsu shikimori simkl trakt bangumi mangaupdates mangabaka tmdb tracker",
-                            Icons.Filled.Person,
-                        ),
-                        SettingsDoorMeta(
-                            "data", "Confidentialité & Maintenance",
-                            "Code PIN, captures d'écran, 18+, caches et réinitialisation",
-                            "pin verrouillage capture ecran nsfw 18+ cache reset maintenance",
-                            Icons.Filled.Save,
-                        ),
-                        SettingsDoorMeta(
-                            "about", "À propos & Diagnostic",
-                            "Mises à jour GitHub, journal d'erreurs et informations v${BuildConfig.VERSION_NAME}",
-                            "version mise a jour github journal log erreur licence",
-                            Icons.Filled.Info,
-                        ),
-                    )
-                    val essentialDoors = listOf(
-                        SettingsDoorMeta(
-                            "playback", "Lecture & Sous-titres",
-                            "Qualité, sous-titres, audio, gestes et saut d'intro",
-                            "lecture sous-titres audio qualite",
-                            Icons.Filled.PlayCircle,
-                        ),
-                        SettingsDoorMeta(
-                            "downloads", "Téléchargements",
-                            "Dossier de stockage, Wi-Fi uniquement, planification et batterie",
-                            "telechargements wifi stockage dossier batterie",
-                            Icons.Filled.Download,
-                        ),
-                        SettingsDoorMeta(
-                            "look", "Apparence",
-                            "Thème clair/sombre/AMOLED, couleur d'accent, carte et langue",
-                            "apparence theme couleur langue barre",
-                            Icons.Filled.Dashboard,
-                        ),
-                        SettingsDoorMeta(
-                            "sources", "Extensions & Suivi",
-                            "Catalogue d'extensions, dépôts et comptes AniList / MAL / Trakt",
-                            "extensions sources depots trackers suivi",
-                            Icons.Filled.Extension,
-                        ),
-                        SettingsDoorMeta(
-                            "data", "Données & À propos",
-                            "Sauvegardes chiffrées, PIN, nettoyage, diagnostic et mises à jour",
-                            "donnees sauvegarde pin cache diagnostic a propos",
-                            Icons.Filled.Save,
-                        ),
-                    )
-                    val baseDoors = if (essentialMode && settingsQuery.isBlank()) essentialDoors else advancedDoors
-                    val shown = baseDoors.filter { matchesSettingsQuery(settingsQuery, it.title, it.subtitle, it.keywords) }
-                    // §reglages-groupes : en mode complet, les categories sont
-                    // presentees par familles nommees plutot qu'en une seule
-                    // colonne de huit portes indifferenciees.
-                    if (!essentialMode) {
-                        val groups = SettingsCatalog.groupedMatching { cat ->
-                            matchesSettingsQuery(settingsQuery, cat.title, cat.description, cat.keywords)
-                        }
-                        Column(
-                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (groups.isEmpty() && directHits.isEmpty()) {
-                                Text(t("Aucun réglage"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            groups.forEach { (group, cats) ->
-                                PrefGroupHeader(t(group))
-                                cats.forEach { cat ->
-                                    val badge = when (cat.id) {
-                                        "sources" -> buildList {
-                                            if (state.repos.isNotEmpty()) add("${state.repos.size} dépôts")
-                                            if (state.extWithSettings.isNotEmpty()) add("${state.extWithSettings.size} actives")
-                                        }.joinToString(" · ").ifEmpty { null }
-                                        "library" -> "${state.genres.size} genres"
-                                        else -> null
-                                    }
-                                    SettingsCategoryDoor(
-                                        tag = cat.id,
-                                        icon = cat.icon,
-                                        title = t(cat.title),
-                                        subtitle = t(cat.description),
-                                        badge = badge,
-                                    ) {
-                                        // « interface » a maintenant son propre
-                                        // ecran : plus de redirection vers « look ».
-                                        navigateToTarget(
-                                            cat.id,
-                                            if (cat.id == "look") "look" else "lecture",
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        return@item
-                    }
-                    Column(
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (shown.isEmpty() && directHits.isEmpty()) {
-                            Text(t("Aucun réglage"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        shown.forEach { door ->
-                            val badge = when (door.id) {
-                                "sources" -> buildList {
-                                    if (state.repos.isNotEmpty()) add("${state.repos.size} dépôts")
-                                    if (state.extWithSettings.isNotEmpty()) add("${state.extWithSettings.size} actives")
-                                }.joinToString(" · ").ifEmpty { null }
-                                "library" -> "${state.genres.size} genres"
-                                "trackers" -> "11 services"
-                                else -> null
-                            }
-                            SettingsCategoryDoor(
-                                tag = door.id,
-                                icon = door.icon,
-                                title = door.title,
-                                subtitle = door.subtitle,
-                                badge = badge,
-                            ) {
-                                navigateToTarget(
-                                    door.id,
-                                    if (door.id == "look") "look" else "lecture",
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            when (openCategoryFull) {
-                "look" -> item {
-                    AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }, {
-                        bgImagePicker.launch("image/*")
-                    })
-                }
-                "interface" -> item {
-                    AppearanceSettingsContent(
-                        viewModel,
-                        state,
-                        lookPart = "layout",
-                        onSelectPart = {},
-                        onPickBgImage = { bgImagePicker.launch("image/*") },
-                        showTabs = false,
-                    )
-                }
-                "playback" -> item {
-                    PlayerSettingsContent(viewModel, state, playPart, { playPart = it }, { showSpeedDialog = true }, { showSkipDialog = true })
-                }
-                "downloads" -> item {
-                    DownloadsSettingsContent(viewModel, state, { storagePicker.launch(null) }, { showNumbersDialog = true })
-                }
-                "library" -> item {
-                    LibrarySettingsContent(viewModel, state, onOpenHistory, onOpenStatistics) { showGenreManager = true }
-                }
-                "sources" -> item {
-                    RepositoriesSettingsContent(viewModel, state, onOpenExtensions, onOpenTrackers)
-                }
-                "data" -> item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        DataAndSecuritySettingsContent(viewModel, { lockDraft = ""; editLock = true }, { confirmReset = true }, { confirmCache = true }, { confirmParts = true })
-                        if (essentialMode) {
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            AboutSettingsContent(viewModel, state, onOpenDiagnostics)
-                        }
-                    }
-                }
-                "about" -> item { AboutSettingsContent(viewModel, state, onOpenDiagnostics) }
             }
         }
 
-        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        // Catégories : toujours la même liste (SettingsCatalog). En recherche,
+        // seules les catégories correspondantes restent, sous les résultats.
+        val groups = SettingsCatalog.groupedVisible(
+            essentialOnly = essentialMode,
+            query = query,
+        )
+        groups.forEach { (group, cats) ->
+            item(key = "settings_group_$group") {
+                Column(
+                    Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PrefGroupHeader(t(group))
+                    cats.forEach { cat ->
+                        SettingsCategoryDoor(
+                            tag = cat.id,
+                            icon = cat.icon,
+                            title = t(cat.title),
+                            subtitle = t(cat.description),
+                            badge = badgeFor(cat),
+                            selected = twoPaneSettings && openCategoryFull == cat.id,
+                        ) {
+                            navigateToTarget(cat.id, cat.defaultSubPart)
+                        }
+                    }
+                }
+            }
+        }
+        if (query.isEmpty() && essentialMode) {
+            val hidden = SettingsCatalog.categories.count { !it.essential }
+            item(key = "settings_show_all") {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        t("$hidden catégories sont masquées en mode Simple (bibliothèque, interface, comptes, à propos)."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = { viewModel.setSettingsEssentialMode(false) },
+                        modifier = Modifier.testTag("settings_show_all_categories"),
+                    ) { Text(t("Tout afficher")) }
+                }
+            }
+        }
+        if (query.isEmpty()) {
+            item(key = "settings_secrets_note") {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        t("Clés API, code de verrouillage et mots de passe restent sur cet appareil : ne les partagez jamais, même en capture d'écran."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
+
+    fun LazyListScope.settingsCategoryContent(showBack: Boolean) {
+        val cat = openCategory ?: return
+        item(key = "settings_category_header") {
+            Column(
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (showBack) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_back_button")
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = t("Retour aux catégories")
+                            }
+                            .clickable { openCategoryFull = null }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            t("Toutes les catégories"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Text(
+                    t(cat.group),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    t(cat.title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    t(cat.description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when (cat.id) {
+            "look" -> item(key = "settings_cat_look") {
+                AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }, {
+                    bgImagePicker.launch("image/*")
+                })
+            }
+            "interface" -> item(key = "settings_cat_interface") {
+                AppearanceSettingsContent(
+                    viewModel,
+                    state,
+                    lookPart = "layout",
+                    onSelectPart = {},
+                    onPickBgImage = { bgImagePicker.launch("image/*") },
+                    showTabs = false,
+                )
+            }
+            "playback" -> item(key = "settings_cat_playback") {
+                PlayerSettingsContent(
+                    viewModel, state, playPart, { playPart = it },
+                    { showSpeedDialog = true }, { showSkipDialog = true },
+                )
+            }
+            "downloads" -> item(key = "settings_cat_downloads") {
+                DownloadsSettingsContent(
+                    viewModel, state,
+                    { storagePicker.launch(null) }, { showNumbersDialog = true },
+                    onOpenPersonalServer,
+                )
+            }
+            "library" -> item(key = "settings_cat_library") {
+                LibrarySettingsContent(viewModel, state, onOpenHistory, onOpenStatistics) {
+                    showGenreManager = true
+                }
+            }
+            "sources" -> item(key = "settings_cat_sources") {
+                RepositoriesSettingsContent(viewModel, state, onOpenExtensions, onOpenTrackers)
+            }
+            "data" -> item(key = "settings_cat_data") {
+                DataAndSecuritySettingsContent(
+                    viewModel,
+                    { lockDraft = ""; editLock = true },
+                    { confirmReset = true },
+                    { confirmCache = true },
+                    { confirmParts = true },
+                )
+            }
+            "about" -> item(key = "settings_cat_about") {
+                AboutSettingsContent(viewModel, state, onOpenDiagnostics)
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalSettingsHighlight provides highlightTag) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            if (twoPaneSettings) {
+                Row(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(0.38f).fillMaxHeight().esFocusRestorer(),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { settingsHome() }
+                    LazyColumn(
+                        modifier = Modifier.weight(0.62f).fillMaxHeight()
+                            .motionReveal(openCategoryFull).esFocusRestorer(),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (openCategoryFull == null) {
+                            item(key = "settings_two_pane_hint") {
+                                Text(
+                                    t("Choisissez une catégorie à gauche, ou cherchez un réglage."),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                                )
+                            }
+                        } else {
+                            settingsCategoryContent(showBack = false)
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxHeight()
+                        .then(
+                            formFactor.readingColumnMaxDp?.let { Modifier.widthIn(max = it.dp) }
+                                ?: Modifier,
+                        )
+                        .fillMaxWidth().motionReveal(openCategoryFull).esFocusRestorer(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (openCategoryFull == null) {
+                        settingsHome()
+                    } else {
+                        settingsCategoryContent(showBack = true)
+                    }
+                }
+            }
+            SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        }
     }
 
     SettingsDialogsOverlay(

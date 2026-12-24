@@ -45,7 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +70,9 @@ import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.EsEmptyState
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.R
 import dev.endlesssea.app.util.CrashReporter
+import dev.endlesssea.app.util.StartupGuard
 import dev.endlesssea.core.diag.EsLog
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -103,28 +106,48 @@ fun DiagnosticsScreen(
     onBack: () -> Unit,
     viewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
-    val floatingOverlayEnabled by viewModel.floatingDebugOverlay.collectAsState()
+    val floatingOverlayEnabled by viewModel.floatingDebugOverlay.collectAsStateWithLifecycle()
     val onToggleFloatingOverlay: (Boolean) -> Unit = viewModel::setFloatingDebugOverlay
-    val healthReports by viewModel.healthReports.collectAsState()
-    val healthChecking by viewModel.healthChecking.collectAsState()
-    val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsState()
-    val unknownHosts by viewModel.unknownHosts.collectAsState()
+    val healthReports by viewModel.healthReports.collectAsStateWithLifecycle()
+    val healthChecking by viewModel.healthChecking.collectAsStateWithLifecycle()
+    val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsStateWithLifecycle()
+    val unknownHosts by viewModel.unknownHosts.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val entries by EsLog.entriesFlow.collectAsState()
+    val entries by EsLog.entriesFlow.collectAsStateWithLifecycle()
     var refreshTick by remember { mutableIntStateOf(0) }
     val lastCrash = remember(refreshTick) { CrashReporter.lastCrash(context) }
+    val safeMode by StartupGuard.safeMode.collectAsStateWithLifecycle()
     val deviceSummary = remember { buildDeviceDiagnosticsSummary(context) }
     val installDiagnostics = remember { buildInstallDiagnostics(context) }
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
-    fun fullReport(): String = EsLog.exportReport(
-        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-        deviceSummary = deviceSummary,
-        crashTrace = lastCrash,
-        installDiagnostics = installDiagnostics,
-    )
+    fun fullReport(): String {
+        val base = EsLog.exportReport(
+            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            deviceSummary = deviceSummary,
+            crashTrace = lastCrash,
+            installDiagnostics = installDiagnostics,
+        )
+        // Tranche 15 F : bilan d'audit branché sur le journal réel
+        // (catégories comptées, gravité selon récupérable ou non),
+        // rendu par la logique d'audit jusqu'ici sans appelant.
+        val findings = entries.groupBy { it.category }.map { (category, rows) ->
+            dev.endlesssea.app.max13j.AuditReport.Finding(
+                severity = if (rows.any { !it.recoverable }) {
+                    dev.endlesssea.app.max13j.AuditReport.Severity.P1
+                } else {
+                    dev.endlesssea.app.max13j.AuditReport.Severity.P3
+                },
+                title = category,
+                evidence = "${rows.size} entrée(s), dernier : ${rows.first().component}",
+                owner = "diagnostic local",
+            )
+        }
+        return base + "\n\nBilan par catégorie\n" +
+            dev.endlesssea.app.max13j.AuditReport.findingsTable(findings) + "\n"
+    }
 
     val exportSuccessMsg = t("Rapport diagnostic enregistré (.txt)")
     val exportFailMsg = t("Échec de l'exportation")
@@ -408,6 +431,42 @@ fun DiagnosticsScreen(
                                     },
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            if (safeMode) {
+                item(key = "diag_safe_mode_card") {
+                    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.safe_mode_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Text(
+                                stringResource(R.string.safe_mode_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.diagnostics_redacted_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = { StartupGuard.clear(context); refreshTick++ },
+                                modifier = Modifier.testTag("diagnostics_safe_mode_exit"),
+                            ) {
+                                Text(stringResource(R.string.safe_mode_exit))
+                            }
+                            Text(
+                                stringResource(R.string.safe_mode_exit_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

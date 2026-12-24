@@ -63,7 +63,7 @@ class UserShaderStore(private val directory: File) {
          *
          * Le nom vient d'un sélecteur de fichiers, donc de l'extérieur. Il
          * doit être réduit à un nom simple avant d'être concaténé à un
-         * chemin, sinon « ../../ » sortirait du dossier.
+         * chemin, sinon «../../ » sortirait du dossier.
          */
         fun safeName(raw: String): String {
             val base = raw.substringAfterLast('/').substringAfterLast('\\')
@@ -116,7 +116,14 @@ class UserShaderStore(private val directory: File) {
         }
         val target = File(directory, name)
         return runCatching {
-            target.writeText(content)
+            // Écriture atomique : un crash en pleine écriture ne doit pas
+            // laisser un shader tronqué à la place de l'ancien.
+            val tmp = File(directory, "$name.part")
+            tmp.writeText(content)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
             ImportResult.Ok(
                 Imported(
                     id = "user:$name",
@@ -136,6 +143,21 @@ class UserShaderStore(private val directory: File) {
             f.isFile && EXTENSIONS.any { f.name.endsWith(".$it", ignoreCase = true) }
         }.orEmpty()
         return files.sortedBy { it.name.lowercase() }.mapNotNull { f ->
+            // Un fichier déposé hors import (sync, restauration) peut
+            // dépasser la limite : ne jamais le charger entier en mémoire.
+            if (f.length() > MAX_BYTES) {
+                return@mapNotNull Imported(
+                    id = "user:${f.name}",
+                    fileName = f.name,
+                    label = f.name,
+                    passes = 0,
+                    warnings = listOf(
+                        "fichier trop gros (${f.length() / 1024} Ko, " +
+                            "limite ${MAX_BYTES / 1024} Ko) : non chargé",
+                    ),
+                    sizeBytes = f.length(),
+                )
+            }
             val text = runCatching { f.readText() }.getOrNull() ?: return@mapNotNull null
             val program = MpvUserShader.parse(f.name, text)
             Imported(
@@ -153,7 +175,9 @@ class UserShaderStore(private val directory: File) {
     fun read(id: String): String? {
         val name = id.removePrefix("user:")
         if (name != safeName(name)) return null
-        return runCatching { File(directory, name).readText() }.getOrNull()
+        val file = File(directory, name)
+        if (!file.isFile || file.length() > MAX_BYTES) return null
+        return runCatching { file.readText() }.getOrNull()
     }
 
     fun delete(id: String): Boolean {

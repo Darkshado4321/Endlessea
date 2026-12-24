@@ -36,3 +36,10 @@
 # --- WorkManager workers -----------------------------------------------------
 -keep class dev.endlesssea.app.data.BackupWorker { *; }
 -keep class dev.endlesssea.app.downloads.ActiveDownloadsWorker { *; }
+# (chantier A) Liste complétée : WorkManager instancie les workers par nom
+# de classe stocké en base ; tous doivent survivre à R8, pas seulement deux.
+-keep class dev.endlesssea.app.downloads.AutoDownloadWorker { *; }
+-keep class dev.endlesssea.core.extensions.SourceHealthWorker { *; }
+-keep class dev.endlesssea.downloader.OffPeakDownloadWorker { *; }
+-keep class dev.endlesssea.downloader.LowBatteryDownloadPauseWorker { *; }
+-keep class dev.endlesssea.downloader.ConstrainedDownloadResumeWorker { *; }

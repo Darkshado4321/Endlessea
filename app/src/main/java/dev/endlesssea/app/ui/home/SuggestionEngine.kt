@@ -4,7 +4,7 @@ package dev.endlesssea.app.ui.home
  * §suggestions — classe des titres par affinité avec ce que l'utilisateur
  * regarde réellement.
  *
- * L'écran « Pour vous » affichait jusqu'ici le catalogue **à plat** :
+ * L'écran « Pour vous » affichait jusqu'ici le catalogue **à plat**:
  * toutes les rangées aplaties, dédupliquées par identifiant, dans l'ordre
  * d'arrivée des sources. C'était donc la page d'accueil sans ses titres de
  * rangées — rien de personnel, malgré son nom.

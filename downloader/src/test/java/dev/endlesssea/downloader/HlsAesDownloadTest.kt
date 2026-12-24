@@ -122,10 +122,19 @@ class HlsAesDownloadTest {
         }
     }
 
-    @Test fun unencryptedResumeFingerprintRemainsCompatible() {
-        val plan = HlsEngine.Plan("https://example.test/media.m3u8",
-            listOf(HlsEngine.Segment(0, "https://example.test/a.ts")), null, null, 7, null)
-        assertEquals(legacyFingerprint(plan), HlsEngine(OkHttpClient()).fingerprint(plan))
+    @Test fun fingerprintIgnoresSignedQueryRotation() {
+        // Tranche 15 : l'empreinte compare les chemins, pas les jetons
+        // signés ; un lien régénéré ne force plus un redémarrage complet.
+        val plan = HlsEngine.Plan("https://example.test/media.m3u8?token=old",
+            listOf(HlsEngine.Segment(0, "https://example.test/a.ts?token=old")), null, null, 7, null)
+        val rotated = plan.copy(
+            mediaPlaylistUrl = "https://example.test/media.m3u8?token=new",
+            segments = listOf(HlsEngine.Segment(0, "https://example.test/a.ts?token=new")),
+        )
+        assertEquals(
+            HlsEngine(OkHttpClient()).fingerprint(plan),
+            HlsEngine(OkHttpClient()).fingerprint(rotated),
+        )
     }
 
 }

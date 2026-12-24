@@ -61,6 +61,7 @@ class DetailsViewModel @Inject constructor(
     /** §suivi (conversation 11) : comptes AniList / MAL / Shikimori / TMDB. */
     private val trackers: dev.endlesssea.app.tracking.TrackerRepository,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     private val http: okhttp3.OkHttpClient,
     @ApplicationContext private val context: Context,
@@ -96,6 +97,15 @@ class DetailsViewModel @Inject constructor(
      * que le halo est actif par defaut depuis longtemps.
      */
     val followCoverTheme = prefs.followCoverTheme
+    /** §tranche15-C : collections du profil actif (fil du titre sur la fiche). */
+    val homeSectionPrefs = prefs.homeSectionPrefs
+    /** §tranche15-C : dernier visionnage de ce titre (récap « Où vous en étiez »). */
+    val lastWatchedAtMs = MutableStateFlow(0L)
+    val lastEpisodeProgress = MutableStateFlow<Float?>(null)
+
+    /** Thème global (mode + intensité couleur d'affiche, tranche 14-M). */
+    val themeConfig = themeDataStore.themeConfig
+    val enableAnimation = prefs.enableAnimation
 
     val serverOrder = prefs.serverOrder
 
@@ -128,6 +138,48 @@ class DetailsViewModel @Inject constructor(
     val uiState: StateFlow<DetailsUiState> = _uiState
     private val extrasClient = dev.endlesssea.app.tracking.TrackerHubClient(http)
     val insights = DetailInsights(http, context)
+
+    /**
+     * §restes-t2 (ES-055) : similaires locaux par genres partagés,
+     * depuis le cache média déjà présent — aucun appel réseau.
+     */
+    private val _localSimilar =
+        kotlinx.coroutines.flow.MutableStateFlow<List<DetailsRelatedTitle>>(emptyList())
+    val localSimilar: StateFlow<List<DetailsRelatedTitle>> = _localSimilar
+
+    private suspend fun refreshLocalSimilar() {
+        val details = _uiState.value.details ?: return
+        if (details.genres.isEmpty()) {
+            _localSimilar.value = emptyList()
+            return
+        }
+        // §balayage-I : plafond appliqué en SQL (recentBounded), plus de
+        // chargement de toute la table média pour n'en garder que 1000.
+        val candidates = runCatching { mediaDao.recentBounded(1000) }
+            .getOrDefault(emptyList())
+            .map { media ->
+                LocalSimilarCandidate(
+                    mediaId = media.id,
+                    title = media.customTitle?.takeIf { it.isNotBlank() }
+                        ?: media.title,
+                    posterUrl = media.customCoverUri?.takeIf { it.isNotBlank() }
+                        ?: media.posterUrl,
+                    year = media.year,
+                    rating = media.rating,
+                    genres = runCatching {
+                        val array = org.json.JSONArray(media.genresJson)
+                        (0 until minOf(array.length(), 12)).mapNotNull { i ->
+                            array.optString(i).trim().takeIf { it.isNotEmpty() }
+                        }
+                    }.getOrDefault(emptyList()),
+                )
+            }
+        _localSimilar.value = DetailsSimilar.localSimilar(
+            currentMediaId = mediaId,
+            currentGenres = details.genres,
+            candidates = candidates,
+        )
+    }
     private val _titleExtras = MutableStateFlow(dev.endlesssea.app.tracking.TitleExtras())
     val titleExtras: StateFlow<dev.endlesssea.app.tracking.TitleExtras> = _titleExtras
 
@@ -148,7 +200,7 @@ class DetailsViewModel @Inject constructor(
                 ?: "ambiance",
         )
 
-    /** Paquet d'extension associé (préfixe avant le premier « : »). */
+    /** Paquet d'extension associé (préfixe avant le premier «: »). */
     private val extensionId = mediaId.substringBefore(":")
     fun extensionPackage(): String = extensionId
     private suspend fun isSourceNsfw(): Boolean =
@@ -172,6 +224,10 @@ class DetailsViewModel @Inject constructor(
                 .collect { rows ->
                 watchedEpisodeIds.value = rows.filter { it.watched }.map { it.episodeId }.toSet()
                 watchedCount.value = watchedEpisodeIds.value.size
+                val latest = rows.maxByOrNull { it.updatedAt }
+                lastWatchedAtMs.value = latest?.updatedAt ?: 0L
+                lastEpisodeProgress.value = latest?.takeIf { it.durationMs > 0L }
+                    ?.let { (it.positionMs.toFloat() / it.durationMs.toFloat()).coerceIn(0f, 1f) }
             }
         }
     }
@@ -227,7 +283,13 @@ class DetailsViewModel @Inject constructor(
                 resumeEpisodeId.value =
                     historyDao.resumeForMedia(prefs.activeProfileId.value, mediaId)?.episodeId
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { _uiState.value = _uiState.value.copy(loading = false, error = "Dossier inaccessible : ${e.message}") }
+            catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    error = "Dossier inaccessible. Vérifiez que le dossier " +
+                        "est toujours autorisé, puis réessayez.",
+                )
+            }
             return@safeLaunch
         }
         // §transition-fiche : contenu local AFFICHÉ TOUT DE SUITE (titre, affiche, épisodes
@@ -278,7 +340,7 @@ class DetailsViewModel @Inject constructor(
             val stored = mediaDao.byId(mediaId)
             val metadataPinned = stored?.externalIdsJson?.let { org.json.JSONObject(it).has("metadata_provider") } == true
             // Les champs additifs (note, personnages, bande-annonce) sont des
-            // `var` hors constructeur : data-class.copy() ne les recopie pas.
+            // `var` hors constructeur : data-class.copy ne les recopie pas.
             val displayed = details.copy(
                 title = stored?.customTitle ?: details.title,
                 posterUrl = stored?.customCoverUri ?: details.posterUrl,
@@ -338,13 +400,16 @@ class DetailsViewModel @Inject constructor(
                     loading = false,
                     details = cached.toDetails(mediaKey),
                     loadDurationMs = elapsedMs,
-                    error = "Hors-ligne : cache local affiché (${e.message ?: ""})".trim(),
+                    // §chantier-M : pas de message technique brut.
+                    error = "Source injoignable : fiche locale affichée. " +
+                        dev.endlesssea.core.net.OfflinePolicy.humanMessage(e),
                 )
             } else {
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     loadDurationMs = elapsedMs,
-                    error = e.message ?: "Impossible de charger cette fiche",
+                    error = "Impossible de charger cette fiche. " +
+                        dev.endlesssea.core.net.OfflinePolicy.humanMessage(e),
                 )
             }
             refreshLibraryFlags()
@@ -688,7 +753,7 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(libraryStatus = status)
     }
 
-    // --- Fiche de personnage (modele AnymeX) --------------------------------
+    // --- Fiche de personnage (modele la référence) --------------------------------
 
     private val characterLookup = dev.endlesssea.app.people.CharacterLookup(http)
     private val _characterProfile =
@@ -728,7 +793,7 @@ class DetailsViewModel @Inject constructor(
     /**
      * §personnes : ouvre la fiche de la PERSONNE qui prete sa voix.
      *
-     * Le nom du doubleur etait affiche en texte inerte. Chez Zangetsu, les
+     * Le nom du doubleur etait affiche en texte inerte. Chez la référence, les
      * personnages et les personnes partagent un meme modele, ce qui rend la
      * navigation croisee gratuite : un personnage mene a sa voix, qui mene
      * a ses autres roles.
@@ -759,7 +824,7 @@ class DetailsViewModel @Inject constructor(
         _characterProfile.value = back
     }
 
-    // --- Categories de bibliotheque (modele Aniyomi) ------------------------
+    // --- Categories de bibliotheque (modele la référence) ------------------------
 
     /** Categories personnelles disponibles pour ranger un titre. */
     val customCategories: kotlinx.coroutines.flow.StateFlow<List<String>> get() = prefs.customCategories
@@ -819,7 +884,26 @@ class DetailsViewModel @Inject constructor(
      * bannière et bande-annonce manquantes. Aucun appel n'est fait sans clé TMDB
      * enregistrée, et rien de ce que fournit l'extension n'est écrasé.
      */
+    /**
+     * §chantier-M : les enrichissements automatiques (AniList/TMDB/
+     * extensions publiques, catalogue d'épisodes, extras tracker) sont des
+     * appels publics imposés à l'ouverture d'une fiche — y compris locale.
+     * Hors ligne, la fiche locale/cache s'affiche seule, sans spinner.
+     */
+    private fun automaticPublicAllowed(): Boolean =
+        dev.endlesssea.app.net.MobileData.availability(context)
+            .allowsAutomaticPublicCall
+
     private fun refreshTitleExtras(anilistOverride: Int? = null, malOverride: Int? = null) {
+        if (!automaticPublicAllowed()) {
+            _titleExtras.value = _titleExtras.value.copy(
+                loading = false,
+                error = dev.endlesssea.app.net.MobileData.availability(context)
+                    .emptyStateMessage(),
+            )
+            _uiState.update { it.copy(trailerLoading = false) }
+            return
+        }
         safeLaunch {
             val active = trackers.accounts.first().filter { it.enabled && it.userName.isNotBlank() }
             val title = _uiState.value.details?.title?.takeIf { it.isNotBlank() } ?: return@safeLaunch
@@ -843,6 +927,7 @@ class DetailsViewModel @Inject constructor(
             val keptThemes = extras.themes.ifEmpty { _titleExtras.value.themes }
             val keptTrailer = extras.trailerUrl ?: _titleExtras.value.trailerUrl
             _titleExtras.value = extras.copy(connected = true, loading = false, themes = keptThemes, trailerUrl = keptTrailer)
+            runCatching { refreshLocalSimilar() }
             runCatching { insights.refresh(mediaId, title) }
             val trailer = keptTrailer
             val latest = _uiState.value.details
@@ -875,6 +960,10 @@ class DetailsViewModel @Inject constructor(
         DetailsEnrichmentHelper.persistTitleMedia(mediaDao, mediaId, trailer, themes)
 
     private fun enrichFromPublicSources(details: MediaDetails) {
+        if (!automaticPublicAllowed()) {
+            _uiState.update { it.copy(trailerLoading = false) }
+            return
+        }
         if (details.title.isBlank()) return
         val needsMeta = details.posterUrl.isNullOrBlank() || details.bannerUrl.isNullOrBlank() ||
             details.synopsis.isNullOrBlank() || details.genres.isEmpty() || details.trailerUrl.isNullOrBlank()
@@ -884,7 +973,7 @@ class DetailsViewModel @Inject constructor(
         if (!needsMeta && !needsIds) return
         safeLaunch(Dispatchers.IO) {
             // §fiches-nsfw : les six autres chemins d'enrichissement passent
-            // deja par isSourceNsfw(), celui-ci etait le seul a l'ignorer. Le
+            // deja par isSourceNsfw, celui-ci etait le seul a l'ignorer. Le
             // titre d'une scene adulte n'existe evidemment pas sur AniList ou
             // TMDB, mais la recherche par titre rendait quand meme le
             // « meilleur » resultat approchant : on collait une affiche et un
@@ -905,6 +994,10 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun enrichMissingFromExtensions(details: MediaDetails) {
+        if (!automaticPublicAllowed()) {
+            _uiState.update { it.copy(trailerLoading = false) }
+            return
+        }
         if (details.title.isBlank()) return
         val needed = buildSet {
             if (details.trailerUrl.isNullOrBlank()) add(dev.endlesssea.extensions.api.model.ResourceKind.TRAILER)
@@ -951,6 +1044,10 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun enrichFromTmdb(details: dev.endlesssea.extensions.api.model.MediaDetails) {
+        if (!automaticPublicAllowed()) {
+            _uiState.update { it.copy(trailerLoading = false) }
+            return
+        }
         val needsArt = prefs.enrichWithTmdb.value &&
             (details.posterUrl == null || details.bannerUrl == null || details.trailerUrl == null)
         val needsTrailer = details.trailerUrl.isNullOrBlank()
@@ -1125,7 +1222,7 @@ class DetailsViewModel @Inject constructor(
      * §import-selectif : importe seulement les champs coches par l'utilisateur.
      *
      * Un import global ecrasait l'affiche alors qu'on ne voulait que le
-     * synopsis. `fields` contient les cles de [MetadataField] ; par defaut
+     * synopsis. `fields` contient les cles de [MetadataField]; par defaut
      * tout est repris, comme avant.
      */
     fun importTrackerMetadata(
@@ -1185,7 +1282,7 @@ class DetailsViewModel @Inject constructor(
                 )
                 persistTitleMedia(trailer, extras?.themes.orEmpty())
             }
-            // No source reload: importing metadata must not wait on the video extension,
+            // No source reload : importing metadata must not wait on the video extension,
             // and must preserve its existing episodes and playback identifiers.
             val display = imported.toDetails(mediaKey)
             if (!trailer.isNullOrBlank()) display.trailerUrl = trailer
@@ -1429,7 +1526,7 @@ class DetailsViewModel @Inject constructor(
 
     /** Résout les liens d'un épisode (serveurs × qualités, spec §14) avec mise en cache mémoire. */
     /**
-     * Résout les lecteurs d'un épisode **au fil de l'eau** : chaque serveur prêt
+     * Résout les lecteurs d'un épisode **au fil de l'eau**: chaque serveur prêt
      * est publié immédiatement (`EsExtension.loadLinksFlow`, repli automatique
      * sur `loadLinks` pour les extensions qui ne l'implémentent pas). La feuille
      * « Serveurs & priorité » affiche donc les lecteurs déjà résolus pendant que
@@ -2475,6 +2572,7 @@ class DetailsViewModel @Inject constructor(
         details: MediaDetails,
         episodes: List<Episode>,
     ) {
+        if (!automaticPublicAllowed()) return
         val needsLookup = episodes.isNotEmpty() &&
             (isLocal || episodes.any { it.title.isNullOrBlank() || it.thumbnailUrl.isNullOrBlank() })
         if (!needsLookup) return

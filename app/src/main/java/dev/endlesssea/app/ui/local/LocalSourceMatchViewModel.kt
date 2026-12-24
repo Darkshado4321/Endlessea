@@ -28,7 +28,7 @@ internal data class LocalSourceMatchState(
     val preview: LocalMatchPreview? = null, val message: String? = null,
 )
 
-/** Metadata association is explicit and local only: no tracker update, no file rename, no video URL import. */
+/** Metadata association is explicit and local only : no tracker update, no file rename, no video URL import. */
 @HiltViewModel
 internal class LocalSourceMatchViewModel @Inject constructor(
     private val registry: ExtensionRegistry,

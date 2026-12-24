@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13e_materials_title">Matériaux : verre, liquide, néon…</string>
+    <string name="max13e_materials_hint">Choisissez un rendu, comparez avant/après, puis appliquez.</string>
+    <string name="max13e_material_apply">Appliquer ce matériau</string>
+    <string name="max13e_material_before">Avant (actuel)</string>
+    <string name="max13e_material_after">Après (aperçu)</string>
+    <string name="max13e_fallback_light">Plus léger</string>
+    <string name="max13e_fallback_readable">Texte plus lisible</string>
+    <string name="max13e_fallback_motion">Moins d\'animations</string>
+    <string name="max13e_bilan">Bilan</string>
+    <string name="max13e_copy_list">Copier ma liste</string>
+    <string name="max13e_guided">Je veux…</string>
+    <string name="max13e_recent">Récemment ouvert</string>
+</resources>

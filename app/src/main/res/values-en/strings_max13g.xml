@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13g_privacy_title">Profile privacy</string>
+    <string name="max13g_privacy_honest">Local settings, no telemetry. The PIN guards entry; it does not encrypt data.</string>
+    <string name="max13g_incognito">Incognito mode</string>
+    <string name="max13g_incognito_help">Do not record history, searches or progress during the session.</string>
+    <string name="max13g_incognito_adult">Incognito for adult content</string>
+    <string name="max13g_incognito_adult_help">Adult content writes no history, even outside global incognito.</string>
+    <string name="max13g_hide_recents">Hide in recent apps</string>
+    <string name="max13g_hide_recents_help">The recents preview does not show this profile\'s content.</string>
+    <string name="max13g_notif_privacy">Notifications</string>
+    <string name="max13g_notif_full">Titles</string>
+    <string name="max13g_notif_generic">Generic</string>
+    <string name="max13g_notif_silent">Silent</string>
+    <string name="max13g_notif_preview">Preview:</string>
+    <string name="max13g_notif_generic_text">New content available</string>
+    <string name="max13g_child_limits">Child limits</string>
+    <string name="max13g_child_exit_code">Code-protected exit</string>
+    <string name="max13g_child_exit_code_help">Leaving this profile for a profile without a code is refused.</string>
+    <string name="max13g_child_hide_unrated">Hide unrated content</string>
+    <string name="max13g_child_hide_unrated_help">Without a known age rating, the title is hidden.</string>
+    <string name="max13g_child_autoplay">Autoplay next episode</string>
+    <string name="max13g_child_autoplay_help">Continue to the next episode without asking.</string>
+    <string name="max13g_backup_passphrase">Backup passphrase</string>
+    <string name="max13g_recovery_generate">Generate a recovery code</string>
+    <string name="max13g_recovery_once">Write this code down outside the device: it will not be shown again.</string>
+    <string name="max13g_lock_wait">Too many attempts: retry in %1$d s</string>
+    <string name="max13g_biometric_unlock">Unlock with biometrics</string>
+    <string name="max13g_lock_delay">Delay before re-locking</string>
+    <string name="max13g_lock_immediate">Immediate</string>
+    <string name="max13g_lock_1min">1 min</string>
+    <string name="max13g_lock_5min">5 min</string>
+    <string name="max13g_lock_15min">15 min</string>
+    <string name="max13g_lock_process">Until closed</string>
+    <string name="max13g_biometric_toggle">Biometrics to unlock</string>
+    <string name="max13g_biometric_help">Fingerprint, face or device code, in addition to the app code. It opens the door, it decrypts nothing.</string>
+    <string name="max13g_child_age_note">Adult sources stay hidden for this profile. No age limit is offered: sources provide no age rating.</string>
+</resources>

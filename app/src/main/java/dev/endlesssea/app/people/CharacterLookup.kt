@@ -27,7 +27,7 @@ data class CharacterProfile(
     val voiceActor: String? = null,
     /**
      * §personnes : vrai quand la fiche decrit une PERSONNE (doubleur,
-     * interprete, auteur) et non un personnage. Zangetsu unifie les deux
+     * interprete, auteur) et non un personnage. la référence unifie les deux
      * sous un seul modele, ce qui rend la navigation croisee gratuite :
      * personnage -> sa voix -> les autres roles de cette voix.
      */
@@ -248,7 +248,7 @@ class CharacterLookup(private val http: OkHttpClient) {
     /**
      * §personnes : fiche d'une PERSONNE (doubleur, interprete, auteur).
      *
-     * Zangetsu ne filtre deliberement pas `media` par type : un doubleur
+     * la référence ne filtre deliberement pas `media` par type : un doubleur
      * d'animation a souvent des roles en manga audio ou en jeu, et filtrer
      * renvoie des fiches vides. On garde donc tout.
      */

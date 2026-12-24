@@ -4,15 +4,15 @@ package dev.endlesssea.core.text
  * §noms-deformes — Décodage des entités HTML, partagé par tous les modules.
  *
  * Les sites écrivent apostrophes et accents sous forme d'entités
- * (`L&#39;Attaque des Titans`, `Fr&eacute;re`, `Tom &amp; Jerry`). Ce
- * décodeur vivait dans `extensions-loader`, en `internal` : inaccessible
+ * (`L&#39;Attaque des Titans`, `Fr&eacute;re`, `Tom &amp ; Jerry`). Ce
+ * décodeur vivait dans `extensions-loader`, en `internal`: inaccessible
  * depuis `app`. Quatre endroits de `app` avaient donc réimplémenté un
  * décodage à la main — chacun avec un sous-ensemble différent d'entités, et
  * tous avec le même défaut d'ordre.
  *
  * **Le piège de l'ordre.** Une chaîne de `replace` qui traite `&amp;` en
  * premier décode deux fois : `&amp;lt;` devient `&lt;`, puis `<`. Un texte
- * qui voulait afficher littéralement « &lt; » se transforme en balise. Un
+ * qui voulait afficher littéralement « &lt ; » se transforme en balise. Un
  * décodeur correct lit les entités en **une seule passe** — ce que fait
  * la regex ci-dessous — et la question de l'ordre ne se pose plus.
  *

@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -85,7 +85,7 @@ class TrailerActivity : ComponentActivity() {
         val heading = intent.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "Lecture"
         val embed = TrailerUrls.embed(url)
         setContent {
-            val themeConfig by themeManager.themeConfig.collectAsState()
+            val themeConfig by themeManager.themeConfig.collectAsStateWithLifecycle()
             EndlessSeaTheme(themeConfig = themeConfig) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(

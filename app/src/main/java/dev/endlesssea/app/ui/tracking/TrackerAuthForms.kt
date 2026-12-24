@@ -523,8 +523,8 @@ private fun CopyRedirectUriRow(redirectUri: String) {
 }
 
 private fun copyText(context: Context, text: String, toastMessage: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    cm?.setPrimaryClip(ClipData.newPlainText("endless_sea_oauth", text))
+    // Tranche 15 F : copie sensible, effacée après 60 s.
+    dev.endlesssea.app.security.SensitiveClipboard.copy(context, "endless_sea_oauth", text)
     Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
 }
 

@@ -14,7 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * §megaskip — dépôt **hors-ligne d'abord** :
+ * §megaskip — dépôt **hors-ligne d'abord**:
  *
  *  1. lecture du cache Room (fonctionne sans réseau, sans compte, sans télémétrie) ;
  *  2. sinon interrogation **parallèle** des fournisseurs activés ;

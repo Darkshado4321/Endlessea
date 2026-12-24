@@ -19,7 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,14 +60,15 @@ fun EsLoadingIndicator(
     strokeWidth: Dp = 3.dp,
 ) {
     val phase = rememberMotionPhase(1500)
-    val logoId by ActiveAppLogo.currentId.collectAsState()
+    val logoId by ActiveAppLogo.currentId.collectAsStateWithLifecycle()
     val logoRes = AppLogos.resolve(logoId).drawable
 
     BoxWithConstraints(
         modifier = modifier
             .size(48.dp)
             .progressSemantics()
-            .semantics { contentDescription = "Endless Sea — Chargement en cours" },
+            .semantics { contentDescription = "Endless Sea — Chargement en cours" }
+            .dev.endlesssea.app.max13f.esLiveStatus(),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxWidth < 36.dp || maxHeight < 36.dp
@@ -97,7 +98,8 @@ fun EsLoadingIndicator(
                 drawPath(wake, color = color.copy(alpha = 0.45f), style = Stroke(width = stroke * 0.85f, cap = StrokeCap.Round))
             }
         } else {
-            val pulse = 0.94f + 0.06f * sin(phase.value * 2f * PI.toFloat())
+            // Chantier F : phase lue en phase layer/dessin, plus en
+            // composition (recomposition à chaque frame avant).
             val logoSize = (minOf(maxWidth, maxHeight) * 0.72f).coerceIn(28.dp, 60.dp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -110,13 +112,14 @@ fun EsLoadingIndicator(
                     modifier = Modifier
                         .size(logoSize)
                         .graphicsLayer {
+                            val pulse = 0.94f + 0.06f * sin(phase.value * 2f * PI.toFloat())
                             scaleX = pulse
                             scaleY = pulse
                         },
                 ) {
                     Image(
                         painter = painterResource(logoRes),
-                        contentDescription = "Endless Sea",
+                        contentDescription = null, // décoratif : le parent annonce le chargement
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()

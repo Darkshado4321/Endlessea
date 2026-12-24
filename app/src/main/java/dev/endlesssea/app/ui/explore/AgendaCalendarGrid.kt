@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.tracking.AiringSlot
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsTonalCard
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -109,7 +109,7 @@ internal fun MonthlyScheduleCalendar(
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() }
     val weekdayLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -175,7 +175,7 @@ internal fun MonthlyScheduleCalendar(
                         }
                         val fgColor = when {
                             cell.isSelected -> MaterialTheme.colorScheme.onPrimary
-                            !cell.inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            !cell.inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                             cell.isToday -> MaterialTheme.colorScheme.onPrimaryContainer
                             else -> MaterialTheme.colorScheme.onSurface
                         }
@@ -301,7 +301,7 @@ internal fun WeeklyScheduleStrip(
     val weekTitle = "${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)}"
     val shortLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)

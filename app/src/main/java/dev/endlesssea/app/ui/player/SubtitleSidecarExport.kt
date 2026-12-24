@@ -34,13 +34,16 @@ internal suspend fun exportSidecarSubtitle(
     headers: Map<String, String>,
     destination: Uri,
 ): Result<Unit> = withContext(Dispatchers.IO) {
-    runCatching {
+    val result = runCatching {
         val source = Uri.parse(track.url)
         require(source.scheme == "http" || source.scheme == "https") {
             "La source de ce sous-titre n'est pas une URL HTTP(S)."
         }
         val request = Request.Builder().url(track.url).apply {
-            headers.forEach { (name, value) -> header(name, value) }
+            // En-tête invalide ignoré plutôt qu'export entier en échec.
+            headers.forEach { (name, value) ->
+                runCatching { header(name.trim(), value.trim()) }
+            }
         }.build()
         val client = dev.endlesssea.core.net.HttpClients.baseBuilder().build()
         client.newCall(request).execute().use { response ->
@@ -49,9 +52,21 @@ internal suspend fun exportSidecarSubtitle(
             check(body.contentLength() < 0L || body.contentLength() <= MAX_SUBTITLE_BYTES) {
                 "Fichier de sous-titres trop volumineux."
             }
-            val bytes = body.bytes()
+            // Lecture bornée pendant le flux : contentLength peut mentir
+            // ou être absent (chunked), body.bytes chargeait tout.
+            val bytes = body.byteStream().use { input ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                var tooBig = false
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read < 0) break
+                    if (buffer.size() + read > MAX_SUBTITLE_BYTES) { tooBig = true; break }
+                    buffer.write(chunk, 0, read)
+                }
+                if (tooBig) null else buffer.toByteArray()
+            } ?: error("Fichier de sous-titres trop volumineux.")
             check(bytes.isNotEmpty()) { "Fichier de sous-titres vide." }
-            check(bytes.size <= MAX_SUBTITLE_BYTES) { "Fichier de sous-titres trop volumineux." }
             val preview = bytes.take(512).toByteArray().toString(Charsets.UTF_8)
                 .trimStart('\uFEFF', ' ', '\t', '\r', '\n').lowercase(Locale.ROOT)
             check(!preview.startsWith("<!doctype html") && !preview.startsWith("<html")) {
@@ -62,4 +77,6 @@ internal suspend fun exportSidecarSubtitle(
             output.use { it.write(bytes) }
         }
     }
+    (result.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+    result
 }

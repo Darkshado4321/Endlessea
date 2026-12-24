@@ -18,11 +18,11 @@ import kotlin.math.min
 
 /**
  * Multi-connection HTTP download engine (docs/en/06).
- * (Apache-2.0) — probe → plan → Range workers → positioned writes into ONE .part file.
+ * (Apache-2.0) — probe → plan → Range workers → positioned writes into ONE.part file.
  *
- * Pure Kotlin + OkHttp: fully unit-testable with MockWebServer (docs/en/12).
+ * Pure Kotlin + OkHttp : fully unit-testable with MockWebServer (docs/en/12).
  * Pause = cancelling the calling coroutine. Resume = caller passes back the persisted
- * segment table; workers re-request only their missing tail.
+ * segment table ; workers re-request only their missing tail.
  */
 class SegmentEngine(private val client: OkHttpClient) {
 
@@ -36,7 +36,7 @@ class SegmentEngine(private val client: OkHttpClient) {
         val etag: String?,
         /** Content-Type annoncé (jauge anti « page HTML renvoyée à la place de la vidéo »). */
         val contentType: String? = null,
-        /** Type de flux détecté même sans extension d'URL (.m3u8 / .mpd masqué). */
+        /** Type de flux détecté même sans extension d'URL (.m3u8 /.mpd masqué). */
         val detectedStreamType: String? = null,
     )
 
@@ -84,7 +84,7 @@ class SegmentEngine(private val client: OkHttpClient) {
             throw e
         } catch (_: IOException) { /* HEAD refusé → repli sur GET */ }
 
-        // 2) Fallback: ranged GET (some CDNs reject HEAD or return an embed HTML page)
+        // 2) Fallback : ranged GET (some CDNs reject HEAD or return an embed HTML page)
         val sniffOutcome = try {
             client.newCall(request(url, "GET", headers + ("Range" to "bytes=0-262143")))
                 .execute()
@@ -148,7 +148,7 @@ class SegmentEngine(private val client: OkHttpClient) {
                                 "Le lien a probablement expiré — régénère le lien et réessaie.",
                         )
                     }
-                    Pair<String?, Probe?>(null, toProbe(finalUrl, res::header))
+                    Pair<String?, Probe?>(null, toProbe(finalUrl, res::header, partialBody = res.code == 206))
                 }
         } catch (e: IOException) {
             if (e is SourceError) throw e
@@ -208,10 +208,15 @@ class SegmentEngine(private val client: OkHttpClient) {
         header("Content-Disposition")
             ?.let { Regex("filename=\"?([^\";]+)").find(it)?.groupValues?.get(1) }
 
-    private fun toProbe(url: String, header: (String) -> String?): Probe {
+    private fun toProbe(url: String, header: (String) -> String?, partialBody: Boolean = false): Probe {
         val range = header("Content-Range") // "bytes 0-0/1234567"
-        val total = range?.substringAfter('/')?.toLongOrNull()
-            ?: header("Content-Length")?.toLongOrNull() ?: -1L
+        // §tranche15 : sur un GET partiel (206) sans Content-Range, le
+        // Content-Length est celui du morceau sondé, pas du fichier :
+        // le prendre pour le total tronquait le téléchargement à la
+        // taille de la sonde. Total inconnu dans ce cas.
+        val total = range?.substringAfter('/')?.trim()?.toLongOrNull()
+            ?: if (partialBody) -1L
+            else header("Content-Length")?.toLongOrNull() ?: -1L
         val ranges = total != -1L && total > 0 &&
             (range != null || header("Accept-Ranges")?.equals("bytes", ignoreCase = true) == true)
         val name = filenameFromHeader(header)
@@ -247,7 +252,7 @@ class SegmentEngine(private val client: OkHttpClient) {
         val remaining: Long get() = total - downloaded
     }
 
-    /** IDM-style adaptive plan: 1 segment below 8 MiB / without ranges, else 4–8 (mobile-bounded). */
+    /** IDM-style adaptive plan : 1 segment below 8 MiB / without ranges, else 4–8 (mobile-bounded). */
     fun plan(contentLength: Long, acceptRanges: Boolean, maxParts: Int = 0): List<Segment> {
         if (contentLength <= 0) return emptyList()
         val parts = when {
@@ -256,8 +261,8 @@ class SegmentEngine(private val client: OkHttpClient) {
             // choix (une seule connexion) au lieu de planter sur coerceIn(2, 1).
             maxParts == 1 -> 1
             else -> (contentLength / PART_TARGET_BYTES).toInt()
-                .coerceIn(2, if (maxParts > 0) maxParts else DEFAULT_MAX_PARTS)
-        }
+                .coerceIn(2, if (maxParts > 1) maxParts else DEFAULT_MAX_PARTS)
+        }.coerceAtMost(contentLength.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1))
         val size = contentLength / parts
         return (0 until parts).map { i ->
             Segment(i, i * size, if (i == parts - 1) contentLength - 1 else (i + 1) * size - 1)
@@ -268,8 +273,8 @@ class SegmentEngine(private val client: OkHttpClient) {
 
     /**
      * Downloads [segments] into [target] (.part file), writing each worker at its own
-     * absolute offset (no merge step). [onCheckpoint] is throttled per segment; it MUST be
-     * cheap (engine calls it under IO). Throws on unrecoverable errors; callers persist
+     * absolute offset (no merge step). [onCheckpoint] is throttled per segment ; it MUST be
+     * cheap (engine calls it under IO). Throws on unrecoverable errors ; callers persist
      * the segment table + map failures (doc 06 §3).
      */
     suspend fun download(
@@ -279,15 +284,25 @@ class SegmentEngine(private val client: OkHttpClient) {
         target: java.io.File,
         /** §debit : plafond partagé par toute la tâche (0 = illimité), en octets/s. */
         throttleBytesPerSec: Long = 0L,
+        /** §es-120 : seau global partagé entre tâches/moteurs (prioritaire sur [throttleBytesPerSec]). */
+        sharedThrottle: dev.endlesssea.downloader.GlobalDownloadThrottle? = null,
+        /** §es-111 : borne de connexions par hôte, segments compris. */
+        hostGate: dev.endlesssea.downloader.HostConnectionGate? = null,
+        hostCapProvider: () -> Int = { dev.endlesssea.downloader.MAX_PER_HOST_CONNECTIONS },
+        onHostRateLimited: (host: String) -> Unit = {},
         etag: String? = null,
         isBatterySaver: () -> Boolean = { false },
-        onCheckpoint: (Segment) -> Unit,
+        onCheckpoint: suspend (Segment) -> Unit,
     ) = coroutineScope {
-        val throttle = Throttle(throttleBytesPerSec)
+        require(segments.isNotEmpty()) { "Aucun segment à télécharger" }
+        val throttle = sharedThrottle
+            ?: dev.endlesssea.downloader.GlobalDownloadThrottle({ throttleBytesPerSec })
         RandomAccessFile(target, "rw").use { raf ->
-            raf.setLength(segments.last().end + 1) // preallocate
+            val expectedTotal = segments.maxOf { it.end } + 1
+            // Préallocation sans tronquer une reprise plus longue que le
+            // plan (le contrôle d'intégrité final tranche).
+            if (raf.length() < expectedTotal) raf.setLength(expectedTotal)
             val channel: FileChannel = raf.channel
-            val expectedTotal = segments.last().end + 1
             segments.filter { !it.done }.map { seg ->
                 async(Dispatchers.IO) {
                     worker(
@@ -297,6 +312,9 @@ class SegmentEngine(private val client: OkHttpClient) {
                         channel = channel,
                         onCheckpoint = onCheckpoint,
                         throttle = throttle,
+                        hostGate = hostGate,
+                        hostCapProvider = hostCapProvider,
+                        onHostRateLimited = onHostRateLimited,
                         etag = etag,
                         expectedTotal = expectedTotal,
                         isBatterySaver = isBatterySaver,
@@ -305,7 +323,7 @@ class SegmentEngine(private val client: OkHttpClient) {
             }.forEach { job ->
                 if (job.await().downloaded <= 0 && segments.sumOf { it.downloaded } <= 0) {
                     // server lied about ranges → whole-task single-connection fallback happens
-                    // one level up (DownloadManager); here we just stop early
+                    // one level up (DownloadManager) ; here we just stop early
                     throw SourceError("no bytes received (ranges denied?)")
                 }
             }
@@ -316,7 +334,7 @@ class SegmentEngine(private val client: OkHttpClient) {
 
     /**
      * Progressive single-connection download when the server omits `Content-Length`
-     * (transfer-encoding: chunked). Keeps writing sequentially into [target] and
+     * (transfer-encoding : chunked). Keeps writing sequentially into [target] and
      * notifies [onBytes] at throttled checkpoints.
      */
     suspend fun downloadUnknownLength(
@@ -324,14 +342,71 @@ class SegmentEngine(private val client: OkHttpClient) {
         headers: Map<String, String>,
         target: java.io.File,
         throttleBytesPerSec: Long = 0L,
+        sharedThrottle: dev.endlesssea.downloader.GlobalDownloadThrottle? = null,
+        hostGate: dev.endlesssea.downloader.HostConnectionGate? = null,
+        hostCapProvider: () -> Int = { dev.endlesssea.downloader.MAX_PER_HOST_CONNECTIONS },
         isBatterySaver: () -> Boolean = { false },
         onBytes: (Long) -> Unit,
     ): Long = withContext(Dispatchers.IO) {
-        val throttle = Throttle(throttleBytesPerSec)
+        val throttle = sharedThrottle
+            ?: dev.endlesssea.downloader.GlobalDownloadThrottle({ throttleBytesPerSec })
         val reqHeaders = buildMap {
             putAll(headers)
             put("Accept-Encoding", "identity")
         }
+        var writtenTotal = 0L
+        val gate = hostGate
+        if (gate != null) {
+            // §es-111 : la connexion unique compte aussi dans la borne par hôte.
+            return@withContext gate.withPermit(url, hostCapProvider) {
+                downloadUnknownLengthGated(url, reqHeaders, target, throttle, isBatterySaver, onBytes)
+            }
+        }
+        client.newCall(request(url, "GET", reqHeaders)).execute().use { res ->
+            if (res.code !in 200..299) throw SourceError("HTTP ${res.code}")
+            val type = res.header("Content-Type")?.lowercase()
+            if (type != null && (isHtmlType(type) || type.startsWith("application/json") || type.startsWith("text/plain"))) {
+                throw SourceError("Téléchargement invalide : le serveur a renvoyé une page ($type) au lieu d'une vidéo.")
+            }
+            val body = res.body ?: throw SourceError("HTTP ${res.code} : corps de réponse vide")
+            target.parentFile?.mkdirs()
+            target.outputStream().use { out ->
+                val buf = ByteArray(128 * 1024)
+                var lastFlush = System.currentTimeMillis()
+                body.byteStream().use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        out.write(buf, 0, read)
+                        writtenTotal += read
+                        throttle.consume(read.toLong())
+                        val now = System.currentTimeMillis()
+                        val interval = if (isBatterySaver()) BATTERY_SAVER_CHECKPOINT_MS else CHECKPOINT_MS
+                        if (now - lastFlush >= interval) {
+                            lastFlush = now
+                            onBytes(writtenTotal)
+                        }
+                    }
+                }
+                out.flush()
+            }
+        }
+        onBytes(writtenTotal)
+        writtenTotal
+    }
+
+
+    /** Corps de [downloadUnknownLength] exécuté sous permis d'hôte. */
+    private suspend fun downloadUnknownLengthGated(
+        url: String,
+        reqHeaders: Map<String, String>,
+        target: java.io.File,
+        throttle: dev.endlesssea.downloader.GlobalDownloadThrottle,
+        isBatterySaver: () -> Boolean,
+        onBytes: (Long) -> Unit,
+    ): Long {
         var writtenTotal = 0L
         client.newCall(request(url, "GET", reqHeaders)).execute().use { res ->
             if (res.code !in 200..299) throw SourceError("HTTP ${res.code}")
@@ -352,7 +427,7 @@ class SegmentEngine(private val client: OkHttpClient) {
                         if (read == 0) continue
                         out.write(buf, 0, read)
                         writtenTotal += read
-                        throttle.consume(read)
+                        throttle.consume(read.toLong())
                         val now = System.currentTimeMillis()
                         val interval = if (isBatterySaver()) BATTERY_SAVER_CHECKPOINT_MS else CHECKPOINT_MS
                         if (now - lastFlush >= interval) {
@@ -365,35 +440,7 @@ class SegmentEngine(private val client: OkHttpClient) {
             }
         }
         onBytes(writtenTotal)
-        writtenTotal
-    }
-
-    /**
-     * §debit (conversation 10) — limitation de bande passante « seau à jetons »
-     * partagée par tous les segments de la tâche : sans partage, 4 segments à
-     * 500 Ko/s donneraient 2 Mo/s au lieu de 500 Ko/s.
-     */
-    class Throttle(private val bytesPerSec: Long) {
-        private val lock = Any()
-        private var windowStart = System.currentTimeMillis()
-        private var windowBytes = 0L
-
-        suspend fun consume(bytes: Int) {
-            if (bytesPerSec <= 0L || bytes <= 0) return
-            val waitMs: Long
-            synchronized(lock) {
-                val now = System.currentTimeMillis()
-                if (now - windowStart >= 1_000L) {
-                    windowStart = now
-                    windowBytes = 0L
-                }
-                windowBytes += bytes
-                waitMs = if (windowBytes > bytesPerSec) {
-                    (windowBytes - bytesPerSec) * 1_000L / bytesPerSec
-                } else 0L
-            }
-            if (waitMs > 0L) kotlinx.coroutines.delay(waitMs.coerceAtMost(1_000L))
-        }
+        return writtenTotal
     }
 
     private tailrec suspend fun worker(
@@ -401,9 +448,12 @@ class SegmentEngine(private val client: OkHttpClient) {
         headers: Map<String, String>,
         seg: Segment,
         channel: FileChannel,
-        onCheckpoint: (Segment) -> Unit,
+        onCheckpoint: suspend (Segment) -> Unit,
         attempt: Int = 0,
-        throttle: Throttle? = null,
+        throttle: dev.endlesssea.downloader.GlobalDownloadThrottle? = null,
+        hostGate: dev.endlesssea.downloader.HostConnectionGate? = null,
+        hostCapProvider: () -> Int = { dev.endlesssea.downloader.MAX_PER_HOST_CONNECTIONS },
+        onHostRateLimited: (host: String) -> Unit = {},
         etag: String? = null,
         expectedTotal: Long = 0,
         isBatterySaver: () -> Boolean = { false },
@@ -414,81 +464,130 @@ class SegmentEngine(private val client: OkHttpClient) {
             putAll(headers)
             put("Range", "bytes=$from-${seg.end}")
             put("Accept-Encoding", "identity")
-            if (from > seg.start && !etag.isNullOrBlank() && keys.none { it.equals("If-Range", true) }) {
+            if (from > 0 && !etag.isNullOrBlank() && keys.none { it.equals("If-Range", true) }) {
                 put("If-Range", etag)
             }
         }
         try {
-            client.newCall(request(url, "GET", rangeHeaders))
-                .execute().use { res ->
-                    if (res.code == 416 && seg.done) return seg     // already complete
-                    if (res.code == 429 || res.code == 503) throw RateLimit(res.header("Retry-After")?.toIntOrNull())
-                    if (res.code !in 200..299) throw SourceError("HTTP ${res.code}")
-                    if (res.code == 200 && (from > seg.start || seg.start > 0)) {
-                        throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
-                    }
-                    val announced = res.header("Content-Range")
-                    if (res.code == 206 && dev.endlesssea.downloader.contentRangeConflicts(announced, from, expectedTotal)) {
-                        throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
-                    }
-                    val body = res.body ?: throw SourceError("HTTP ${res.code} : corps de réponse vide")
-                    if (res.code == 200) {
-                        val length = body.contentLength()
-                        if (length > seg.total) {
-                            throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
-                        }
-                    }
-                    body.byteStream().use { input ->
-                        val buf = ByteArray(128 * 1024)
-                        val wrapped = ByteBuffer.wrap(buf)
-                        var lastFlush = System.currentTimeMillis()
-                        var absolute = from
-                        while (seg.downloaded < seg.total) {
-                            currentCoroutineContext().ensureActive()
-                            val want = min(buf.size.toLong(), seg.remaining).toInt()
-                            val read = input.read(buf, 0, want)
-                            if (read < 0) break
-                            wrapped.clear(); wrapped.limit(read)
-                            while (wrapped.hasRemaining()) {
-                                val written = channel.write(wrapped, absolute)
-                                if (written <= 0) throw IOException("écriture interrompue")
-                                absolute += written
-                            }
-                            seg.downloaded += read
-                            throttle?.consume(read)
-                            val now = System.currentTimeMillis()
-                            val interval = if (isBatterySaver()) BATTERY_SAVER_CHECKPOINT_MS else CHECKPOINT_MS
-                            if (now - lastFlush >= interval) {
-                                lastFlush = now
-                                onCheckpoint(seg)
-                            }
-                        }
-                        onCheckpoint(seg) // final per-segment checkpoint
-                    }
+            // §es-111 : chaque segment prend un permis d'hôte pour la durée
+            // de sa connexion ; le backoff de retry se fait hors permis.
+            val gate = hostGate
+            if (gate != null) {
+                return gate.withPermit(url, hostCapProvider) {
+                    workerAttempt(url, seg, channel, onCheckpoint, throttle, expectedTotal, isBatterySaver, rangeHeaders, from)
                 }
-            if (!seg.done) throw IOException("segment ${seg.idx} ended short")
-            return seg
+            }
+            return workerAttempt(url, seg, channel, onCheckpoint, throttle, expectedTotal, isBatterySaver, rangeHeaders, from)
         } catch (e: CancellationException) {
             throw e                                     // pause = cancel, byte-exact resume
         } catch (e: RateLimit) {
-            if (attempt >= MAX_RETRIES) throw SourceError("rate limited")
-            backoff((e.retryAfterSec ?: DEFAULT_BACKOFF[attempt]).toLong() * 1000)
+            // §es-111 : l'hôte proteste — l'AIMD divise son plafond tout de
+            // suite, sans attendre l'échec complet de la tâche.
+            onHostRateLimited(dev.endlesssea.downloader.DownloadManager.hostOf(url))
+            if (attempt >= MAX_RETRIES) throw SourceError("HTTP 429 rate limited")
+            backoff(
+                dev.endlesssea.downloader.StallAndRetryPolicy
+                    .segmentBackoffMs(attempt, e.retryAfterMs),
+            )
         } catch (e: IOException) {
-            if (attempt >= MAX_RETRIES) throw e
-            backoff(DEFAULT_BACKOFF[attempt].toLong() * 1000)
+            // §tranche15 : un échec permanent ou un lien expiré ne se
+            // retente pas ici — avant, un 404 gardait son créneau
+            // 30 s + 2 min + 10 min avant d'échouer. Le gestionnaire
+            // régénère le lien ou échoue tout de suite.
+            val verdict = dev.endlesssea.downloader.StallAndRetryPolicy.classify(e.message)
+            if (verdict == dev.endlesssea.downloader.RetryVerdict.PERMANENT ||
+                verdict == dev.endlesssea.downloader.RetryVerdict.REFRESH_LINK ||
+                attempt >= MAX_RETRIES
+            ) throw e
+            backoff(
+                dev.endlesssea.downloader.StallAndRetryPolicy.segmentBackoffMs(attempt),
+            )
         }
-        return worker(url, headers, seg, channel, onCheckpoint, attempt + 1, throttle, etag, expectedTotal, isBatterySaver)
+        return worker(url, headers, seg, channel, onCheckpoint, attempt + 1, throttle, hostGate, hostCapProvider, onHostRateLimited, etag, expectedTotal, isBatterySaver)
+    }
+
+
+    /** Une tentative de segment, exécutée sous permis d'hôte si un gate est fourni. */
+    private suspend fun workerAttempt(
+        url: String,
+        seg: Segment,
+        channel: FileChannel,
+        onCheckpoint: suspend (Segment) -> Unit,
+        throttle: dev.endlesssea.downloader.GlobalDownloadThrottle?,
+        expectedTotal: Long,
+        isBatterySaver: () -> Boolean,
+        rangeHeaders: Map<String, String>,
+        from: Long,
+    ): Segment {
+        client.newCall(request(url, "GET", rangeHeaders))
+            .execute().use { res ->
+                if (res.code == 416 && seg.done) return seg     // already complete
+                if (res.code == 429 || res.code == 503) {
+                    throw RateLimit(
+                        dev.endlesssea.downloader.StallAndRetryPolicy.parseRetryAfterMs(
+                            res.header("Retry-After"), System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                if (res.code !in 200..299) throw SourceError("HTTP ${res.code}")
+                if (res.code == 200 && (from > seg.start || seg.start > 0)) {
+                    throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
+                }
+                val announced = res.header("Content-Range")
+                if (res.code == 206 && announced.isNullOrBlank() && from > 0) {
+                    throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
+                }
+                if (res.code == 206 && dev.endlesssea.downloader.contentRangeConflicts(announced, from, expectedTotal)) {
+                    throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
+                }
+                val body = res.body ?: throw SourceError("HTTP ${res.code} : corps de réponse vide")
+                if (res.code == 200) {
+                    val length = body.contentLength()
+                    if (length > seg.total) {
+                        throw SourceError("Les octets distants ont changé. Annule et relance le téléchargement.")
+                    }
+                }
+                body.byteStream().use { input ->
+                    val buf = ByteArray(128 * 1024)
+                    val wrapped = ByteBuffer.wrap(buf)
+                    var lastFlush = System.currentTimeMillis()
+                    var absolute = from
+                    while (seg.downloaded < seg.total) {
+                        currentCoroutineContext().ensureActive()
+                        val want = min(buf.size.toLong(), seg.remaining).toInt()
+                        val read = input.read(buf, 0, want)
+                        if (read < 0) break
+                        wrapped.clear(); wrapped.limit(read)
+                        while (wrapped.hasRemaining()) {
+                            val written = channel.write(wrapped, absolute)
+                            if (written <= 0) throw IOException("écriture interrompue")
+                            absolute += written
+                        }
+                        seg.downloaded += read
+                        throttle?.consume(read.toLong())
+                        val now = System.currentTimeMillis()
+                        val interval = if (isBatterySaver()) BATTERY_SAVER_CHECKPOINT_MS else CHECKPOINT_MS
+                        if (now - lastFlush >= interval) {
+                            lastFlush = now
+                            onCheckpoint(seg)
+                        }
+                    }
+                    onCheckpoint(seg) // final per-segment checkpoint
+                }
+            }
+        if (!seg.done) throw IOException("segment ${seg.idx} ended short")
+        return seg
     }
 
     private fun verify(segments: List<Segment>, fileLength: Long) {
-        val expected = segments.last().end + 1
+        val expected = segments.maxOf { it.end } + 1
         val downloaded = segments.sumOf { it.downloaded }
         if (fileLength != expected || downloaded != expected) throw IntegrityError(expected, downloaded)
     }
 
     private suspend fun backoff(ms: Long) = kotlinx.coroutines.delay(ms)
 
-    private class RateLimit(val retryAfterSec: Int?) : IOException("rate limited")
+    private class RateLimit(val retryAfterMs: Long?) : IOException("rate limited")
 
     private fun request(url: String, method: String, headers: Map<String, String>): Request {
         val full = dev.endlesssea.downloader.DownloadHeaders.withBrowserDefaults(url, headers)
@@ -512,7 +611,6 @@ class SegmentEngine(private val client: OkHttpClient) {
         const val CHECKPOINT_MS = 1000L
         const val BATTERY_SAVER_CHECKPOINT_MS = 3000L
         const val MAX_RETRIES = 3
-        val DEFAULT_BACKOFF = intArrayOf(30, 120, 600)        // retries: 30s → 2min → 10min
 
         private val STREAM_REGEX = Regex(
             """(?:src|file|source|url|hls|mp4|stream|playlist|sources)\s*[:=]\s*["'](https?://[^"'\s]+\.(?:m3u8|mpd|mp4|mkv|webm|ts|m4v)(?:\?[^"'\s]*)?)["']|["'](https?:\\/\\/[^"'\s]+\.(?:m3u8|mpd|mp4|mkv|webm|m4v)(?:\?[^"'\s]*)?)["']|["'](https?://[^"'\s]+\.(?:m3u8|mpd|mp4|mkv|webm|m4v)(?:\?[^"'\s]*)?)["']|<source[^>]+src=["']([^"'\s]+)["']|<video[^>]+src=["']([^"'\s]+)["']""",

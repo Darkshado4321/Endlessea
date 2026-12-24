@@ -88,7 +88,15 @@ object MpvNativeInstaller {
     /** Vrai quand toutes les bibliothèques attendues sont présentes sur le disque. */
     fun isInstalled(context: Context): Boolean {
         val dir = installDir(context)
-        return LOAD_ORDER.all { File(dir, it).length() > 0 }
+        val installed = LOAD_ORDER.all { File(dir, it).length() > 0 }
+        // Chantier G : l'état runtime démarrait à « natifs absents » et
+        // n'était corrigé que par une tentative d'initialisation — qui
+        // n'a aucun appelant. Un utilisateur ayant téléchargé les natifs
+        // lisait donc « non installées ». On ne marque que le positif
+        // ici : l'absence peut être transitoire (extraction en cours),
+        // la désinstallation et l'échec de chargement marquent le négatif.
+        if (installed) MpvRuntimeStatus.markNativesPresent(true)
+        return installed
     }
 
     /** Taille annoncée du téléchargement, pour l'afficher avant de le lancer. */
@@ -106,12 +114,15 @@ object MpvNativeInstaller {
         val dir = installDir(context)
         return runCatching {
             for (name in LOAD_ORDER) System.load(File(dir, name).absolutePath)
+            MpvRuntimeStatus.markNativesPresent(true)
             true
         }.getOrElse { err ->
             EsLog.e(
                 "Player", "MpvInstaller", "Chargement natif refusé",
                 err.javaClass.simpleName, recoverable = true,
             )
+            // Présents mais illisibles : pas « absents » (voir statut).
+            MpvRuntimeStatus.markNativesUnloadable()
             false
         }
     }
@@ -132,6 +143,10 @@ object MpvNativeInstaller {
                 IllegalStateException("Aucune archive pour l'architecture $abi"),
             )
         val dir = installDir(context).apply { mkdirs() }
+        // Plafond dur : la taille annoncée est connue et vérifiée par
+        // empreinte ; un serveur qui envoie davantage ne doit pas pouvoir
+        // remplir le stockage avant que le SHA-256 ne tranche.
+        val maxDownloadBytes = archive.sizeBytes + 65_536L
         // Fichier temporaire : une archive partielle ne doit jamais être prise
         // pour une installation valide si le téléchargement est interrompu.
         val tmp = File(dir, "download.part")
@@ -147,9 +162,16 @@ object MpvNativeInstaller {
                         while (true) {
                             val n = input.read(buf)
                             if (n <= 0) break
-                            out.write(buf, 0, n)
                             done += n
-                            onProgress(if (total > 0) done.toFloat() / total else -1f)
+                            if (done > maxDownloadBytes) {
+                                error("archive plus grosse qu'annoncé")
+                            }
+                            out.write(buf, 0, n)
+                            onProgress(
+                                if (total > 0) {
+                                    (done.toFloat() / total).coerceIn(0f, 1f)
+                                } else -1f,
+                            )
                         }
                     }
                 }
@@ -170,22 +192,59 @@ object MpvNativeInstaller {
                 error("empreinte invalide")
             }
 
-            ZipInputStream(tmp.inputStream()).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    val name = File(entry.name).name
-                    // On n'extrait que les noms attendus : une archive ne doit
-                    // pas pouvoir déposer un fichier arbitraire, ni remonter
-                    // hors du dossier avec un nom contenant « ../ ».
-                    if (entry.isDirectory || name !in LOAD_ORDER) {
-                        zip.closeEntry(); continue
+            // Extraction en zone de transit : écraser directement les.so
+            // en place laissait une installation à moitié remplacée si
+            // l'extraction échouait en cours de route (et un moteur déjà
+            // chargé pouvait relire un fichier tronqué). L'ancien jeu
+            // reste intact tant que le nouveau n'est pas complet.
+            val staging = File(dir, ".staging").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            try {
+                var extractedBytes = 0L
+                ZipInputStream(tmp.inputStream()).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val name = File(entry.name).name
+                        // On n'extrait que les noms attendus : une archive ne doit
+                        // pas pouvoir déposer un fichier arbitraire, ni remonter
+                        // hors du dossier avec un nom contenant «../ ».
+                        if (entry.isDirectory || name !in LOAD_ORDER) {
+                            zip.closeEntry(); continue
+                        }
+                        File(staging, name).outputStream().use { out ->
+                            val buf = ByteArray(1 shl 16)
+                            while (true) {
+                                val n = zip.read(buf)
+                                if (n <= 0) break
+                                extractedBytes += n
+                                if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                                    error("archive décompressée trop grosse")
+                                }
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        zip.closeEntry()
                     }
-                    File(dir, name).outputStream().use { out -> zip.copyTo(out) }
-                    zip.closeEntry()
                 }
+                if (!LOAD_ORDER.all { File(staging, it).length() > 0 }) {
+                    error("archive incomplète")
+                }
+                for (name in LOAD_ORDER) {
+                    val from = File(staging, name)
+                    val to = File(dir, name)
+                    if (!from.renameTo(to)) {
+                        from.copyTo(to, overwrite = true)
+                        from.delete()
+                    }
+                }
+            } finally {
+                staging.deleteRecursively()
             }
             tmp.delete()
             if (!isInstalled(context)) error("archive incomplète")
+            MpvRuntimeStatus.markNativesPresent(true)
             Unit
         }.onFailure { err ->
             tmp.delete()
@@ -197,6 +256,18 @@ object MpvNativeInstaller {
     }
 
     /** Supprime les bibliothèques installées (libérer de la place). */
-    fun uninstall(context: Context): Boolean =
-        installDir(context).deleteRecursively()
+    fun uninstall(context: Context): Boolean {
+        val removed = installDir(context).deleteRecursively()
+        // Les réglages d'image ne doivent plus se dire actifs après
+        // suppression des natifs (les.so déjà chargés dans le processus
+        // le restent jusqu'au redémarrage, mais rien ne doit promettre
+        // un moteur qui ne pourra plus démarrer).
+        if (removed || !isInstalled(context)) {
+            MpvRuntimeStatus.markNativesPresent(false)
+        }
+        return removed
+    }
+
+    /** Taille décompressée maximale acceptée (jeu complet ~30 Mo). */
+    private const val MAX_EXTRACTED_BYTES = 96L * 1_024 * 1_024
 }

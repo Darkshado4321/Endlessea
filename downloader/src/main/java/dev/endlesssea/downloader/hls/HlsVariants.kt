@@ -21,6 +21,6 @@ internal fun hlsVariants(body: String): List<HlsVariant> {
     return variants
 }
 
-/** Explicit quality must match; never silently replace 720p by a larger 1080p rendition. */
+/** Explicit quality must match ; never silently replace 720p by a larger 1080p rendition. */
 internal fun selectHlsVariant(variants: List<HlsVariant>, requestedHeight: Int): HlsVariant? =
     variants.filter { requestedHeight <= 0 || it.height == requestedHeight }.maxByOrNull { it.bandwidth }

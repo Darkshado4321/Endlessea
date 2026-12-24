@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -26,8 +26,11 @@ import kotlin.math.sin
  */
 @Composable
 fun LiquidBackground(modifier: Modifier = Modifier) {
-    val liquid by UiTuning.liquid.collectAsState()
-    val bloom by UiTuning.bloom.collectAsState()
+    val liquid by UiTuning.liquid.collectAsStateWithLifecycle()
+    val bloom by UiTuning.bloom.collectAsStateWithLifecycle()
+    // §chantier-C : le multiplicateur de flou diffuse réellement les
+    // halos (rayon élargi, opacité diluée) ; défaut 1 = rendu inchangé.
+    val blurMult by UiTuning.blur.collectAsStateWithLifecycle()
     val base = MaterialTheme.colorScheme.background
     val accent = MaterialTheme.colorScheme.primary
     val second = MaterialTheme.colorScheme.secondary
@@ -38,22 +41,29 @@ fun LiquidBackground(modifier: Modifier = Modifier) {
         return
     }
 
+    val budget = dev.endlesssea.app.max13f.rememberMaterialBudget()
     val isDark = base.luminance() < 0.45f
     // §theme : le mode Bloom amplifie les halos (~1,6×) sans changer la durée.
     val modeScale = if (isDark) 1f else 0.42f
-    val strength = (liquid / 100f) * modeScale * if (bloom) 1.6f else 1f
-    val p1 = dev.endlesssea.app.ui.motion.rememberMotionPhase(26_000, 0.2f)
-    val p2 = dev.endlesssea.app.ui.motion.rememberMotionPhase(34_000, 0.4f)
-    val p3 = dev.endlesssea.app.ui.motion.rememberMotionPhase(47_000, 0.6f)
+    // Chantier F : intensité plafonnée par palier, bloom coupé hors
+    // palier plein (TV/faible RAM), halos figés si non animé.
+    val strength = dev.endlesssea.app.max13f.MaterialBudgetLogic
+        .cappedLiquidStrength(liquid, budget) * modeScale *
+        (if (bloom && budget.bloomAllowed) 1.6f else 1f) *
+        HaloBlurLogic.alphaScale(blurMult)
+    val haloRadiusScale = HaloBlurLogic.radiusScale(blurMult)
+    val p1 = dev.endlesssea.app.ui.motion.rememberMotionPhase(26_000, 0.2f, budget.liquidAnimated)
+    val p2 = dev.endlesssea.app.ui.motion.rememberMotionPhase(34_000, 0.4f, budget.liquidAnimated)
+    val p3 = dev.endlesssea.app.ui.motion.rememberMotionPhase(47_000, 0.6f, budget.liquidAnimated)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawWithCache {
                 val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
-                val r1 = 0.72f * maxDim
-                val r2 = 0.80f * maxDim
-                val r3 = 0.62f * maxDim
+                val r1 = 0.72f * maxDim * haloRadiusScale
+                val r2 = 0.80f * maxDim * haloRadiusScale
+                val r3 = 0.62f * maxDim * haloRadiusScale
 
                 fun makeBrush(color: Color, alpha: Float, radius: Float): Brush {
                     val c = color.copy(alpha = (alpha * strength).coerceIn(0f, 1f))

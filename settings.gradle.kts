@@ -31,6 +31,9 @@ include(":extensions-loader")
 include(":downloader")
 include(":player")
 include(":data")
+// ES-168 : génération du Baseline Profile + macrobenchmarks (module de test
+// uniquement, jamais embarqué dans l'APK ; voir baselineprofile/).
+include(":baselineprofile")
 
 // Demo / officially maintained extensions (legal sources only, spec §21)
 include(":demo-extensions:archive-org")

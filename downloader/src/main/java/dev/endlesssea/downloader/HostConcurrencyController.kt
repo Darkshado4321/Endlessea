@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * §telechargements — limite de connexions **par hôte**, ajustée en marche.
  *
- * Transposition du `HostConcurrencyController` d'AniZen. Algorithme **AIMD**
+ * Transposition du `HostConcurrencyController` d'la référence. Algorithme **AIMD**
  * (augmentation additive, diminution multiplicative), le même principe que le
  * contrôle de congestion TCP :
  *
@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
  *  - une série de [increaseStreakThreshold] succès **ajoute une unité** — on
  *    revient lentement, pour ne pas provoquer un nouveau blocage.
  *
- * Point important repris d'AniZen : **aucun nom de domaine n'est codé en
+ * Point important repris d'la référence : **aucun nom de domaine n'est codé en
  * dur**. Le contrôleur découvre seul ce que chaque hôte supporte, ce qui le
  * rend valable pour nos 110 hôtes actuels comme pour ceux de demain.
  *
@@ -42,7 +42,7 @@ class HostConcurrencyController(
         return synchronized(state) { state.limit.coerceIn(1, cap) }
     }
 
-    /** Signale un échec sur [host] : la limite est divisée par deux. */
+    /** Signale un échec sur [host]: la limite est divisée par deux. */
     fun recordFailure(host: String?, baseCap: Int): Int {
         val cap = baseCap.coerceAtLeast(1)
         val normalized = normalizeHost(host) ?: return (cap / 2).coerceAtLeast(1)
@@ -55,7 +55,7 @@ class HostConcurrencyController(
         }
     }
 
-    /** Signale un succès sur [host] : la limite remonte d'un cran, lentement. */
+    /** Signale un succès sur [host]: la limite remonte d'un cran, lentement. */
     fun recordSuccess(host: String?, baseCap: Int): Int {
         val cap = baseCap.coerceAtLeast(1)
         val normalized = normalizeHost(host) ?: return cap

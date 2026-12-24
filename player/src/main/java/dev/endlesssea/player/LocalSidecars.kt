@@ -8,16 +8,25 @@ import java.io.File
 
 data class LocalSidecar(val uri: String, val name: String, val role: String)
 
-/** Names written beside a downloaded video: `film.audio.m4a`, `film.fr.vtt`. */
+/**
+ * Names written beside a downloaded video : `film.audio.m4a`, `film.fr.vtt`.
+ * Also accepts the language-first spellings other tools write
+ * (`film.fr.audio.m4a`, `film.audio.fr.m4a`) and a bare `film.srt`.
+ * A `.part` suffix (download still in progress) never matches : its
+ * extension is `part`, so a partial sidecar is not offered as a track.
+ */
 fun sidecarRole(videoName: String, candidate: String): String? {
     val stem = videoName.substringBeforeLast('.').lowercase()
-    val other = candidate.lowercase()
+    if (stem.isBlank()) return null
+    val other = candidate.substringAfterLast('/').lowercase()
     if (!other.startsWith("$stem.")) return null
     val ext = other.substringAfterLast('.')
     val middle = other.removePrefix("$stem.").substringBeforeLast('.')
+    val parts = middle.split('.')
+    val isAudioName = parts.any { it == "audio" || it.startsWith("audio-") }
     return when {
-        (middle == "audio" || middle.startsWith("audio-")) && ext in setOf("m4a", "mp4", "webm", "aac", "ts") -> "audio"
-        ext in setOf("srt", "vtt", "ass", "ssa") -> "subtitle"
+        isAudioName && ext in setOf("m4a", "mp4", "webm", "aac", "ts", "mp3", "opus", "ogg", "flac") -> "audio"
+        ext in setOf("srt", "vtt", "ass", "ssa", "ttml", "dfxp", "lrc", "sbv", "smi", "sami", "sub", "mpl", "mpl2") -> "subtitle"
         else -> null
     }
 }
@@ -31,19 +40,32 @@ fun discoverLocalSidecars(context: Context, videoUri: String): List<LocalSidecar
         else -> emptyList()
     }
     val videoName = names.firstOrNull { it.second == videoUri }?.first
-        ?: uri.lastPathSegment?.substringAfterLast('/')
+        ?: if (uri.scheme == "file" || uri.scheme == null) {
+            File(uri.path ?: videoUri).name.takeIf { it.isNotBlank() }
+        } else {
+            uri.lastPathSegment?.substringAfterLast('/')
+        }
         ?: return emptyList()
     names.mapNotNull { (name, found) ->
         if (found == videoUri) return@mapNotNull null
         sidecarRole(videoName, name)?.let { LocalSidecar(found, name, it) }
     }
+        .distinctBy { it.uri }
+        // Deterministic order : the caller picks the first audio sidecar,
+        // and directory listing order must not choose the language.
+        .sortedWith(compareBy({ it.role }, { it.name.lowercase() }))
 }.getOrDefault(emptyList())
 
 private fun fileSiblings(uri: Uri): List<Pair<String, String>> {
     val file = File(uri.path ?: return emptyList())
     val parent = file.parentFile ?: return emptyList()
-    return parent.listFiles()?.map { it.name to Uri.fromFile(it).toString() }.orEmpty() +
-        (file.name to uri.toString())
+    // Files only, non-empty : a directory or a zero-byte leftover named
+    // like a sidecar would otherwise be offered as a track and fail
+    // silently in the player.
+    return parent.listFiles()
+        ?.filter { it.isFile && it.length() > 0L }
+        ?.map { it.name to Uri.fromFile(it).toString() }
+        .orEmpty() + (file.name to uri.toString())
 }
 
 private fun contentSiblings(context: Context, uri: Uri): List<Pair<String, String>> {
@@ -51,7 +73,10 @@ private fun contentSiblings(context: Context, uri: Uri): List<Pair<String, Strin
     val name = queryName(context, uri) ?: uri.lastPathSegment?.substringAfterLast('/')
     if (name != null) found[name] = uri.toString()
     documentSiblings(context, uri).forEach { found[it.first] = it.second }
-    mediaStoreSiblings(context, name).forEach { found[it.first] = it.second }
+    // MediaStore matches by name across every folder : it only fills gaps.
+    // Letting it overwrite a same-folder document sibling could attach
+    // another episode's subtitles (same file name, different folder).
+    mediaStoreSiblings(context, name).forEach { found.putIfAbsent(it.first, it.second) }
     return found.map { it.key to it.value }
 }
 
@@ -66,15 +91,26 @@ private fun documentSiblings(context: Context, uri: Uri): List<Pair<String, Stri
     val children = DocumentsContract.buildChildDocumentsUri(uri.authority, parent)
     context.contentResolver.query(
         children,
-        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+        arrayOf(
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+        ),
         null, null, null,
     )?.use { cursor ->
         val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
         val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
         buildList {
             while (cursor.moveToNext()) {
                 val childName = cursor.getString(nameCol) ?: continue
                 val childId = cursor.getString(idCol) ?: continue
+                if (mimeCol >= 0 &&
+                    cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR
+                ) continue
+                if (sizeCol >= 0 && !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) == 0L) continue
                 val child = DocumentsContract.buildDocumentUri(uri.authority, childId)
                 add(childName to child.toString())
             }
@@ -90,16 +126,24 @@ private fun mediaStoreSiblings(context: Context, videoName: String?): List<Pair<
     return runCatching {
         context.contentResolver.query(
             collection,
-            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
-            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
-            arrayOf("$stem.%"),
+            arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+            ),
+            // Escape LIKE wildcards : "_" is common in episode names and
+            // would otherwise match any character (other episodes).
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'",
+            arrayOf(stem.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + ".%"),
             null,
         )?.use { cursor ->
             val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
             val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
             buildList {
                 while (cursor.moveToNext()) {
                     val childName = cursor.getString(nameCol) ?: continue
+                    if (sizeCol >= 0 && !cursor.isNull(sizeCol) && cursor.getLong(sizeCol) == 0L) continue
                     val id = cursor.getLong(idCol)
                     add(childName to android.content.ContentUris.withAppendedId(collection, id).toString())
                 }

@@ -31,8 +31,20 @@ object DownloadStorage {
     const val LOCAL_DIR = "localanime"
     const val PUBLIC_ROOT = "EndlessSea"
 
-    fun sanitize(name: String): String =
-        name.replace(Regex("""[\\/:*?"<>|\u0000]"""), "_").trim().take(120).ifBlank { "sans-titre" }
+    fun sanitize(name: String): String {
+        val cleaned = name.replace(Regex("""[\\/:*?"<>|\u0000]"""), "_").trim()
+        if (cleaned.length <= 120) return cleaned.ifBlank { "sans-titre" }
+        // La troncature préserve l'extension (avant, elle pouvait la
+        // couper et produire un fichier illisible par extension).
+        val extension = cleaned.substringAfterLast('.', "")
+            .takeIf { it.length in 1..8 && !it.contains(' ') }
+        return if (extension != null) {
+            cleaned.dropLast(extension.length + 1).take(120 - extension.length - 1) +
+                "." + extension
+        } else {
+            cleaned.take(120)
+        }.ifBlank { "sans-titre" }
+    }
 
     /** Racine SAF choisie par l'utilisateur, si elle est toujours accessible. */
     fun root(context: Context, rootUri: String?): DocumentFile? {
@@ -87,7 +99,7 @@ object DownloadStorage {
                 val written = context.contentResolver.openOutputStream(doc.uri)?.use { out ->
                     source.inputStream().use { it.copyTo(out) }
                 }
-                if (written == null) {
+                if (written == null || written != source.length()) {
                     runCatching { doc.delete() }
                     null
                 } else {
@@ -106,6 +118,7 @@ object DownloadStorage {
                 val dir = publicDir(relativeDirs)
                 val out = File(dir, sanitize(fileName))
                 source.copyTo(out, overwrite = true)
+                check(out.length() == source.length()) { "Copie publique incomplète" }
                 android.media.MediaScannerConnection.scanFile(context, arrayOf(out.absolutePath), arrayOf(mimeFor(fileName)), null)
                 source.delete()
                 Uri.fromFile(out).toString()
@@ -126,7 +139,10 @@ object DownloadStorage {
                 try {
                     val output = context.contentResolver.openOutputStream(uri)
                         ?: throw java.io.IOException("Impossible d’ouvrir le fichier public")
-                    output.use { out -> source.inputStream().use { it.copyTo(out) } }
+                    val written = output.use { out ->
+                        source.inputStream().use { it.copyTo(out) }
+                    }
+                    check(written == source.length()) { "Copie publique incomplète" }
                     val ready = android.content.ContentValues().apply {
                         put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
                     }
@@ -175,7 +191,20 @@ object DownloadStorage {
         runCatching {
             val client = dev.endlesssea.core.net.HttpClients.baseBuilder().build()
             client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { res ->
-                val bytes = res.body?.bytes() ?: return
+                if (!res.isSuccessful) return
+                val body = res.body ?: return
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(32 * 1024)
+                body.byteStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (out.size() + read > 8 * 1024 * 1024) return
+                        out.write(buffer, 0, read)
+                    }
+                }
+                val bytes = out.toByteArray()
+                if (bytes.isEmpty()) return
                 val tree = root(context, rootUri)
                 if (tree != null) {
                     val dir = mkdirs(tree, relativeDirs) ?: return
@@ -192,7 +221,7 @@ object DownloadStorage {
 
     /**
      * Publie un fichier compagnon (audio séparé, sous-titre) dans le même dossier que la vidéo.
-     * Ne passe pas par la collection Vidéo : un .vtt ou .m4a n'est pas une vidéo.
+     * Ne passe pas par la collection Vidéo : un.vtt ou.m4a n'est pas une vidéo.
      */
     fun publishSidecar(
         context: Context,
@@ -209,9 +238,13 @@ object DownloadStorage {
                 val dir = mkdirs(tree, relativeDirs) ?: return@runCatching null
                 dir.findFile(safe)?.delete()
                 val doc = dir.createFile(mime, safe) ?: return@runCatching null
-                context.contentResolver.openOutputStream(doc.uri)?.use { out ->
+                val written = context.contentResolver.openOutputStream(doc.uri)?.use { out ->
                     source.inputStream().use { it.copyTo(out) }
-                } ?: return@runCatching null
+                }
+                if (written == null || written != source.length()) {
+                    runCatching { doc.delete() }
+                    return@runCatching null
+                }
                 doc.uri.toString()
             }.getOrNull()
             if (viaTree != null) {
@@ -223,6 +256,7 @@ object DownloadStorage {
             if (Build.VERSION.SDK_INT <= 28 || Environment.isExternalStorageLegacy()) {
                 val out = File(publicDir(relativeDirs), safe)
                 source.copyTo(out, overwrite = true)
+                check(out.length() == source.length()) { "Copie du sidecar incomplète" }
                 source.delete()
                 Uri.fromFile(out).toString()
             } else {
@@ -238,15 +272,22 @@ object DownloadStorage {
                 }
                 val collection = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 val uri = context.contentResolver.insert(collection, values) ?: return null
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    source.inputStream().use { it.copyTo(out) }
-                } ?: return null
-                val ready = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                try {
+                    val written = context.contentResolver.openOutputStream(uri)?.use { out ->
+                        source.inputStream().use { it.copyTo(out) }
+                    } ?: throw java.io.IOException("Sidecar public impossible à ouvrir")
+                    check(written == source.length()) { "Copie du sidecar incomplète" }
+                    val ready = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    check(context.contentResolver.update(uri, ready, null, null) > 0)
+                    source.delete()
+                    uri.toString()
+                } catch (e: Exception) {
+                    // Pas d'entrée pending orpheline dans MediaStore.
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    throw e
                 }
-                context.contentResolver.update(uri, ready, null, null)
-                source.delete()
-                uri.toString()
             }
         }.getOrNull()
     }

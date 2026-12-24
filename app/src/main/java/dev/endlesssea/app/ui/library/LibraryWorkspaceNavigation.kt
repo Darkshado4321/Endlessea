@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.ui.components.EsChoiceChip
+import dev.endlesssea.app.ui.components.EsSpace
 
 /** Primary areas stay distinct from collection types and user folder categories. */
 @Composable
@@ -19,25 +21,35 @@ internal fun LibraryWorkspaceNavigation(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = EsSpace.LG.dp, vertical = EsSpace.XS.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LibraryArea.entries.forEach { area ->
-                FilterChip(selected = navigation.area == area,
-                    onClick = { onArea(area) }, label = { Text(dev.endlesssea.app.i18n.t(area.label), maxLines = 1) })
+                EsChoiceChip(
+                    label = area.label,
+                    selected = navigation.area == area,
+                    onClick = { onArea(area) },
+                )
             }
         }
         if (navigation.area != LibraryArea.DOWNLOADS) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = EsSpace.LG.dp, vertical = EsSpace.XS.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 destinations.forEach { (label, key) ->
-                    FilterChip(selected = navigation.destination == key,
-                        onClick = { onDestination(key) }, label = { Text(dev.endlesssea.app.i18n.t(label), maxLines = 1) })
+                    EsChoiceChip(
+                        label = label,
+                        selected = navigation.destination == key,
+                        onClick = { onDestination(key) },
+                    )
                 }
                 if (navigation.area == LibraryArea.FOLDERS) {
-                    AssistChip(onClick = onAddCategory, label = { Text(dev.endlesssea.app.i18n.t("+ Catégorie"), maxLines = 1) })
+                    AssistChip(
+                        onClick = onAddCategory,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        label = { Text(dev.endlesssea.app.i18n.t("+ Catégorie"), maxLines = 1) },
+                    )
                 }
             }
         }

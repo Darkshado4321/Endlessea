@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
+    alias(libs.plugins.baselineprofile) apply false
+    // Déclaré à la racine (apply false) comme les autres plugins : sans
+    // cela, :baselineprofile résout com.android.test seul dans son
+    // classpath, avec un risque de conflit de version AGP.
+    alias(libs.plugins.android.test) apply false
 }
 
 subprojects {

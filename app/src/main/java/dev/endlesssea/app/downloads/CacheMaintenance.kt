@@ -27,8 +27,17 @@ object CacheMaintenance {
         return "$files fichier(s) de cache, ${formatBytes(bytes)}. Les vidéos téléchargées ne sont pas touchées."
     }
 
+    /**
+     * §max13d audit : sans la liste des tâches actives, impossible de
+     * distinguer un.part orphelin d'une pause reprenable. L'ancien
+     * appel avec ensemble vide supprimait TOUTES les reprises en pause.
+     * On refuse donc ici ; le nettoyage sûr vit dans l'écran
+     * Téléchargements, qui fournit les noms actifs (tidy/tidyTempFiles).
+     */
     fun clearIncompleteDownloads(context: Context): String =
-        clearOrphanIncompleteDownloads(context, emptySet())
+        "Nettoyage non lancé ici : il supprimerait aussi les " +
+            "téléchargements en pause reprenables. Utilise le nettoyage " +
+            "de l'écran Téléchargements, qui protège les tâches actives."
 
     fun clearOrphanIncompleteDownloads(context: Context, activeFileNames: Set<String>): String {
         val normalizedActive = activeFileNames

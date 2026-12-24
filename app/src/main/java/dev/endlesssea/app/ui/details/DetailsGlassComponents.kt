@@ -13,6 +13,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import dev.endlesssea.app.ui.focus.esFocusMemoryItem
+import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,15 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -55,7 +52,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +74,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -119,6 +120,14 @@ internal object DetailsGlassPalette {
         @Composable get() = MaterialTheme.colorScheme.onPrimary
 }
 
+/** Axe `info_style` courant, fourni par les contenus info/extras. */
+internal val LocalDetailsInfoStyle = compositionLocalOf { "glass" }
+
+/**
+ * Carte de section de fiche. Le style suit l'axe `info_style`:
+ * verre historique, à plat sans carte, liste dense, éditorial avec
+ * filet d'accent. Même contenu, présentation réellement différente.
+ */
 @Composable
 internal fun FrostedDetailCard(
     modifier: Modifier = Modifier,
@@ -127,14 +136,43 @@ internal fun FrostedDetailCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        contentColor = DetailsGlassPalette.SoftText,
-        border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-    ) {
-        Column(Modifier.padding(contentPadding), content = content)
+    when (LocalDetailsInfoStyle.current) {
+        "flat" -> Column(
+            modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            content = content,
+        )
+        "list" -> Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
+            color = DetailsGlassPalette.InnerCardBg,
+            contentColor = DetailsGlassPalette.SoftText,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+        ) {
+            Column(
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                content = content,
+            )
+        }
+        "editorial" -> Row(modifier) {
+            Box(
+                Modifier.width(3.dp).height(48.dp)
+                    .background(DetailsGlassPalette.SkyAccent),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(
+                Modifier.weight(1f).padding(vertical = 4.dp),
+                content = content,
+            )
+        }
+        else -> Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = containerColor,
+            contentColor = DetailsGlassPalette.SoftText,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
+        }
     }
 }
 
@@ -143,11 +181,18 @@ internal fun DetailsBottomFloatingTabs(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Libellés Aperçu / Épisodes au lieu de Info / Regarder. */
+    overviewLabels: Boolean = false,
 ) {
-    // « Plus » a disparu : son contenu est passe a la suite d'Info.
     val tabs = listOf(
-        Triple(0, t("Info"), Pair(Icons.Filled.Info, Icons.Outlined.Info)),
-        Triple(1, t("Regarder"), Pair(Icons.Filled.PlayArrow, Icons.Outlined.PlayArrow)),
+        Triple(
+            0, t(if (overviewLabels) "Aperçu" else "Info"),
+            Pair(Icons.Filled.Info, Icons.Outlined.Info),
+        ),
+        Triple(
+            1, t(if (overviewLabels) "Épisodes" else "Regarder"),
+            Pair(Icons.Filled.PlayArrow, Icons.Outlined.PlayArrow),
+        ),
     )
     Surface(
         modifier = modifier
@@ -205,6 +250,71 @@ internal fun DetailsBottomFloatingTabs(
     }
 }
 
+
+/**
+ * Onglets en haut de fiche (axe `tab_style` = top / overview_episodes) :
+ * segmenté pleine largeur, libellés toujours visibles, cibles 48 dp,
+ * état sélectionné plein. Remplace la pilule flottante du bas.
+ */
+@Composable
+internal fun DetailsTopTabs(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    overviewLabels: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val labels = listOf(
+        t(if (overviewLabels) "Aperçu" else "Info"),
+        t(if (overviewLabels) "Épisodes" else "Regarder"),
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .testTag("details_top_tabs"),
+        shape = RoundedCornerShape(18.dp),
+        color = DetailsGlassPalette.PillBg,
+        border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+    ) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            labels.forEachIndexed { index, label ->
+                val selected = selectedTab == index
+                Surface(
+                    onClick = { onSelectTab(index) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) {
+                        DetailsGlassPalette.SkyAccent
+                    } else {
+                        Color.Transparent
+                    },
+                    contentColor = if (selected) {
+                        DetailsGlassPalette.OnAccent
+                    } else {
+                        DetailsGlassPalette.MutedText
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("details_top_tab_$index")
+                        .semantics {
+                            contentDescription = if (selected) {
+                                "$label, ${t("sélectionné")}"
+                            } else {
+                                label
+                            }
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DetailsInfoTabContent(
@@ -213,258 +323,288 @@ internal fun DetailsInfoTabContent(
     sourceName: String,
     isLocal: Boolean,
     extras: TitleExtras,
-    onPlayMain: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onOpenTracking: () -> Unit,
-    onOpenParams: () -> Unit,
-    onOpenTrailer: (String) -> Unit,
-    onOpenExtras: () -> Unit,
     onOpenExtension: () -> Unit,
+    /** Blocs à rendre, dans l'ordre (défaut = ordre actuel). */
+    blocks: List<String> = DetailsVariant.INFO_BLOCKS,
+    /** Axes fiche : style d'infos et méta d'en-tête (anti-doublon). */
+    axes: DetailsVariant.DetailsAxes = DetailsVariant.axes("ambiance"),
 ) {
     val details = state.details
     val totalEpisodes = maxOf(details?.episodeCount ?: 0, state.episodes.size)
     val progress = if (totalEpisodes > 0) (watchedCount.toFloat() / totalEpisodes).coerceIn(0f, 1f) else 0f
 
+    CompositionLocalProvider(LocalDetailsInfoStyle provides axes.infoStyle) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(
+            if (axes.infoStyle == "list") 8.dp else 12.dp,
+        ),
     ) {
-        // 1. Watching progress card (matches screenshot wavy bar + episode CTA)
-        FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    t("Progression"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = DetailsGlassPalette.SoftText,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "$watchedCount / ${if (totalEpisodes > 0) totalEpisodes else "?"}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DetailsGlassPalette.SoftText,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            WavyProgressLine(progress = progress, modifier = Modifier.fillMaxWidth().height(16.dp))
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val resumeText = when {
-                    state.resumeHasProgress && !state.resumeLabel.isNullOrBlank() -> {
-                        val cleaned = state.resumeLabel
-                            .removePrefix("▶ ")
-                            .removePrefix("Continuer — ")
-                            .removePrefix("Continuer : ")
-                            .trim()
-                        "${t("Continuer")} : $cleaned"
-                    }
-                    state.episodes.isNotEmpty() ->
-                        "${t("Prêt à regarder")} · ${totalEpisodes} ${t("épisodes")}"
-                    else -> t("Aucun épisode prêt")
-                }
-                Text(
-                    text = resumeText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DetailsGlassPalette.MutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        // 2. Note, format et nombre d'episodes — uniquement ce qui est connu.
-        //    Une note absente n'affiche plus « Non noté » : tant que la fiche
-        //    charge on anime un bloc d'attente, et si la donnee n'existe pas
-        //    la ligne disparait au lieu d'afficher un faux renseignement.
         val ratingKnown = details?.rating != null
-        val formatKnown = details?.type != null
-        val episodesKnown = totalEpisodes > 0
         val stillLoading = state.loading || details == null
-        if (ratingKnown || formatKnown || episodesKnown || stillLoading) {
+        // §es-054 : blocs ordonnables/masquables via les params du
+        // document UI ; sans params, ordre et rendu actuels exacts.
+        blocks.forEach { block ->
+            when (block) {
+                "progress" -> {
+            // 1. Watching progress card (matches screenshot wavy bar + episode CTA)
             FrostedDetailCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (ratingKnown) {
-                        ScoreRing(score = details?.rating, modifier = Modifier.size(66.dp))
-                        Spacer(Modifier.width(16.dp))
-                    } else if (stillLoading) {
-                        ShimmerBlock(Modifier.size(66.dp), cornerRadius = 33.dp)
-                        Spacer(Modifier.width(16.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        if (ratingKnown) {
-                            Text(t("Note"), style = MaterialTheme.typography.labelMedium, color = DetailsGlassPalette.MutedText)
-                            Text(
-                                text = details?.rating?.let { scoreDescriptor(it) }.orEmpty(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = DetailsGlassPalette.SoftText,
-                            )
-                        } else if (stillLoading) {
-                            ShimmerBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), cornerRadius = 6.dp)
-                            Spacer(Modifier.height(7.dp))
-                            ShimmerBlock(Modifier.fillMaxWidth(0.75f).height(17.dp), cornerRadius = 6.dp)
-                        }
-                        val studios = details?.studios?.filter { it.isNotBlank() }?.take(2)?.joinToString(" · ")
-                        if (!studios.isNullOrBlank()) {
-                            Text(studios, style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                if (formatKnown || episodesKnown) {
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (formatKnown) {
-                            FrostedStatSubCard(
-                                label = t("FORMAT"),
-                                value = details?.type?.name.orEmpty(),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (episodesKnown) {
-                            FrostedStatSubCard(
-                                label = t("ÉPISODES"),
-                                value = totalEpisodes.toString(),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Synopsis — en attente, on anime des lignes plutot qu'un trou.
-        if (details?.synopsis.isNullOrBlank() && stillLoading) {
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(10.dp))
-                ShimmerTextLines(lines = 4, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
-            var expanded by remember { mutableStateOf(false) }
-            // §traduction : beaucoup d'extensions ne publient leur synopsis
-            // qu'en anglais. On le bascule vers la langue choisie dans
-            // l'application — quelle qu'elle soit, pas seulement le francais.
-            // Le reglage est desactive par defaut et l'original reste a un
-            // appui : une traduction automatique se trompe, elle ne doit
-            // jamais effacer le texte de la source.
-            val autoTranslate by dev.endlesssea.app.ui.components.UiTuning.autoTranslate.collectAsState()
-            var showOriginal by remember(synopsis) { mutableStateOf(false) }
-            val translation = dev.endlesssea.app.i18n.rememberAutoTranslated(synopsis, autoTranslate)
-            val body = if (showOriginal) translation.original else translation.shown
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(8.dp))
-                if (translation.translated) {
                     Text(
-                        text = if (showOriginal) t("Original") else t("Traduit automatiquement · voir l'original"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DetailsGlassPalette.SkyAccent,
-                        modifier = Modifier
-                            .clickable { showOriginal = !showOriginal }
-                            .padding(bottom = 6.dp),
+                        t("Progression"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DetailsGlassPalette.SoftText,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "$watchedCount / ${if (totalEpisodes > 0) totalEpisodes else "?"}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DetailsGlassPalette.SoftText,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DetailsGlassPalette.SoftText.copy(alpha = 0.90f),
-                    maxLines = if (expanded) 40 else 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { expanded = !expanded },
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = t(if (expanded) "Réduire" else "Lire la suite"),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = DetailsGlassPalette.SkyAccent,
-                    modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 2.dp),
-                )
-            }
-        }
-
-        // 4. Genres card
-        if (!details?.genres.isNullOrEmpty()) {
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Genres"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Spacer(Modifier.height(14.dp))
+                WavyProgressLine(progress = progress, modifier = Modifier.fillMaxWidth().height(16.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    details?.genres.orEmpty().forEach { genre ->
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = DetailsGlassPalette.SkyAccent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, DetailsGlassPalette.SkyAccent.copy(alpha = 0.30f)),
-                        ) {
-                            Text(
-                                text = genre,
-                                color = DetailsGlassPalette.SkyAccent,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
+                    val resumeText = when {
+                        state.resumeHasProgress && !state.resumeLabel.isNullOrBlank() -> {
+                            val cleaned = state.resumeLabel
+                                .removePrefix("▶ ")
+                                .removePrefix("Continuer — ")
+                                .removePrefix("Continuer : ")
+                                .trim()
+                            "${t("Continuer")} : $cleaned"
+                        }
+                        state.episodes.isNotEmpty() ->
+                            "${t("Prêt à regarder")} · ${totalEpisodes} ${t("épisodes")}"
+                        else -> t("Aucun épisode prêt")
+                    }
+                    Text(
+                        text = resumeText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DetailsGlassPalette.MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+                }
+                "rating" -> {
+            // 2. Note, format et nombre d'episodes — uniquement ce qui est connu.
+            //    Une note absente n'affiche plus « Non noté » : tant que la fiche
+            //    charge on anime un bloc d'attente, et si la donnee n'existe pas
+            //    la ligne disparait au lieu d'afficher un faux renseignement.
+            if (ratingKnown || stillLoading) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (ratingKnown) {
+                            ScoreRing(score = details?.rating, modifier = Modifier.size(66.dp))
+                            Spacer(Modifier.width(16.dp))
+                        } else if (stillLoading) {
+                            ShimmerBlock(Modifier.size(66.dp), cornerRadius = 33.dp)
+                            Spacer(Modifier.width(16.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            if (ratingKnown) {
+                                Text(t("Note"), style = MaterialTheme.typography.labelMedium, color = DetailsGlassPalette.MutedText)
+                                Text(
+                                    text = details?.rating?.let { scoreDescriptor(it) }.orEmpty(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DetailsGlassPalette.SoftText,
+                                )
+                            } else if (stillLoading) {
+                                ShimmerBlock(Modifier.fillMaxWidth(0.5f).height(13.dp), cornerRadius = 6.dp)
+                                Spacer(Modifier.height(7.dp))
+                                ShimmerBlock(Modifier.fillMaxWidth(0.75f).height(17.dp), cornerRadius = 6.dp)
+                            }
                         }
                     }
                 }
             }
-        }
-
-        // 5. Informations — la source est partie tout en bas ; la carte ne
-        //    s'affiche que si elle a vraiment quelque chose a dire.
-        val hasYear = details?.year != null
-        val hasStatus = details?.status?.takeIf { it.name != "UNKNOWN" } != null
-        if (hasYear || hasStatus || state.inLibrary) {
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(10.dp))
-                details?.year?.let { InfoKeyValueRow(t("Année"), it.toString()) }
-                details?.status?.takeIf { it.name != "UNKNOWN" }?.let { InfoKeyValueRow(t("Statut"), t(mediaStatusLabel(it.name))) }
-                if (state.inLibrary) InfoKeyValueRow(t("Suivi"), watchStatusLabel(state.libraryStatus))
+                }
+                "synopsis" -> {
+            // 3. Synopsis — en attente, on anime des lignes plutot qu'un trou.
+            if (details?.synopsis.isNullOrBlank() && stillLoading) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(10.dp))
+                    ShimmerTextLines(lines = 4, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
+                var expanded by remember { mutableStateOf(false) }
+                // §traduction : beaucoup d'extensions ne publient leur synopsis
+                // qu'en anglais. On le bascule vers la langue choisie dans
+                // l'application — quelle qu'elle soit, pas seulement le francais.
+                // Le reglage est desactive par defaut et l'original reste a un
+                // appui : une traduction automatique se trompe, elle ne doit
+                // jamais effacer le texte de la source.
+                val autoTranslate by dev.endlesssea.app.ui.components.UiTuning.autoTranslate.collectAsStateWithLifecycle()
+                var showOriginal by remember(synopsis) { mutableStateOf(false) }
+                val translation = dev.endlesssea.app.i18n.rememberAutoTranslated(synopsis, autoTranslate)
+                val body = if (showOriginal) translation.original else translation.shown
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(t("Synopsis"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(8.dp))
+                    if (translation.translated) {
+                        // Une seule cible 48 dp, libellée.
+                        TextButton(
+                            onClick = { showOriginal = !showOriginal },
+                            modifier = Modifier.height(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("details_synopsis_translation_toggle"),
+                        ) {
+                            Text(
+                                text = if (showOriginal) {
+                                    t("Voir la traduction")
+                                } else {
+                                    t("Traduit automatiquement · voir l'original")
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = DetailsGlassPalette.SkyAccent,
+                            )
+                        }
+                    }
+                    Text(
+                        text = body,
+                        style = if (axes.infoStyle == "editorial") {
+                            MaterialTheme.typography.bodyLarge
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
+                        color = DetailsGlassPalette.SoftText.copy(alpha = 0.90f),
+                        maxLines = if (expanded) 40 else 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // Une seule bascule, pleine largeur, 48 dp.
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("details_synopsis_expand"),
+                    ) {
+                        Text(
+                            text = t(if (expanded) "Réduire" else "Lire la suite"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DetailsGlassPalette.SkyAccent,
+                        )
+                    }
+                }
+            }
+                }
+                "genres" -> {
+            // 4. Genres card
+            if (!details?.genres.isNullOrEmpty()) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(t("Genres"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        details?.genres.orEmpty().forEach { genre ->
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = DetailsGlassPalette.SkyAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, DetailsGlassPalette.SkyAccent.copy(alpha = 0.30f)),
+                            ) {
+                                Text(
+                                    text = genre,
+                                    color = DetailsGlassPalette.SkyAccent,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+                }
+                "info" -> {
+            // Informations non déjà dans l'en-tête : durée, saisons,
+            // épisodes. Année/statut seulement si la méta d'en-tête
+            // est masquée (sinon doublon avec les chips du hero).
+            val hasYear = details?.year != null && axes.headerMeta == "none"
+            val hasStatus = details?.status?.takeIf { it.name != "UNKNOWN" } != null &&
+                axes.headerMeta == "none"
+            val seasonCount = details?.seasons?.size ?: 0
+            if (hasYear || hasStatus || state.inLibrary ||
+                details?.durationMin != null || seasonCount > 0 ||
+                totalEpisodes > 0
+            ) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(t("Informations"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(10.dp))
+                    if (hasYear) {
+                        InfoKeyValueRow(t("Année"), details?.year.toString())
+                    }
+                    if (hasStatus) {
+                        InfoKeyValueRow(
+                            t("Statut"),
+                            t(mediaStatusLabel(details?.status?.name.orEmpty())),
+                        )
+                    }
+                    details?.durationMin?.let {
+                        InfoKeyValueRow(t("Durée"), "$it min")
+                    }
+                    if (seasonCount > 0) {
+                        InfoKeyValueRow(t("Saisons"), seasonCount.toString())
+                    }
+                    if (totalEpisodes > 0) {
+                        InfoKeyValueRow(t("Épisodes"), totalEpisodes.toString())
+                    }
+                    if (state.inLibrary) {
+                        InfoKeyValueRow(
+                            t("Suivi"), watchStatusLabel(state.libraryStatus),
+                        )
+                    }
+                }
+            }
+                }
+                "origin" -> {
+            // Tout en bas, discretement : d'ou vient cette fiche.
+            val originLabel = if (isLocal) t("Bibliothèque locale") else sourceName.ifBlank { "Endless Sea" }
+            if (!isLocal && sourceName.isNotBlank()) {
+                TextButton(
+                    onClick = onOpenExtension,
+                    modifier = Modifier.align(Alignment.Start).height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("details_origin_source"),
+                ) {
+                    Text(
+                        text = originLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DetailsGlassPalette.MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Text(
+                    text = originLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DetailsGlassPalette.MutedText.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Start)
+                        .padding(top = 4.dp, bottom = 2.dp),
+                )
+            }
+                }
+                else -> Unit
             }
         }
-
-        FrostedDetailCard(Modifier.fillMaxWidth()) {
-            Text(t("Gestion de la fiche"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExtraNavTile(
-                    // Meme correction qu'en tete de fiche : le suivi n'est pas
-                    // « Ma liste », il ne doit pas porter le meme dessin.
-                    icon = Icons.Filled.SyncAlt,
-                    title = t("Suivi & Tracker"),
-                    subtitle = t("Synchroniser votre progression"),
-                    onClick = onOpenTracking,
-                )
-                ExtraNavTile(
-                    icon = Icons.Filled.Tune,
-                    title = t("Réglages de la fiche"),
-                    subtitle = t("Serveurs, métadonnées & options"),
-                    onClick = onOpenParams,
-                )
-            }
-        }
-
-        // Tout en bas, discretement : d'ou vient cette fiche.
-        val originLabel = if (isLocal) t("Bibliothèque locale") else sourceName.ifBlank { "Endless Sea" }
-        Text(
-            text = originLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = DetailsGlassPalette.MutedText.copy(alpha = 0.75f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.Start)
-                .then(if (!isLocal && sourceName.isNotBlank()) Modifier.clickable { onOpenExtension() } else Modifier)
-                .padding(top = 4.dp, bottom = 2.dp),
-        )
+    }
     }
 }
 
@@ -479,87 +619,410 @@ internal fun DetailsExtrasTabContent(
     onPlayDeviceFile: (DeviceFileUi) -> Unit,
     onDeleteDeviceFile: (DeviceFileUi) -> Unit,
     onOpenCharacter: (CharacterCredit) -> Unit = {},
+    /** Blocs à rendre, dans l'ordre (défaut = ordre actuel exact). */
+    blocks: List<String> = DetailsVariant.EXTRA_BLOCKS,
+    /** §restes-t2 (ES-055) : relations/recommandations + similaires locaux. */
+    similar: List<DetailsRelatedTitle> = emptyList(),
+    onOpenSimilar: (DetailsRelatedTitle) -> Unit = {},
+    /** Axes fiche : style d'infos, personnages, similaires. */
+    axes: DetailsVariant.DetailsAxes = DetailsVariant.axes("ambiance"),
 ) {
+    CompositionLocalProvider(LocalDetailsInfoStyle provides axes.infoStyle) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(
+            if (axes.infoStyle == "list") 8.dp else 12.dp,
+        ),
     ) {
-        val trailer = details?.trailerUrl ?: extras.trailerUrl
-        if (!trailer.isNullOrBlank()) {
-            val trailerTitle = t("Bande-annonce")
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(trailerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(8.dp))
-                ExtraNavTile(
-                    icon = Icons.Filled.Movie,
-                    title = t("Lire la bande-annonce"),
-                    subtitle = t("Lecteur vidéo intégré"),
-                    onClick = { onPlayTrailer(trailer, trailerTitle) },
-                )
+        blocks.forEach { block ->
+            when (block) {
+                "trailer" -> {
+            val trailer = details?.trailerUrl ?: extras.trailerUrl
+            if (!trailer.isNullOrBlank()) {
+                val trailerTitle = t("Bande-annonce")
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(trailerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(8.dp))
+                    ExtraNavTile(
+                        icon = Icons.Filled.Movie,
+                        title = t("Lire la bande-annonce"),
+                        subtitle = t("Lecteur vidéo intégré"),
+                        onClick = { onPlayTrailer(trailer, trailerTitle) },
+                    )
+                }
             }
-        }
-
-        if (extras.loading || extras.hasContent || extras.error != null) {
-            FrostedDetailCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 14.dp, horizontal = 4.dp)) {
-                TitleExtrasPanel(
-                    extras = extras,
-                    onPlay = onPlayTrailer,
-                    onDownload = onDownloadExtra,
-                    onDownloadThemes = onDownloadThemes,
-                )
+                }
+                "extras" -> {
+            if (extras.loading || extras.hasContent || extras.error != null) {
+                FrostedDetailCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 14.dp, horizontal = 4.dp)) {
+                    TitleExtrasPanel(
+                        extras = extras,
+                        onPlay = onPlayTrailer,
+                        onDownload = onDownloadExtra,
+                        onDownloadThemes = onDownloadThemes,
+                    )
+                }
             }
-        }
-
-        val characters = details?.characters.orEmpty()
-        if (characters.isNotEmpty()) {
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(characters) { credit ->
-                        FrostedCharacterTile(credit, onClick = { onOpenCharacter(credit) })
+                }
+                "characters" -> {
+            val characters = details?.characters.orEmpty()
+            if (characters.isNotEmpty()) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(10.dp))
+                    when (axes.castStyle) {
+                        "list" -> Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            characters.forEach { credit ->
+                                FrostedCharacterTile(
+                                    credit, onClick = { onOpenCharacter(credit) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        "grid" -> Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            characters.chunked(2).forEach { pair ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    pair.forEach { credit ->
+                                        FrostedCharacterTile(
+                                            credit,
+                                            onClick = { onOpenCharacter(credit) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        else -> LazyRow(
+                            modifier = Modifier.esFocusRestorer(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(characters) { credit ->
+                                FrostedCharacterTile(
+                                    credit, onClick = { onOpenCharacter(credit) },
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        if (deviceFiles.isNotEmpty()) {
-            FrostedDetailCard(Modifier.fillMaxWidth()) {
-                Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
-                Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    deviceFiles.forEach { file ->
-                        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = DetailsGlassPalette.InnerCardBg,
-                            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { onPlayDeviceFile(file) },
-                                    onLongClick = { onDeleteDeviceFile(file) },
-                                ),
-                        ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Download, null, tint = DetailsGlassPalette.SkyAccent)
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    ExpandableText(text = file.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, dialogTitle = t("Fichier sur l'appareil"))
-                                    Text(
-                                        file.location.ifBlank { t("Stockage de l'appareil") },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DetailsGlassPalette.MutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                IconButton(onClick = { onPlayDeviceFile(file) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(Icons.Filled.PlayArrow, t("Lire"), tint = DetailsGlassPalette.SkyAccent)
+                }
+                "device" -> {
+            if (deviceFiles.isNotEmpty()) {
+                FrostedDetailCard(Modifier.fillMaxWidth()) {
+                    Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        deviceFiles.forEach { file ->
+                            @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = DetailsGlassPalette.InnerCardBg,
+                                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = { onPlayDeviceFile(file) },
+                                        onLongClick = { onDeleteDeviceFile(file) },
+                                    ),
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Download, null, tint = DetailsGlassPalette.SkyAccent)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        ExpandableText(text = file.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, dialogTitle = t("Fichier sur l'appareil"))
+                                        Text(
+                                            file.location.ifBlank { t("Stockage de l'appareil") },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DetailsGlassPalette.MutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(onClick = { onPlayDeviceFile(file) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Filled.PlayArrow, t("Lire"), tint = DetailsGlassPalette.SkyAccent)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+                }
+                "similar" -> {
+            // §restes-t2 (ES-055) : relations/recommandations de la
+            // requête AniList déjà faite + similaires locaux par genres.
+            // Aucune donnée = bloc honnête, pas de placeholder inventé.
+            FrostedDetailCard(Modifier.fillMaxWidth()) {
+                Text(
+                    t("Similaires et relations"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DetailsGlassPalette.SoftText,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (similar.isEmpty()) {
+                    Text(
+                        t("Aucun titre similaire connu pour le moment : ni relation publique identifiée, ni titre local partageant ses genres."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DetailsGlassPalette.MutedText,
+                        modifier = Modifier.testTag("details_similar_empty"),
+                    )
+                } else {
+                    val order = DetailsSimilar.watchOrder(
+                        details?.title.orEmpty(), similar,
+                    )
+                    if (order.isNotEmpty()) {
+                        Text(
+                            t("Ordre de visionnage (relations publiques)") +
+                                " : " + order.joinToString(" → ") { (step, title) ->
+                                if (step == "Vous êtes ici") {
+                                    "【$title】"
+                                } else {
+                                    "$title (${t(step)})"
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DetailsGlassPalette.MutedText,
+                            modifier = Modifier.testTag("details_watch_order"),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    SimilarTitles(
+                        similar = similar,
+                        style = axes.similarStyle,
+                        onOpenSimilar = onOpenSimilar,
+                    )
+                    Text(
+                        t("Toucher un titre local ouvre sa fiche ; sinon, recherche dans vos sources (aucun appariement deviné)."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DetailsGlassPalette.MutedText,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+                }
+                else -> Unit
+            }
+        }
+    }
+    }
+}
+
+
+/**
+ * Similaires/relations selon l'axe `similar_style`: rangée
+ * d'affiches historique, cartes paysage, liste, grille, classé
+ * numéroté. Sémantique fusionnée par titre, images bornées.
+ */
+@Composable
+private fun SimilarTitles(
+    similar: List<DetailsRelatedTitle>,
+    style: String,
+    onOpenSimilar: (DetailsRelatedTitle) -> Unit,
+) {
+    fun metaOf(item: DetailsRelatedTitle): String = listOfNotNull(
+        t(item.relation),
+        item.year?.toString(),
+        item.rating?.let { "★ %.1f".format(it) },
+    ).joinToString(" · ")
+
+    @Composable
+    fun Poster(item: DetailsRelatedTitle, width: Int, height: Int) {
+        Box(
+            Modifier.width(width.dp).height(height.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(DetailsGlassPalette.InnerCardBg),
+        ) {
+            if (!item.posterUrl.isNullOrBlank()) {
+                SafeAsyncImage(
+                    url = item.posterUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    targetWidthDp = width.toFloat(),
+                    targetHeightDp = height.toFloat(),
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun TitleMeta(item: DetailsRelatedTitle, modifier: Modifier = Modifier) {
+        Column(modifier) {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = DetailsGlassPalette.SoftText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                metaOf(item),
+                style = MaterialTheme.typography.bodySmall,
+                color = DetailsGlassPalette.MutedText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    when (style) {
+        "list" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            similar.forEach { item ->
+                Surface(
+                    onClick = { onOpenSimilar(item) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = DetailsGlassPalette.InnerCardBg,
+                    border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                    modifier = Modifier.fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .esFocusMemoryItem("similar:${item.title}")
+                        .testTag("details_similar_${item.title}")
+                        .semantics {
+                            contentDescription = "${item.title} · ${metaOf(item)}"
+                        },
+                ) {
+                    Row(
+                        Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Poster(item, width = 46, height = 66)
+                        Spacer(Modifier.width(12.dp))
+                        TitleMeta(item, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        "grid" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            similar.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { item ->
+                        Column(
+                            Modifier.weight(1f)
+                                .esFocusMemoryItem("similar:${item.title}")
+                                .semantics {
+                                    contentDescription =
+                                        "${item.title} · ${metaOf(item)}"
+                                }
+                                .clickable { onOpenSimilar(item) }
+                                .testTag("details_similar_${item.title}"),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth().height(146.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(DetailsGlassPalette.InnerCardBg),
+                            ) {
+                                if (!item.posterUrl.isNullOrBlank()) {
+                                    SafeAsyncImage(
+                                        url = item.posterUrl,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                        targetWidthDp = 130f,
+                                        targetHeightDp = 146f,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            TitleMeta(item)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        "card_row" -> LazyRow(
+            modifier = Modifier.esFocusRestorer(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(similar, key = { it.relationType + ":" + it.title }) { item ->
+                Column(
+                    Modifier.width(220.dp)
+                        .esFocusMemoryItem("similar:${item.title}")
+                        .semantics {
+                            contentDescription = "${item.title} · ${metaOf(item)}"
+                        }
+                        .clickable { onOpenSimilar(item) }
+                        .testTag("details_similar_${item.title}"),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(124.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(DetailsGlassPalette.InnerCardBg),
+                    ) {
+                        if (!item.posterUrl.isNullOrBlank()) {
+                            SafeAsyncImage(
+                                url = item.posterUrl,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                                targetWidthDp = 220f,
+                                targetHeightDp = 124f,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TitleMeta(item)
+                }
+            }
+        }
+        "ranked" -> LazyRow(
+            modifier = Modifier.esFocusRestorer(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(similar, key = { it.relationType + ":" + it.title }) { item ->
+                val index = similar.indexOf(item)
+                Row(
+                    Modifier.esFocusMemoryItem("similar:${item.title}")
+                        .semantics {
+                            contentDescription =
+                                "${index + 1}. ${item.title} · ${metaOf(item)}"
+                        }
+                        .clickable { onOpenSimilar(item) }
+                        .testTag("details_similar_${item.title}"),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        "${index + 1}",
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.Black,
+                        color = DetailsGlassPalette.SkyAccent.copy(alpha = 0.85f),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Column(Modifier.width(104.dp)) {
+                        Poster(item, width = 104, height = 146)
+                        Spacer(Modifier.height(6.dp))
+                        TitleMeta(item)
+                    }
+                }
+            }
+        }
+        else -> LazyRow(
+            modifier = Modifier.esFocusRestorer(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(similar, key = { it.relationType + ":" + it.title }) { item ->
+                Column(
+                    Modifier.width(104.dp)
+                        .esFocusMemoryItem("similar:${item.title}")
+                        .semantics {
+                            contentDescription = "${item.title} · ${metaOf(item)}"
+                        }
+                        .clickable { onOpenSimilar(item) }
+                        .testTag("details_similar_${item.title}"),
+                ) {
+                    Poster(item, width = 104, height = 146)
+                    Spacer(Modifier.height(6.dp))
+                    TitleMeta(item)
                 }
             }
         }
@@ -708,18 +1171,23 @@ private fun WavyProgressLine(progress: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FrostedCharacterTile(credit: CharacterCredit, onClick: () -> Unit) {
+private fun FrostedCharacterTile(
+    credit: CharacterCredit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // Les castings etaient inertes : ils ouvrent desormais une fiche.
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = DetailsGlassPalette.InnerCardBg,
         border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-        modifier = Modifier.testTag("character_tile"),
+        modifier = modifier.minimumInteractiveComponentSize()
+            .testTag("character_tile"),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(DetailsGlassPalette.SoftText.copy(alpha = 0.08f))) {
-                SafeAsyncImage(url = credit.imageUrl, contentDescription = credit.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                SafeAsyncImage(url = credit.imageUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, targetWidthDp = 46f, targetHeightDp = 46f)
             }
             Spacer(Modifier.width(10.dp))
             Column {
@@ -759,6 +1227,15 @@ internal fun ShimmerBlock(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 8.dp,
 ) {
+    // ES-164 : mouvement réduit = bloc statique, aucun balayage.
+    if (!dev.endlesssea.app.ui.motion.LocalAppMotion.current.loop) {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(DetailsGlassPalette.SoftText.copy(alpha = 0.10f)),
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "chargement-metadonnees")
     val shift by transition.animateFloat(
         initialValue = 0f,

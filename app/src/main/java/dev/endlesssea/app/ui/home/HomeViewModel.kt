@@ -51,6 +51,10 @@ data class ContinueItemUi(
     val localVideoUri: String? = null,
     val nextEpisodeLabel: String? = null,
     val nextPreloaded: Boolean = false,
+    /** §chantier-L : valeurs brutes pour la boussole de reprise (opt-in). */
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
 )
 
 data class HomeRowUi(
@@ -83,9 +87,56 @@ data class HomeUiState(
     val sources: List<Triple<String, String, String?>> = emptyList(),
     val sourceFilter: String = "ALL",
     val pinned: List<SearchItemUi> = emptyList(),
+    /** Préférences par rangée, nécessaires au calcul de la bannière. */
+    val sectionPrefs: Map<String, HomeSectionPref> = emptyMap(),
+    /**
+     * §restes-t2 : bibliothèque locale du profil actif, pour évaluer les
+     * collections vivantes (catégorie/genre/statut) sans réseau.
+     */
+    val libraryPool: List<LivingCandidate> = emptyList(),
+    /** Résumé téléchargements pour le bloc accueil (borné, local). */
+    /**
+     * §balayage-I : sources dont le catalogue a échoué/expiré au dernier
+     * chargement (nom affichable). Avant, un échec total donnait un
+     * accueil vide indiscernable d'« aucune extension ».
+     */
+    val unavailableSources: List<String> = emptyList(),
+    /** §chantier-M : état réseau au dernier chargement (état vide honnête). */
+    val networkAvailability: dev.endlesssea.core.net.NetworkAvailability =
+        dev.endlesssea.core.net.NetworkAvailability.ONLINE,
+    val downloadsActive: Int = 0,
+    val downloadsCompleted: Int = 0,
+    val downloadTitles: List<String> = emptyList(),
+    /** §chantier-L : faits d'historique local pour souvenirs/objectif (opt-in). */
+    val memoryEvents: List<dev.endlesssea.app.crossapp.WatchMemoryEvent> = emptyList(),
+    val weeklyWatchedTitles: Int = 0,
+    /** §tranche15-C : « À suivre » distinct de « Reprendre » (voir SurfacesLogic.nextUp). */
+    val nextUp: List<dev.endlesssea.app.ui.surfaces.SurfacesLogic.NextUpItem> = emptyList(),
 ) {
+    /**
+     * Bannière « à la une » : alimentée par les rangées choisies comme
+     * sources hero (ES-031), au plus deux sources distinctes, dans l'ordre
+     * de l'utilisateur ; les rangées masquées n'y contribuent plus.
+     *
+     * Si des rangées existent mais qu'aucune n'est source hero, le choix
+     * est respecté : pas de repli silencieux sur une autre source (seuls
+     * les titres épinglés explicitement restent). Le repli historique
+     * (local/récent) ne sert que lorsqu'aucun catalogue n'est chargé.
+     */
     val featured: List<SearchItemUi> get() {
-        val base = sourceFeatured(remoteRows, sourceFilter, recent, localRows)
+        val candidates = when (sourceFilter) {
+            "LOCAL" -> localRows
+            "ALL" -> remoteRows
+            else -> remoteRows.filter { it.sourcePkg == sourceFilter }
+        }
+        val base = if (candidates.isEmpty()) {
+            sourceFeatured(remoteRows, sourceFilter, recent, localRows)
+        } else {
+            HomeSectionPrefs.heroRows(candidates, sectionPrefs)
+                .flatMap { it.items }
+                .distinctBy { it.id }
+                .take(6)
+        }
         val pins = pinned.filter { sourceFilter == "ALL" || it.sourcePkg == sourceFilter || it.id.startsWith("$sourceFilter:") }
         return (pins + base).distinctBy { it.id }.take(8)
     }
@@ -107,13 +158,17 @@ class HomeViewModel @Inject constructor(
     private val extensionSettings: dev.endlesssea.app.data.ExtensionSettingsStore,
     private val downloadsDao: dev.endlesssea.data.db.DownloadsDao,
     private val nextPreloader: dev.endlesssea.app.player.NextEpisodePreloader,
-    healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
+    private val healthMonitor: dev.endlesssea.app.extensions.SourceHealthMonitor,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val healthReports = healthMonitor.reports
 
     /** §accueil : preferences par rangee (ordre, masquage, renommage). */
     val sectionPrefs = prefs.homeSectionPrefs
+    // §chantier-L : opt-ins F–K consommés par l'accueil.
+    val compassEnabled = prefs.compassEnabled
+    val memoriesEnabled = prefs.memoriesEnabled
+    val weeklyGoalTarget = prefs.weeklyGoalTarget
 
     /** Masque une rangee depuis l'accueil lui-meme. */
     fun hideSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = false)
@@ -122,28 +177,299 @@ class HomeViewModel @Inject constructor(
     fun showSection(key: String) = prefs.setHomeSectionEnabled(key, enabled = true)
 
     /** Renomme une rangee ; une chaine vide retablit le titre d'origine. */
-    fun renameSection(key: String, title: String) = prefs.setHomeSectionTitle(key, title)
+    fun renameSection(key: String, title: String) =
+        prefs.setHomeSectionTitle(key, HomeSectionPrefs.sanitizeTitle(title))
+
+    /**
+     * Autorise ou non une rangée à alimenter la bannière « à la une ».
+     * Persisté dans le même JSON `home_section_prefs` que l'ordre et le
+     * renommage, via le mécanisme existant — aucun réglage perdu.
+     */
+    fun setSectionHeroSource(key: String, enabled: Boolean) =
+        prefs.setHomeSectionPrefs(
+            HomeSectionPrefs.withHeroSource(prefs.homeSectionPrefs.value, key, enabled),
+        )
 
     /** Deplace une rangee parmi les rangees actuellement visibles. */
     fun moveSection(visibleKeys: List<String>, key: String, targetIndex: Int) =
         prefs.moveHomeSection(visibleKeys, key, targetIndex)
 
-    /** Retablit l'accueil d'origine. */
-    fun resetSections() = prefs.resetHomeSectionPrefs()
+    /**
+     * Rétablit les rangées d'origine. Les blocs/collections/recherches
+     * tranche 2 sont conservés : réinitialiser l'ordre des rangées ne doit
+     * pas effacer les collections de l'utilisateur.
+     */
+    fun resetSections() = prefs.setHomeSectionPrefs(
+        prefs.homeSectionPrefs.value.filterKeys { HomeCollections.isEs2Entry(it) },
+    )
+
+    // ---- §tranche2 : blocs ordonnables/masquables -------------------------
+    fun moveBlock(kind: HomeBlockKind, delta: Int) {
+        val current = prefs.homeSectionPrefs.value
+        prefs.setHomeSectionPrefs(
+            HomeBlocks.encode(current, HomeBlocks.move(HomeBlocks.resolve(current), kind, delta)),
+        )
+    }
+
+    /** Déplacement direct (glisser-déposer) d'un bloc à un index cible. */
+    fun moveBlockTo(kind: HomeBlockKind, targetIndex: Int) {
+        val current = prefs.homeSectionPrefs.value
+        prefs.setHomeSectionPrefs(
+            HomeBlocks.encode(
+                current,
+                HomeBlocks.moveTo(HomeBlocks.resolve(current), kind, targetIndex),
+            ),
+        )
+    }
+
+    fun setBlockEnabled(kind: HomeBlockKind, enabled: Boolean) {
+        val current = prefs.homeSectionPrefs.value
+        prefs.setHomeSectionPrefs(
+            HomeBlocks.encode(
+                current,
+                HomeBlocks.withEnabled(HomeBlocks.resolve(current), kind, enabled),
+            ),
+        )
+    }
+
+    // ---- §tranche2 : collections locales & recherches sauvegardées --------
+    private fun newEs2Id(): String =
+        System.currentTimeMillis().toString(36) + "-" +
+            (0..9999).random().toString(36)
+
+    fun createCollection(name: String, items: List<SearchItemUi>) {
+        val clean = name.trim().take(80)
+        if (clean.isBlank() || items.isEmpty()) return
+        val current = prefs.homeSectionPrefs.value
+        if (HomeCollections.collections(current).size >= HomeCollections.MAX_COLLECTIONS) return
+        var next = HomeCollections.putCollection(
+            current,
+            HomeCollection(
+                id = newEs2Id(), name = clean,
+                items = items.distinctBy { it.id }.take(HomeCollections.MAX_ITEMS),
+                order = HomeCollections.collections(current).size,
+            ),
+        )
+        // Créer une collection active son bloc, sinon elle serait invisible.
+        next = HomeBlocks.encode(
+            next,
+            HomeBlocks.withEnabled(HomeBlocks.resolve(next), HomeBlockKind.COLLECTIONS, true),
+        )
+        prefs.setHomeSectionPrefs(next)
+    }
+
+    /**
+     * Collection vivante : la règle est stockée, l'instantané courant est
+     * conservé comme repli de lecture pour une ancienne version, mais
+     * l'affichage réévalue la règle sur la bibliothèque locale.
+     */
+    fun createLivingCollection(name: String, rule: HomeCollectionRule) {
+        val clean = name.trim().take(80)
+        if (clean.isBlank() || !rule.isLiving) return
+        val current = prefs.homeSectionPrefs.value
+        if (HomeCollections.collections(current).size >= HomeCollections.MAX_COLLECTIONS) return
+        val snapshot = HomeCollections.evaluate(
+            HomeCollection(id = "", name = clean, items = emptyList(), rule = rule),
+            _uiState.value.libraryPool,
+        )
+        var next = HomeCollections.putCollection(
+            current,
+            HomeCollection(
+                id = newEs2Id(), name = clean,
+                items = snapshot,
+                order = HomeCollections.collections(current).size,
+                rule = rule,
+            ),
+        )
+        next = HomeBlocks.encode(
+            next,
+            HomeBlocks.withEnabled(HomeBlocks.resolve(next), HomeBlockKind.COLLECTIONS, true),
+        )
+        prefs.setHomeSectionPrefs(next)
+    }
+
+    /** §tranche15-C : duplique une collection (nom libre, règle et titres copiés). */
+    fun duplicateCollection(id: String) {
+        val current = prefs.homeSectionPrefs.value
+        val existing = HomeCollections.collections(current)
+        val source = existing.firstOrNull { it.id == id } ?: return
+        if (existing.size >= HomeCollections.MAX_COLLECTIONS) return
+        val copy = source.copy(
+            id = newEs2Id(),
+            name = dev.endlesssea.app.ui.surfaces.SurfacesLogic.duplicateName(
+                source.name, existing.map { it.name },
+            ),
+            order = existing.size,
+        )
+        prefs.setHomeSectionPrefs(HomeCollections.putCollection(current, copy))
+    }
+
+    fun deleteCollection(id: String) =
+        prefs.setHomeSectionPrefs(HomeCollections.removeCollection(prefs.homeSectionPrefs.value, id))
+
+    fun setCollectionEnabled(id: String, enabled: Boolean) = prefs.setHomeSectionPrefs(
+        HomeCollections.setCollectionEnabled(prefs.homeSectionPrefs.value, id, enabled),
+    )
+
+    fun addSavedSearch(
+        query: String,
+        sourcePkg: String,
+        types: Set<String> = emptySet(),
+        langs: Set<String> = emptySet(),
+    ) {
+        val clean = query.trim().take(120)
+        if (clean.length < 2) return
+        val current = prefs.homeSectionPrefs.value
+        val existing = HomeCollections.savedSearches(current)
+        if (existing.size >= HomeSavedSearch.MAX_SAVED_SEARCHES) return
+        if (existing.any {
+                it.query.equals(clean, true) && it.sourcePkg == sourcePkg &&
+                    it.types == types && it.langs == langs
+            }
+        ) return
+        var next = HomeCollections.putSavedSearch(
+            current,
+            HomeSavedSearch(
+                id = newEs2Id(), query = clean,
+                sourcePkg = sourcePkg.ifBlank { "ALL" },
+                order = existing.size,
+                types = types, langs = langs,
+            ),
+        )
+        next = HomeBlocks.encode(
+            next,
+            HomeBlocks.withEnabled(HomeBlocks.resolve(next), HomeBlockKind.SAVED_SEARCHES, true),
+        )
+        prefs.setHomeSectionPrefs(next)
+        refreshSavedSearches(force = true)
+    }
+
+    fun deleteSavedSearch(id: String) =
+        prefs.setHomeSectionPrefs(HomeCollections.removeSavedSearch(prefs.homeSectionPrefs.value, id))
+
+    fun setSavedSearchEnabled(id: String, enabled: Boolean) = prefs.setHomeSectionPrefs(
+        HomeCollections.setSavedSearchEnabled(prefs.homeSectionPrefs.value, id, enabled),
+    )
+
+    @Volatile
+    private var refreshingSavedSearches = false
+
+    /**
+     * Actualisation bornée des recherches épinglées : séquentielle, au plus
+     * [HomeSavedSearch.MAX_SAVED_SEARCHES] requêtes, 6 sources max par
+     * requête « toutes sources », 8 s par source, 16 résultats. Sans
+     * [force], seulement si périmée (≥ 6 h). Un échec total conserve
+     * l'instantané précédent.
+     */
+    fun refreshSavedSearches(force: Boolean = false) {
+        if (refreshingSavedSearches) return
+        val now = System.currentTimeMillis()
+        val due = HomeCollections.savedSearches(prefs.homeSectionPrefs.value)
+            .filter { it.enabled && (force || it.isStale(now)) }
+        if (due.isEmpty()) return
+        refreshingSavedSearches = true
+        safeLaunch {
+            try {
+                for (search in due) {
+                    // §es-034/076 : filtres figés transmis, sources exclues de
+                    // la recherche et sources en pause (circuit ouvert)
+                    // sautées, saines d'abord. Bornes inchangées.
+                    val nowMs = System.currentTimeMillis()
+                    val extensions = dev.endlesssea.app.extensions.SourcePriority.orderForSearch(
+                        sources = runCatching { registry.enabledCatalogExtensions() }
+                            .getOrDefault(emptyList()),
+                        manualOrder = prefs.sourcePriority.value,
+                        idOf = { (_, ext) -> ext.info.id },
+                        nameOf = { (_, ext) -> ext.info.name },
+                        statsOf = { healthMonitor.statsFor(it) },
+                        monitorStatusOf = { healthMonitor.statusFor(it) },
+                        nowMs = nowMs,
+                    )
+                        .filter { (_, ext) ->
+                            (search.sourcePkg == "ALL" || ext.info.id == search.sourcePkg) &&
+                                ext.info.id !in prefs.searchExcluded.value &&
+                                !healthMonitor.isPaused(ext.info.id, nowMs)
+                        }
+                        .take(if (search.sourcePkg == "ALL") 6 else 1)
+                    val frozenFilters = dev.endlesssea.extensions.api.model.FilterSet(
+                        types = search.types.mapNotNull {
+                            runCatching {
+                                dev.endlesssea.extensions.api.model.MediaType.valueOf(it)
+                            }.getOrNull()
+                        }.toSet(),
+                        languages = search.langs,
+                    )
+                    val found = mutableListOf<SearchItemUi>()
+                    var anySuccess = false
+                    for ((_, ext) in extensions) {
+                        if (found.size >= HomeSavedSearch.MAX_ITEMS) break
+                        val page = withTimeoutOrNull(8_000) {
+                            runCatching {
+                                dev.endlesssea.app.withCaptchaRetry {
+                                    ext.search(
+                                        search.query, page = 1,
+                                        filters = frozenFilters,
+                                    )
+                                }
+                            }.getOrNull()
+                        } ?: continue
+                        anySuccess = true
+                        found += page.items.map {
+                            SearchItemUi(
+                                id = "${ext.info.id}:${it.url}",
+                                title = it.title,
+                                posterUrl = it.posterUrl,
+                                bannerUrl = it.bannerUrl?.takeIf { b -> b.isNotBlank() } ?: it.posterUrl,
+                                subtitle = it.year?.toString() ?: it.type.name,
+                                rating = it.rating,
+                                sourcePkg = ext.info.id,
+                                sourceName = ext.info.name,
+                                year = it.year,
+                                type = it.type,
+                            )
+                        }
+                    }
+                    if (anySuccess) {
+                        val current = prefs.homeSectionPrefs.value
+                        // L'entrée a pu être supprimée pendant l'actualisation.
+                        if (HomeCollections.savedSearches(current).any { it.id == search.id }) {
+                            prefs.setHomeSectionPrefs(
+                                HomeCollections.putSavedSearch(
+                                    current,
+                                    search.copy(
+                                        items = found.distinctBy { it.id }
+                                            .take(HomeSavedSearch.MAX_ITEMS),
+                                        updatedAtMs = System.currentTimeMillis(),
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            } finally {
+                refreshingSavedSearches = false
+            }
+        }
+    }
 
     /**
      * §anti-plantage : une extension tierce qui lève une exception (ou un
-     * AbstractMethodError sur un vieux .esx) remontait jusqu'au scope du
+     * AbstractMethodError sur un vieux.esx) remontait jusqu'au scope du
      * ViewModel et FERMAIT l'application dès l'ouverture de l'accueil.
      * Tous les lancements passent maintenant par ce garde-fou.
      */
     private val safeHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        android.util.Log.w("HomeViewModel", "erreur ignorée sur l'accueil", e)
+        dev.endlesssea.core.diag.EsLog.w("Home", "HomeViewModel", "erreur ignorée sur l'accueil", e.javaClass.simpleName)
         _uiState.value = _uiState.value.copy(loading = false)
     }
 
     private fun safeLaunch(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
-        viewModelScope.launch(safeHandler) { runCatching { block() } }
+        viewModelScope.launch(safeHandler) {
+            // §balayage-I : l'annulation se propage (sinon un chargement
+            // annulé publiait encore son état par-dessus le nouveau).
+            try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Throwable) { safeHandler.handleException(coroutineContext, e) }
+        }
 
     /** Même garde-fou, mais le bloc peut utiliser `return@safeBody`. */
 
@@ -159,6 +485,27 @@ class HomeViewModel @Inject constructor(
             }
         }
         observeLocal()
+        // §tranche2 : résumé local des téléchargements pour le bloc accueil.
+        safeLaunch {
+            downloadsDao.observeAllOrdered().collect { tasks ->
+                _uiState.update { state ->
+                    state.copy(
+                        downloadsActive = tasks.count {
+                            it.status in setOf("QUEUED", "PROBING", "DOWNLOADING", "PAUSED")
+                        },
+                        downloadsCompleted = tasks.count { it.status == "COMPLETED" },
+                        downloadTitles = tasks.take(3).map { it.fileName },
+                    )
+                }
+            }
+        }
+        // Les préférences de rangées pilotent aussi la bannière : l'état les
+        // porte pour que `featured` se recalcule dès qu'elles changent.
+        safeLaunch {
+            prefs.homeSectionPrefs.collect { sectionPrefs ->
+                _uiState.update { it.copy(sectionPrefs = sectionPrefs) }
+            }
+        }
         restoreCachedRows()
         _uiState.update { it.copy(pinned = HomeCatalogCache.readPins(context)) }
         loadLocalRows()
@@ -191,6 +538,67 @@ class HomeViewModel @Inject constructor(
                     recent = recent.map { it.toUi() },
                 )
             }
+        }
+        safeLaunch {
+            // §chantier-L : souvenirs + objectif hebdo, faits locaux seuls.
+            prefs.activeProfileId
+                .flatMapLatest { historyDao.observeAll(it) }
+                .collect { history ->
+                    val bounded = history.take(400)
+                    val titles = bounded.map { it.mediaId }.distinct().associateWith { id ->
+                        mediaDao.byId(id)?.let { it.customTitle?.takeIf { t -> t.isNotBlank() } ?: it.title }
+                    }
+                    val events = bounded.mapNotNull { h ->
+                        val title = titles[h.mediaId] ?: return@mapNotNull null
+                        dev.endlesssea.app.crossapp.WatchMemoryEvent(
+                            titleId = h.mediaId,
+                            title = title,
+                            episodeLabel = episodeLabel(h.episodeId),
+                            watchedAtMs = h.updatedAt,
+                            completed = h.watched,
+                        )
+                    }
+                    val today = java.time.LocalDate.now()
+                    val mondayMs = java.time.LocalDate.ofEpochDay(
+                        dev.endlesssea.app.refplus.ListesPersonnelles.lundiDe(today.toEpochDay()),
+                    ).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val weekly = bounded
+                        .filter { it.updatedAt >= mondayMs }
+                        .map { it.mediaId }.distinct().size
+                    // §tranche15-C : « À suivre » — dernier épisode terminé,
+                    // suite connue, aucun épisode en cours. Totaux connus
+                    // seulement (media.episodeCount), jamais estimés.
+                    val profileId = prefs.activeProfileId.value
+                    val libraryEntries = runCatching { libraryDao.all(profileId) }
+                        .getOrDefault(emptyList())
+                    val byMedia = history.groupBy { it.mediaId }
+                    val nextUpCandidates = libraryEntries.take(500).mapNotNull { entry ->
+                        val rows = byMedia[entry.mediaId].orEmpty()
+                        if (rows.isEmpty()) return@mapNotNull null
+                        val media = mediaDao.byId(entry.mediaId) ?: return@mapNotNull null
+                        dev.endlesssea.app.ui.surfaces.SurfacesLogic.NextUpCandidate(
+                            mediaId = entry.mediaId,
+                            title = media.customTitle?.takeIf { it.isNotBlank() } ?: media.title,
+                            posterUrl = media.customCoverUri ?: media.posterUrl,
+                            bannerUrl = media.bannerUrl,
+                            watchedCount = rows.count { it.watched },
+                            episodeCount = media.episodeCount,
+                            hasUnfinished = rows.any { !it.watched && it.positionMs > 0L },
+                            status = entry.status,
+                            favorite = entry.favorite,
+                            lastWatchedAtMs = rows.maxOfOrNull { it.updatedAt } ?: 0L,
+                            year = media.year,
+                            rating = media.rating,
+                            typeName = media.type,
+                        )
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        memoryEvents = events,
+                        weeklyWatchedTitles = weekly,
+                        nextUp = dev.endlesssea.app.ui.surfaces.SurfacesLogic
+                            .nextUp(nextUpCandidates),
+                    )
+                }
         }
         safeLaunch {
             prefs.activeProfileId
@@ -236,6 +644,9 @@ class HomeViewModel @Inject constructor(
                                 remainingLabel = remaining,
                                 watchedLabel = watched,
                                 isLocal = true,
+                                positionMs = h.positionMs,
+                                durationMs = h.durationMs,
+                                updatedAtMs = h.updatedAt,
                             )
                         } else null
                         media != null -> ContinueItemUi(
@@ -248,13 +659,20 @@ class HomeViewModel @Inject constructor(
                             progress = progress,
                             remainingLabel = remaining,
                             watchedLabel = watched,
+                            positionMs = h.positionMs,
+                            durationMs = h.durationMs,
+                            updatedAtMs = h.updatedAt,
                         )
                         else -> null
                     }
                 }.distinctBy { it.id }.take(12)
                 val enriched = attachPreloadBadges(items)
                 _uiState.value = _uiState.value.copy(continueWatching = enriched)
-                if (!prefs.batteryOptimization.value && !prefs.dataSaver.value) {
+                // §chantier-M : préchargement = appel automatique public.
+                if (!prefs.batteryOptimization.value && !prefs.dataSaver.value &&
+                    dev.endlesssea.app.net.MobileData.availability(context)
+                        .allowsAutomaticPublicCall
+                ) {
                     viewModelScope.launch(Dispatchers.IO) {
                         items.asSequence()
                             .filter { !it.isLocal }
@@ -284,6 +702,24 @@ class HomeViewModel @Inject constructor(
                 .collect { favs ->
                     val items = favs.mapNotNull { f -> mediaDao.byId(f.mediaId)?.toUi() }
                     _uiState.value = _uiState.value.copy(favorites = items)
+                }
+        }
+        safeLaunch {
+            // §restes-t2 : pool local des collections vivantes. Lecture
+            // bornée (500 entrées) de données déjà en base, aucun réseau.
+            prefs.activeProfileId
+                .flatMapLatest { profileId -> libraryDao.observeAll(profileId) }
+                .collect { entries ->
+                    val pool = entries.take(500).mapNotNull { entry ->
+                        val media = mediaDao.byId(entry.mediaId) ?: return@mapNotNull null
+                        LivingCandidate(
+                            item = media.toUi(),
+                            category = entry.category,
+                            status = entry.status,
+                            favorite = entry.favorite,
+                        )
+                    }
+                    _uiState.update { it.copy(libraryPool = pool) }
                 }
         }
     }
@@ -337,7 +773,7 @@ class HomeViewModel @Inject constructor(
      * Retire de l'historique ce que la carte represente, sans toucher au
      * fichier media.
      *
-     * La rangee « Reprendre » affiche **une carte par serie** :
+     * La rangee « Reprendre » affiche **une carte par serie**:
      * latestContinueEntries replie les entrees par mediaId et ne garde que
      * la plus recente. Supprimer le seul episodeId affiche ne retirait donc
      * qu'UNE entree sur N, et la serie **revenait aussitot** avec l'episode
@@ -370,28 +806,78 @@ class HomeViewModel @Inject constructor(
      * [force] vide la memoire courte des catalogues : le geste « tirer pour
      * rafraichir » doit vraiment aller rechercher, pas resservir le cache.
      */
-    fun loadRemote(force: Boolean = false) = safeLaunch {
+    private var loadRemoteJob: kotlinx.coroutines.Job? = null
+
+    fun loadRemote(force: Boolean = false) {
+        // §balayage-I : le dernier chargement gagne ; tirer-pour-rafraîchir
+        // pendant un chargement annule l'ancien au lieu de doubler les
+        // requêtes et de publier des rangées périmées par-dessus.
+        loadRemoteJob?.cancel()
+        loadRemoteJob = safeLaunch {
         if (force) dev.endlesssea.app.ui.explore.CatalogPageCache.invalidate()
         val extensions = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
-        _uiState.update { it.copy(extensionCount = extensions.size) }
+        // §chantier-M : sans aucun réseau, ne pas interroger les sources
+        // (squelette pendant des minutes, puis échec) — l'accueil local
+        // s'affiche tout de suite et les sources sont dites indisponibles.
+        // En hors-ligne strict, l'appel part : un catalogue domestique
+        // (LAN) reste possible, les hôtes publics échouent vite.
+        val availability = dev.endlesssea.app.net.MobileData.availability(context)
+        _uiState.update {
+            it.copy(
+                loading = true, extensionCount = extensions.size,
+                unavailableSources = emptyList(), networkAvailability = availability,
+            )
+        }
         if (extensions.isEmpty()) {
             _uiState.update { it.copy(loading = false) }
             return@safeLaunch
         }
+        if (!availability.allowsCatalogCall) {
+            _uiState.update {
+                it.copy(
+                    loading = false,
+                    unavailableSources = extensions.map { (_, ext) -> ext.info.name }
+                        .distinct().sorted(),
+                )
+            }
+            return@safeLaunch
+        }
         val (categories, itemCap) = homeBudget(extensions.size)
         val gate = Semaphore(2)
+        val unavailable = java.util.Collections.synchronizedList(mutableListOf<String>())
+        // §chantier-M : échéance globale — avec beaucoup de sources lentes,
+        // le squelette pouvait durer des minutes. Au-delà, les rangées déjà
+        // publiées restent et les sources restantes sont dites
+        // indisponibles (réessai manuel possible).
+        val finished = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        withTimeoutOrNull(30_000) {
         coroutineScope {
             extensions.map { (_, ext) ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
-                        val rows = runCatching { rowsFor(ext, categories, itemCap) }.getOrDefault(emptyList())
+                        val result = runCatching { rowsFor(ext, categories, itemCap) }
+                        if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
+                            throw result.exceptionOrNull()!!
+                        }
+                        val (rows, failed) = result.getOrDefault(emptyList<HomeRowUi>() to true)
+                        finished += ext.info.id
+                        if (failed && rows.isEmpty()) unavailable += ext.info.name
                         publishRemoteRows(rows)
                     }
                 }
             }.forEach { runCatching { it.await() } }
         }
-        _uiState.update { it.copy(loading = false) }
+        }
+        val timedOut = extensions.filter { (_, ext) -> ext.info.id !in finished }
+            .map { (_, ext) -> ext.info.name }
+        _uiState.update {
+            it.copy(
+                loading = false,
+                unavailableSources = (unavailable + timedOut).distinct().sorted(),
+            )
+        }
+        }
     }
 
     private fun homeBudget(extensionCount: Int): Pair<Int, Int> = when {
@@ -400,11 +886,13 @@ class HomeViewModel @Inject constructor(
         else -> 2 to 16
     }
 
+    /** @return rangées + vrai si au moins une rubrique a échoué/expiré. */
     private suspend fun rowsFor(
         ext: dev.endlesssea.extensions.api.EsExtension,
         maxCategories: Int,
         itemCap: Int,
-    ): List<HomeRowUi> {
+    ): Pair<List<HomeRowUi>, Boolean> {
+        var failed = false
         val declared = withTimeoutOrNull(6_000) {
             runCatching { ext.categories() }.getOrDefault(emptyList())
         }.orEmpty().filter { it.key.isNotBlank() }
@@ -428,14 +916,17 @@ class HomeViewModel @Inject constructor(
                         ext.getMainPage(MainPageRequest(category = key, page = 1))
                     }
                 }
-            } ?: continue
+            }
+            if (page == null) { failed = true; continue }
             if (page.items.isEmpty()) continue
-            val items = page.items.take(itemCap).map {
+            // §balayage-I : dédup avant plafond (clés Lazy uniques même si
+            // la source répète un titre dans la même rubrique).
+            val items = page.items.distinctBy { it.url }.take(itemCap).map {
                 SearchItemUi(
                     id = "${ext.info.id}:${it.url}",
                     title = it.title,
                     posterUrl = it.posterUrl,
-                    bannerUrl = it.posterUrl,
+                    bannerUrl = it.bannerUrl?.takeIf { b -> b.isNotBlank() } ?: it.posterUrl,
                     subtitle = it.year?.toString() ?: it.type.name,
                     rating = it.rating,
                     audioLangs = it.audioLangs.map { lang -> lang.name },
@@ -448,7 +939,7 @@ class HomeViewModel @Inject constructor(
                 sourceName = ext.info.name,
                 iconUrl = ext.info.iconUrl,
                 category = key,
-                // Classé sur la page reçue, pas sur `items` : `itemCap`
+                // Classé sur la page reçue, pas sur `items`: `itemCap`
                 // tronque la liste affichée, et juger la nature d'un
                 // catalogue sur un échantillon rogné fausserait le calcul
                 // de majorité.
@@ -459,7 +950,7 @@ class HomeViewModel @Inject constructor(
                 ),
             )
         }
-        return rows
+        return rows to failed
     }
 
     private fun publishRemoteRows(incoming: List<HomeRowUi>) {
@@ -473,10 +964,32 @@ class HomeViewModel @Inject constructor(
         HomeCatalogCache.write(context, _uiState.value.remoteRows)
     }
 
-    private fun dev.endlesssea.data.db.MediaEntity.toUi() = SearchItemUi(
-        id = id, title = title, posterUrl = posterUrl, bannerUrl = bannerUrl ?: posterUrl,
-        subtitle = synopsis?.take(140),
-    )
+    private fun dev.endlesssea.data.db.MediaEntity.toUi(): SearchItemUi {
+        // Genres déjà stockés localement (collections vivantes, badges,
+        // suggestions) : parsing borné, illisible = aucun genre.
+        val genres = runCatching {
+            val array = org.json.JSONArray(genresJson)
+            (0 until minOf(array.length(), 12)).mapNotNull { i ->
+                array.optString(i).trim().takeIf { it.isNotEmpty() }
+            }
+        }.getOrDefault(emptyList())
+        return SearchItemUi(
+            id = id,
+            title = customTitle?.takeIf { it.isNotBlank() } ?: title,
+            posterUrl = customCoverUri?.takeIf { it.isNotBlank() } ?: posterUrl,
+            bannerUrl = bannerUrl ?: posterUrl,
+            subtitle = synopsis?.take(140),
+            rating = rating,
+            sourcePkg = extensionId,
+            genres = genres,
+            year = year,
+            type = runCatching {
+                dev.endlesssea.extensions.api.model.MediaType.valueOf(type)
+            }.getOrNull(),
+            statusLabel = status,
+            episodeCount = episodeCount,
+        )
+    }
 
     /** §accueil-multi : publie la liste des sources (extensions + stockage local). */
     fun publishSources() = safeLaunch {

@@ -35,7 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +62,20 @@ import dev.endlesssea.app.tracking.TrackerHubClient
 import dev.endlesssea.app.tracking.TrackerRepository
 import dev.endlesssea.app.tracking.formatAiringHour
 import dev.endlesssea.app.tracking.groupSchedule
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsBeautyLogic
+import dev.endlesssea.app.ui.components.EsChoiceChip
+import dev.endlesssea.app.ui.components.EsEmptyBlock
+import dev.endlesssea.app.ui.components.EsErrorBanner
+import dev.endlesssea.app.ui.components.EsFilterBar
+import dev.endlesssea.app.ui.components.EsFilterGroup
+import dev.endlesssea.app.ui.components.EsFilterSheet
+import dev.endlesssea.app.ui.components.EsHeaderIconButton
+import dev.endlesssea.app.ui.components.EsHeaderMode
+import dev.endlesssea.app.ui.components.EsScreenHeader
+import dev.endlesssea.app.ui.components.EsSkeletonList
+import dev.endlesssea.app.ui.components.EsSpace
+import dev.endlesssea.app.ui.components.EsTonalCard
+import dev.endlesssea.app.i18n.t
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +91,8 @@ data class AgendaUiState(
     val week: List<AiringSlot> = emptyList(),
     val news: List<NewsArticle> = emptyList(),
     val error: String? = null,
+    /** §balayage-I : échec des actualités, distinct du programme. */
+    val newsError: String? = null,
     val loaded: Boolean = false,
 )
 
@@ -111,6 +126,18 @@ class AgendaViewModel @Inject constructor(
 
     fun load() {
         if (_state.value.loading) return
+        // §chantier-M : programme/actualités = services publics. Hors
+        // ligne, état vide clair immédiat, aucun appel imposé.
+        val availability = dev.endlesssea.app.net.MobileData.availability(context)
+        if (!availability.allowsAutomaticPublicCall) {
+            _state.value = _state.value.copy(
+                loading = false,
+                loaded = true,
+                error = availability.emptyStateMessage(),
+                newsError = null,
+            )
+            return
+        }
         safeLaunch {
             _state.value = _state.value.copy(loading = true, error = null)
             val accounts = trackers.accounts.first()
@@ -122,13 +149,26 @@ class AgendaViewModel @Inject constructor(
                 client.weekAndLibrary(anilist, mal, tmdbKey = tmdb, scheduleToken = prefs.animeScheduleToken.value)
             }
             val articles = runCatching { client.news() }
+            // §balayage-I : annulation propagée, échecs programme et
+            // actualités distingués (avant : actualités vides muettes).
+            schedule.exceptionOrNull()
+                ?.takeIf { it is kotlinx.coroutines.CancellationException }?.let { throw it }
+            articles.exceptionOrNull()
+                ?.takeIf { it is kotlinx.coroutines.CancellationException }?.let { throw it }
             val (library, week) = schedule.getOrElse { emptyList<AiringSlot>() to emptyList() }
             if (prefs.airingNotifications.value) arm(library, week)
             _state.value = AgendaUiState(
                 library = library,
                 week = week,
                 news = articles.getOrDefault(emptyList()),
-                error = schedule.exceptionOrNull()?.message?.let { "Programme indisponible : $it" },
+                error = schedule.exceptionOrNull()?.let {
+                    "Programme indisponible. " +
+                        dev.endlesssea.core.net.OfflinePolicy.humanMessage(it)
+                },
+                newsError = articles.exceptionOrNull()?.let {
+                    "Actualités indisponibles. " +
+                        dev.endlesssea.core.net.OfflinePolicy.humanMessage(it)
+                },
                 loaded = true,
             )
         }
@@ -147,7 +187,7 @@ fun AgendaScreen(
     onSearch: (String) -> Unit = {},
     viewModel: AgendaViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var tab = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initialTab) }
     var mine = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var kind = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("all") }
@@ -160,55 +200,135 @@ fun AgendaScreen(
     article?.let { chosen ->
         dev.endlesssea.app.ui.details.InAppWebSheet(chosen.title, chosen.url, chosen.summary) { article = null }
     }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    val agendaParams = dev.endlesssea.app.ui.config.LocalUiConfig.current
+        .params["explore"].orEmpty()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
-            Column(Modifier.weight(1f)) {
-                Text(dev.endlesssea.app.i18n.t("Calendrier"), style = MaterialTheme.typography.titleLarge)
-                Text(
-                    dev.endlesssea.app.i18n.t("Dates réelles, sans compte obligatoire"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        EsScreenHeader(
+            title = "Calendrier",
+            subtitle = "Dates réelles, sans compte obligatoire",
+            mode = EsBeautyLogic.headerMode(agendaParams, EsHeaderMode.COLLAPSING),
+            onBack = onBack,
+            actions = {
+                EsHeaderIconButton(
+                    icon = Icons.Filled.Refresh,
+                    description = t("Actualiser"),
+                    onClick = { viewModel.load() },
+                    loading = state.loading,
+                    testTag = "agenda_refresh_button",
                 )
-            }
-            IconButton(onClick = { viewModel.load() }, enabled = !state.loading) { Icon(Icons.Filled.Refresh, "Actualiser") }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(tab.value == "programme", { tab.value = "programme" }, label = { Text(dev.endlesssea.app.i18n.t("Programme")) })
-            FilterChip(tab.value == "news", { tab.value = "news" }, label = { Text(dev.endlesssea.app.i18n.t("Actualités")) })
-            if (tab.value == "programme") {
-                Text("│", color = MaterialTheme.colorScheme.outline, modifier = Modifier.align(Alignment.CenterVertically))
-                listOf("week" to "Semaine", "month" to "Mois", "hidden" to "Liste seule").forEach { (mode, label) ->
-                    FilterChip(
-                        selected = calendarMode == mode,
-                        onClick = {
-                            calendarMode = mode
-                            if (mode == "hidden") selectedDate = null
-                        },
-                        modifier = Modifier.testTag("agenda_mode_$mode"),
-                        label = { Text(dev.endlesssea.app.i18n.t(label)) },
-                    )
+            },
+        )
+        // §14-I : une rangée (onglets + vue), le reste en feuille.
+        Box(Modifier.padding(horizontal = EsSpace.LG.dp)) {
+            EsFilterBar(
+                activeCount = EsBeautyLogic.activeFilterCount(
+                    mine.value, kind.value != "all",
+                ),
+                onOpenFilters = { showFilterSheet = true },
+                filtersTestTag = "agenda_filters_button",
+            ) {
+                EsChoiceChip(
+                    label = "Programme",
+                    selected = tab.value == "programme",
+                    onClick = { tab.value = "programme" },
+                )
+                EsChoiceChip(
+                    label = "Actualités",
+                    selected = tab.value == "news",
+                    onClick = { tab.value = "news" },
+                )
+                if (tab.value == "programme") {
+                    listOf("week" to "Semaine", "month" to "Mois", "hidden" to "Liste seule")
+                        .forEach { (mode, label) ->
+                            EsChoiceChip(
+                                label = label,
+                                selected = calendarMode == mode,
+                                onClick = {
+                                    calendarMode = mode
+                                    if (mode == "hidden") selectedDate = null
+                                },
+                                modifier = Modifier.testTag("agenda_mode_$mode"),
+                            )
+                        }
                 }
             }
         }
-        if (state.loading) {
-            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        if (showFilterSheet) {
+            EsFilterSheet(
+                onDismiss = { showFilterSheet = false },
+                onReset = { mine.value = false; kind.value = "all" },
+            ) {
+                EsFilterGroup(t("Portée")) {
+                    EsChoiceChip(
+                        label = "Cette semaine",
+                        selected = !mine.value,
+                        onClick = { mine.value = false },
+                    )
+                    EsChoiceChip(
+                        label = "Ma liste",
+                        selected = mine.value,
+                        onClick = { mine.value = true },
+                    )
+                }
+                EsFilterGroup(t("Type")) {
+                    listOf(
+                        "all" to "Tout", "anime" to "Anime",
+                        "series" to "Séries", "film" to "Films",
+                    ).forEach { (id, label) ->
+                        EsChoiceChip(
+                            label = label,
+                            selected = kind.value == id,
+                            onClick = { kind.value = id },
+                        )
+                    }
+                }
+            }
         }
-        state.error?.let {
-            Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (state.loading && !state.loaded) {
+            EsSkeletonList()
+        } else if (state.loading) {
+            androidx.compose.material3.LinearProgressIndicator(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+        // §balayage-I : erreur visible AVEC réessai explicite.
+        val visibleError = if (tab.value == "news") state.newsError else state.error
+        visibleError?.let {
+            Box(Modifier.padding(horizontal = EsSpace.LG.dp, vertical = EsSpace.XS.dp)) {
+                EsErrorBanner(
+                    message = it,
+                    actionLabel = "Réessayer",
+                    onAction = { viewModel.load() },
+                )
+            }
         }
         if (tab.value == "news") {
             NewsList(state.news, state.loaded && !state.loading, onSearch) { chosen -> article = chosen }
         } else {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!mine.value, { mine.value = false }, label = { Text(dev.endlesssea.app.i18n.t("Cette semaine")) })
-                FilterChip(mine.value, { mine.value = true }, label = { Text(dev.endlesssea.app.i18n.t("Ma liste")) })
-                listOf("all" to "Tout", "anime" to "Anime", "series" to "Séries", "film" to "Films").forEach { (id, label) ->
-                    FilterChip(kind.value == id, { kind.value = id }, label = { Text(dev.endlesssea.app.i18n.t(label)) })
-                }
-            }
             val base = if (mine.value) state.library else state.week
-            val slots = if (kind.value == "all") base else base.filter { it.kind == kind.value }
+            // §tranche14-O : calendrier unifié — le même épisode venu de
+            // plusieurs sources n'apparaît qu'une fois (marque
+            // bibliothèque conservée), anime/séries/films ensemble.
+            val unifiedKeys = dev.endlesssea.app.ui.plus.unifyCalendar(
+                base.map { slot ->
+                    dev.endlesssea.app.ui.plus.CalendarEntry(
+                        mediaId = slot.mediaId,
+                        title = slot.title,
+                        kind = slot.kind,
+                        atEpochSec = slot.airingAtEpochSec,
+                        episode = slot.episode,
+                        fromLibrary = slot.fromLibrary,
+                    )
+                },
+            ).map { it.mediaId + "|" + it.atEpochSec + "|" + it.episode }.toSet()
+            val unified = base.sortedByDescending { it.fromLibrary }.filter { slot ->
+                (slot.mediaId + "|" + slot.airingAtEpochSec + "|" + slot.episode) in unifiedKeys
+            }.distinctBy {
+                dev.endlesssea.app.ui.plus.normalizeForSearch(it.title) +
+                    "|" + it.kind + "|" + it.episode + "|" + (it.airingAtEpochSec / 3600L)
+            }
+            val slots = if (kind.value == "all") unified else unified.filter { it.kind == kind.value }
             when (calendarMode) {
                 "week" -> WeeklyScheduleStrip(
                     anchorDate = activeWeekAnchor,
@@ -236,8 +356,8 @@ fun AgendaScreen(
 
 @Composable
 private fun ScheduleTools(viewModel: AgendaViewModel) {
-    val token by viewModel.scheduleToken.collectAsState()
-    val notify by viewModel.notifyAiring.collectAsState()
+    val token by viewModel.scheduleToken.collectAsStateWithLifecycle()
+    val notify by viewModel.notifyAiring.collectAsStateWithLifecycle()
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var draft by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(token) }
     val permission = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -299,18 +419,18 @@ private fun ProgrammeList(
         )
         return
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         days.forEach { day ->
             item(key = "day-${day.key}") {
                 Text(dev.endlesssea.app.i18n.t(day.label), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             }
             items(day.slots, key = { "${day.key}-${it.mediaId}-${it.episode}" }) { slot ->
-                GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), cornerRadius = 18.dp, contentPadding = PaddingValues(10.dp)) {
+                EsTonalCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), cornerRadius = 18.dp, contentPadding = PaddingValues(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(4.dp).height(64.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary))
                         Spacer(Modifier.width(10.dp))
                         if (slot.posterUrl != null) {
-                            dev.endlesssea.app.SafeAsyncImage(slot.posterUrl, null, Modifier.size(46.dp, 64.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            dev.endlesssea.app.SafeAsyncImage(slot.posterUrl, null, Modifier.size(46.dp, 64.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop, targetWidthDp = 46f, targetHeightDp = 64f)
                             Spacer(Modifier.width(10.dp))
                         }
                         Column(Modifier.weight(1f)) {
@@ -342,9 +462,9 @@ private fun NewsList(articles: List<NewsArticle>, ready: Boolean, onSearch: (Str
         EmptyAgenda("Aucune actualité pour le moment", "Les articles viennent d'Anime News Network. Réessaie dans un instant.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(articles, key = { it.url }) { article ->
-            GlassCard(Modifier.fillMaxWidth().clickable { onOpen(article) }, cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+            EsTonalCard(Modifier.fillMaxWidth().clickable { onOpen(article) }, cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column {
                     Text(dev.endlesssea.app.i18n.t(article.title), fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (article.summary.isNotBlank()) {
@@ -362,10 +482,7 @@ private fun NewsList(articles: List<NewsArticle>, ready: Boolean, onSearch: (Str
 
 @Composable
 private fun EmptyAgenda(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(dev.endlesssea.app.i18n.t(title), style = MaterialTheme.typography.titleMedium)
-        Text(body, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    EsEmptyBlock(title = title, message = body)
 }
 
 @Composable
@@ -381,7 +498,7 @@ fun AgendaHomeCard(onOpen: (String) -> Unit) {
 
 @Composable
 private fun AgendaTile(title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-    GlassCard(modifier.clickable(onClick = onClick), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+    EsTonalCard(modifier.clickable(onClick = onClick), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
         Column {
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(tint))
             Spacer(Modifier.height(10.dp))

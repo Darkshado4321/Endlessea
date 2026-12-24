@@ -11,7 +11,7 @@ data class DetectedSubtitleText(
 )
 
 /**
- * Multi-encoding subtitle reader: detects BOMs, strict UTF-8, and falls back across
+ * Multi-encoding subtitle reader : detects BOMs, strict UTF-8, and falls back across
  * Shift_JIS (Japanese fansubs), GBK/Big5 (Chinese), Windows-1252, and ISO-8859-1
  * so non-UTF-8 external subtitles render without mojibake.
  */
@@ -40,11 +40,16 @@ object SubtitleEncodingDetector {
             return DetectedSubtitleText(String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE), "UTF-16BE")
         }
 
+        // 1bis. UTF-16 sans BOM (exports Windows fréquents) : les octets
+        // nuls alternés sont un décodage UTF-8 « valide » plein de NUL,
+        // donc aucun parseur ne reconnaissait ensuite les répliques.
+        detectUtf16WithoutBom(bytes)?.let { return it }
+
         // 2. Strict decoding passes
         for (name in CANDIDATES) {
             val charset = runCatching { Charset.forName(name) }.getOrNull() ?: continue
             val decoded = tryStrictDecode(bytes, charset)
-            if (decoded != null) {
+            if (decoded != null && !hasControlGarbage(decoded)) {
                 return DetectedSubtitleText(decoded.trimStart('\uFEFF'), name)
             }
         }
@@ -61,6 +66,34 @@ object SubtitleEncodingDetector {
         } else {
             DetectedSubtitleText(String(bytes, Charsets.UTF_8).trimStart('\uFEFF'), "UTF-8")
         }
+    }
+
+    private fun detectUtf16WithoutBom(bytes: ByteArray): DetectedSubtitleText? {
+        if (bytes.size < 8) return null
+        val pairs = minOf(bytes.size / 2, 512)
+        var leNulls = 0
+        var beNulls = 0
+        for (i in 0 until pairs) {
+            if (bytes[i * 2] == 0.toByte() && bytes[i * 2 + 1] != 0.toByte()) beNulls++
+            if (bytes[i * 2 + 1] == 0.toByte() && bytes[i * 2] != 0.toByte()) leNulls++
+        }
+        // Majoritairement ASCII (horodatages) : un côté est presque
+        // toujours nul, l'autre presque jamais.
+        return when {
+            leNulls > pairs * 3 / 4 && beNulls == 0 ->
+                DetectedSubtitleText(String(bytes, Charsets.UTF_16LE).trimStart('\uFEFF'), "UTF-16LE")
+            beNulls > pairs * 3 / 4 && leNulls == 0 ->
+                DetectedSubtitleText(String(bytes, Charsets.UTF_16BE).trimStart('\uFEFF'), "UTF-16BE")
+            else -> null
+        }
+    }
+
+    /** Un décodage strict mais plein de caractères de contrôle n'est pas le bon. */
+    private fun hasControlGarbage(text: String): Boolean {
+        val probe = text.take(4096)
+        if (probe.isEmpty()) return false
+        val controls = probe.count { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }
+        return controls > probe.length / 20
     }
 
     private fun tryStrictDecode(bytes: ByteArray, charset: Charset): String? {

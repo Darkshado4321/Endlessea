@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chantier C (13) lecteur + sous-titres : matériaux et confort. -->
+<resources>
+    <string name="max13c_tab">Verre &amp; confort</string>
+    <string name="max13c_material_title">Matériau des contrôles</string>
+    <string name="max13c_material_intensity">Intensité du verre : %1$d %%</string>
+    <string name="max13c_material_menus">Appliquer aussi aux menus du lecteur</string>
+    <string name="max13c_material_note">Pas de flou de la vidéo : elle vit dans une surface séparée, la flouter exigerait de capturer chaque image. Le verre est rendu par base fumée, reflet et bord, avec un plancher de lisibilité sur vidéo claire.</string>
+    <string name="max13c_contrast_note">Contraste des icônes sur vidéo blanche : %1$.1f:1</string>
+    <string name="max13c_comfort_title">Confort de lecture</string>
+    <string name="max13c_resume_rewind">Reculer un peu après une longue pause</string>
+    <string name="max13c_resume_rewind_desc">Pause de plus de 30 s : reprise 5 à 15 s en arrière, jamais près du début ni du générique.</string>
+    <string name="max13c_repeat_one">Répéter cet épisode / film</string>
+    <string name="max13c_repeat_one_desc">À la fin, recommence le même élément au lieu d\'enchaîner le suivant.</string>
+    <string name="max13c_sleep_fade">Fondu sonore de la minuterie sommeil</string>
+    <string name="max13c_sleep_fade_desc">Le volume descend en douceur sur les 30 dernières secondes.</string>
+    <string name="max13c_data_saver">Plafond débit (économie de données)</string>
+    <string name="max13c_buffer">Tampon : %1$s (%2$d s d\'avance)</string>
+    <string name="max13c_cue_title">Répliques : naviguer, chercher, boucler</string>
+    <string name="max13c_cue_load">Charger les répliques de la piste active</string>
+    <string name="max13c_cue_prev">Réplique précédente</string>
+    <string name="max13c_cue_replay">Rejouer la réplique</string>
+    <string name="max13c_cue_next">Réplique suivante</string>
+    <string name="max13c_cue_loop">Boucler la réplique courante</string>
+    <string name="max13c_cue_dialogue_pause">Pause à la fin de chaque réplique (apprentissage)</string>
+    <string name="max13c_cue_search">Chercher dans les sous-titres</string>
+    <string name="max13c_cue_embedded">Piste intégrée à la vidéo ou illisible : Media3 n\'expose pas sa liste de répliques. Choisissez une piste externe pour naviguer.</string>
+    <string name="max13c_cue_none">Aucune piste active : choisissez d\'abord un sous-titre externe.</string>
+    <string name="max13c_cue_quality">%1$d répliques · %2$.0f caractères/s en moyenne · lecture %3$s · %4$d trop rapides · %5$d chevauchements</string>
+</resources>

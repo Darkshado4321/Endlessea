@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * §captcha — tente de passer un défi anti-bot dans une WebView **invisible**.
  *
- * Modèle Kotatsu (`tryResolveCaptcha`) : beaucoup de protections (Cloudflare
+ * Modèle la référence (`tryResolveCaptcha`) : beaucoup de protections (Cloudflare
  * « Un instant… » en tête) se résolvent toutes seules en quelques secondes,
  * par une redirection ou un cookie déposé par un script. Les afficher à
  * l'utilisateur est inutile dans ces cas-là — il voit une page apparaître

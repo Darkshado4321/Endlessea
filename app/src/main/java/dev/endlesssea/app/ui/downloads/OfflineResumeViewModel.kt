@@ -31,8 +31,15 @@ class OfflineResumeViewModel @Inject constructor(
         }
         safeLaunch {
             val episodes = downloadsDao.completedForMedia(mediaId).mapNotNull { task ->
-                val uri = task.targetUri.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                if (!dev.endlesssea.app.local.DownloadLocator.exists(context, uri)) return@mapNotNull null
+                // §max13d audit : même résolution que l'écran
+                // Téléchargements — un dossier déplacé (interne -> SD)
+                // ne doit pas rendre l'épisode introuvable ici seulement.
+                val uri = dev.endlesssea.app.local.DownloadLocator.resolve(
+                    context, task.targetUri, task.fileName,
+                    listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value,
+                )?.takeIf {
+                    dev.endlesssea.app.local.DownloadLocator.isPlayable(context, it)
+                } ?: return@mapNotNull null
                 val fileName = task.fileName.removeSuffix(".part")
                 val ep = task.episodeId?.let { episodeDao.byId(it) }
                 DownloadedEpisodeUi(
@@ -57,12 +64,18 @@ class OfflineResumeViewModel @Inject constructor(
                 onMissing()
                 return@safeLaunch
             }
-            if (preferredEpisodeId != null && episodes.none { it.episodeId == preferredEpisodeId || it.uri == preferredEpisodeId }) {
+            // Épisode explicitement demandé : le jouer, pas la reprise.
+            // Avant, il était seulement validé puis ignoré, et la lecture
+            // partait sur l'épisode en cours ou le premier non vu.
+            val preferred = preferredEpisodeId?.let { wanted ->
+                episodes.firstOrNull { it.episodeId == wanted || it.uri == wanted }
+            }
+            if (preferredEpisodeId != null && preferred == null) {
                 onMissing()
                 return@safeLaunch
             }
             val history = runCatching { historyDao.observeForMedia(prefs.activeProfileId.value, mediaId).first() }.getOrDefault(emptyList())
-            val next = nextDownloadedEpisode(episodes, history) ?: episodes.first()
+            val next = preferred ?: nextDownloadedEpisode(episodes, history) ?: episodes.first()
             playDownloaded(context, episodes, next)
         }
     }

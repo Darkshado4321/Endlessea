@@ -155,6 +155,7 @@ internal object DetailsDownloadHelper {
                 },
             ),
             status = "QUEUED",
+            profileId = prefs.activeProfileId.value,
         )
         if (scheduleOffPeak) {
             val triggerAt = OffPeakDownloadWorker.nextTriggerEpochMs(

@@ -82,7 +82,7 @@ object CaptchaCoordinator {
     var notifier: ((SourceException.CaptchaRequired) -> Unit)? = null
 
     suspend fun solve(challenge: SourceException.CaptchaRequired): Boolean = gate.withLock {
-        // §captcha : modele Kotatsu — on tente d'abord la resolution
+        // §captcha : modele la référence — on tente d'abord la resolution
         // invisible. Beaucoup de protections se passent toutes seules, et
         // afficher une page que l'utilisateur n'a pas demandee est le
         // comportement que cette section du cahier demande de supprimer.

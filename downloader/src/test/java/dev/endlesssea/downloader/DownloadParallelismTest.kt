@@ -60,30 +60,47 @@ class DownloadParallelismTest {
 
     @Test
     fun `the scheduler spreads work across sources instead of flooding one`() {
-        // Une file ou la source A domine largement.
-        val queue = listOf(
-            1 to "a", 2 to "a", 3 to "a", 4 to "a", 5 to "a",
-            6 to "b", 7 to "c",
+        fun task(id: Int, source: String) = QueueTask(
+            id = id.toString(), status = "QUEUED", priority = 0,
+            createdAt = id.toLong(), host = "h$source.test", source = source,
         )
-        val limits = DownloadParallelism(tasks = 10, parts = 4, perSource = 2)
-        val picked = selectNextDownloads(queue, activeSources = emptyMap(), activeTotal = 0, limits = limits)
-        // 2 de A au plus, puis B et C.
+        val waiting = listOf(
+            task(1, "a"), task(2, "a"), task(3, "a"), task(4, "a"),
+            task(5, "a"), task(6, "b"), task(7, "c"),
+        )
+        val picked = nextToStart(
+            waiting, emptyList(), maxTasks = 10,
+            perHostCap = { 10 }, perSourceCap = 2, nowEpochMs = 100L,
+        ).map { it.id.toInt() }
         assertThat(picked).containsExactly(1, 2, 6, 7).inOrder()
     }
 
     @Test
     fun `the scheduler respects downloads already running`() {
-        val queue = listOf(1 to "a", 2 to "b")
-        val limits = DownloadParallelism(tasks = 3, parts = 4, perSource = 2)
-        // La source A a deja 2 taches en cours : son quota est plein.
-        val picked = selectNextDownloads(queue, activeSources = mapOf("a" to 2), activeTotal = 2, limits = limits)
+        fun task(id: Int, source: String) = QueueTask(
+            id = id.toString(), status = "QUEUED", priority = 0,
+            createdAt = id.toLong(), host = "h$source.test", source = source,
+        )
+        val picked = nextToStart(
+            listOf(task(1, "a"), task(2, "b")),
+            listOf(task(10, "a"), task(11, "a")),
+            maxTasks = 3, perHostCap = { 10 }, perSourceCap = 2,
+            nowEpochMs = 100L,
+        ).map { it.id.toInt() }
         assertThat(picked).containsExactly(2)
     }
 
     @Test
     fun `the scheduler launches nothing when the global limit is reached`() {
-        val queue = listOf(1 to "a")
-        val limits = DownloadParallelism(tasks = 2, parts = 4, perSource = 2)
-        assertThat(selectNextDownloads(queue, mapOf("b" to 2), activeTotal = 2, limits = limits)).isEmpty()
+        val waiting = listOf(
+            QueueTask("1", "QUEUED", 0, 1L, host = "a.test", source = "a"),
+        )
+        val running = listOf(
+            QueueTask("2", "DOWNLOADING", 0, 0L, host = "b.test", source = "b"),
+            QueueTask("3", "DOWNLOADING", 0, 0L, host = "b.test", source = "b"),
+        )
+        assertThat(
+            nextToStart(waiting, running, 2, perHostCap = { 10 }, nowEpochMs = 100L),
+        ).isEmpty()
     }
 }

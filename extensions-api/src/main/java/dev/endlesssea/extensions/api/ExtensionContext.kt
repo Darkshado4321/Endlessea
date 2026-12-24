@@ -46,7 +46,7 @@ data class EsResponse(
 )
 
 /**
- * App-provided HTTP gateway: UA/cookies per extension, polite timeouts & retries,
+ * App-provided HTTP gateway : UA/cookies per extension, polite timeouts & retries,
  * permission enforcement (INTERNET), per-extension traffic journal.
  */
 interface ExtensionHttpClient {

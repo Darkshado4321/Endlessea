@@ -5,59 +5,72 @@ import dev.endlesssea.data.db.ExtensionDao
 import dev.endlesssea.extensions.api.EsExtension
 import dev.endlesssea.extensions.api.ExtractorApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Runtime registry: instantiates activated extensions on demand and caches them.
+ * Runtime registry : instantiates activated extensions on demand and caches them.
  * Read path for every UI feature (search fan-out, home rows, details, links).
+ *
+ * §chantier-E : le disjoncteur d'ici ne couvre que les échecs de
+ * **chargement** (paquet illisible, classe absente). La santé des appels
+ * (recherche/fiche/liens) vit dans `SourceHealthMonitor` côté app : deux
+ * niveaux, deux rôles, plus de double comptage incohérent.
  */
 class ExtensionRegistry(
     private val context: Context,
     private val loader: ExtensionLoader,
     private val extensionDao: ExtensionDao,
 ) {
-    private val cache = mutableMapOf<String, EsExtension>()
-    private val mutex = Mutex()
+    /**
+     * §corpus-J : cache borné. Chaque instance JS retient son script (~70 Kio
+     * dans le corpus) + une VM QuickJS + un cache HTML ; avec 197 sources
+     * activées, le cache illimité gardait tout en mémoire pour toujours.
+     * Éviction LRU avec libération des ressources (l'instance reste
+     * utilisable par un appelant qui la détient : la VM se recrée à la
+     * demande, voir `JsProviderEngine.close`).
+     */
+    private val cacheLock = Any()
+    private val cache = LinkedHashMap<String, EsExtension>(MAX_CACHED_ENGINES + 1, 0.75f, true)
+
+    /** Verrous d'instanciation par extension : un chargement lent n'en bloque plus 196 autres. */
+    private val instanceLocks = ConcurrentHashMap<String, Mutex>()
     private val onChangeListeners = CopyOnWriteArrayList<() -> Unit>()
-    private val failureCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    private val openUntilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val breaker = CircuitBreaker(threshold = 3, baseCooldownMs = 120_000L)
+
+    /** Cache NSFW par (pkg, version) : avant, chaque test relisait tout le paquet. */
+    private val nsfwCache = ConcurrentHashMap<String, Pair<Int, Boolean>>()
 
     fun recordOutcome(pkg: String, success: Boolean) {
-        if (success) {
-            failureCounts.remove(pkg)
-            openUntilMs.remove(pkg)
-        } else {
-            val count = (failureCounts[pkg] ?: 0) + 1
-            failureCounts[pkg] = count
-            if (count >= 3) {
-                // 2-minute cooldown after 3 consecutive failures
-                openUntilMs[pkg] = System.currentTimeMillis() + 120_000L
-                // Sans cette trace, une extension disparaissait des resultats
-                // pendant deux minutes sans aucun message visible.
-                dev.endlesssea.core.diag.EsLog.e(
-                    "Extension",
-                    pkg,
-                    "extension masquee 120 s",
-                    "3 echecs consecutifs",
-                    recoverable = true,
-                )
-            }
+        val opened = breaker.record(pkg, success)
+        if (opened) {
+            // Sans cette trace, une extension disparaissait des resultats
+            // pendant deux minutes sans aucun message visible.
+            val snapshot = breaker.snapshot(pkg)
+            dev.endlesssea.core.diag.EsLog.e(
+                "Extension",
+                pkg,
+                "extension en pause (échecs de chargement répétés)",
+                "${snapshot.consecutiveFailures} échecs, reprise dans " +
+                    "${snapshot.remainingMs(System.currentTimeMillis()) / 1000} s",
+                recoverable = true,
+            )
         }
     }
 
-    fun isCircuitOpen(pkg: String): Boolean {
-        val until = openUntilMs[pkg] ?: return false
-        if (System.currentTimeMillis() >= until) {
-            openUntilMs.remove(pkg)
-            failureCounts.remove(pkg)
-            return false
-        }
-        return true
-    }
+    fun isCircuitOpen(pkg: String): Boolean = breaker.isOpen(pkg)
+
+    /** État du disjoncteur de chargement, pour un affichage visible (pas un écart silencieux). */
+    fun circuitSnapshot(pkg: String): CircuitBreaker.Snapshot = breaker.snapshot(pkg)
 
     fun addOnChangeListener(listener: () -> Unit) {
         onChangeListeners += listener
@@ -65,14 +78,30 @@ class ExtensionRegistry(
 
     /** (displayName → extension) for every ENABLED installed extension. */
     suspend fun enabledExtensions(): List<Pair<String, EsExtension>> = withContext(Dispatchers.IO) {
-        extensionDao.enabled().filterNot { isCircuitOpen(it.pkg) }.mapNotNull { row ->
-            runCatching { row.name to instance(row.pkg) }
-                .onSuccess { recordOutcome(row.pkg, true) }
-                .onFailure {
-                    recordOutcome(row.pkg, false)
-                    extensionDao.logError(row.pkg, it.message)
+        val rows = extensionDao.enabled().filterNot { isCircuitOpen(it.pkg) }
+        // Instanciation parallèle bornée : en séquentiel, 197 manifestes à
+        // relire avant la première recherche. L'ordre des lignes est conservé.
+        val gate = Semaphore(8)
+        coroutineScope {
+            rows.map { row ->
+                async {
+                    gate.withPermit {
+                        runCatching { row.name to instance(row.pkg) }
+                            // §corpus-J : instancier n'est pas réussir un appel — avant,
+                            // chaque énumération remettait le disjoncteur à zéro.
+                            .onFailure {
+                                recordOutcome(row.pkg, false)
+                                extensionDao.logError(
+                                    row.pkg,
+                                    EngineGuards.redactUrls(
+                                        it.message ?: it.javaClass.simpleName,
+                                    ),
+                                )
+                            }
+                            .getOrNull()
+                    }
                 }
-                .getOrNull()
+            }.awaitAll().filterNotNull()
         }
     }
 
@@ -102,52 +131,98 @@ class ExtensionRegistry(
     suspend fun collectExtractors(): List<Pair<String, ExtractorApi>> = enabledExtensions().flatMap { (name, ext) ->
         try {
             ext.extractors().map { name to it }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            dev.endlesssea.core.diag.EsLog.e(
+                "Extension",
+                runCatching { ext.info.id }.getOrDefault(name),
+                "extracteurs illisibles",
+                t.javaClass.simpleName,
+                recoverable = true,
+            )
             emptyList()
         }
     }
 
-    suspend fun instance(pkg: String): EsExtension = mutex.withLock {
-        cache.getOrPut(pkg) {
+    suspend fun instance(pkg: String): EsExtension {
+        synchronized(cacheLock) { cache[pkg]?.let { return it } }
+        val lock = instanceLocks.getOrPut(pkg) { Mutex() }
+        return lock.withLock {
+            synchronized(cacheLock) { cache[pkg]?.let { return@withLock it } }
             val row = extensionDao.byId(pkg) ?: error("extension $pkg not installed")
             val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
-            val jsFile = File(dir, "${row.pkg}.js")
-            val jsonFile = File(dir, "${row.pkg}.json")
-            val esxFile = File(dir, "${row.pkg}.esx")
-            val pkgFile = when {
-                jsFile.exists() -> jsFile
-                jsonFile.exists() -> jsonFile
-                esxFile.exists() -> esxFile
-                else -> jsFile
+            val pkgFile = listOf("js", "json", "esx")
+                .map { File(dir, "${row.pkg}.$it") }
+                .firstOrNull { it.exists() }
+                ?: error("fichier d'extension introuvable pour $pkg (réinstallez la source)")
+            val manifest = loader.inspectPackage(pkgFile)?.first
+                ?: error("manifeste illisible pour $pkg (réinstallez la source)")
+            val created = loader.instantiate(
+                pkgFile,
+                manifest,
+                locale = context.resources.configuration.locales[0].language,
+            )
+            val evicted = synchronized(cacheLock) {
+                cache[pkg] = created
+                val out = mutableListOf<EsExtension>()
+                while (cache.size > MAX_CACHED_ENGINES) {
+                    val eldestKey = cache.keys.firstOrNull() ?: break
+                    if (eldestKey == pkg) break
+                    cache.remove(eldestKey)?.let { out += it }
+                }
+                out
             }
-            val manifest = loader.inspectPackage(pkgFile)?.first ?: error("manifest unreadable for $pkg")
-            loader.instantiate(pkgFile, manifest, locale = context.resources.configuration.locales[0].language)
+            evicted.forEach { (it as? AutoCloseable)?.let { c -> runCatching { c.close() } } }
+            created
         }
     }
 
     suspend fun isNsfw(pkg: String): Boolean = withContext(Dispatchers.IO) {
-        val loadedNsfw = mutex.withLock { cache[pkg] }?.let { runCatching { it.info.nsfw }.getOrDefault(false) } ?: false
+        val loadedNsfw = synchronized(cacheLock) { cache[pkg] }
+            ?.let { runCatching { it.info.nsfw }.getOrDefault(false) } ?: false
         if (loadedNsfw) return@withContext true
-        val row = runCatching { extensionDao.byId(pkg) }.getOrNull()
-        val capNsfw = row?.capabilitiesJson?.contains("\"nsfw\":true", ignoreCase = true) == true
-        if (capNsfw) return@withContext true
-        if (row != null) {
-            return@withContext runCatching { instance(pkg).info.nsfw }.getOrDefault(false)
+        val row = runCatching { extensionDao.byId(pkg) }.getOrNull() ?: return@withContext false
+        nsfwCache[pkg]?.let { (version, nsfw) ->
+            if (version == row.version) return@withContext nsfw
         }
-        false
+        val fromRow = row.capabilitiesJson.contains("\"nsfw\":true", ignoreCase = true)
+        val result = if (fromRow) {
+            true
+        } else {
+            // §corpus-J : lire le manifeste du fichier, sans instancier le moteur
+            // (avant : un simple test NSFW créait une VM QuickJS par source).
+            val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
+            val pkgFile = listOf("js", "json", "esx")
+                .map { File(dir, "${row.pkg}.$it") }
+                .firstOrNull { it.exists() }
+            pkgFile?.let { loader.inspectPackage(it)?.first?.nsfw } ?: false
+        }
+        nsfwCache[pkg] = row.version to result
+        result
     }
 
     suspend fun invalidate(pkg: String) {
-        failureCounts.remove(pkg)
-        openUntilMs.remove(pkg)
-        mutex.withLock { cache.remove(pkg) }
+        breaker.reset(pkg)
+        nsfwCache.remove(pkg)
+        // §corpus-J : libérer le moteur évincé (VM QuickJS + cache HTML),
+        // avant il fuyait à chaque mise à jour/désactivation.
+        synchronized(cacheLock) { cache.remove(pkg) }
+            ?.let { (it as? AutoCloseable)?.let { c -> runCatching { c.close() } } }
         onChangeListeners.forEach { it() }
     }
 
     suspend fun clear() {
-        failureCounts.clear()
-        openUntilMs.clear()
-        mutex.withLock { cache.clear() }
+        breaker.clear()
+        nsfwCache.clear()
+        val all = synchronized(cacheLock) {
+            val values = cache.values.toList()
+            cache.clear()
+            values
+        }
+        all.forEach { (it as? AutoCloseable)?.let { c -> runCatching { c.close() } } }
         onChangeListeners.forEach { it() }
+    }
+
+    companion object {
+        const val MAX_CACHED_ENGINES: Int = 24
     }
 }

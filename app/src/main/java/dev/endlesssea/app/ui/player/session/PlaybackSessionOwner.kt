@@ -3,7 +3,7 @@ package dev.endlesssea.app.ui.player.session
 /**
  * The ViewModel owns a session, not the Activity. Reattaching a recreated Activity
  * must not consume a second request or rebuild the engine. An optional restore
- * supplier may provide a separately persisted request after process death; this
+ * supplier may provide a separately persisted request after process death ; this
  * owner itself keeps no disk or saved-state data.
  */
 internal class PlaybackSessionOwner<T>(private val isPlayable: (T) -> Boolean) {

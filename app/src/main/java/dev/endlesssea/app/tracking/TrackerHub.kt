@@ -185,7 +185,7 @@ fun parseJikanNews(body: String): List<NewsArticle> = runCatching {
  *
  * Le format de Jikan est une phrase, pas une structure :
  *
- *     1: "Guren no Yumiya" by Linked Horizon (eps 1-13)
+ *     1 : "Guren no Yumiya" by Linked Horizon (eps 1-13)
  *
  * Les champs sont donc extraits du texte, avec toutes ses irrégularités :
  * numéro parfois absent, guillemets parfois droits et parfois typographiques,
@@ -211,7 +211,7 @@ internal fun parseJikanThemeLine(raw: String?, kind: String): ThemeSong? {
     var line = raw?.trim().orEmpty()
     if (line.isBlank() || line == "null") return null
 
-    // « 1: ... » — le numero, quand il est la.
+    // « 1:... » — le numero, quand il est la.
     var sequence: Int? = null
     val numbered = Regex("""^(\d{1,2})\s*[:.]\s*(.+)$""").find(line)
     if (numbered != null) {

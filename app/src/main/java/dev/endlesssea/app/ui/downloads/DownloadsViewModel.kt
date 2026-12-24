@@ -74,6 +74,16 @@ data class DownloadsUiState(
     val networkStateLabel: String = "Wi-Fi",
     val filterCounts: Map<DownloadFilter, Int> = emptyMap(),
     val storageSummary: DownloadStorageSummaryUi = DownloadStorageSummaryUi(),
+    /** §es-114 : suppressions programmées (taskId -> échéance), annulables. */
+    val pendingAutoDelete: Map<String, Long> = emptyMap(),
+    /** File d'attente (QUEUED) dans l'ordre de priorité réel, pour le glisser-déposer. */
+    val queueRows: List<DownloadRowUi> = emptyList(),
+    /** §max13d : toutes les lignes non filtrées, pour l'audit hors-ligne. */
+    val allRows: List<DownloadRowUi> = emptyList(),
+    /** Tâches actives sans progression récente (moteur, queueState). */
+    val stalledIds: Set<String> = emptySet(),
+    /** Contraintes actives lisibles (Wi-Fi, charge, horaire…). */
+    val constraintLabels: List<String> = emptyList(),
 )
 
 /**
@@ -91,6 +101,8 @@ class DownloadsViewModel @Inject constructor(
     private val sharedExtractors: dev.endlesssea.extensions.loader.SharedExtractorRegistry,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val prefs: dev.endlesssea.app.di.AppPrefs,
+    private val autoRunner: dev.endlesssea.app.downloads.AutoDownloadRunner,
+    private val profileRepository: dev.endlesssea.app.profiles.ProfileRepository,
 ) : ViewModel() {
 
     /** Dernier instantané brut (avant filtre/tri) pour re-appliquer la vue sans perdre de lignes. */
@@ -111,6 +123,85 @@ class DownloadsViewModel @Inject constructor(
     val scheduleStartHour: StateFlow<Int> = prefs.net.downloadScheduleStartHour
     val scheduleEndHour: StateFlow<Int> = prefs.net.downloadScheduleEndHour
 
+    // §es-113/114 : automatique (opt-in, Wi-Fi par défaut, plafond explicite)
+    val autoDownloadSeries: StateFlow<Set<String>> = prefs.net.autoDownloadSeries
+    val autoDownloadCategories: StateFlow<Set<String>> = prefs.net.autoDownloadCategories
+    val autoDownloadWifiOnly: StateFlow<Boolean> = prefs.net.autoDownloadWifiOnly
+    val autoDownloadCap: StateFlow<Int> = prefs.net.autoDownloadCap
+    val preDownloadNextCount: StateFlow<Int> = prefs.net.preDownloadNextCount
+    val autoDeleteWatched: StateFlow<Boolean> = prefs.net.autoDeleteWatchedDownloads
+    val autoDeleteDelayHours: StateFlow<Int> = prefs.net.autoDeleteDelayHours
+    // §chantier-C : seuil et exclusions, déjà honorés par le runner.
+    val autoDeleteThresholdPct: StateFlow<Int> = prefs.net.autoDeleteThresholdPct
+    val autoDownloadExcludedSeries: StateFlow<Set<String>> =
+        prefs.net.autoDownloadExcludedSeries
+    /** §es-113 : passe arrière-plan opt-in ; §es-117 : hors-ligne strict. */
+    val autoDownloadBackground: StateFlow<Boolean> = prefs.net.autoDownloadBackground
+    val strictOffline: StateFlow<Boolean> = prefs.net.strictOffline
+    /** §tranche15-B : délai réel du nettoyage, affiché avant confirmation. */
+    val downloadAutoCleanDays: StateFlow<Int> = prefs.downloadAutoCleanDays
+
+    // §max13d (chantier D) : audit hors-ligne, quota, garder-N, doublons,
+    // pack voyage, journal — opt-in maître désactivé par défaut, fichier
+    // de préférences dédié, aucune suppression sans confirmation UI.
+    private val max13dStore = dev.endlesssea.app.max13d.Max13dStore(context)
+    val max13d: StateFlow<dev.endlesssea.app.max13d.Max13dSettings> = max13dStore.settings
+
+    fun setMax13dEnabled(v: Boolean) = max13dStore.setEnabled(v)
+    fun setMax13dQuotaGb(v: Int) = max13dStore.setQuotaGb(v)
+    fun setMax13dKeepPerSeries(v: Int) = max13dStore.setKeepPerSeries(v)
+    fun setMax13dStaleDays(v: Int) = max13dStore.setStaleDays(v)
+    fun setMax13dPinned(id: String, pinned: Boolean) = max13dStore.setPinned(id, pinned)
+    fun clearMax13dJournal() = max13dStore.clearJournal()
+
+    /** Applique une proposition confirmée : suppression réelle via le moteur. */
+    fun applyMax13dDeletion(ids: List<String>, reason: String) = safeLaunch {
+        if (!max13dStore.settings.value.enabled || ids.isEmpty()) return@safeLaunch
+        val rows = rawRows.filter { it.id in ids }
+        var deleted = 0
+        rows.forEach { row ->
+            if (runCatching { engine.deleteTask(row.id) }.getOrDefault(false)) {
+                deleted++
+                max13dStore.record("delete:$reason", row.title)
+            }
+        }
+        _uiState.value = _uiState.value.copy(
+            notice = "$deleted fichier(s) supprimé(s) ($reason)" +
+                if (deleted < rows.size) {
+                    " ; ${rows.size - deleted} non supprimé(s) (fichier inaccessible)."
+                } else {
+                    "."
+                },
+        )
+    }
+
+    /** Pack voyage : réordonne réellement la file selon le plan confirmé. */
+    fun applyMax13dTripPack(orderedIds: List<String>) = safeLaunch {
+        if (!max13dStore.settings.value.enabled || orderedIds.isEmpty()) return@safeLaunch
+        val waitingIds = rawRows
+            .filter { it.status == DownloadStatus.QUEUED.name }
+            .map { it.id }.toSet()
+        orderedIds.filter { it in waitingIds }
+            .forEachIndexed { index, id -> engine.moveInQueue(id, index) }
+        max13dStore.record("trip-pack", "${orderedIds.size} en tête de file")
+        _uiState.value = _uiState.value.copy(
+            notice = "Pack voyage : ${orderedIds.size} téléchargement(s) en tête de file.",
+        )
+    }
+
+    /** Inventaire hors-ligne portable (texte local, sans URI privée). */
+    fun max13dInventoryText(): String =
+        dev.endlesssea.app.local.OfflineInventory.build(
+            rawRows.filter { it.status == DownloadStatus.COMPLETED.name }.map { row ->
+                dev.endlesssea.app.local.OfflineInventory.Entry(
+                    seriesTitle = row.seriesTitle,
+                    title = row.title,
+                    bytes = row.totalBytes,
+                    hasLocalSubtitles = row.hasLocalSubtitles,
+                )
+            },
+        )
+
     private fun currentConstraintPolicy() =
         prefs.net.buildConstraintPolicy(prefs.wifiOnly.value, prefs.allowMobileData.value)
 
@@ -127,6 +218,17 @@ class DownloadsViewModel @Inject constructor(
                 Pair(tasks, Triple(live, saved.associateBy { it.taskId }, segsByTask))
             }.collect { (tasks, bundle) ->
                 val (liveMap, savedMap, segsByTask) = bundle
+                // §balayage-I : médias/épisodes résolus en 2 requêtes par
+                // lot (avant : 2 requêtes PAR tâche à chaque tick de
+                // progression). Lots de 400 = sous la limite de binds SQLite.
+                val mediaById = tasks.mapNotNull { it.mediaId }.distinct()
+                    .chunked(400).flatMap { ids ->
+                        runCatching { mediaDao.byIds(ids) }.getOrDefault(emptyList())
+                    }.associateBy { it.id }
+                val episodeById = tasks.mapNotNull { it.episodeId }.distinct()
+                    .chunked(400).flatMap { ids ->
+                        runCatching { episodeDao.byIds(ids) }.getOrDefault(emptyList())
+                    }.associateBy { it.id }
                 rawRows = tasks.map { t ->
                     val live = liveMap[t.id]
                         ?.takeIf { t.status in setOf(DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name) }
@@ -143,14 +245,16 @@ class DownloadsViewModel @Inject constructor(
                         segmentUis.isNotEmpty() -> segmentUis.size
                         else -> saved?.totalCount?.toInt() ?: 0
                     }
-                    val media = t.mediaId?.let { runCatching { mediaDao.byId(it) }.getOrNull() }
-                    val episode = t.episodeId?.let { runCatching { episodeDao.byId(it) }.getOrNull() }
+                    val media = t.mediaId?.let { mediaById[it] }
+                    val episode = t.episodeId?.let { episodeById[it] }
                     val kind = downloadSourceKind(t.streamType, t.url)
                     DownloadRowUi(
                         id = t.id,
                         title = t.fileName.removeSuffix(".part"),
                         thumbUrl = episode?.thumbnailUrl ?: media?.customCoverUri ?: media?.posterUrl ?: media?.bannerUrl,
                         sourceUrl = t.url,
+                        streamType = t.streamType,
+                        headersRequired = headersRequired(t.headersJson),
                         server = t.server.ifBlank { "Source" },
                         quality = t.quality.ifBlank { "?" },
                         language = detectLanguageBadge(t.fileName, t.server, t.displayPath),
@@ -188,9 +292,22 @@ class DownloadsViewModel @Inject constructor(
                         segments = segmentUis,
                         completedSegments = completedSegs,
                         totalSegments = totalSegs,
+                        season = episode?.season,
+                        profileId = t.profileId,
+                        // §max13d : audit hors-ligne — sous-titres locaux
+                        // (URI fichier/contenu dans subtitlesJson) et SHA.
+                        hasLocalSubtitles = dev.endlesssea.core.subtitle
+                            .decodeSidecars(t.subtitlesJson).any { track ->
+                                track.format != "AUDIO" &&
+                                    (track.url.startsWith("content://") ||
+                                        track.url.startsWith("file://"))
+                            },
+                        hasSha256 = !t.sha256.isNullOrBlank(),
+                        updatedAt = t.updatedAt,
                     )
                 }
                 applyView(rawRows)
+                publishDownloadsWidget(tasks)
                 if (tasks.any { it.status == DownloadStatus.DOWNLOADING.name || it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.PROBING.name }) {
                     dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
                         context,
@@ -199,6 +316,27 @@ class DownloadsViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    init {
+        safeLaunch {
+            engine.queueState.collect { queue ->
+                _uiState.value = _uiState.value.copy(
+                    stalledIds = queue.stalled.map { it.id }.toSet(),
+                    constraintLabels = currentConstraintPolicy()
+                        .activeConstraintLabels(),
+                )
+            }
+        }
+        // §es-113/114 : une passe automatique à l'ouverture de l'écran
+        // (opt-in seulement ; découverte bornée aux sources existantes).
+        runAutoChecks()
+        // Réaligne la passe arrière-plan opt-in sur les réglages courants.
+        dev.endlesssea.app.downloads.AutoDownloadWork.sync(
+            context,
+            enabled = prefs.net.autoDownloadBackground.value,
+            wifiOnly = prefs.net.autoDownloadWifiOnly.value,
+        )
     }
 
     /** Re-applique filtre + tri sur la liste brute fournie. */
@@ -218,7 +356,9 @@ class DownloadsViewModel @Inject constructor(
         val queuedCount = rows.count { it.status == DownloadStatus.QUEUED.name }
         val pausedCount = rows.count { it.status == DownloadStatus.PAUSED.name }
         val totalSpeed = rows.sumOf { it.speedBytesPerSec.coerceAtLeast(0L) }
-        val networkLabel = resolveNetworkLabel()
+        val stalledCount = _uiState.value.stalledIds.size
+        val networkLabel = resolveNetworkLabel() +
+            if (stalledCount > 0) " · $stalledCount bloqué(s)" else ""
         _uiState.value = st.copy(
             rows = sorted,
             totalCount = rows.size,
@@ -229,6 +369,10 @@ class DownloadsViewModel @Inject constructor(
             totalSpeedBytesPerSec = totalSpeed,
             networkStateLabel = networkLabel,
             filterCounts = counts,
+            // Ordre brut = priorité DESC (observeAllOrdered) : c'est l'ordre
+            // réel de la file, indépendant du tri d'affichage choisi.
+            queueRows = rows.filter { it.status == DownloadStatus.QUEUED.name },
+            allRows = rows,
         )
         refreshStorageSummary(rows)
     }
@@ -241,16 +385,32 @@ class DownloadsViewModel @Inject constructor(
 
     val storageRoot: StateFlow<String?> = prefs.storageRoot
 
-    fun refreshStorageSummary(rows: List<DownloadRowUi> = rawRows) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
-        val summary = computeStorageSummary(rows)
-        _uiState.value = _uiState.value.copy(storageSummary = summary)
+    private var storageJob: kotlinx.coroutines.Job? = null
+    private var lastStorageSignature: Long? = null
+    private var lastStorageAtMs: Long = 0L
+
+    fun refreshStorageSummary(rows: List<DownloadRowUi> = rawRows, force: Boolean = false) {
+        // §balayage-I : borné (signature/intervalle) et dernier calcul gagne.
+        val signature = StorageSummaryThrottle.signature(rows)
+        val now = System.currentTimeMillis()
+        if (!StorageSummaryThrottle.shouldRefresh(
+                lastStorageSignature, lastStorageAtMs, signature, now, force,
+            )
+        ) return
+        lastStorageSignature = signature
+        lastStorageAtMs = now
+        storageJob?.cancel()
+        storageJob = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val summary = computeStorageSummary(rows)
+            _uiState.value = _uiState.value.copy(storageSummary = summary)
+        }
     }
 
     fun onStorageFolderAuthorized(uriString: String) = safeLaunch {
         prefs.setStorageRoot(uriString)
         val dirs = prefs.localVideoDirs.value
         if (uriString !in dirs) prefs.setLocalVideoDirs(dirs + uriString)
-        refreshStorageSummary(rawRows)
+        refreshStorageSummary(rawRows, force = true)
         _uiState.value = _uiState.value.copy(notice = "Dossier / carte SD enregistré pour les téléchargements")
     }
 
@@ -305,7 +465,29 @@ class DownloadsViewModel @Inject constructor(
     fun retryFailed() = safeLaunch {
         val failed = rawRows.filter { it.status == DownloadStatus.FAILED.name }
         if (failed.isEmpty()) return@safeLaunch
-        failed.forEach { engine.resume(it.id) }
+        // §max13d : reprise intelligente opt-in — un échec permanent
+        // (404, stockage plein…) n'est pas relancé en boucle ; il est
+        // compté et dit. Maître désactivé = comportement d'avant.
+        val toRetry = if (max13dStore.settings.value.enabled) {
+            val smart = failed.filter { row ->
+                dev.endlesssea.downloader.StallAndRetryPolicy.classify(row.error) !=
+                    dev.endlesssea.downloader.RetryVerdict.PERMANENT
+            }
+            val skipped = failed.size - smart.size
+            if (skipped > 0) {
+                _uiState.value = _uiState.value.copy(
+                    notice = "$skipped échec(s) permanent(s) non relancé(s) " +
+                        "(lien mort ou stockage) ; ${smart.size} reprise(s).",
+                )
+            }
+            smart
+        } else {
+            failed
+        }
+        toRetry.forEach { row ->
+            engine.resume(row.id)
+            max13dStore.record("retry", row.title)
+        }
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
             policy = currentConstraintPolicy(),
@@ -313,17 +495,12 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun pauseAll() = safeLaunch {
-        rawRows.filter {
-            it.status == DownloadStatus.DOWNLOADING.name ||
-                it.status == DownloadStatus.PROBING.name ||
-                it.status == DownloadStatus.QUEUED.name
-        }.forEach { engine.pause(it.id) }
+        engine.pauseAllActive()
     }
 
     fun resumeAll() = safeLaunch {
-        val paused = rawRows.filter { it.status == DownloadStatus.PAUSED.name }
-        if (paused.isEmpty()) return@safeLaunch
-        paused.forEach { engine.resume(it.id) }
+        if (rawRows.none { it.status == DownloadStatus.PAUSED.name }) return@safeLaunch
+        engine.resumeAllPaused()
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
             policy = currentConstraintPolicy(),
@@ -406,23 +583,26 @@ class DownloadsViewModel @Inject constructor(
         var removed = 0
         if (days > 0) {
             val cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
-            runCatching { dao.completedOlderThan(cutoff) }.getOrDefault(emptyList()).forEach { task ->
-                val uri = android.net.Uri.parse(task.targetUri)
-                val deleted = runCatching {
-                    if (uri.scheme == "content") {
-                        context.contentResolver.delete(uri, null, null) > 0
-                    } else {
-                        java.io.File(uri.path ?: task.targetUri).delete()
+            val pinned = max13dStore.settings.value.pinnedIds
+            runCatching { dao.completedOlderThan(cutoff) }.getOrDefault(emptyList())
+                .filter { it.id !in pinned }
+                .forEach { task ->
+                    if (runCatching { engine.deleteTask(task.id) }.getOrDefault(false)) {
+                        freed += task.totalBytes
+                        removed++
                     }
-                }.getOrDefault(false)
-                if (deleted) {
-                    freed += task.totalBytes
-                    dao.delete(task.id)
-                    removed++
                 }
-            }
         }
-        val activeNames = runCatching { dao.activeFileNames().toSet() }.getOrDefault(emptySet())
+        // §max13d audit : activeFileNames ignore FAILED/VERIFYING/
+        // MERGING ; leurs.part sont reprenables, jamais orphelins.
+        val activeNames = runCatching { dao.activeFileNames().toSet() }
+            .getOrDefault(emptySet()) + rawRows.filter {
+                it.status in setOf(
+                    DownloadStatus.FAILED.name,
+                    DownloadStatus.VERIFYING.name,
+                    DownloadStatus.MERGING.name,
+                )
+            }.map { it.title }.toSet()
         val tempSummary = dev.endlesssea.app.downloads.CacheMaintenance.clearOrphanIncompleteDownloads(context, activeNames)
         refreshStorageSummary(rawRows)
         _uiState.value = _uiState.value.copy(
@@ -435,7 +615,16 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun tidyTempFiles() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
-        val activeNames = runCatching { dao.activeFileNames().toSet() }.getOrDefault(emptySet())
+        // §max13d audit : activeFileNames ignore FAILED/VERIFYING/
+        // MERGING ; leurs.part sont reprenables, jamais orphelins.
+        val activeNames = runCatching { dao.activeFileNames().toSet() }
+            .getOrDefault(emptySet()) + rawRows.filter {
+                it.status in setOf(
+                    DownloadStatus.FAILED.name,
+                    DownloadStatus.VERIFYING.name,
+                    DownloadStatus.MERGING.name,
+                )
+            }.map { it.title }.toSet()
         val tempSummary = dev.endlesssea.app.downloads.CacheMaintenance.clearOrphanIncompleteDownloads(context, activeNames)
         refreshStorageSummary(rawRows)
         _uiState.value = _uiState.value.copy(notice = tempSummary)
@@ -443,19 +632,36 @@ class DownloadsViewModel @Inject constructor(
 
     /** §retrouver-téléchargements : lecture directe d'un fichier terminé (file:// ou SAF). */
     fun play(id: String, onReady: () -> Unit) = safeLaunch {
-        val task = dao.byId(id) ?: return@safeLaunch
-        if (task.status != DownloadStatus.COMPLETED.name) return@safeLaunch
+        val task = dao.byId(id) ?: run {
+            _uiState.value = _uiState.value.copy(
+                notice = "Téléchargement introuvable : il a peut-être été supprimé.",
+            )
+            return@safeLaunch
+        }
+        if (task.status != DownloadStatus.COMPLETED.name) {
+            _uiState.value = _uiState.value.copy(
+                notice = "Téléchargement pas encore terminé : lecture impossible pour l'instant.",
+            )
+            return@safeLaunch
+        }
         val related = dao.observeAllOrdered().first().filter {
             it.status == DownloadStatus.COMPLETED.name &&
                 (if (task.mediaId != null) it.mediaId == task.mediaId
                  else it.displayPath.substringBeforeLast('/') == task.displayPath.substringBeforeLast('/'))
         }
         val seriesTitle = task.mediaId?.let { mediaDao.byId(it)?.title }?.takeIf { it.isNotBlank() }
-        val queue = related.map { download ->
+        // File limitée aux fichiers réellement lisibles : un épisode
+        // supprimé/déplacé ne doit pas casser l'enchaînement automatique.
+        val queue = related.mapNotNull { download ->
             val episode = download.episodeId?.let { episodeDao.byId(it) }
             val uri = dev.endlesssea.app.local.DownloadLocator.resolve(context, download.targetUri, download.fileName,
-                listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value) ?: download.targetUri
-            val number = episode?.number?.toInt()?.takeIf { it > 0 }
+                listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value)
+                ?.takeIf { dev.endlesssea.app.local.DownloadLocator.isPlayable(context, it) }
+                ?: return@mapNotNull null
+            val number = episode?.number?.takeIf { it > 0f }?.let { n ->
+                if (n % 1f == 0f) n.toInt().toString()
+                else n.toString().trimEnd('0').trimEnd('.')
+            }
             val season = episode?.season?.takeIf { it > 0 } ?: 1
             val label = when {
                 seriesTitle != null && number != null -> "$seriesTitle S${season}E$number"
@@ -467,13 +673,32 @@ class DownloadsViewModel @Inject constructor(
                 episodeNumber = episode?.number, season = episode?.season, downloaded = true,
                 links = listOf(dev.endlesssea.extensions.api.model.VideoLink(url = uri,
                     streamType = dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE,
-                    quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN, server = "Téléchargé",
+                    quality = runCatching {
+                        dev.endlesssea.extensions.api.model.Quality.valueOf(download.quality.trim().uppercase())
+                    }.getOrDefault(dev.endlesssea.extensions.api.model.Quality.UNKNOWN),
+                    server = "Téléchargé",
                     subtitles = localSubtitles(download.subtitlesJson))),
             )
         }.sortedWith(compareBy({ it.season ?: 0 }, { it.episodeNumber ?: Float.MAX_VALUE }, { it.title }))
+        // Viser la copie tapée (même épisode téléchargé en deux qualités),
+        // pas simplement la première de la file pour cet épisode.
+        val taskUri = dev.endlesssea.app.local.DownloadLocator.resolve(
+            context, task.targetUri, task.fileName,
+            listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value,
+        )
+        val currentIndex = queue.indexOfFirst { it.links.firstOrNull()?.url == taskUri }
+            .takeIf { it >= 0 }
+            ?: queue.indexOfFirst { it.episodeId == (task.episodeId ?: task.id) }
+        if (currentIndex < 0) {
+            _uiState.value = _uiState.value.copy(
+                notice = "Fichier introuvable ou incomplet sur l'appareil : " +
+                    "il a peut-être été déplacé ou supprimé.",
+            )
+            return@safeLaunch
+        }
         dev.endlesssea.app.ui.player.PlayerLaunchStore.resolver = null
-        dev.endlesssea.app.ui.player.PlayerLaunchStore.setQueue(queue, queue.indexOfFirst { it.episodeId == (task.episodeId ?: task.id) })
-        val current = queue.getOrNull(dev.endlesssea.app.ui.player.PlayerLaunchStore.queueIndex)
+        dev.endlesssea.app.ui.player.PlayerLaunchStore.setQueue(queue, currentIndex)
+        val current = queue.getOrNull(currentIndex)
         dev.endlesssea.app.ui.player.PlayerLaunchStore.set(
             title = current?.title ?: seriesTitle ?: task.fileName.removeSuffix(".part"),
             mediaId = task.mediaId, episodeId = task.episodeId ?: id,
@@ -481,12 +706,10 @@ class DownloadsViewModel @Inject constructor(
                 dev.endlesssea.extensions.api.model.VideoLink(
                     // §emplacement : fichier retrouvé même si le dossier de
                     // téléchargement a changé entre-temps.
-                    url = dev.endlesssea.app.local.DownloadLocator.resolve(
-                        context, task.targetUri, task.fileName,
-                        listOfNotNull(prefs.storageRoot.value) + prefs.storageHistory.value,
-                    ) ?: task.targetUri,
+                    url = current?.links?.firstOrNull()?.url ?: task.targetUri,
                     streamType = dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE,
-                    quality = dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
+                    quality = current?.links?.firstOrNull()?.quality
+                        ?: dev.endlesssea.extensions.api.model.Quality.UNKNOWN,
                     server = "Téléchargé",
                     subtitles = localSubtitles(task.subtitlesJson),
                 ),
@@ -583,28 +806,93 @@ class DownloadsViewModel @Inject constructor(
 
     private fun localSubtitles(json: String) =
         dev.endlesssea.core.subtitle.decodeSidecars(json)
-            .filter { !it.url.startsWith("http") && it.format != "AUDIO" && it.format != "M4A" }
+            // Hors-ligne strict : aucune piste distante (casse comprise),
+            // aucun sidecar audio, partiel ou disparu — une piste morte
+            // proposée dans le lecteur échoue sans message.
+            .filter {
+                it.url.isNotBlank() &&
+                    !it.url.startsWith("http://", ignoreCase = true) &&
+                    !it.url.startsWith("https://", ignoreCase = true) &&
+                    it.format.uppercase() !in setOf("AUDIO", "M4A", "MP3", "AAC", "OPUS", "OGG", "FLAC") &&
+                    dev.endlesssea.app.local.DownloadLocator.isPlayable(context, it.url)
+            }
+            .distinctBy { it.url }
             .map {
                 dev.endlesssea.extensions.api.model.SubtitleTrack(
                     url = it.url,
                     lang = it.lang.ifBlank { "und" },
                     label = it.label.ifBlank { it.lang },
                     format = runCatching {
-                        dev.endlesssea.extensions.api.model.SubtitleFormat.valueOf(it.format)
+                        dev.endlesssea.extensions.api.model.SubtitleFormat.valueOf(it.format.trim().uppercase())
                     }.getOrDefault(dev.endlesssea.extensions.api.model.SubtitleFormat.UNKNOWN),
                 )
             }
 
-    fun pause(id: String) = safeLaunch { engine.pause(id) }
+    /**
+     * §tranche14-H : en-têtes relus au moment de l'envoi extérieur,
+     * jamais stockés dans l'état UI ni affichés. Échec = map vide,
+     * l'avertissement de la feuille couvre le cas 403.
+     */
+    fun loadExternalHeaders(id: String, onResult: (Map<String, String>) -> Unit) =
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val headers = runCatching {
+                dao.byId(id)?.headersJson?.let { parseHeadersJson(it) }.orEmpty()
+            }.getOrDefault(emptyMap())
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onResult(headers)
+            }
+        }
+
+    fun pause(id: String) = safeLaunch {
+        engine.pause(id)
+        rawRows.firstOrNull { it.id == id }?.let { max13dStore.record("pause", it.title) }
+    }
     fun resume(id: String) = safeLaunch {
+        // §chantier-M : reprise demandée hors ligne — le dire tout de
+        // suite plutôt que laisser la tâche échouer sans cause claire.
+        // La tâche reste en file et repartira au retour du réseau.
+        val availability = dev.endlesssea.app.net.MobileData.availability(context)
+        if (!availability.allowsAutomaticPublicCall) {
+            _uiState.value = _uiState.value.copy(
+                notice = availability.emptyStateMessage() +
+                    " Le téléchargement reste en file.",
+            )
+        }
         engine.resume(id)
         dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
             context,
             policy = currentConstraintPolicy(),
         )
     }
-    fun cancel(id: String) = safeLaunch { engine.cancel(id) }
+    fun cancel(id: String) = safeLaunch {
+        rawRows.firstOrNull { it.id == id }?.let { max13dStore.record("cancel", it.title) }
+        engine.cancel(id)
+    }
+    /** §tranche15-B : suppression/annulation de la sélection multiple. */
+    fun deleteSelected(ids: Set<String>) = safeLaunch {
+        val targets = rawRows.filter { it.id in ids }
+        var deleted = 0
+        targets.forEach { row ->
+            max13dStore.record("cancel", row.title)
+            if (runCatching { engine.deleteTask(row.id) }.getOrDefault(false)) deleted++
+        }
+        if (targets.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                notice = "$deleted élément(s) supprimé(s)" +
+                    if (deleted < targets.size) {
+                        " ; ${targets.size - deleted} fichier(s) inaccessible(s)."
+                    } else {
+                        "."
+                    },
+            )
+        }
+    }
     fun reorder(id: String, up: Boolean) = safeLaunch { engine.reorder(id, up) }
+
+    /** §file-glisser : déplace une tâche en attente à l'index cible (priorités persistées). */
+    fun moveInQueue(id: String, targetIndex: Int) = safeLaunch {
+        engine.moveInQueue(id, targetIndex)
+    }
 
     fun updateTaskLink(id: String, newUrl: String) = safeLaunch {
         val clean = newUrl.trim()
@@ -707,6 +995,20 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
+    /**
+     * §max13d audit : scheduleTaskWindow n'avait aucun appelant UI
+     * (fonction morte). Branchée via le chip « Heures creuses » de la
+     * carte, sur la fenêtre configurée par l'utilisateur.
+     */
+    fun scheduleTaskOffPeak(id: String) {
+        val trigger = dev.endlesssea.downloader.OffPeakDownloadWorker
+            .nextTriggerEpochMs(
+                startHour = prefs.net.downloadScheduleStartHour.value,
+                endHour = prefs.net.downloadScheduleEndHour.value,
+            )
+        scheduleTaskWindow(id, trigger)
+    }
+
     fun scheduleTaskWindow(id: String, triggerAtEpochMs: Long) = safeLaunch {
         dao.markScheduled(id, triggerAtEpochMs)
         val policy = currentConstraintPolicy().copy(offPeakOnly = true)
@@ -753,14 +1055,216 @@ class DownloadsViewModel @Inject constructor(
         )
     }
 
+
+    // ------------------------------------------------------------ §es-115 masse par groupe
+
+    fun pauseGroup(rows: List<DownloadRowUi>) = safeLaunch {
+        engine.pauseMany(rows.filter {
+            it.status == DownloadStatus.DOWNLOADING.name ||
+                it.status == DownloadStatus.PROBING.name ||
+                it.status == DownloadStatus.QUEUED.name
+        }.map { it.id })
+    }
+
+    fun resumeGroup(rows: List<DownloadRowUi>) = safeLaunch {
+        engine.resumeMany(rows.filter {
+            it.status == DownloadStatus.PAUSED.name || it.status == DownloadStatus.FAILED.name
+        }.map { it.id })
+        dev.endlesssea.app.downloads.DownloadWorkCoordinator.enqueueOrRefresh(
+            context, policy = currentConstraintPolicy(),
+        )
+    }
+
+    // ------------------------------------------------------------ §es-113/114 automatique
+
+    fun setAutoDownloadSeries(mediaId: String, enabled: Boolean) {
+        prefs.net.setAutoDownloadSeries(mediaId, enabled)
+        if (enabled) runAutoChecks()
+    }
+
+    fun setAutoDownloadCategory(category: String, enabled: Boolean) {
+        prefs.net.setAutoDownloadCategory(category, enabled)
+        if (enabled) runAutoChecks()
+    }
+
+    fun setAutoDownloadWifiOnly(v: Boolean) {
+        prefs.net.setAutoDownloadWifiOnly(v)
+        dev.endlesssea.app.downloads.AutoDownloadWork.sync(
+            context, enabled = prefs.net.autoDownloadBackground.value, wifiOnly = v,
+        )
+    }
+    fun setAutoDownloadCap(v: Int) = prefs.net.setAutoDownloadCap(v)
+    fun setPreDownloadNextCount(v: Int) = prefs.net.setPreDownloadNextCount(v)
+    fun setAutoDeleteWatched(v: Boolean) {
+        prefs.net.setAutoDeleteWatchedDownloads(v)
+        runAutoChecks()
+    }
+    fun setAutoDeleteDelayHours(v: Int) = prefs.net.setAutoDeleteDelayHours(v)
+    fun setAutoDeleteThresholdPct(v: Int) = prefs.net.setAutoDeleteThresholdPct(v)
+    fun setAutoDownloadExcluded(mediaId: String, excluded: Boolean) =
+        prefs.net.setAutoDownloadExcluded(mediaId, excluded)
+
+    fun setAutoDownloadBackground(v: Boolean) {
+        prefs.net.setAutoDownloadBackground(v)
+        dev.endlesssea.app.downloads.AutoDownloadWork.sync(
+            context, enabled = v, wifiOnly = prefs.net.autoDownloadWifiOnly.value,
+        )
+        if (v) runAutoChecks()
+    }
+
+    fun setStrictOffline(v: Boolean) {
+        prefs.net.setStrictOffline(v)
+        _uiState.value = _uiState.value.copy(
+            notice = if (v) {
+                "Hors-ligne strict activé : seules les requêtes locales passent."
+            } else {
+                "Hors-ligne strict désactivé."
+            },
+        )
+    }
+
+    /** §es-114 : annule une suppression programmée, définitivement pour cette tâche. */
+    fun cancelAutoDelete(taskId: String) {
+        prefs.net.cancelAutoDelete(taskId)
+        prefs.net.setAutoDeleteScheduled(prefs.net.autoDeleteScheduled.value - taskId)
+        _uiState.value = _uiState.value.copy(
+            pendingAutoDelete = prefs.net.autoDeleteScheduled.value,
+            notice = "Suppression automatique annulée pour ce fichier.",
+        )
+    }
+
+    /**
+     * §es-113/114 : passe partagée écran/arrière-plan ([autoRunner]) —
+     * découverte bornée des nouveaux épisodes aux sources en opt-in,
+     * plafond, Wi-Fi par défaut, suppression après visionnage annulable.
+     */
+    fun runAutoChecks() = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        val result = autoRunner.runPass()
+        _uiState.value = _uiState.value.copy(
+            pendingAutoDelete = result.pendingAutoDelete,
+            notice = when {
+                result.deleted > 0 ->
+                    "${result.deleted} épisode(s) vu(s) supprimé(s) · " +
+                        "${formatBytes(result.freedBytes)} libérés."
+                result.scheduledDeletes > 0 ->
+                    "${result.scheduledDeletes} suppression(s) automatique(s) " +
+                        "programmée(s) — annulable ci-dessous."
+                result.enqueued > 0 ->
+                    "${result.enqueued} épisode(s) mis en file automatiquement" +
+                        (if (result.discovered > 0) {
+                            " (${result.discovered} nouveau(x) découvert(s))"
+                        } else {
+                            ""
+                        }) +
+                        " — plafond ${prefs.net.autoDownloadCap.value}."
+                result.discovered > 0 ->
+                    "${result.discovered} nouvel épisode découvert, aucun mis en file " +
+                        "(plafond, fenêtre ou déjà vu/téléchargé)."
+                else -> _uiState.value.notice
+            },
+        )
+    }
+
+    private var lastWidgetSignature: String? = null
+
+    /**
+     * §widget-téléchargements (ES-046/219) : instantané borné pour le
+     * widget, profil actif du propriétaire, PIN/enfant = aucun titre.
+     * Publié seulement quand le résumé change (pas à chaque tick de
+     * progression : signature sur statuts + pourcentages entiers).
+     */
+    private suspend fun publishDownloadsWidget(
+        tasks: List<dev.endlesssea.data.db.DownloadTaskEntity>,
+    ) {
+        val profileId = prefs.activeProfileId.value
+        val mine = tasks.filter { it.profileId == profileId }
+        val signature = mine.joinToString("|") { task ->
+            val pct = if (task.totalBytes > 0 && task.status == DownloadStatus.DOWNLOADING.name) {
+                rawRows.firstOrNull { it.id == task.id }
+                    ?.let { (it.fraction * 100).toInt() } ?: 0
+            } else {
+                0
+            }
+            "${task.id}:${task.status}:$pct"
+        } + "@" + profileId
+        if (signature == lastWidgetSignature) return
+        lastWidgetSignature = signature
+        runCatching {
+            val profile = profileRepository.profile(profileId)
+            val extras = profileRepository.extras(profileId)
+            val protectedProfile =
+                profile?.pinHash?.isNotEmpty() == true || extras.child
+            val items = mine
+                .filter { it.status != DownloadStatus.COMPLETED.name }
+                .take(dev.endlesssea.app.appwidget.WidgetSnapshot.MAX_ITEMS)
+                .map { task ->
+                    val row = rawRows.firstOrNull { it.id == task.id }
+                    dev.endlesssea.app.appwidget.WidgetSnapshot.DownloadItem(
+                        mediaId = task.mediaId.orEmpty(),
+                        title = task.fileName.removeSuffix(".part"),
+                        status = task.status,
+                        progressPercent = ((row?.fraction ?: 0f) * 100)
+                            .toInt().coerceIn(0, 100),
+                    )
+                }
+            dev.endlesssea.app.appwidget.WidgetSnapshot.publishDownloads(
+                context,
+                dev.endlesssea.app.appwidget.WidgetSnapshot.DownloadsSnapshot(
+                    profileId = profileId,
+                    profileName = profile?.name.orEmpty(),
+                    protectedProfile = protectedProfile,
+                    activeCount = mine.count {
+                        it.status == DownloadStatus.DOWNLOADING.name ||
+                            it.status == DownloadStatus.PROBING.name
+                    },
+                    queuedCount = mine.count { it.status == DownloadStatus.QUEUED.name },
+                    pausedCount = mine.count { it.status == DownloadStatus.PAUSED.name },
+                    completedCount = mine.count {
+                        it.status == DownloadStatus.COMPLETED.name
+                    },
+                    items = items,
+                    updatedAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
     companion object {
+        /** En-têtes stockés (JSON) → map, sans jamais les afficher. */
+        fun parseHeadersJson(json: String): Map<String, String> {
+            val raw = json.trim()
+            if (raw.isEmpty() || raw == "{}") return emptyMap()
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                buildMap {
+                    obj.keys().forEach { key ->
+                        obj.optString(key).takeIf { it.isNotBlank() }
+                            ?.let { put(key, it) }
+                    }
+                }
+            }.getOrDefault(emptyMap())
+        }
+
+        /** Vrai si des en-têtes transmissibles existent pour ce lien. */
+        fun headersRequired(json: String): Boolean =
+            dev.endlesssea.app.downloads.ExternalDownloadSpec
+                .sanitizeHeaders(parseHeadersJson(json)).isNotEmpty()
+
         fun matchesFilter(row: DownloadRowUi, filter: DownloadFilter): Boolean = when (filter) {
             DownloadFilter.TOUS -> true
             DownloadFilter.EN_COURS -> row.status in setOf(
-                DownloadStatus.QUEUED.name, DownloadStatus.PROBING.name, DownloadStatus.DOWNLOADING.name,
+                DownloadStatus.QUEUED.name, DownloadStatus.PROBING.name,
+                DownloadStatus.DOWNLOADING.name, DownloadStatus.VERIFYING.name,
+                DownloadStatus.MERGING.name,
             )
             DownloadFilter.PAUSE -> row.status == DownloadStatus.PAUSED.name && row.scheduledAtEpochMs == null && row.error != "off_peak_wait"
-            DownloadFilter.PLANIFIE -> row.scheduledAtEpochMs != null || row.error == "off_peak_wait"
+            // §max13d audit : un terminé/échec avec un reste de
+            // planification n'est pas « planifié ».
+            DownloadFilter.PLANIFIE ->
+                (row.scheduledAtEpochMs != null || row.error == "off_peak_wait") &&
+                    row.status in setOf(
+                        DownloadStatus.PAUSED.name, DownloadStatus.QUEUED.name,
+                    )
             DownloadFilter.ECHEC -> row.status == DownloadStatus.FAILED.name
             DownloadFilter.TERMINE -> row.status == DownloadStatus.COMPLETED.name
         }

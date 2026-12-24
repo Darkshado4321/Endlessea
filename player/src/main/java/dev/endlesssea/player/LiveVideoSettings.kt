@@ -1,6 +1,6 @@
 package dev.endlesssea.player
 
-/** Immutable frame snapshot; changes never replace the GL program or its output buffers. */
+/** Immutable frame snapshot ; changes never replace the GL program or its output buffers. */
 data class LiveVideoSettings(
     val brightness: Float = 0f, val saturation: Float = 0f, val hue: Float = 0f,
     val contrast: Float = 1f, val gamma: Float = 1f, val temperature: Float = 0f,
@@ -10,6 +10,10 @@ data class LiveVideoSettings(
     val debandMode: Int = 0,
     val debandThreshold: Float = 48f,
     val debandGrain: Float = 8f,   // §grain : 32 se voyait a l'oeil nu
+    /** Iterations demandees (0..16) : module la force du deband, voir LiveVideoEffect. */
+    val debandIterations: Int = 1,
+    /** Portee d'echantillonnage du deband (1..64, 16 = rayon historique). */
+    val debandRange: Int = 16,
     val hdrToneMapMode: Int = 0,
     val hdrBoost: Float = 0f,
     val astraShadowWeight: Float = 0.4f,
@@ -22,30 +26,61 @@ data class LiveVideoSettings(
     val scanlines: Float = 0f,
     val vignette: Float = 0f,
 ) {
+    /**
+     * Bornes + valeurs non finies remplacees par le neutre.
+     * `Float.coerceIn` laisse passer NaN (toutes les comparaisons sont
+     * fausses) : un NaN venu d'une preference corrompue partait en uniforme
+     * et noircissait l'image sans message.
+     */
     fun bounded() = copy(
-        brightness = brightness.coerceIn(-1f, 1f),
-        saturation = saturation.coerceIn(-1f, 1f),
-        hue = hue.coerceIn(-180f, 180f),
-        contrast = contrast.coerceIn(0f, 2f),
-        gamma = gamma.coerceIn(.1f, 4f),
-        temperature = temperature.coerceIn(-1f, 1f),
-        sharpness = sharpness.coerceIn(0f, 2f),
+        brightness = brightness.finiteOr(0f).coerceIn(-1f, 1f),
+        saturation = saturation.finiteOr(0f).coerceIn(-1f, 1f),
+        hue = hue.finiteOr(0f).coerceIn(-180f, 180f),
+        contrast = contrast.finiteOr(1f).coerceIn(0f, 2f),
+        gamma = gamma.finiteOr(1f).coerceIn(.1f, 4f),
+        temperature = temperature.finiteOr(0f).coerceIn(-1f, 1f),
+        sharpness = sharpness.finiteOr(0f).coerceIn(0f, 2f),
         targetHeight = if (targetHeight in setOf(720, 1080, 1440, 2160)) targetHeight else 0,
         debandMode = debandMode.coerceIn(0, 2),
-        debandThreshold = debandThreshold.coerceIn(0f, 200f),
-        debandGrain = debandGrain.coerceIn(0f, 200f),
+        debandThreshold = debandThreshold.finiteOr(48f).coerceIn(0f, 200f),
+        debandIterations = debandIterations.coerceIn(0, 16),
+        debandRange = debandRange.coerceIn(1, 64),
+        debandGrain = debandGrain.finiteOr(8f).coerceIn(0f, 200f),
         hdrToneMapMode = hdrToneMapMode.coerceIn(0, 4),
-        hdrBoost = hdrBoost.coerceIn(0f, 1f),
-        astraShadowWeight = astraShadowWeight.coerceIn(0f, 1f),
-        astraExposure = astraExposure.coerceIn(-4f, 4f),
+        hdrBoost = hdrBoost.finiteOr(0f).coerceIn(0f, 1f),
+        astraShadowWeight = astraShadowWeight.finiteOr(0.4f).coerceIn(0f, 1f),
+        astraExposure = astraExposure.finiteOr(0f).coerceIn(-4f, 4f),
         gamutMode = gamutMode.coerceIn(0, 3),
         anime4kMode = anime4kMode.coerceIn(0, 6),
-        anime4kStrength = anime4kStrength.coerceIn(0f, 1.5f),
+        anime4kStrength = anime4kStrength.finiteOr(1f).coerceIn(0f, 1.5f),
         fxMode = fxMode.coerceIn(0, 14),
-        bloomStrength = bloomStrength.coerceIn(0f, 1f),
-        scanlines = scanlines.coerceIn(0f, 1f),
-        vignette = vignette.coerceIn(0f, 1f),
+        bloomStrength = bloomStrength.finiteOr(0f).coerceIn(0f, 1f),
+        scanlines = scanlines.finiteOr(0f).coerceIn(0f, 1f),
+        vignette = vignette.finiteOr(0f).coerceIn(0f, 1f),
     )
+
+    /**
+     * Traitements reellement demandes par ces reglages, en clair.
+     * Sert a afficher un etat verifiable (« Anime4K + deband actifs »)
+     * plutot qu'un interrupteur coche dont on ignore s'il agit.
+     */
+    fun activeFeatures(): List<String> = buildList {
+        if (targetHeight != 0) add("upscale ${targetHeight}p")
+        if (anime4kMode != 0) add("Anime4K mode $anime4kMode")
+        if (debandMode != 0) add("deband")
+        if (hdrToneMapMode != 0) add("tone mapping HDR")
+        if (hdrBoost > 0.001f) add("boost HDR")
+        if (gamutMode != 0) add("gamut")
+        if (fxMode != 0) add("post-FX $fxMode")
+        if (sharpness > 0.001f) add("nettete")
+        if (bloomStrength > 0.001f) add("bloom")
+        if (scanlines > 0.001f) add("scanlines")
+        if (vignette > 0.001f) add("vignette")
+        if (kotlin.math.abs(brightness) > 0.001f || kotlin.math.abs(saturation) > 0.001f ||
+            kotlin.math.abs(hue) > 0.01f || kotlin.math.abs(contrast - 1f) > 0.001f ||
+            kotlin.math.abs(gamma - 1f) > 0.001f || kotlin.math.abs(temperature) > 0.001f
+        ) add("couleur")
+    }
 
     fun isIdentity(): Boolean =
         kotlin.math.abs(brightness) <= 0.001f &&
@@ -67,10 +102,18 @@ data class LiveVideoSettings(
             vignette <= 0.001f
 }
 
+/** Facteur de force du deband selon les iterations demandees (1 = historique). */
+fun debandStrengthFactor(iterations: Int): Float {
+    val i = iterations.coerceIn(0, 16)
+    return if (i <= 1) 0.25f + 0.75f * i else (1f + 0.25f * (i - 1)).coerceAtMost(2f)
+}
+
+private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
+
 data class VideoFrameBounds(val width: Float, val height: Float)
 
 /** Source aspect ratio is independent from the processed/output surface dimensions.
- * Modes: 0 = fit, 1 = cover/crop, 2 = stretch, 3 = fit over a separate backdrop.
+ * Modes : 0 = fit, 1 = cover/crop, 2 = stretch, 3 = fit over a separate backdrop.
  */
 fun videoFrameBounds(width: Float, height: Float, sourceAspect: Float, mode: Int): VideoFrameBounds {
     if (mode == 2 || width <= 0f || height <= 0f || !sourceAspect.isFinite() || sourceAspect <= 0f)

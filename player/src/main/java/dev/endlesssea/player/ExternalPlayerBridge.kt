@@ -7,6 +7,14 @@ import dev.endlesssea.extensions.api.model.VideoLink
 /**
  * Contract for connecting an alternative native playback backend (`libmpv` + `libass` + `FFmpeg`)
  * without coupling UI or `:app` directly to JNI details.
+ *
+ * Contrat de fiabilité : [supports] ne doit rendre vrai que si le moteur
+ * est réellement prêt à rendre des images (initialisé, surface
+ * attachable). Des bibliothèques présentes mais un moteur inactif
+ * doivent rendre faux, pour que l'appelant reste sur Media3 au lieu de
+ * confier la lecture à un pont muet. Les implémentations par défaut
+ * ci-dessous sont des no-op : une implémentation qui ne les surcharge
+ * pas ne doit donc jamais annoncer [supports] à vrai.
  */
 interface ExternalPlayerBridge {
     val engineId: String

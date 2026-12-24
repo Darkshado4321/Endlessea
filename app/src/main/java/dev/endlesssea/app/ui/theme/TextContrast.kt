@@ -46,7 +46,7 @@ internal fun readableColor(color: Int, backgrounds: List<Int>, minRatio: Double 
 
 /**
  * Returns crisp high-contrast black or white foreground for any solid or translucent fill.
- * When [background] is opaque its own luminance decides; when translucent, composites over [overSurface].
+ * When [background] is opaque its own luminance decides ; when translucent, composites over [overSurface].
  */
 fun contrastForeground(
     background: Color,
@@ -59,8 +59,9 @@ fun contrastForeground(
     }
     val argb = opaque.toArgb()
     val whiteScore = contrastRatio(argb, 0xFFFFFFFF.toInt())
-    val darkScore = contrastRatio(argb, 0xFF0B0D12.toInt())
-    return if (whiteScore >= darkScore) Color.White else Color(0xFF0B0D12)
+    // §tranche15-C : noir pur pour garantir AA (√21 ≈ 4,58:1 minimum).
+    val darkScore = contrastRatio(argb, 0xFF000000.toInt())
+    return if (whiteScore >= darkScore) Color.White else Color.Black
 }
 
 /** Ensures [foreground] satisfies at least [minRatio] contrast over [background]. */

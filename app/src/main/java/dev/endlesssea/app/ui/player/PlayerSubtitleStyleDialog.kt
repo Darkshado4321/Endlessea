@@ -43,7 +43,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Subtitle customization dialog inside the video player:
+ * Subtitle customization dialog inside the video player :
  * font size, text color swatches, background opacity, vertical position, and live preview.
  */
 @Composable

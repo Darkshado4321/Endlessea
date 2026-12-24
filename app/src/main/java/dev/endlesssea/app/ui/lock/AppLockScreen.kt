@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,14 +34,47 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import dev.endlesssea.app.R
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.max13g.BiometricGate
+import dev.endlesssea.app.max13g.PinGuard
+import dev.endlesssea.app.max13g.ProfilePrivacyStore
 import dev.endlesssea.app.ui.components.GlassCard
+import kotlinx.coroutines.delay
 
-/** Optional local gate. The code is checked, never executed. */
+/**
+ * Optional local gate. The code is checked, never executed.
+ *
+ * §max13g : tentatives limitées par [PinGuard] (délai exponentiel persisté,
+ * survit au redémarrage — tuer l'app ne réinitialise pas le compteur),
+ * code jamais conservé dans l'état sauvegardé (il ne doit pas survivre à
+ * une restauration d'état), effacé après chaque essai, et déverrouillage
+ * biométrique système opt-in quand l'appelant fournit [onBiometricUnlock]
+ * (la biométrie ouvre la porte, elle ne déchiffre rien).
+ */
 @Composable
-fun AppLockScreen(onUnlock: (String) -> Boolean) {
-    var code by rememberSaveable { mutableStateOf("") }
-    var wrong by rememberSaveable { mutableStateOf(false) }
+fun AppLockScreen(
+    onUnlock: (String) -> Boolean,
+    onBiometricUnlock: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val store = remember { ProfilePrivacyStore(context) }
+    var guard by remember { mutableStateOf(store.pinGuard("app")) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var code by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val lockedMs = PinGuard.remainingLockMs(guard, nowMs)
+    LaunchedEffect(lockedMs > 0) {
+        while (PinGuard.remainingLockMs(guard, System.currentTimeMillis()) > 0) {
+            delay(500)
+            nowMs = System.currentTimeMillis()
+        }
+        nowMs = System.currentTimeMillis()
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -90,14 +122,26 @@ fun AppLockScreen(onUnlock: (String) -> Boolean) {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.take(64); wrong = false },
+                    enabled = lockedMs == 0L,
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("app_lock_code_input"),
+                    modifier = Modifier.fillMaxWidth().testTag("app_lock_code_input")
+                        .dev.endlesssea.app.max13f.esInitialFocus(),
                     label = { Text(t("Code")) },
                 )
-                if (wrong) {
+                if (lockedMs > 0) {
+                    Text(
+                        stringResource(
+                            R.string.max13g_lock_wait,
+                            (lockedMs / 1000).toInt() + 1,
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.dev.endlesssea.app.max13f.esLiveStatus(assertive = true),
+                    )
+                } else if (wrong) {
                     Text(
                         t("Code incorrect"),
                         color = MaterialTheme.colorScheme.error,
@@ -105,10 +149,37 @@ fun AppLockScreen(onUnlock: (String) -> Boolean) {
                     )
                 }
                 Button(
-                    onClick = { wrong = !onUnlock(code) },
+                    onClick = {
+                        if (onUnlock(code)) {
+                            guard = PinGuard.onSuccess()
+                            store.setPinGuard("app", guard)
+                            wrong = false
+                        } else {
+                            guard = PinGuard.onFailure(guard, System.currentTimeMillis())
+                            store.setPinGuard("app", guard)
+                            nowMs = System.currentTimeMillis()
+                            wrong = true
+                        }
+                        code = ""
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("app_lock_unlock_button"),
-                    enabled = code.isNotBlank(),
+                    enabled = code.isNotBlank() && lockedMs == 0L,
                 ) { Text(t("Déverrouiller")) }
+                if (onBiometricUnlock != null && BiometricGate.isAvailable(context)) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val activity = context as? android.app.Activity
+                            if (activity != null) {
+                                BiometricGate.authenticate(
+                                    activity,
+                                    title = t("Code de l'application"),
+                                    subtitle = t("Déverrouiller"),
+                                ) { ok -> if (ok) onBiometricUnlock() }
+                            }
+                        },
+                        modifier = Modifier.testTag("app_lock_biometric_button"),
+                    ) { Text(stringResource(R.string.max13g_biometric_unlock)) }
+                }
             }
         }
     }

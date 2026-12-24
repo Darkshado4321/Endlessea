@@ -36,7 +36,7 @@ data class DetailsUiState(
     val canLoadMoreEpisodes: Boolean = false,
     /** Chargement de la page d'episodes suivante en cours. */
     val loadingMoreEpisodes: Boolean = false,
-    /** Derniere page d'episodes demandee (la page 1 vient de load()). */
+    /** Derniere page d'episodes demandee (la page 1 vient de load). */
     val episodesPage: Int = 1,
     val inLibrary: Boolean = false,
     val favorite: Boolean = false,

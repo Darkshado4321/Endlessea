@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chantier C (13) player + subtitles: materials and comfort. -->
+<resources>
+    <string name="max13c_tab">Glass &amp; comfort</string>
+    <string name="max13c_material_title">Controls material</string>
+    <string name="max13c_material_intensity">Glass intensity: %1$d%%</string>
+    <string name="max13c_material_menus">Also apply to player menus</string>
+    <string name="max13c_material_note">No video blur: the video lives in a separate surface, blurring it would require capturing every frame. Glass is rendered with a smoked base, specular highlight and edge, with a readability floor on bright video.</string>
+    <string name="max13c_contrast_note">Icon contrast on white video: %1$.1f:1</string>
+    <string name="max13c_comfort_title">Playback comfort</string>
+    <string name="max13c_resume_rewind">Rewind a little after a long pause</string>
+    <string name="max13c_resume_rewind_desc">Pause over 30 s: resume 5 to 15 s back, never near the start or the credits.</string>
+    <string name="max13c_repeat_one">Repeat this episode / movie</string>
+    <string name="max13c_repeat_one_desc">At the end, restart the same item instead of advancing to the next.</string>
+    <string name="max13c_sleep_fade">Sleep timer volume fade</string>
+    <string name="max13c_sleep_fade_desc">Volume eases down over the last 30 seconds.</string>
+    <string name="max13c_data_saver">Bitrate cap (data saver)</string>
+    <string name="max13c_buffer">Buffer: %1$s (%2$d s ahead)</string>
+    <string name="max13c_cue_title">Lines: navigate, search, loop</string>
+    <string name="max13c_cue_load">Load lines of the active track</string>
+    <string name="max13c_cue_prev">Previous line</string>
+    <string name="max13c_cue_replay">Replay line</string>
+    <string name="max13c_cue_next">Next line</string>
+    <string name="max13c_cue_loop">Loop current line</string>
+    <string name="max13c_cue_dialogue_pause">Pause at the end of each line (learning)</string>
+    <string name="max13c_cue_search">Search in subtitles</string>
+    <string name="max13c_cue_embedded">Track embedded in the video or unreadable: Media3 does not expose its line list. Pick an external track to navigate.</string>
+    <string name="max13c_cue_none">No active track: pick an external subtitle first.</string>
+    <string name="max13c_cue_quality">%1$d lines · %2$.0f chars/s average · %3$s reading · %4$d too fast · %5$d overlaps</string>
+</resources>

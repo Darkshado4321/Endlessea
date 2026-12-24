@@ -16,6 +16,18 @@ object PlayerLaunchStore {
         val episodeId: String? = null,
         val links: List<VideoLink> = emptyList(),
         val startIndex: Int = 0,
+        /** Lecture privée capturée au lancement (voir [privateWatch]). */
+        val privateWatch: Boolean = false,
+        /**
+         * Tranche 14-J : affiche / fond du titre, pour la couleur
+         * dynamique du lecteur. Optionnels : sans eux, le lecteur hérite
+         * de la palette déjà déclarée par la fiche. À renseigner par les
+         * écrans de lancement (coordinateur) ; aucun contenu par défaut.
+         */
+        val posterUrl: String? = null,
+        val backdropUrl: String? = null,
+        /** §tranche15-E : reprise imposée par la source (serveur personnel). */
+        val startPositionMs: Long = 0L,
     )
 
     /** §marqueurs intro/outro (§bibliothèque-locale) : plages à sauter, en secondes. */
@@ -55,6 +67,7 @@ object PlayerLaunchStore {
     /** Résolveur de liens à la demande (posé par l'écran Détails, même processus). */
     @Volatile var resolver: (suspend (String) -> List<VideoLink>)? = null
 
+    @Synchronized
     fun setQueue(items: List<QueueItem>, index: Int) {
         queue = items
         queueIndex = index.takeIf { it in items.indices } ?: -1
@@ -87,9 +100,27 @@ object PlayerLaunchStore {
         }
         _candidateUpdates.tryEmit(CandidateUpdate(mediaId, episodeId, links))
     }
-    /** Lecture qui ne doit ni remplir l'historique ni pousser un tracker. */
-    @Volatile var privateWatch: Boolean = false
-    fun consumePrivate(): Boolean = privateWatch.also { privateWatch = false }
+    /**
+     * Lecture qui ne doit ni remplir l'historique ni pousser un tracker.
+     *
+     * Le drapeau est **collant**: une fois posé à `true`, une affectation
+     * ultérieure à `false` ne l'efface pas. Raison : le chemin « lecture
+     * privée » de la fiche pose `true` puis délègue au chemin normal, qui
+     * réaffecte la préférence globale (souvent `false`) avant le lancement —
+     * la lecture privée était donc enregistrée dans l'historique. Mieux
+     * vaut une session non enregistrée à tort qu'une session privée
+     * enregistrée. Le drapeau est capturé dans [Launch.privateWatch] par
+     * [set] puis effacé ; [consumePrivate] reste pour les anciens appelants.
+     */
+    @Volatile private var privateWatchBacking: Boolean = false
+    var privateWatch: Boolean
+        get() = privateWatchBacking
+        set(value) {
+            if (value) privateWatchBacking = true
+        }
+
+    @Synchronized
+    fun consumePrivate(): Boolean = privateWatchBacking.also { privateWatchBacking = false }
     @Volatile private var hasPendingLaunch: Boolean = false
 
     @Synchronized
@@ -97,25 +128,49 @@ object PlayerLaunchStore {
         title: String, mediaId: String?, episodeId: String?,
         links: List<VideoLink>, startIndex: Int,
         markers: SkipMarkers = SkipMarkers(),
+        posterUrl: String? = null,
+        backdropUrl: String? = null,
+        startPositionMs: Long = 0L,
     ) {
         // Never reuse an unrelated playlist from an earlier playback session.
         val matchingIndex = queue.indexOfFirst { episodeId != null && it.episodeId == episodeId && it.mediaId == mediaId }
-        if (matchingIndex >= 0) queueIndex = matchingIndex else {
+        if (matchingIndex >= 0) {
+            queueIndex = matchingIndex
+            // L'élément de file doit porter les liens/marqueurs frais du
+            // lancement : sinon revenir sur cet épisode (précédent/suivant)
+            // retombait sur des liens vides ou périmés quand aucun
+            // résolveur n'est posé (téléchargés, bibliothèque locale).
+            if (links.isNotEmpty() || markers.hasAny) {
+                queue = queue.toMutableList().also { items ->
+                    val item = items[matchingIndex]
+                    items[matchingIndex] = item.copy(
+                        title = title.ifBlank { item.title },
+                        links = if (links.isNotEmpty()) links else item.links,
+                        markers = if (markers.hasAny) markers else item.markers,
+                    )
+                }
+            }
+        } else {
             setQueue(listOf(QueueItem(title, episodeId, links, mediaId = mediaId, markers = markers)), 0)
             resolver = null
         }
-        pending = Launch(title, mediaId, episodeId, links, startIndex)
+        pending = Launch(
+            title, mediaId, episodeId, links, startIndex,
+            privateWatch = consumePrivate(),
+            posterUrl = posterUrl, backdropUrl = backdropUrl,
+            startPositionMs = startPositionMs.coerceAtLeast(0L),
+        )
         hasPendingLaunch = true
         lastMarkers = markers
     }
 
-    /** Derniers marqueurs fournis (lue par PlayerScreen ; non effacés par consume()). */
+    /** Derniers marqueurs fournis (lue par PlayerScreen ; non effacés par consume). */
     @Volatile var lastMarkers: SkipMarkers = SkipMarkers()
         private set
 
     fun updateMarkers(markers: SkipMarkers) { lastMarkers = markers }
 
-    /** Null means no launch was issued; a blank Launch is not confused with an absent request. */
+    /** Null means no launch was issued ; a blank Launch is not confused with an absent request. */
     @Synchronized
     fun consumePending(): Launch? {
         if (!hasPendingLaunch) return null
@@ -125,4 +180,22 @@ object PlayerLaunchStore {
 
     /** Compatibility accessor for tests/callers that want an empty sentinel. */
     fun consume(): Launch = consumePending() ?: Launch()
+
+    @Synchronized
+    fun hasPendingLaunch(): Boolean = hasPendingLaunch
+
+    /**
+     * Fin de session lecteur : libère la file et surtout le résolveur, qui
+     * capture l'écran Détails (ViewModel + épisodes) pour toute la vie du
+     * processus sinon. Un lancement déjà en attente (double lancement
+     * pendant la fermeture) est préservé : c'est la prochaine session.
+     */
+    @Synchronized
+    fun clearSession() {
+        if (hasPendingLaunch) return
+        queue = emptyList()
+        queueIndex = -1
+        resolver = null
+        lastMarkers = SkipMarkers()
+    }
 }

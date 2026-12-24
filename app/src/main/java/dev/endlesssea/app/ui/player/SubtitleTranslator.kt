@@ -45,22 +45,29 @@ object SubtitleTranslator {
         provider: SubtitleTranslationProvider = SubtitleTranslationProvider.GOOGLE_FREE,
         apiKey: String = "",
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        val result = runCatching {
             val rawBytes = when {
                 sourceUri.startsWith("http://", true) || sourceUri.startsWith("https://", true) -> {
                     val req = Request.Builder().url(sourceUri).build()
                     client.newCall(req).execute().use { res ->
                         if (!res.isSuccessful) error("Téléchargement impossible (${res.code})")
-                        res.body?.bytes() ?: error("Sous-titre vide")
+                        val body = res.body ?: error("Sous-titre vide")
+                        if (body.contentLength() > MAX_SOURCE_BYTES) {
+                            error("Sous-titre trop volumineux pour être traduit")
+                        }
+                        body.byteStream().use { readBounded(it) }
+                            ?: error("Sous-titre trop volumineux pour être traduit")
                     }
                 }
                 else -> {
                     val u = Uri.parse(sourceUri)
                     if (u.scheme == "content") {
-                        context.contentResolver.openInputStream(u)?.use { it.readBytes() }
+                        context.contentResolver.openInputStream(u)?.use { readBounded(it) }
                     } else {
-                        File(u.path ?: sourceUri).takeIf { it.isFile }?.readBytes()
-                    } ?: error("Fichier illisible")
+                        File(u.path ?: sourceUri)
+                            .takeIf { it.isFile && it.length() <= MAX_SOURCE_BYTES }
+                            ?.inputStream()?.use { readBounded(it) }
+                    } ?: error("Fichier illisible ou trop volumineux")
                 }
             }
 
@@ -71,7 +78,9 @@ object SubtitleTranslator {
                 decoded
             }
 
-            val cacheKey = sha256("${sourceUri}|$targetLangIso2|${provider.id}|${srt.length}")
+            // Empreinte du contenu : même URI + même longueur mais texte
+            // corrigé resservait l'ancienne traduction.
+            val cacheKey = sha256("${sha256(srt)}|$targetLangIso2|${provider.id}")
             val dir = File(context.cacheDir, "subs_translated").apply { mkdirs() }
             val cachedFile = File(dir, "$cacheKey.srt")
             if (cachedFile.isFile && cachedFile.length() > 0) {
@@ -89,9 +98,35 @@ object SubtitleTranslator {
                     append(translatedTexts.getOrElse(idx) { original }.trim()).append("\n\n")
                 }
             }
-            cachedFile.writeText(rebuilt, Charsets.UTF_8)
+            val tmpFile = File(dir, cachedFile.name + ".tmp-" + System.nanoTime())
+            try {
+                tmpFile.writeText(rebuilt, Charsets.UTF_8)
+                if (!tmpFile.renameTo(cachedFile)) {
+                    cachedFile.writeText(rebuilt, Charsets.UTF_8)
+                    tmpFile.delete()
+                }
+            } catch (t: Throwable) {
+                tmpFile.delete()
+                throw t
+            }
             Uri.fromFile(cachedFile).toString()
         }
+        (result.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+        result
+    }
+
+    private const val MAX_SOURCE_BYTES = 16 * 1024 * 1024
+
+    private fun readBounded(input: java.io.InputStream): ByteArray? {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            if (buffer.size() + read > MAX_SOURCE_BYTES) return null
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toByteArray()
     }
 
     private fun parseSrtBlocks(srt: String): List<Pair<String, String>> {
@@ -105,6 +140,10 @@ object SubtitleTranslator {
                 i++
                 val body = mutableListOf<String>()
                 while (i < lines.size && lines[i].isNotBlank()) {
+                    if (timeRegex.containsMatchIn(lines[i])) break
+                    if (lines[i].trim().all { it.isDigit() } &&
+                        i + 1 < lines.size && timeRegex.containsMatchIn(lines[i + 1])
+                    ) break
                     body += lines[i].replace(Regex("<[^>]+>"), "").trim()
                     i++
                 }
@@ -129,14 +168,16 @@ object SubtitleTranslator {
         for (start in lines.indices step chunkSize) {
             val end = minOf(start + chunkSize, lines.size)
             val chunk = lines.subList(start, end)
-            val translated = when {
-                provider == SubtitleTranslationProvider.DEEPL && apiKey.isNotBlank() ->
-                    translateDeepL(chunk, targetLang, apiKey)
-                provider == SubtitleTranslationProvider.OPENAI && apiKey.isNotBlank() ->
-                    translateOpenAi(chunk, targetLang, apiKey)
-                provider == SubtitleTranslationProvider.GEMINI && apiKey.isNotBlank() ->
-                    translateGemini(chunk, targetLang, apiKey)
-                else -> translateGoogleFree(chunk, targetLang)
+            // Fournisseur choisi sans clé : le dire, au lieu d'envoyer en
+            // silence les sous-titres à un autre service que celui choisi.
+            if (provider != SubtitleTranslationProvider.GOOGLE_FREE && apiKey.isBlank()) {
+                error("Clé API manquante pour ${provider.label}")
+            }
+            val translated = when (provider) {
+                SubtitleTranslationProvider.DEEPL -> translateDeepL(chunk, targetLang, apiKey)
+                SubtitleTranslationProvider.OPENAI -> translateOpenAi(chunk, targetLang, apiKey)
+                SubtitleTranslationProvider.GEMINI -> translateGemini(chunk, targetLang, apiKey)
+                SubtitleTranslationProvider.GOOGLE_FREE -> translateGoogleFree(chunk, targetLang)
             }
             if (translated.size == chunk.size) {
                 for (i in chunk.indices) out[start + i] = translated[i]

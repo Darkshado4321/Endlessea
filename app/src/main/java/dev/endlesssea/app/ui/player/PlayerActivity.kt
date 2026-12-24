@@ -86,7 +86,6 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -107,6 +106,7 @@ import dev.endlesssea.app.ui.details.viewExternal
 import dev.endlesssea.app.ui.player.themes.*
 import dev.endlesssea.app.ui.player.themes.fmtTime as formatTime
 import dev.endlesssea.app.ui.theme.EndlessSeaTheme
+import dev.endlesssea.app.ui.theme.PosterPaletteScope
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.player.*
@@ -128,6 +128,21 @@ val LocalSubtitleLayout = staticCompositionLocalOf { SubtitleLayout() }
 
 private val SPEED_STEPS = USER_PLAYBACK_SPEED_PRESETS
 
+/**
+ * §collectes-lecteur (intégration tranches 5-6) : les 187
+ * `collectAsState` du lecteur (cette activité, PlayerSheets,
+ * sous-titres, égaliseur…) ne sont **pas** convertis en
+ * `collectAsStateWithLifecycle`, contrairement au reste de l'app.
+ * Raison analysée : son `minActiveState` par défaut est STARTED, or
+ * une activité en PiP est PAUSED (visible mais plus STARTED) — les
+ * collectes s'arrêteraient dans la fenêtre flottante et l'interface
+ * PiP/mini-lecteur gèlerait (progression, état lecture) alors que la
+ * vidéo continue. `minActiveState = CREATED` préserverait le PiP mais
+ * collecterait aussi activité arrêtée en arrière-plan : aucun gain
+ * sur `collectAsState`, juste 187 sites de churn. À reconsidérer
+ * seulement avec une validation appareil du PiP, ou un seuil
+ * « visible en PiP » dédié.
+ */
 @AndroidEntryPoint
 class PlayerActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
@@ -162,6 +177,26 @@ class PlayerActivity : ComponentActivity() {
                     val skip = viewModel.uiState.value.skipSeconds.coerceAtLeast(1)
                     viewModel.jumpBy(skip)
                 }
+                // Tranche 14-N : actions PiP fines.
+                PipRemoteActionType.CYCLE_SPEED -> {
+                    val next = dev.endlesssea.player.nextPipSpeed(
+                        viewModel.uiState.value.speed,
+                    )
+                    viewModel.setSpeed(next)
+                    viewModel.showBriefToast(
+                        "Vitesse ×" +
+                            dev.endlesssea.player.LongPressSpeedController
+                                .trimSpeed(next),
+                        1_200L,
+                    )
+                }
+                PipRemoteActionType.NEXT_EPISODE -> {
+                    val state = viewModel.uiState.value
+                    val target = state.playlistIndex + 1
+                    if (target in state.playlist.indices) {
+                        viewModel.playPlaylistIndex(target)
+                    }
+                }
             }
             updatePipParamsIfSupported()
         }
@@ -189,11 +224,20 @@ class PlayerActivity : ComponentActivity() {
                 sourceAspect = viewModel.engine.sourceAspect.value,
             ),
         )
+        PlayerUiPrefs.init(this)
+        dev.endlesssea.app.max13c.Max13cPrefs.init(this)
         viewModel.attachSession()
         setContent {
             val motionEnabled by prefs.enableAnimation.collectAsState()
-            val toolOrder by viewModel.playerToolOrder.collectAsState()
+            val appToolOrder by viewModel.playerToolOrder.collectAsState()
+            val dedicatedToolOrder by PlayerUiPrefs.toolOrderRaw.collectAsState()
+            val toolOrder = dedicatedToolOrder ?: appToolOrder
             val themeConfig by themeManager.themeConfig.collectAsState()
+            // Tranche 14-J : couleur d'affiche du lecteur (intensité et
+            // activation dédiées, restreintes par l'option globale).
+            val followCover by prefs.followCoverTheme.collectAsState()
+            val posterColorEnabled by PlayerUiPrefs.posterColorEnabled.collectAsState()
+            val posterIntensity by PlayerUiPrefs.posterColorIntensity.collectAsState()
             val subScale by prefs.subScale.collectAsState()
             val subBg by prefs.subBgAlpha.collectAsState()
             val subBottom by prefs.subBottom.collectAsState()
@@ -208,22 +252,68 @@ class PlayerActivity : ComponentActivity() {
                     ),
                 )
             }
+            // §max13c : matériau lecteur (liquide/verre/néon…) résolu avec
+            // replis mouvement réduit / contraste / économie d'énergie.
+            val materialKind by dev.endlesssea.app.max13c.Max13cPrefs.materialKind.collectAsState()
+            val materialIntensity by dev.endlesssea.app.max13c.Max13cPrefs.materialIntensity.collectAsState()
+            val materialSpec = remember(materialKind, materialIntensity, motionEnabled) {
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                val highContrast = runCatching {
+                    Settings.Secure.getInt(contentResolver, "high_text_contrast_enabled", 0) == 1
+                }.getOrDefault(false)
+                dev.endlesssea.app.max13c.PlayerMaterials.resolve(
+                    kind = materialKind,
+                    intensity = materialIntensity,
+                    conditions = dev.endlesssea.app.max13c.MaterialConditions(
+                        reducedMotion = !motionEnabled,
+                        highContrast = highContrast,
+                        lowPower = am?.isLowRamDevice == true || pm?.isPowerSaveMode == true,
+                    ),
+                )
+            }
             CompositionLocalProvider(
                 LocalPlayerToolOrder provides PlayerToolOrder.parse(toolOrder),
                 LocalSubtitleLayout provides SubtitleLayout(subScale, subBottom / 100f, subBg, subTextColor),
+                dev.endlesssea.app.max13c.LocalPlayerMaterial provides materialSpec,
             ) {
                 EndlessSeaTheme(
-                    themeConfig = themeConfig,
+                    themeConfig = themeConfig.copy(
+                        posterColorIntensity = posterIntensity,
+                    ),
                     animationsEnabled = motionEnabled,
                 ) {
-                    PlayerScreen(
-                        viewModel = viewModel,
-                        isInPipMode = isInPipMode,
-                        onBack = {
-                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            finish()
-                        },
-                    )
+                    // Affiche transmise au lancement si disponible, sinon
+                    // miniature de la file, sinon héritage de la fiche.
+                    // Capturé une fois : le lancement en attente est
+                    // consommé par le ViewModel, relire ensuite perdrait
+                    // l'affiche et ferait retomber la palette.
+                    val launchArtwork = remember {
+                        PlayerLaunchStore.pending.let {
+                            it.backdropUrl ?: it.posterUrl
+                        } ?: PlayerLaunchStore.queue
+                            .getOrNull(PlayerLaunchStore.queueIndex)?.thumbnailUrl
+                    }
+                    PosterPaletteScope(
+                        ownerId = "player",
+                        imageUrl = launchArtwork,
+                        enabled = followCover && posterColorEnabled,
+                        intensity = posterIntensity,
+                        dark = true,
+                        amoled = themeConfig.themeMode ==
+                            dev.endlesssea.app.di.AppPrefs.THEME_AMOLED,
+                        animationsEnabled = motionEnabled,
+                    ) {
+                        PlayerScreen(
+                            viewModel = viewModel,
+                            isInPipMode = isInPipMode,
+                            onBack = {
+                                requestedOrientation =
+                                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                finish()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -252,32 +342,50 @@ class PlayerActivity : ComponentActivity() {
 
     private fun updatePipParamsIfSupported() {
         if (Build.VERSION.SDK_INT < 26 || isFinishing || isDestroyed) return
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         runCatching { setPictureInPictureParams(buildPipParams()) }
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun buildPipParams(): PictureInPictureParams {
         val (rw, rh) = computePipAspectRatio(pipWidth, pipHeight)
-        val actions = listOf(
-            createPipRemoteAction(
+        val actions = buildList {
+            add(createPipRemoteAction(
                 requestCode = 1,
                 action = PipRemoteActionType.SKIP_BACK,
                 iconRes = android.R.drawable.ic_media_rew,
                 title = "Reculer de $pipSkipSec s",
-            ),
-            createPipRemoteAction(
+            ))
+            add(createPipRemoteAction(
                 requestCode = 2,
                 action = PipRemoteActionType.PLAY_PAUSE,
                 iconRes = if (pipPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 title = if (pipPlaying) "Pause" else "Lecture",
-            ),
-            createPipRemoteAction(
+            ))
+            add(createPipRemoteAction(
                 requestCode = 3,
                 action = PipRemoteActionType.SKIP_FORWARD,
                 iconRes = android.R.drawable.ic_media_ff,
                 title = "Avancer de $pipSkipSec s",
-            ),
-        )
+            ))
+            // Tranche 14-N : actions optionnelles, seulement si activées.
+            if (PlayerUiPrefs.pipSpeedAction.value) {
+                add(createPipRemoteAction(
+                    requestCode = 4,
+                    action = PipRemoteActionType.CYCLE_SPEED,
+                    iconRes = android.R.drawable.ic_media_ff,
+                    title = "Vitesse suivante",
+                ))
+            }
+            if (PlayerUiPrefs.pipNextAction.value) {
+                add(createPipRemoteAction(
+                    requestCode = 5,
+                    action = PipRemoteActionType.NEXT_EPISODE,
+                    iconRes = android.R.drawable.ic_media_next,
+                    title = "Épisode suivant",
+                ))
+            }
+        }
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(rw, rh))
             .setActions(actions)
@@ -285,7 +393,16 @@ class PlayerActivity : ComponentActivity() {
             builder.setSourceRectHint(it)
         }
         if (Build.VERSION.SDK_INT >= 31) {
-            builder.setAutoEnterEnabled(shouldAutoEnterPip(pipAutoEnabled, pipPlaying, pipHasError))
+            builder.setAutoEnterEnabled(
+                dev.endlesssea.player.shouldAutoEnterPipFor(
+                    trigger = dev.endlesssea.player.PipAutoTrigger.HOME,
+                    pipEnabled = pipAutoEnabled,
+                    autoOnHome = PlayerUiPrefs.pipAutoHome.value,
+                    autoOnBack = PlayerUiPrefs.pipAutoBack.value,
+                    isPlaying = pipPlaying,
+                    hasError = pipHasError,
+                ),
+            )
             builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
@@ -324,6 +441,7 @@ class PlayerActivity : ComponentActivity() {
 
     fun enterPip(force: Boolean = true) {
         if (Build.VERSION.SDK_INT < 26 || isInPictureInPictureMode || isFinishing || isDestroyed) return
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         pipPlaying = viewModel.engine.playbackRequested.value
         pipAutoEnabled = prefs.pipEnabled.value
         pipHasError = viewModel.uiState.value.error != null
@@ -333,7 +451,15 @@ class PlayerActivity : ComponentActivity() {
             pipWidth = size.width
             pipHeight = size.height
         }
-        if (!force && !shouldAutoEnterPip(pipAutoEnabled, pipPlaying, pipHasError)) return
+        if (!force && !dev.endlesssea.player.shouldAutoEnterPipFor(
+                trigger = dev.endlesssea.player.PipAutoTrigger.HOME,
+                pipEnabled = pipAutoEnabled,
+                autoOnHome = PlayerUiPrefs.pipAutoHome.value,
+                autoOnBack = PlayerUiPrefs.pipAutoBack.value,
+                isPlaying = pipPlaying,
+                hasError = pipHasError,
+            )
+        ) return
         runCatching { enterPictureInPictureMode(buildPipParams()) }
     }
 
@@ -344,11 +470,25 @@ class PlayerActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) hideSystemBars()
     }
 
+    /**
+     * `singleTask`: un second lancement (autre épisode depuis la fiche,
+     * l'historique ou les téléchargés pendant que le lecteur vit en
+     * arrière-plan/PiP) arrive ici, pas dans onCreate. Sans ceci il était
+     * ignoré et l'ancien épisode continuait.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.onNewLaunchIntent()
+    }
+
     override fun onPause() {
         super.onPause()
         if (Build.VERSION.SDK_INT >= 26 && (isInPictureInPictureMode || isInPipMode)) return
         viewModel.engine.pause()
-        lifecycleScope.launch { viewModel.persistPosition() }
+        // Instantané synchrone + écriture IO indépendante : lifecycleScope
+        // est annulé à la destruction et perdait l'écriture finale.
+        viewModel.persistPositionAsync()
     }
 
     override fun onStop() {
@@ -356,7 +496,7 @@ class PlayerActivity : ComponentActivity() {
         val activePip = Build.VERSION.SDK_INT >= 26 && (isInPictureInPictureMode || isInPipMode)
         if (shouldPausePlaybackOnStop(activePip, isChangingConfigurations)) {
             viewModel.engine.pause()
-            lifecycleScope.launch { viewModel.persistPosition() }
+            viewModel.persistPositionAsync()
         }
     }
 
@@ -367,7 +507,10 @@ class PlayerActivity : ComponentActivity() {
         }
         mediaSession?.release()
         mediaSession = null
-        if (isFinishing) viewModel.clearRecoverySession()
+        if (isFinishing) {
+            viewModel.persistPositionAsync()
+            viewModel.clearRecoverySession()
+        }
         super.onDestroy()
     }
 
@@ -477,6 +620,79 @@ fun PlayerScreen(
     var showSleepDialog by remember { mutableStateOf(false) }
     var showSubtitleStyleDialog by remember { mutableStateOf(false) }
     var showLiveSyncBar by remember { mutableStateOf(false) }
+    // §es-097 : mini-lecteur déplaçable dans le lecteur (le PiP système,
+    // inchangé, reste la voie pour quitter l'application). L'architecture
+    // actuelle (moteur porté par le ViewModel de PlayerActivity) ne permet
+    // pas de survivre à la navigation interne sans déplacer le moteur
+    // dans un service : voir rapport 09-parts/B.
+    var miniMode by rememberSaveable { mutableStateOf(false) }
+    var miniOffsetX by remember { mutableFloatStateOf(0f) }
+    var miniOffsetY by remember { mutableFloatStateOf(0f) }
+    // §es-210 : « Vous regardez toujours ? » après N épisodes enchaînés.
+    val stillWatchingThreshold by PlayerUiPrefs.stillWatchingEpisodes.collectAsState()
+    var stillWatchingPromptAt by remember { mutableStateOf<Long?>(null) }
+    // Le compteur vient du ViewModel : seuls les enchaînements automatiques
+    // comptent (avant, un appui manuel sur « suivant » comptait aussi).
+    LaunchedEffect(state.autoAdvancedEpisodes) {
+        if (state.autoAdvancedEpisodes > 0 &&
+            dev.endlesssea.player.StillWatching.shouldPrompt(
+                state.autoAdvancedEpisodes, stillWatchingThreshold,
+            ) && stillWatchingPromptAt == null
+        ) {
+            stillWatchingPromptAt = SystemClock.elapsedRealtime()
+            viewModel.engine.pause()
+        }
+    }
+    // §es-107 : retour du lecteur externe (position rapportée ou estimée).
+    // rememberSaveable : une recréation d'activité pendant la lecture
+    // externe ne doit pas perdre le point de départ.
+    var externalDeparturePos by rememberSaveable { mutableStateOf<Long?>(null) }
+    var externalDepartureDur by rememberSaveable { mutableStateOf(0L) }
+    var externalDepartureAt by rememberSaveable { mutableStateOf(0L) }
+    val externalPlayerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val departurePos = externalDeparturePos
+        val departure = departurePos?.let {
+            Triple(it, externalDepartureDur, externalDepartureAt)
+        }
+        externalDeparturePos = null
+        if (departure != null) {
+            val extras = mutableMapOf<String, Long>()
+            result.data?.extras?.let { bundle ->
+                for (key in bundle.keySet()) {
+                    @Suppress("DEPRECATION")
+                    val value = bundle.get(key)
+                    val asLong = when (value) {
+                        is Number -> value.toLong()
+                        is String -> value.toLongOrNull()
+                        else -> null
+                    }
+                    if (asLong != null) extras[key] = asLong
+                }
+            }
+            val outcome = dev.endlesssea.player.ExternalPlaybackReturn.interpret(
+                extras = extras,
+                startPositionMs = departure.first,
+                knownDurationMs = departure.second,
+                elapsedMs = SystemClock.elapsedRealtime() - departure.third,
+            )
+            viewModel.applyExternalReturn(outcome)
+            viewModel.showBriefToast(
+                when (outcome) {
+                    is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Reported ->
+                        "Position reprise du lecteur externe : " +
+                            formatTime(outcome.positionMs)
+                    is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Estimated ->
+                        "Position estimée (lecteur externe sans retour) : " +
+                            formatTime(outcome.positionMs)
+                    is dev.endlesssea.player.ExternalPlaybackReturn.Outcome.Unknown ->
+                        "Lecteur externe sans retour de position : reprise inchangée"
+                },
+                2_500L,
+            )
+        }
+    }
     var interactionVersion by remember { mutableIntStateOf(0) }
     var slidingPos by remember { mutableStateOf<Float?>(null) }
     val configuration = LocalConfiguration.current
@@ -557,6 +773,13 @@ fun PlayerScreen(
         )
     }
 
+    LaunchedEffect(interactionVersion) {
+        // Interaction explicite : le compteur d'enchaînement repart.
+        // (Pas pendant l'invite elle-même, sinon elle se refermerait seule.)
+        if (stillWatchingPromptAt == null && interactionVersion > 0) {
+            viewModel.resetAutoAdvanceCount()
+        }
+    }
     val anyModalOpen = moreSheetTab != null || showCcSheet || showPlaylist || showQualityDialog ||
         showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker ||
         showButtonCustomizer || showSpeedDialog || showCastDialog || showAudioEqDialog ||
@@ -564,6 +787,62 @@ fun PlayerScreen(
     LaunchedEffect(anyModalOpen, isInPipMode) {
         if (!anyModalOpen && !isInPipMode) {
             (context as? PlayerActivity)?.reapplyImmersiveBars()
+        }
+    }
+    // §max13c : confort branché sur Media3 (opt-in, défauts historiques).
+    val max13cRepeatOne by dev.endlesssea.app.max13c.Max13cPrefs.repeatOne.collectAsState()
+    val max13cDataSaver by dev.endlesssea.app.max13c.Max13cPrefs.dataSaverCapBps.collectAsState()
+    val max13cSleepFade by dev.endlesssea.app.max13c.Max13cPrefs.sleepFade.collectAsState()
+    val max13cDialoguePause by dev.endlesssea.app.max13c.Max13cPrefs.dialoguePause.collectAsState()
+    LaunchedEffect(max13cRepeatOne) { viewModel.engine.setRepeatOne(max13cRepeatOne) }
+    LaunchedEffect(max13cDataSaver) { viewModel.engine.setDataSaverCapBps(max13cDataSaver) }
+    LaunchedEffect(sleepTimerState.remainingMs, sleepTimerState.active, max13cSleepFade) {
+        viewModel.engine.applySleepFadeVolume(
+            if (sleepTimerState.active) {
+                dev.endlesssea.app.max13c.ComfortPolicy.sleepFadeVolume(
+                    remainingMs = sleepTimerState.remainingMs,
+                    enabled = max13cSleepFade,
+                )
+            } else {
+                null
+            },
+        )
+    }
+    val max13cLoadedCues by dev.endlesssea.app.max13c.Max13cCueSession.loaded.collectAsState()
+    val max13cLoopRange by dev.endlesssea.app.max13c.Max13cCueSession.loopRange.collectAsState()
+    val max13cActiveSub by viewModel.activeSubtitle.collectAsState()
+    var max13cLastDialoguePause by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(state.positionMs, max13cLoopRange, max13cDialoguePause, isPlaying) {
+        val range = max13cLoopRange
+        if (range != null && isPlaying &&
+            dev.endlesssea.app.max13c.CueTools.shouldLoopBack(state.positionMs, range)
+        ) {
+            viewModel.seekToMs(range.first)
+            return@LaunchedEffect
+        }
+        if (max13cDialoguePause && isPlaying) {
+            val track = max13cActiveSub
+            val loaded = max13cLoadedCues
+            if (track != null && loaded != null &&
+                loaded.trackKey == dev.endlesssea.app.max13c.Max13cCueSession
+                    .trackKey(track.url, track.label)
+            ) {
+                val shifted = dev.endlesssea.app.max13c.CueTools
+                    .shifted(loaded.cues, subtitleDelayMs)
+                // Rejouer une réplique réarme sa pause.
+                max13cLastDialoguePause?.let { last ->
+                    if (state.positionMs < last) max13cLastDialoguePause = null
+                }
+                val cue = dev.endlesssea.app.max13c.CueTools.dialoguePauseCue(
+                    cues = shifted,
+                    positionMs = state.positionMs,
+                    lastPausedCueStartMs = max13cLastDialoguePause,
+                )
+                if (cue != null) {
+                    max13cLastDialoguePause = cue.startMs
+                    viewModel.engine.pause()
+                }
+            }
         }
     }
     BackHandler(enabled = showLiveSyncBar || showSpeedDialog) {
@@ -580,17 +859,48 @@ fun PlayerScreen(
     }
 
     val autoFrameRate by viewModel.autoFrameRate.collectAsState()
+    val matchRefreshRate by PlayerUiPrefs.matchRefreshRate.collectAsState()
     val flowActiveFps = if (flowOn) PlayerFlowConfig(true, flowFps).effectiveTargetFps(engineStats.displayRefreshHz) else 0
-    LaunchedEffect(engineStats.frameRate, autoFrameRate, flowActiveFps, videoSurfaceRef) {
+    LaunchedEffect(engineStats.frameRate, autoFrameRate, matchRefreshRate, flowActiveFps, videoSurfaceRef) {
         val act = context as? Activity ?: return@LaunchedEffect
         @Suppress("DEPRECATION")
-        val refreshHz = if (Build.VERSION.SDK_INT >= 30) act.display?.refreshRate ?: 60f else act.windowManager?.defaultDisplay?.refreshRate ?: 60f
+        val display = if (Build.VERSION.SDK_INT >= 30) act.display else act.windowManager?.defaultDisplay
+        val refreshHz = display?.refreshRate ?: 60f
         viewModel.engine.reportDisplayRefreshHz(refreshHz)
+        // Tranche 14-N : correspondance cadence vidéo/écran dite.
+        // Choisit un mode réellement proposé par l'appareil, ou rien.
+        if (matchRefreshRate && engineStats.frameRate > 1f && display != null) {
+            val modes = runCatching {
+                display.supportedModes.map {
+                    dev.endlesssea.player.SupportedDisplayMode(it.modeId, it.refreshRate)
+                }
+            }.getOrDefault(emptyList())
+            val choice = dev.endlesssea.player.chooseDisplayMode(
+                engineStats.frameRate, modes,
+            )
+            runCatching {
+                act.window.attributes = act.window.attributes.apply {
+                    preferredDisplayModeId = choice?.modeId ?: 0
+                }
+            }
+            viewModel.engine.reportDisplayModeLabel(
+                choice?.explanation
+                    ?: "Aucun mode accordé à ${engineStats.frameRate} i/s sur cet écran",
+            )
+        } else if (!matchRefreshRate) {
+            runCatching {
+                act.window.attributes = act.window.attributes.apply {
+                    preferredDisplayModeId = 0
+                }
+            }
+            viewModel.engine.reportDisplayModeLabel("")
+        }
         val sv = videoSurfaceRef as? android.view.SurfaceView
         if (sv != null && sv.holder.surface.isValid) {
             val targetFps = when {
                 flowActiveFps > 0 -> flowActiveFps.toFloat()
-                autoFrameRate && engineStats.frameRate > 1f -> engineStats.frameRate
+                (autoFrameRate || matchRefreshRate) && engineStats.frameRate > 1f ->
+                    engineStats.frameRate
                 else -> 0f
             }
             if (targetFps > 0f) viewModel.engine.applyDisplayRefreshRate(sv.holder.surface, targetFps)
@@ -603,6 +913,12 @@ fun PlayerScreen(
     val dtCenter by viewModel.doubleTapCenter.collectAsState()
     val dtRight by viewModel.doubleTapRight.collectAsState()
     val holdPref by viewModel.longPressAction.collectAsState()
+    // Tranche 14-N : sensibilités et gestes fins depuis les préférences.
+    val seekSens by PlayerUiPrefs.seekSensitivity.collectAsState()
+    val volumeSens by PlayerUiPrefs.volumeSensitivity.collectAsState()
+    val brightnessSens by PlayerUiPrefs.brightnessSensitivity.collectAsState()
+    val cancelSeekPref by PlayerUiPrefs.cancelSeekOnRelease.collectAsState()
+    val preciseSeekPref by PlayerUiPrefs.preciseDoubleTapSeek.collectAsState()
     val gestures = GestureConfig(
         skipSeconds = state.skipSeconds,
         brightnessOnLeft = !swapVB,
@@ -611,7 +927,13 @@ fun PlayerScreen(
         doubleTapCenter = TapAction.of(dtCenter, TapAction.PLAY_PAUSE),
         doubleTapRight = TapAction.of(dtRight, TapAction.SEEK),
         holdAction = HoldAction.of(holdPref, HoldAction.SPEED),
-    )
+        sensitivities = dev.endlesssea.player.GestureSensitivities(
+            seek = seekSens, volume = volumeSens, brightness = brightnessSens,
+        ),
+        cancelSeekOnRelease = cancelSeekPref,
+        preciseDoubleTapSeek = preciseSeekPref,
+    ).sanitized
+    var currentCueText by remember { mutableStateOf<String?>(null) }
 
     Box(
         Modifier
@@ -625,6 +947,7 @@ fun PlayerScreen(
                     keyCode = keyEvent.nativeKeyEvent.keyCode,
                     isShiftPressed = keyEvent.isShiftPressed,
                     isModalOpen = anyModalOpen,
+                    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
                 ) ?: return@onPreviewKeyEvent false
                 interactionVersion++
                 when (action) {
@@ -685,7 +1008,20 @@ fun PlayerScreen(
                 }
             },
     ) {
-        Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }.clipToBounds()) {
+        Box(
+            Modifier.fillMaxSize().onSizeChanged { viewport = it }.clipToBounds()
+                .then(
+                    if (miniMode) {
+                        Modifier.graphicsLayer(
+                            scaleX = 0.42f, scaleY = 0.42f,
+                            translationX = viewport.width * 0.27f + miniOffsetX,
+                            translationY = viewport.height * 0.27f + miniOffsetY,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             if (ambientOn) {
                 AmbientBackdropOverlay(
                     config = AmbientConfig(
@@ -742,6 +1078,11 @@ fun PlayerScreen(
         var speedBoostText by remember { mutableStateOf<String?>(null) }
         var speedBoost by remember { mutableStateOf(false) }
         var speedBeforeBoost by remember { mutableFloatStateOf(1f) }
+        // Tranche 14-N : glisser pendant l'appui long + verrou de vitesse.
+        var longPressController by remember {
+            mutableStateOf<dev.endlesssea.player.LongPressSpeedController?>(null)
+        }
+        var lockedSpeed by remember { mutableStateOf<Float?>(null) }
         val currentGestures by rememberUpdatedState(gestures)
         val currentPinchZoomOn by rememberUpdatedState(pinchZoomOn)
         val currentLocked by rememberUpdatedState(state.locked)
@@ -756,7 +1097,8 @@ fun PlayerScreen(
                             onTap = { offset ->
                                 if (!state.locked) {
                                     val frac = offset.x / size.width.toFloat()
-                                    val side = when { frac < 0.34f -> -1; frac > 0.66f -> 1; else -> 0 }
+                                    // §es-096 : grille de zones configurable.
+                                    val side = PlayerUiPrefs.gestureZones().sideFor(frac)
                                     val burst = taps.tap(SystemClock.uptimeMillis(), side)
                                     singleTap?.cancel()
                                     if (burst) {
@@ -769,13 +1111,36 @@ fun PlayerScreen(
                                         ) {
                                             TapAction.NONE -> {}
                                             // Au centre un saut n'a pas de direction : on n'invente rien.
-                                            TapAction.SEEK -> if (side != 0) viewModel.jumpBy(side * state.skipSeconds)
+                                            TapAction.SEEK -> if (side != 0) {
+                                                // Tranche 14-N : double-appui chapitre
+                                                // (repli saut) ou pas précis.
+                                                val chapterTarget =
+                                                    if (PlayerUiPrefs.doubleTapChapter.value) {
+                                                        dev.endlesssea.player.chapterDoubleTapTarget(
+                                                            viewModel.media3Chapters().map { it.startMs },
+                                                            viewModel.uiState.value.positionMs,
+                                                            side,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                if (chapterTarget != null) {
+                                                    viewModel.seekToMs(chapterTarget)
+                                                } else {
+                                                    viewModel.jumpBy(
+                                                        side * dev.endlesssea.player.preciseSeekSeconds(
+                                                            state.skipSeconds,
+                                                            currentGestures.preciseDoubleTapSeek,
+                                                        ),
+                                                    )
+                                                }
+                                            }
                                             TapAction.PLAY_PAUSE -> viewModel.togglePlayPause()
                                             TapAction.EPISODE -> {
                                                 val target = state.playlistIndex + (if (side == -1) -1 else 1)
                                                 if (target in state.playlist.indices) viewModel.playPlaylistIndex(target)
                                             }
-                                            TapAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef)
+                                            TapAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef, currentCueText)
                                         }
                                     } else singleTap = launch {
                                         delay(viewConfiguration.doubleTapTimeoutMillis); taps.reset(); viewModel.toggleControls()
@@ -787,12 +1152,35 @@ fun PlayerScreen(
                                 if (!state.locked) {
                                     when (currentGestures.holdAction) {
                                         HoldAction.NONE -> {}
-                                        HoldAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef)
+                                        HoldAction.SCREENSHOT -> viewModel.captureScreenshot(videoSurfaceRef, currentCueText)
                                         HoldAction.SPEED -> {
-                                            speedBeforeBoost = exo.playbackParameters.speed
-                                            viewModel.engine.setTemporarySpeed(gestures.longPressSpeed)
-                                            speedBoost = true
-                                            speedBoostText = "Vitesse ×%.0f".format(gestures.longPressSpeed)
+                                            if (lockedSpeed != null) {
+                                                // Nouvel appui long = déverrouiller.
+                                                lockedSpeed = null
+                                                viewModel.engine.setTemporarySpeed(
+                                                    viewModel.uiState.value.speed,
+                                                )
+                                                speedBoostText = null
+                                                viewModel.showBriefToast(
+                                                    "Vitesse déverrouillée", 1_200L,
+                                                )
+                                            } else {
+                                                speedBeforeBoost =
+                                                    viewModel.uiState.value.speed
+                                                longPressController =
+                                                    if (PlayerUiPrefs.longPressSlideSpeed.value) {
+                                                        dev.endlesssea.player.LongPressSpeedController(
+                                                            baseSpeed = speedBeforeBoost,
+                                                            initialSpeed = gestures.longPressSpeed,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                viewModel.engine.setTemporarySpeed(gestures.longPressSpeed)
+                                                speedBoost = true
+                                                speedBoostText = longPressController?.label()
+                                                    ?: "Vitesse ×%.0f".format(gestures.longPressSpeed)
+                                            }
                                         }
                                     }
                                 }
@@ -800,7 +1188,21 @@ fun PlayerScreen(
                             onPress = {
                                 try { tryAwaitRelease() } finally {
                                     if (speedBoost) {
-                                        viewModel.engine.setTemporarySpeed(speedBeforeBoost)
+                                        val controller = longPressController
+                                        val release = controller?.releaseSpeed()
+                                            ?: speedBeforeBoost
+                                        viewModel.engine.setTemporarySpeed(release)
+                                        if (controller?.locked == true) {
+                                            lockedSpeed = release
+                                            viewModel.showBriefToast(
+                                                "Vitesse ×" +
+                                                    dev.endlesssea.player.LongPressSpeedController
+                                                        .trimSpeed(release) +
+                                                    " verrouillée — appui long pour déverrouiller",
+                                                1_800L,
+                                            )
+                                        }
+                                        longPressController = null
                                         speedBoost = false
                                         speedBoostText = null
                                     }
@@ -810,7 +1212,10 @@ fun PlayerScreen(
                     } finally {
                         singleTap?.cancel()
                         if (speedBoost) {
-                            viewModel.engine.setTemporarySpeed(speedBeforeBoost)
+                            viewModel.engine.setTemporarySpeed(
+                                longPressController?.releaseSpeed() ?: speedBeforeBoost,
+                            )
+                            longPressController = null
                             speedBoost = false
                             speedBoostText = null
                         }
@@ -819,6 +1224,7 @@ fun PlayerScreen(
             }.pointerInput(Unit) {
                 val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val fourFingerTracker = dev.endlesssea.player.FourFingerTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downPos = down.position
@@ -832,6 +1238,40 @@ fun PlayerScreen(
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) break
                             if (currentLocked) continue
+
+                            // Tranche 14-N : quatre doigts (optionnel) ouvre
+                            // la feuille « plus », une fois par geste.
+                            if (PlayerUiPrefs.fourFingerMore.value &&
+                                fourFingerTracker.onPointerCount(pressed.size)
+                            ) {
+                                moreSheetTab = 3
+                            }
+                            if (pressed.size >= 4 && PlayerUiPrefs.fourFingerMore.value) {
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            // Tranche 14-N : pendant l'appui long vitesse, le
+                            // glisser vertical ajuste/verrouille la vitesse
+                            // au lieu de luminosité/volume.
+                            val slideController = longPressController
+                            if (speedBoost && slideController != null &&
+                                pressed.size == 1
+                            ) {
+                                val change = pressed.first()
+                                val delta = change.positionChange()
+                                if (delta.y != 0f) {
+                                    val next = slideController.onSlide(
+                                        delta.y,
+                                        change.position.y / size.height.toFloat(),
+                                    )
+                                    if (next != null) {
+                                        viewModel.engine.setTemporarySpeed(next)
+                                    }
+                                    speedBoostText = slideController.label()
+                                }
+                                change.consume()
+                                continue
+                            }
 
                             if (pressed.size >= 2 && currentPinchZoomOn) {
                                 if (dragStarted) {
@@ -855,7 +1295,10 @@ fun PlayerScreen(
                                 val delta = change.positionChange()
                                 if (!dragStarted) {
                                     val moved = (change.position - downPos).getDistance()
-                                    if (moved > viewConfiguration.touchSlop) {
+                                    // §es-096 : bandes de bord protégées.
+                                    val inEdgeBand = PlayerUiPrefs.gestureZones()
+                                        .inEdgeBand(downPos.y / size.height.toFloat())
+                                    if (!inEdgeBand && moved > viewConfiguration.touchSlop) {
                                         dragStarted = true
                                         val initBrightness = resolveInitialBrightness(
                                             activity = playerActivity,
@@ -906,18 +1349,14 @@ fun PlayerScreen(
                         }
                     } finally {
                         if (dragStarted) {
-                            controller.endDrag()?.let(exo::seekTo)
+                            controller.endDrag()?.let(viewModel::seekToMs)
                             latestBrightness?.let { b ->
                                 viewModel.setScreenBrightness((b * 100f).roundToInt().coerceIn(10, 100))
                             }
                         } else {
                             controller.reset()
                         }
-                        if (speedBoost) {
-                            viewModel.engine.setTemporarySpeed(speedBeforeBoost)
-                            speedBoost = false
-                            speedBoostText = null
-                        }
+                        fourFingerTracker.onPointerCount(0)
                         activeGesture = null
                     }
                 }
@@ -927,33 +1366,107 @@ fun PlayerScreen(
         // Subtitles, Visualizer, Synced Lyrics & Danmaku overlays
         var cues by remember { mutableStateOf<List<Cue>>(emptyList()) }
         DisposableEffect(Unit) {
-            val l = object : Player.Listener { override fun onCues(cueGroup: CueGroup) { cues = cueGroup.cues } }
+            val l = object : Player.Listener {
+                override fun onCues(cueGroup: CueGroup) {
+                    cues = cueGroup.cues
+                    currentCueText = cueGroup.cues
+                        .mapNotNull { it.text?.toString()?.trim() }
+                        .filter { it.isNotEmpty() }
+                        .joinToString(" ")
+                        .ifBlank { null }
+                }
+            }
             viewModel.engine.player.addListener(l)
             onDispose { viewModel.engine.player.removeListener(l) }
         }
         if (!resolvedBackend.subtitlesAndOsdDisabled && cues.isNotEmpty()) {
             val subtitleLayout = LocalSubtitleLayout.current
+            // Tranche 14-N : placement au doigt (surcharge persistée,
+            // sans écraser les réglages globaux de sous-titres).
+            val subtitleDragOn by PlayerUiPrefs.subtitleDragEnabled.collectAsState()
+            val subtitleBottomOverride by PlayerUiPrefs.subtitleBottomOverride.collectAsState()
+            val subtitleScaleMult by PlayerUiPrefs.subtitleScaleMultiplier.collectAsState()
+            val effectiveBottom = if (subtitleBottomOverride >= 0f) {
+                subtitleBottomOverride
+            } else {
+                subtitleLayout.bottom
+            }
+            val effectiveScale = subtitleLayout.scale * subtitleScaleMult
             AndroidView(
                 factory = { ctx ->
                     SubtitleView(ctx).apply {
                         setApplyEmbeddedStyles(false); setStyle(viewModel.engine.captionStyle())
-                        setFractionalTextSize(0.0533f * subtitleLayout.scale); setBottomPaddingFraction(subtitleLayout.bottom)
+                        setFractionalTextSize(0.0533f * effectiveScale); setBottomPaddingFraction(effectiveBottom)
                     }
                 },
                 update = { v ->
                     v.setStyle(viewModel.engine.captionStyle())
-                    v.setFractionalTextSize(0.0533f * subtitleLayout.scale)
-                    v.setBottomPaddingFraction(subtitleLayout.bottom); v.setCues(cues)
+                    v.setFractionalTextSize(0.0533f * effectiveScale)
+                    v.setBottomPaddingFraction(effectiveBottom); v.setCues(cues)
                 },
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(
-                    bottom = if (isInPipMode) 6.dp else if (state.controlsVisible) 108.dp else 20.dp,
-                ),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .heightIn(min = 64.dp, max = 180.dp)
+                    .padding(
+                        bottom = if (isInPipMode) 6.dp else if (state.controlsVisible) 108.dp else 20.dp,
+                    )
+                    .then(
+                        if (subtitleDragOn && !isInPipMode) {
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.isEmpty()) break
+                                        if (pressed.size >= 2) {
+                                            val zoom = event.calculateZoom()
+                                            if (zoom != 1f) {
+                                                PlayerUiPrefs.setSubtitleScaleMultiplier(
+                                                    dev.endlesssea.player.subtitleScaleAfterPinch(
+                                                        PlayerUiPrefs.subtitleScaleMultiplier.value,
+                                                        zoom,
+                                                    ),
+                                                )
+                                            }
+                                        } else {
+                                            val change = pressed.first()
+                                            val delta = change.positionChange()
+                                            if (delta.y != 0f) {
+                                                val current = PlayerUiPrefs
+                                                    .subtitleBottomOverride.value
+                                                    .takeIf { it >= 0f }
+                                                    ?: subtitleLayout.bottom
+                                                PlayerUiPrefs.setSubtitleBottomOverride(
+                                                    dev.endlesssea.player.subtitleBottomAfterDrag(
+                                                        current,
+                                                        delta.y,
+                                                        viewport.height.toFloat(),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
         val secondarySubLine = secondarySubText
+        // §es-104 : position du second sous-titre réglable (haut historique / bas).
+        val secondaryAtBottom by PlayerUiPrefs.secondarySubAtBottom.collectAsState()
         if (!resolvedBackend.subtitlesAndOsdDisabled && !secondarySubLine.isNullOrBlank()) {
             Surface(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (state.controlsVisible) 88.dp else 24.dp, start = 24.dp, end = 24.dp),
+                modifier = Modifier
+                    .align(if (secondaryAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
+                    .padding(
+                        top = if (secondaryAtBottom) 0.dp else if (state.controlsVisible) 88.dp else 24.dp,
+                        bottom = if (secondaryAtBottom) (if (state.controlsVisible) 150.dp else 64.dp) else 0.dp,
+                        start = 24.dp, end = 24.dp,
+                    ),
                 shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.72f),
             ) { Text(secondarySubLine, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
         }
@@ -1020,8 +1533,18 @@ fun PlayerScreen(
                 Surface(
                     Modifier.align(Alignment.TopCenter).padding(top = 88.dp),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xCC0A0E17),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    // §max13c : toast en matériau courant (lisible garanti).
+                    color = dev.endlesssea.app.max13c.LocalPlayerMaterial.current
+                        .let { spec ->
+                            Color(0xFF0B111C).copy(alpha = maxOf(spec.baseAlpha, 0.85f))
+                        },
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        Color.White.copy(
+                            alpha = dev.endlesssea.app.max13c.LocalPlayerMaterial
+                                .current.borderAlpha,
+                        ),
+                    ),
                 ) {
                     Text(txt, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
                 }
@@ -1033,6 +1556,28 @@ fun PlayerScreen(
                 Surface(shape = RoundedCornerShape(28.dp), color = Color.Black.copy(alpha = 0.6f)) {
                     Text(if (fwd) "$flash  ▶▶" else "◀◀  $flash", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
                 }
+            }
+        }
+        // Tranche 14-N : pastille décodeur vivant (optionnelle).
+        val decoderBadgeOn by PlayerUiPrefs.decoderBadge.collectAsState()
+        if (decoderBadgeOn && !isInPipMode) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopStart)
+                    .padding(top = 84.dp, start = 12.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+            ) {
+                Text(
+                    engineStats.decoderLabel +
+                        if (engineStats.skipSilenceArmed) {
+                            " · silences raccourcis"
+                        } else {
+                            ""
+                        },
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
         }
         communitySkipVisible(state.skipSegments, state.positionMs)?.takeIf { state.skipSettings.showButton }?.let { vis ->
@@ -1055,7 +1600,12 @@ fun PlayerScreen(
         // §habillages-lecteur : on lisait `of(null)`, donc le choix persiste
         // dans les preferences n'etait jamais applique.
         val playerThemeId by viewModel.playerTheme.collectAsState()
-        val activeTheme = ThemeProvider.of(playerThemeId)
+        // §es-092 : surcharge dédiée pour les thèmes qu'AppPrefs migrerait.
+        val themeOverride by PlayerUiPrefs.themeOverride.collectAsState()
+        val activeTheme = ThemeProvider.of(themeOverride ?: playerThemeId)
+        val seekbarAtTop by PlayerUiPrefs.seekbarAtTop.collectAsState()
+        val toolsAtTop by PlayerUiPrefs.toolsAtTop.collectAsState()
+        val dockCompact by PlayerUiPrefs.dockCompact.collectAsState()
 
         val sleepBadgeText = when {
             sleepTimerState.stopAtEndOfItem -> "Fin ép."
@@ -1078,7 +1628,8 @@ fun PlayerScreen(
             progressThickness = progressThick, progressRounded = progressRound,
             thumbSize = thumbSize, bufferThickness = bufferThick, autoHideThumb = hideThumb,
             chapters = chapters,
-            activeEngineLabel = if (resolvedBackend.activeEngine == PlaybackEngineChoice.NATIVE) "Media3 natif" else "Media3 GPU",
+            activeEngineLabel = resolvedBackend.actualEngineLabel +
+                if (engineStats.gpuEffectsActive) " · effets GPU" else "",
             effectiveDecoderLabel = resolvedBackend.effectiveDecoder.confValue.ifBlank { "Auto" },
             hudOpacity = hudOpacity,
             hudCompactMode = hudCompactMode,
@@ -1103,14 +1654,23 @@ fun PlayerScreen(
             syncBarVisible = showLiveSyncBar,
             audioDelayMs = audioDelayMs,
             subtitleDelayMs = subtitleDelayMs,
+            seekbarAtTop = seekbarAtTop,
+            toolsAtTop = toolsAtTop,
+            miniPlayerActive = miniMode,
+            dockCompact = dockCompact,
+            buffering = state.loading,
+            pipSupported = context.packageManager.hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,
+            ),
         )
         val controlsActions = PlayerControlsActions(
             onBack = onBack,
             onTogglePlay = viewModel::togglePlayback,
-            onPrev = { viewModel.playQueueOffset(-1) },
-            onNext = { viewModel.playQueueOffset(1) },
+            onPrev = { viewModel.playQueueOffset(-1, viaQueuePolicy = true) },
+            onNext = { viewModel.playQueueOffset(1, viaQueuePolicy = true) },
             onDrag = { slidingPos = it; interactionVersion++ },
-            onDragFinished = { f -> exo.seekTo((f * state.durationMs.coerceAtLeast(1L)).toLong()); slidingPos = null },
+            onDragFinished = { f -> viewModel.seekToFraction(f); slidingPos = null },
+            onDragCancelled = { slidingPos = null },
             onJumpRelative = viewModel::jumpBy,
             onOpenQuality = { showQualityDialog = true },
             onOpenSubtitles = { showCcSheet = true },
@@ -1148,7 +1708,7 @@ fun PlayerScreen(
             onOpenSkipEditor = { showSkipDialog = true },
             onSkipSegment = viewModel::skipActive,
             onCustomSkip = viewModel::customSkip,
-            onCaptureScreenshot = { viewModel.captureScreenshot(videoSurfaceRef) },
+            onCaptureScreenshot = { viewModel.captureScreenshot(videoSurfaceRef, currentCueText) },
             onStepFrame = viewModel.engine::stepFrame,
             onSetLoopA = { viewModel.engine.setLoopA(); viewModel.showBriefToast("Point A défini") },
             onSetLoopB = { viewModel.engine.setLoopB(); viewModel.showBriefToast("Boucle A–B active") },
@@ -1168,6 +1728,8 @@ fun PlayerScreen(
                 viewModel.showBriefToast(if (next == 1) "Recadrer plein écran" else "Ajuster à l'écran")
             },
             onToggleSyncBar = { showLiveSyncBar = !showLiveSyncBar },
+            onToggleMiniPlayer = { miniMode = !miniMode },
+            onOpenAutoSync = { showCcSheet = true },
         )
 
         AnimatedVisibility(
@@ -1206,7 +1768,7 @@ fun PlayerScreen(
         // n'a plus de raison d'etre visible derriere, et elle debordait sous
         // les panneaux. `anyModalOpen` couvre toutes les feuilles et boites de
         // dialogue du lecteur (reglages, pistes, episodes, qualite, vitesse...).
-        val hudVisible = !isInPipMode && state.controlsVisible && !state.locked && !anyModalOpen
+        val hudVisible = !isInPipMode && !miniMode && state.controlsVisible && !state.locked && !anyModalOpen
         AnimatedVisibility(
             visible = hudVisible,
             enter = fadeIn(),
@@ -1232,13 +1794,138 @@ fun PlayerScreen(
             activeTheme.BottomControls(controlsState, controlsActions, Modifier)
         }
 
+        // Verrouillé : le retour système ne doit pas fermer le lecteur.
+        BackHandler(enabled = state.locked && !isInPipMode) {
+            viewModel.showBriefToast("Lecteur verrouillé — déverrouillez pour quitter")
+        }
+        // Retour système en mini-lecteur = naviguer en PiP, pas fermer.
+        // Tranche 14-N : seulement si le PiP automatique arrière est actif.
+        val pipAutoBack by PlayerUiPrefs.pipAutoBack.collectAsState()
+        BackHandler(
+            enabled = pipAutoBack && dev.endlesssea.player.shouldEnterPipForNavigation(
+                miniMode = miniMode,
+                isInPipMode = isInPipMode,
+                sdkInt = android.os.Build.VERSION.SDK_INT,
+                hasError = state.error != null,
+            ),
+        ) {
+            (context as? PlayerActivity)?.enterPip(force = true)
+        }
+        if (miniMode && !isInPipMode) {
+            // §es-097 : fenêtre mini déplaçable (glisser), lecture/pause,
+            // agrandir, fermer. Le PiP système reste inchangé.
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xCC0A0E17),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, Color.White.copy(alpha = 0.25f),
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectDragGestures { change, drag ->
+                            change.consume()
+                            miniOffsetX = (miniOffsetX + drag.x)
+                                .coerceIn(-viewport.width * 0.55f, 0f)
+                            miniOffsetY = (miniOffsetY + drag.y)
+                                .coerceIn(-viewport.height * 0.55f, 0f)
+                        }
+                    }
+                    .testTag("player_mini_player"),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = viewModel::togglePlayback) {
+                        Text(if (playbackRequested) "Pause" else "Lecture")
+                    }
+                    TextButton(onClick = { miniMode = false }) { Text(t("Agrandir")) }
+                    // §mini-lecteur-navigation : PiP système = mini-lecteur
+                    // survivant à la navigation dans l'application.
+                    TextButton(
+                        onClick = { (context as? PlayerActivity)?.enterPip(force = true) },
+                        modifier = Modifier.testTag("player_mini_navigate"),
+                    ) { Text(t("Naviguer")) }
+                    TextButton(onClick = onBack) { Text(t("Fermer")) }
+                }
+            }
+        }
+        stillWatchingPromptAt?.let { shownAt ->
+            var remaining by remember(shownAt) {
+                mutableIntStateOf(dev.endlesssea.player.StillWatching.COUNTDOWN_SEC)
+            }
+            LaunchedEffect(shownAt) {
+                while (remaining > 0) {
+                    delay(1_000L)
+                    remaining = dev.endlesssea.player.StillWatching.remainingSec(
+                        shownAt, SystemClock.elapsedRealtime(),
+                    )
+                }
+                // Sans réponse : on reste en pause, on ne ferme rien.
+                stillWatchingPromptAt = null
+                viewModel.resetAutoAdvanceCount()
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xE60A0E17),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                ),
+                modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                    .testTag("player_still_watching"),
+            ) {
+                Column(
+                    Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        t("Vous regardez toujours ?"),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        t("Pause automatique dans") + " $remaining s",
+                        color = Color.White.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = {
+                            stillWatchingPromptAt = null
+                            viewModel.resetAutoAdvanceCount()
+                            viewModel.engine.play()
+                        }) { Text(t("Continuer")) }
+                        OutlinedButton(onClick = {
+                            stillWatchingPromptAt = null
+                            viewModel.resetAutoAdvanceCount()
+                        }) { Text(t("Rester en pause")) }
+                    }
+                }
+            }
+        }
         if (state.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EsLoadingIndicator() }
         state.error?.let { err ->
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(err, color = Color.White, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp).heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
-                    if (err.startsWith("Reprise impossible")) TextButton(onClick = viewModel::retryRecovery) { Text(t("Réessayer")) }
-                    TextButton(onClick = onBack) { Text(t("Retour")) }
+                    if (!isInPipMode) {
+                        // Toujours une action de récupération, pas seulement
+                        // « Retour » : réessayer, changer de source, ou
+                        // relancer l'épisode suivant selon le cas.
+                        if (err.startsWith("Reprise impossible")) {
+                            TextButton(onClick = viewModel::retryRecovery) { Text(t("Réessayer")) }
+                        } else if (state.nextEpisodeRetryAvailable) {
+                            TextButton(onClick = viewModel::retryNextEpisode) { Text(t("Réessayer l'épisode suivant")) }
+                        } else if (state.links.isNotEmpty()) {
+                            TextButton(onClick = viewModel::retryCurrentPlayback) { Text(t("Réessayer")) }
+                            if (state.links.size > 1) {
+                                TextButton(onClick = viewModel::playNextSource) { Text(t("Source suivante")) }
+                            }
+                        }
+                        TextButton(onClick = onBack) { Text(t("Retour")) }
+                    }
                 }
             }
         }
@@ -1286,17 +1973,58 @@ fun PlayerScreen(
                 viewModel = viewModel, initialTab = tab, videoRotation = videoRotation,
                 onRotationRestored = { videoRotation = it },
                 onOpenButtonCustomizer = { showButtonCustomizer = true },
-                onCaptureScreenshot = { viewModel.captureScreenshot(videoSurfaceRef) },
+                onCaptureScreenshot = { viewModel.captureScreenshot(videoSurfaceRef, currentCueText) },
                 onOpenFraming = { pinchScale = (pinchScale * state.videoScale).coerceIn(1f, 3f); viewModel.setVideoScale(1f); showFramingDialog = true },
                 onOpenSubtitleStyle = { showSubtitleStyleDialog = true },
                 onOpenPlaylist = { showPlaylist = true },
                 onOpenSkipEditor = { showSkipDialog = true },
                 onOpenMegaPicker = { showMegaPicker = true },
+                onOpenQuality = { moreSheetTab = null; showQualityDialog = true },
                 onOpenExternalPlayer = {
                     currentLink?.let { link ->
                         viewModel.engine.pause()
                         when (openKind(link.url, link.streamType)) {
-                            OpenKind.PLAYER -> openWithExternalPlayer(context, link)
+                            OpenKind.PLAYER -> {
+                                // §es-107 : départ mémorisé, retour interprété.
+                                // Position lue sur le lecteur (l'état UI peut
+                                // avoir jusqu'à 500 ms de retard).
+                                val departurePos = viewModel.engine.player.currentPosition
+                                    .coerceAtLeast(0L)
+                                externalDeparturePos = departurePos
+                                externalDepartureDur = state.durationMs
+                                externalDepartureAt = SystemClock.elapsedRealtime()
+                                dev.endlesssea.player.ExternalPlayerLaunch.spec(
+                                    link.url, link.streamType, link.headers, link.subtitles,
+                                ).warnings.firstOrNull()?.let { warning ->
+                                    Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
+                                }
+                                val intent = externalPlayerIntent(
+                                    context, link, departurePos, state.title,
+                                )
+                                if (intent == null) {
+                                    externalDeparturePos = null
+                                    Toast.makeText(
+                                        context,
+                                        "Aucun lecteur externe compatible trouvé.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                } else {
+                                    runCatching {
+                                        externalPlayerLauncher.launch(
+                                            Intent.createChooser(
+                                                intent, "Choisir un lecteur vidéo",
+                                            ),
+                                        )
+                                    }.onFailure {
+                                        externalDeparturePos = null
+                                        Toast.makeText(
+                                            context,
+                                            "Aucun lecteur externe compatible trouvé.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                }
+                            }
                             else -> if (!viewExternal(context, link.url)) Toast.makeText(context, "Aucune application compatible.", Toast.LENGTH_LONG).show()
                         }
                     }
@@ -1318,7 +2046,15 @@ fun PlayerScreen(
                 onDismiss = { showSubtitleStyleDialog = false },
             )
         }
-        if (showPlaylist) PlaylistSheet(state, onDismiss = { showPlaylist = false }, onSelect = { viewModel.playPlaylistIndex(it); showPlaylist = false })
+        if (showPlaylist) PlaylistSheet(
+                state,
+                onDismiss = { showPlaylist = false },
+                onSelect = { viewModel.playPlaylistIndex(it); showPlaylist = false },
+                shuffle = PlayerUiPrefs.queueShuffle.collectAsState().value,
+                repeatAll = PlayerUiPrefs.queueRepeatAll.collectAsState().value,
+                onShuffleChange = viewModel::setQueueShuffle,
+                onRepeatAllChange = viewModel::setQueueRepeatAll,
+            )
         if (showMegaPicker) {
             MegaSkipPickerDialog(
                 initialSeconds = state.megaSkipSeconds,
@@ -1365,7 +2101,20 @@ fun PlayerScreen(
                 },
             )
         }
-        if (showChaptersDialog) PlayerChaptersSheet(remember(state.skipSegments, state.durationMs, state.playlistIndex) { viewModel.media3Chapters() }, viewModel.engine::seekTo) { showChaptersDialog = false }
+        if (showChaptersDialog) {
+            val chapterBookmarks by viewModel.bookmarks.collectAsState()
+            PlayerChaptersSheet(
+                chapters = remember(state.skipSegments, state.durationMs, state.playlistIndex) {
+                    viewModel.media3Chapters()
+                },
+                onSeek = viewModel.engine::seekTo,
+                onDismiss = { showChaptersDialog = false },
+                bookmarks = chapterBookmarks,
+                positionMs = state.positionMs,
+                onAddBookmark = { viewModel.addBookmarkHere() },
+                onRemoveBookmark = { viewModel.removeBookmark(it) },
+            )
+        }
         if (showButtonCustomizer) ButtonCustomizerDialog(viewModel) { showButtonCustomizer = false }
         if (showAudioEqDialog) {
             PlayerAudioEqualizerDialog(
@@ -1392,19 +2141,52 @@ fun PlayerScreen(
     }
 }
 
-private fun openWithExternalPlayer(context: Context, link: VideoLink) {
-    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return
+/**
+ * §es-107 : intent lecteur externe avec position de départ et demande de
+ * retour (extras MX Player / génériques). Le résultat est interprété par
+ * [dev.endlesssea.player.ExternalPlaybackReturn]: position rapportée si
+ * le lecteur la renvoie, estimation honnête sinon.
+ */
+private fun externalPlayerIntent(
+    context: Context,
+    link: VideoLink,
+    startPositionMs: Long,
+    title: String,
+): Intent? {
+    val spec = dev.endlesssea.player.ExternalPlayerLaunch.spec(
+        url = link.url, streamType = link.streamType,
+        headers = link.headers, subtitles = link.subtitles,
+    )
+    if (!spec.launchable) return null
+    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return null
     val targetUri = if (sourceUri.scheme == "file") {
-        runCatching { FileProvider.getUriForFile(context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty())) }.getOrNull() ?: return
+        runCatching {
+            FileProvider.getUriForFile(
+                context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty()),
+            )
+        }.getOrNull() ?: return null
     } else sourceUri
-    val ext = targetUri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-    val mime = context.contentResolver.getType(targetUri) ?: when (ext) { "m3u8" -> "application/vnd.apple.mpegurl"; "mpd" -> "application/dash+xml"; else -> "video/*" }
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(targetUri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val mime = context.contentResolver.getType(targetUri)
+        ?.takeIf { it != "application/octet-stream" } ?: spec.mimeType
+    return Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(targetUri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newRawUri("Vidéo", targetUri)
+        putExtra("position", startPositionMs.coerceAtLeast(0L))
+        putExtra("return_result", true)
+        if (title.isNotBlank()) putExtra("title", title)
+        // En-têtes HTTP du lien (Referer/UA/cookies) : sans eux, beaucoup
+        // de sources répondent 403 dans le lecteur externe. Deux formes
+        // comprises par les lecteurs courants, assainies par la spec.
+        if (spec.headersArray.isNotEmpty()) {
+            putExtra("headers", spec.headersArray.toTypedArray())
+        }
+        spec.httpHeaderFields?.let { putExtra("http-header-fields", it) }
+        if (spec.subtitleUrls.isNotEmpty()) {
+            putExtra("subs", spec.subtitleUrls.map { Uri.parse(it) }.toTypedArray())
+            putExtra("subs.name", spec.subtitleNames.toTypedArray())
+        }
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Choisir un lecteur vidéo")) }
-        .onFailure { Toast.makeText(context, "Aucun lecteur externe compatible trouvé.", Toast.LENGTH_LONG).show() }
 }
 
 private fun orientationToActivityInfo(mode: PlayerOrientationMode): Int = when (mode) {

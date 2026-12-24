@@ -8,7 +8,7 @@ package dev.endlesssea.player
  *
  * Le comportement appliqué :
  *  - tap = afficher/masquer les commandes ;
- *  - double tap gauche/droite = saut de ±[skipSeconds] ;
+ *  - double tap gauche/droite = saut de ±[skipSeconds];
  *  - appui long = vitesse ×[longPressSpeed] (restaurée au relâchement) ;
  *  - glisser horizontal = déplacement dans la vidéo avec aperçu ;
  *  - glisser vertical = luminosité (gauche) / volume (droite), inversable ;
@@ -41,4 +41,35 @@ data class GestureConfig(
     val doubleTapRight: TapAction = TapAction.SEEK,
     /** Action de l'appui long maintenu. */
     val holdAction: HoldAction = HoldAction.SPEED,
-)
+    /** Tranche 14-N : sensibilités séparées seek / volume / luminosité. */
+    val sensitivities: GestureSensitivities = GestureSensitivities(),
+    /** Tranche 14-N : glisser vers le haut pendant un seek puis relâcher annule. */
+    val cancelSeekOnRelease: Boolean = true,
+    /** Tranche 14-N : double-appui précis (petit pas) plutôt que saut normal. */
+    val preciseDoubleTapSeek: Boolean = false,
+) {
+    /**
+     * Copie bornée, à utiliser partout où la configuration est appliquée.
+     *
+     * Les valeurs viennent de préférences (et, pour [skipSeconds], d'un
+     * réglage par titre) : rien ne garantit qu'elles soient finies ni dans
+     * une plage sensée. Un `skipSeconds` négatif inversait le sens des
+     * sauts, un `maxPinchZoom` NaN ou < 1 rendait le pincement inutilisable,
+     * une vitesse d'appui long nulle ou énorme figeait ou emballait la
+     * lecture. Les bornes ci-dessous gardent les valeurs historiques
+     * intactes et ne corrigent que l'absurde ; la valeur stockée n'est
+     * jamais réécrite.
+     */
+    val sanitized: GestureConfig
+        get() = copy(
+            doubleTapWindowMs = doubleTapWindowMs.coerceIn(100L, 3_000L),
+            skipSeconds = skipSeconds.coerceIn(1, 300),
+            maxPinchZoom = maxPinchZoom.finiteOr(3f).coerceIn(1f, 8f),
+            longPressSpeed = longPressSpeed.finiteOr(2f).coerceIn(0.25f, 4f),
+            verticalStepPerPx = verticalStepPerPx.finiteOr(0.0016f).coerceIn(0.0001f, 0.02f),
+            seekDeadZonePx = seekDeadZonePx.finiteOr(24f).coerceIn(0f, 200f),
+            sensitivities = sensitivities.sanitized,
+        )
+
+    private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
+}

@@ -8,18 +8,26 @@ import javax.crypto.spec.PBEKeySpec
 /**
  * §profils — vérification du code d'accès d'un profil.
  *
- * Ce code **ne chiffre rien** : il empêche seulement d'entrer dans un profil
+ * Ce code **ne chiffre rien**: il empêche seulement d'entrer dans un profil
  * depuis l'application. Quiconque dispose de l'appareil déverrouillé et d'un
  * explorateur de fichiers accède aux données ; l'interface doit le dire
  * franchement plutôt que de laisser croire à une protection forte.
  *
  * Le code n'est jamais stocké en clair : PBKDF2-HMAC-SHA256, sel de 16 octets
- * tiré par `SecureRandom`, 120 000 itérations. La comparaison est faite en
- * temps constant pour ne pas donner d'indice par la durée.
+ * tiré par `SecureRandom`. §max13g : 600 000 itérations pour les nouveaux
+ * codes (recommandation OWASP), le nombre d'itérations étant encodé dans
+ * l'empreinte (`v2:<itérations>:<b64>`) pour que les anciens codes à
+ * 120 000 restent vérifiables sans migration ni invalidation. Les codes
+ * devinables (suites, répétitions, années) sont refusés à la création, et
+ * les tentatives sont limitées par `PinGuard` côté interface.
  */
 object ProfilePin {
 
-    const val ITERATIONS = 120_000
+    /** Itérations des nouveaux codes. Les anciens (120 000, sans préfixe)
+     *  restent vérifiés avec leur propre valeur : voir [verify]. */
+    const val ITERATIONS = 600_000
+    private const val LEGACY_ITERATIONS = 120_000
+    private const val V2_PREFIX = "v2:
     const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
 
@@ -34,8 +42,10 @@ object ProfilePin {
         return encode(bytes)
     }
 
-    fun hash(pin: String, salt: String): String {
-        val spec = PBEKeySpec(pin.toCharArray(), decode(salt), ITERATIONS, KEY_LENGTH_BITS)
+    fun hash(pin: String, salt: String): String = hash(pin, salt, ITERATIONS)
+
+    private fun hash(pin: String, salt: String, iterations: Int): String {
+        val spec = PBEKeySpec(pin.toCharArray(), decode(salt), iterations, KEY_LENGTH_BITS)
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         return encode(factory.generateSecret(spec).encoded)
     }
@@ -43,8 +53,12 @@ object ProfilePin {
     /** Prépare un code pour le stockage (nouveau sel à chaque définition). */
     fun create(pin: String): Hashed {
         val salt = newSalt()
-        return Hashed(hash(pin, salt), salt)
+        return Hashed(V2_PREFIX + ITERATIONS + ":" + hash(pin, salt), salt)
     }
+
+    /** Vrai si l'empreinte stockée devrait être réécrite au prochain succès. */
+    fun needsUpgrade(hash: String?): Boolean =
+        !hash.isNullOrEmpty() && !hash.startsWith(V2_PREFIX)
 
     /**
      * Vrai si [pin] correspond. Un profil sans code (`hash`/`salt` nuls) n'est
@@ -53,13 +67,25 @@ object ProfilePin {
      * aurait été effacé s'ouvrirait avec n'importe quelle saisie.
      */
     fun verify(pin: String, hash: String?, salt: String?): Boolean {
-        if (hash.isNullOrEmpty() || salt.isNullOrEmpty()) return false
-        return constantTimeEquals(hash, hash(pin, salt))
+        if (hash.isNullOrEmpty() || salt.isNullOrEmpty() || pin.isEmpty()) return false
+        return if (hash.startsWith(V2_PREFIX)) {
+            val parts = hash.removePrefix(V2_PREFIX).split(":", limit = 2)
+            val iterations = parts.getOrNull(0)?.toIntOrNull()
+                ?.coerceIn(10_000, 2_000_000) ?: return false
+            val expected = parts.getOrNull(1) ?: return false
+            constantTimeEquals(expected, hash(pin, salt, iterations))
+        } else {
+            constantTimeEquals(hash, hash(pin, salt, LEGACY_ITERATIONS))
+        }
     }
 
-    /** Un code trop court ou non numérique est refusé à la saisie, pas après coup. */
+    /**
+     * Un code trop court, non numérique ou devinable est refusé à la saisie,
+     * pas après coup (§max13g : suites, répétitions et années refusées).
+     * N'affecte que la création : un code existant faible reste vérifiable.
+     */
     fun isAcceptable(pin: String): Boolean =
-        pin.length >= MIN_LENGTH && pin.all { it.isDigit() }
+        dev.endlesssea.app.max13g.WeakPin.rejectionReasonFr(pin) == null
 
     private fun constantTimeEquals(a: String, b: String): Boolean {
         if (a.length != b.length) return false

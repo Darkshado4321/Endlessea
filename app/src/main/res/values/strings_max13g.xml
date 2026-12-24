@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13g_privacy_title">Vie privée du profil</string>
+    <string name="max13g_privacy_honest">Réglages locaux, sans télémétrie. Le code PIN protège l\'entrée, il ne chiffre pas les données.</string>
+    <string name="max13g_incognito">Mode incognito</string>
+    <string name="max13g_incognito_help">Ne pas enregistrer historique, recherches ni progression pendant la session.</string>
+    <string name="max13g_incognito_adult">Incognito pour le contenu adulte</string>
+    <string name="max13g_incognito_adult_help">Le contenu adulte n\'écrit pas d\'historique, même hors incognito global.</string>
+    <string name="max13g_hide_recents">Masquer dans les applications récentes</string>
+    <string name="max13g_hide_recents_help">L\'aperçu récent ne montre pas le contenu de ce profil.</string>
+    <string name="max13g_notif_privacy">Notifications</string>
+    <string name="max13g_notif_full">Titres</string>
+    <string name="max13g_notif_generic">Générique</string>
+    <string name="max13g_notif_silent">Silencieuses</string>
+    <string name="max13g_notif_preview">Aperçu :</string>
+    <string name="max13g_notif_generic_text">Nouveau contenu disponible</string>
+    <string name="max13g_child_limits">Limites enfant</string>
+    <string name="max13g_child_exit_code">Sortie protégée par code</string>
+    <string name="max13g_child_exit_code_help">Quitter ce profil vers un profil sans code est refusé.</string>
+    <string name="max13g_child_hide_unrated">Masquer le contenu non classifié</string>
+    <string name="max13g_child_hide_unrated_help">Sans classification d\'âge connue, le titre est masqué.</string>
+    <string name="max13g_child_autoplay">Lecture automatique de la suite</string>
+    <string name="max13g_child_autoplay_help">Enchaîner l\'épisode suivant sans demander.</string>
+    <string name="max13g_backup_passphrase">Phrase de passe de sauvegarde</string>
+    <string name="max13g_recovery_generate">Générer un code de secours</string>
+    <string name="max13g_recovery_once">Notez ce code hors de l\'appareil : il ne sera pas réaffiché.</string>
+    <string name="max13g_lock_wait">Trop d\'essais : réessayez dans %1$d s</string>
+    <string name="max13g_biometric_unlock">Déverrouiller avec la biométrie</string>
+    <string name="max13g_lock_delay">Délai avant reverrouillage</string>
+    <string name="max13g_lock_immediate">Immédiat</string>
+    <string name="max13g_lock_1min">1 min</string>
+    <string name="max13g_lock_5min">5 min</string>
+    <string name="max13g_lock_15min">15 min</string>
+    <string name="max13g_lock_process">Jusqu'à fermeture</string>
+    <string name="max13g_biometric_toggle">Biométrie pour déverrouiller</string>
+    <string name="max13g_biometric_help">Empreinte, visage ou code de l'appareil, en plus du code de l'application. Elle ouvre la porte, elle ne déchiffre rien.</string>
+    <string name="max13g_child_age_note">Les sources adultes restent masquées pour ce profil. Aucune limite d\'âge n\'est proposée : les sources ne fournissent pas de classification d\'âge.</string>
+</resources>

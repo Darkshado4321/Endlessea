@@ -2,6 +2,7 @@
 
 package dev.endlesssea.app.ui.player
 
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +52,8 @@ private val PLAYER_HUB_TABS = listOf(
     "Image & Upscale",
     "Audio & Paroles",
     "HUD & Outils",
+    // §max13c : matériaux liquide/verre + confort, aperçus inclus.
+    "Verre & confort",
 )
 
 /**
@@ -70,6 +74,7 @@ internal fun PlayerSettingsHubSheet(
     onOpenSkipEditor: () -> Unit,
     onOpenMegaPicker: () -> Unit = {},
     onOpenExternalPlayer: () -> Unit,
+    onOpenQuality: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val mappedInitial = when (initialTab) {
@@ -80,14 +85,53 @@ internal fun PlayerSettingsHubSheet(
     }.coerceIn(0, PLAYER_HUB_TABS.lastIndex)
     var selectedTab by remember(initialTab) { mutableIntStateOf(mappedInitial) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val max13cOnMenus by dev.endlesssea.app.max13c.Max13cPrefs.materialOnMenus.collectAsState()
+    val max13cSheetColors = dev.endlesssea.app.max13c.materialSheetColors(
+        dev.endlesssea.app.max13c.LocalPlayerMaterial.current,
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = if (max13cOnMenus) {
+            max13cSheetColors.first
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (max13cOnMenus) {
+            max13cSheetColors.second
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.88f)
                 .padding(bottom = 20.dp),
         ) {
-            PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
+            // Tranche 14-J : en-tête du hub (titre + rôle), onglets teintés
+            // par l'affiche quand une palette est publiée.
+            val poster = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Text(
+                    dev.endlesssea.app.i18n.t("Paramètres du lecteur"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = poster?.accentColor ?: MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    dev.endlesssea.app.i18n.t(
+                        "L'immédiat est dans le dock ; tout le reste vit ici, en un seul endroit.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                edgePadding = 16.dp,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = poster?.accentColor ?: MaterialTheme.colorScheme.primary,
+            ) {
                 PLAYER_HUB_TABS.forEachIndexed { idx, title ->
                     Tab(
                         selected = selectedTab == idx,
@@ -104,7 +148,7 @@ internal fun PlayerSettingsHubSheet(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
                 when (selectedTab) {
-                    0 -> VideoAndBatterySaverTab(viewModel, videoRotation, onRotationRestored)
+                    0 -> VideoAndBatterySaverTab(viewModel, videoRotation, onRotationRestored, onOpenQuality)
                     1 -> ImageUpscaleAndAmbientTab(viewModel)
                     2 -> AudioEqualizerAndLyricsTab(viewModel)
                     3 -> HudToolsAndSleepTab(
@@ -118,6 +162,7 @@ internal fun PlayerSettingsHubSheet(
                         onOpenMegaPicker = { onDismiss(); onOpenMegaPicker() },
                         onOpenExternalPlayer = { onDismiss(); onOpenExternalPlayer() },
                     )
+                    4 -> dev.endlesssea.app.max13c.Max13cHubTab(viewModel)
                 }
             }
         }
@@ -129,9 +174,13 @@ private fun VideoAndBatterySaverTab(
     viewModel: PlayerViewModel,
     videoRotation: Int,
     onRotationRestored: (Int) -> Unit,
+    onOpenQuality: () -> Unit = {},
 ) {
     val prefs = viewModel.appPrefs
     val resolvedBackend by viewModel.resolvedBackend.collectAsState()
+    // Chantier G : état réel du moteur mpv, observable — sans lui le
+    // sélecteur ci-dessous promettait un moteur qui ne joue pas.
+    val mpvReason by MpvRuntimeStatus.state.collectAsState()
     val batterySaver by viewModel.batterySaverState.collectAsState()
     val profile by prefs.playerProfile.collectAsState()
     val tryHwDec by prefs.tryHwDec.collectAsState()
@@ -262,13 +311,62 @@ private fun VideoAndBatterySaverTab(
         SectionLabel("Moteur & Décodeur")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                PlaybackEngineChoice.PLAYER to "Media3 GPU",
-                PlaybackEngineChoice.NATIVE to "Media3 natif",
+                // Chantier G : « Media3 GPU » promettait des effets GPU
+                // que ce choix n'active pas (ils dépendent du pipeline
+                // Texture et des réglages d'image), et masquait que
+                // l'avancé vise libmpv. Le libellé dit les deux vérités.
+                PlaybackEngineChoice.PLAYER to "Effets image (Media3)",
+                PlaybackEngineChoice.NATIVE to "Direct (Media3)",
             ).forEach { (choice, label) ->
+                val selected = resolvedBackend.activeEngine == choice
                 FilterChip(
-                    selected = resolvedBackend.activeEngine == choice,
-                    onClick = { viewModel.switchEnginePerVideo(choice, videoRotation, onRotationRestored) },
+                    selected = selected,
+                    // Re-taper le moteur déjà actif basculait vers l'autre
+                    // (switchEnginePerVideo inverse un choix identique) :
+                    // un appui de confirmation changeait de moteur.
+                    onClick = {
+                        if (!selected) {
+                            viewModel.switchEnginePerVideo(choice, videoRotation, onRotationRestored)
+                        }
+                    },
                     label = { Text(label, maxLines = 1, softWrap = false) },
+                )
+            }
+        }
+        // Moteur réel + repli visible : qui joue, et pourquoi les
+        // réglages mpv ci-dessous sont (ou non) sans effet.
+        val reality = PlaybackEngineReality.of(
+            config = prefs.buildPlayerRenderConfig(),
+            backend = resolvedBackend,
+            mpvReason = mpvReason,
+        )
+        Surface(
+            color = if (reality.fallbackVisible) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("player_engine_reality"),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Moteur réel : ${reality.label}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (reality.fallbackVisible) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    reality.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (reality.fallbackVisible) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
         }
@@ -282,15 +380,46 @@ private fun VideoAndBatterySaverTab(
             onChange = viewModel::setAdaptiveBitrateEnabled,
         )
         ToggleRow("Décodage matériel (HW)", "Accélération GPU MediaCodec", tryHwDec, enabled = !embedOn, onChange = prefs::setTryHwDec)
-        ToggleRow("MediaCodec direct (DV)", "Chemin direct zéro-copie", embedOn, onChange = prefs::setMediacodecEmbed)
-        ToggleRow("Rendu GPU Next", "Pipeline graphique avancé", gpuNext, enabled = !embedOn, onChange = prefs::setGpuNext)
         ToggleRow(
-            "Vulkan HW+",
-            if (viewModel.isVulkanSupported) "Supporté sur cet appareil" else "Non supporté sur cet appareil",
-            useVulkan,
-            enabled = viewModel.isVulkanSupported && !embedOn,
-            onChange = prefs::setUseVulkan,
+            "MediaCodec direct (DV)",
+            if (mpvReason == MpvRuntimeStatus.Reason.ACTIVE) {
+                "vo mediacodec_embed libmpv : zéro-copie, sous-titres/OSD désactivés"
+            } else {
+                "mpv inactif : coupe les effets GPU Media3 et masque sous-titres/OSD, sans zéro-copie"
+            },
+            embedOn,
+            onChange = prefs::setMediacodecEmbed,
         )
+        // Tranche 15-D (aucun squelette) : GPU Next / Vulkan sont des
+        // réglages du moteur avancé non branché. Tant qu'il ne joue
+        // pas, aucun interrupteur sans effet n'est exposé ; les
+        // valeurs stockées sont conservées et dites.
+        if (mpvReason == MpvRuntimeStatus.Reason.ACTIVE) {
+            ToggleRow(
+                "Rendu GPU Next",
+                "vo=gpu-next · Anime4K incompatible avec gpu-next",
+                gpuNext,
+                enabled = !embedOn,
+                onChange = prefs::setGpuNext,
+            )
+            ToggleRow(
+                "Vulkan HW+",
+                "gpu-api=vulkan, supporté sur cet appareil",
+                useVulkan,
+                enabled = viewModel.isVulkanSupported && !embedOn,
+                onChange = prefs::setUseVulkan,
+            )
+        } else if (gpuNext || useVulkan) {
+            Text(
+                "Réglages du moteur avancé conservés (GPU Next " +
+                    (if (gpuNext) "activé" else "coupé") + ", Vulkan " +
+                    (if (useVulkan) "activé" else "coupé") +
+                    ") : sans effet tant que ce moteur ne joue pas, " +
+                    "ils ne sont donc pas modifiables ici.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         ToggleRow("Dolby Vision direct", "Priorise la sortie DV native", dvDirect, onChange = prefs::setDolbyVisionDirect)
         ChipStrip(DoviProfile7Mode.entries.map { it.id to it.label }, dvP7, prefs::setDoviProfile7)
 
@@ -312,12 +441,15 @@ private fun VideoAndBatterySaverTab(
             ChipStrip(HdrToysGamutMapper.entries.map { it.id to it.label }, hdrToysGm, prefs::setHdrToysGamutMapping)
         }
         ToggleRow("Simuler du HDR sur une source normale", "Pousse les blancs vers le pic HDR de l'écran", inverseTm, onChange = prefs::setInverseToneMapping)
+        HorizontalDivider()
+        // Tranche 14-N : décodeur simple vivant + diagnostic.
+        DecoderAndDiagnosticSection(viewModel, onOpenQuality)
+        Player15Section(viewModel)
     }
 }
 
 @Composable
 private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
-    val context = LocalContext.current
     val prefs = viewModel.appPrefs
     val extra = viewModel.extra
     val state by viewModel.uiState.collectAsState()
@@ -332,8 +464,10 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
     val a4kMode by extra.anime4kMode.collectAsState()
     val a4kTier by extra.anime4kTier.collectAsState()
     val a4k4k by extra.anime4k4k.collectAsState()
-    val shaderPreset by extra.shaderPreset.collectAsState()
-    val customShader by extra.customShaderSource.collectAsState()
+    // Chantier G : GPU Next (réglage mpv) peut couper Anime4K Media3
+    // hors Vulkan — il faut le voir ici, là où Anime4K se règle.
+    val gpuNext by prefs.gpuNext.collectAsState()
+    val mpvReason by MpvRuntimeStatus.state.collectAsState()
     val cfPreset by extra.colorFilterPreset.collectAsState()
     val cfBright by extra.colorBrightness.collectAsState()
     val cfContrast by extra.colorContrast.collectAsState()
@@ -344,20 +478,16 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
     val postFx by extra.postProcessingFx.collectAsState()
     val fxBloom by extra.fxBloom.collectAsState()
     val fxVignette by extra.fxVignette.collectAsState()
-    val flowOn by extra.flowEnabled.collectAsState()
-    val flowFps by extra.flowTargetFps.collectAsState()
     val ambientOn by extra.ambientEnabled.collectAsState()
     val ambientStyle by extra.ambientStyle.collectAsState()
 
-    val shaderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
-            val sanitized = GlslSanitizer.sanitizeForAndroid(raw)
-            extra.setCustomShaderSource(sanitized)
-            extra.setShaderPreset(ShaderPreset.CUSTOM.id)
-            viewModel.showBriefToast("Shader GLSL chargé (${sanitized.lines().size} lignes)")
-        }
-    }
+    // §fantomes (tranche 1, audit 02 §4.1) : l'import.glsl, les presets
+    // ShaderPreset (CAS/FSRCNNX/ArtCNN...) et les reglages PlayerFlow de cet
+    // onglet ont ete retires. Ni customShaderSource ni shaderPreset
+    // n'atteignaient le moteur (la vraie chaine de shaders est
+    // prefs.shaderChain, reglee dans les parametres), et aucune
+    // interpolation d'images n'existe derriere PlayerFlow. Les valeurs
+    // stockees dans PlayerExtraPrefs sont conservees telles quelles.
 
     val shadersLocked = embedOn || batterySaver.suppressGpuShaders
     val effectiveTier = UpscalingLevel.recommendUpscaleTier(Anime4KTier.of(a4kTier), thermal)
@@ -375,7 +505,14 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (stats.gpuEffectsActive) "Pipeline GPU actif · Shaders & Upscale en direct" else "Pipeline natif (aucun shader actif)",
+                    when {
+                        mpvReason == MpvRuntimeStatus.Reason.ACTIVE ->
+                            "Moteur réel : libmpv · shaders mpv"
+                        stats.gpuEffectsActive ->
+                            "Moteur réel : Media3 · Pipeline GPU actif, shaders & upscale en direct"
+                        else ->
+                            "Moteur réel : Media3 natif (aucun shader actif)"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -447,6 +584,33 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             if (it != "off" && renderMode == "surface") viewModel.setVideoRender("texture")
         }, enabled = !shadersLocked)
         Text(Anime4KMode.of(a4kMode).description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Anime4K demandé mais coupé en amont : le dire ici plutôt que
+        // laisser des chips actives sans aucun effet sur l'image.
+        val anime4kCutReason = when {
+            a4kMode == "off" -> null
+            embedOn -> "Anime4K est coupé par MediaCodec direct (DV), onglet Vidéo & Éco."
+            mpvReason == MpvRuntimeStatus.Reason.ACTIVE && gpuNext ->
+                "Anime4K est incompatible avec gpu-next dans libmpv : il est désactivé sur cette lecture."
+            batterySaver.suppressGpuShaders ->
+                "Anime4K est suspendu par l'économie d'énergie."
+            renderMode == "surface" ->
+                "Anime4K exige le pipeline Texture GPU ci-dessus."
+            else -> null
+        }
+        if (anime4kCutReason != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().testTag("player_anime4k_cut_warning"),
+            ) {
+                Text(
+                    anime4kCutReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
         ChipStrip(Anime4KTier.entries.map { it.id to it.label }, a4kTier, extra::setAnime4kTier, enabled = !shadersLocked)
         ChipStrip(
             listOf(0 to "Natif", 720 to "720p", 1080 to "1080p", 1440 to "1440p", 2160 to "4K").map { it.first.toString() to it.second },
@@ -462,22 +626,6 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
             viewModel.setVideoSharpen(it)
         }
 
-        HorizontalDivider()
-        SectionLabel("Shaders (filtres d'image avancés)")
-        ChipStrip(ShaderPreset.entries.map { it.id to it.label }, shaderPreset, {
-            extra.setShaderPreset(it)
-            if (it != "none" && renderMode == "surface") viewModel.setVideoRender("texture")
-        }, enabled = !shadersLocked)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { shaderPicker.launch(arrayOf("*/*")) }, enabled = !shadersLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Importer .glsl")
-            }
-            if (customShader.isNotBlank()) {
-                TextButton(onClick = { extra.setCustomShaderSource(""); extra.setShaderPreset("none") }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                    Text("Effacer shader")
-                }
-            }
-        }
         // §image : les sept prereglages de CinemaPicturePreset n'etaient
         // references que par deux ecrans jamais appeles. Pour obtenir un
         // rendu « Cinema », il fallait regler six curseurs a la main en
@@ -534,11 +682,7 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         SliderRow("Coins assombris (vignette)", fxVignette, 0f..1f, "${(fxVignette * 100).toInt()} %", enabled = !shadersLocked) { extra.setFxVignette(it) }
 
         HorizontalDivider()
-        SectionLabel("Fluidité (PlayerFlow) & Ambient")
-        ToggleRow("PlayerFlow", "Synchronisation cadence écran (${stats.displayRefreshHz.toInt().takeIf { it > 0 } ?: 60} Hz)", flowOn, onChange = extra::setFlowEnabled)
-        if (flowOn) {
-            SliderRow("FPS cible", flowFps.toFloat(), 48f..144f, "$flowFps fps") { extra.setFlowTargetFps(it.toInt()) }
-        }
+        SectionLabel("Fluidité & Ambient")
         ToggleRow("Synchro FPS natif écran", "Adapte Surface.setFrameRate (24/30/60 fps)", autoFps, onChange = viewModel::setAutoFrameRate)
         ToggleRow("Mode Ambient", "Halo coloré derrière la vidéo", ambientOn, onChange = extra::setAmbientEnabled)
         if (ambientOn) {
@@ -547,7 +691,6 @@ private fun ImageUpscaleAndAmbientTab(viewModel: PlayerViewModel) {
         TextButton(
             onClick = {
                 extra.setAnime4kMode("off")
-                extra.setShaderPreset("none")
                 extra.setColorFilterPreset(ColorFilterPreset.NATURAL.id)
                 extra.setPostProcessingFx("none")
                 extra.setFxBloom(0f); extra.setFxScanlines(0f); extra.setFxVignette(0f)
@@ -584,16 +727,37 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
     var lyricsQuery by remember(state.title) { mutableStateOf(state.title) }
     var lyricsArtist by remember { mutableStateOf("") }
 
+    val autoEqScope = rememberCoroutineScope()
     val autoEqPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
-            val parsed = AutoEqProfile.parse(raw)
-            if (parsed != null) {
-                extra.setAutoEqCustomRaw(raw)
-                extra.setAutoEqId("custom")
-                viewModel.showBriefToast("Profil AutoEq chargé : ${parsed.name}")
-            } else {
-                viewModel.showBriefToast("Format AutoEq (.txt / .json) non reconnu")
+            // Lecture bornée hors fil UI : un gros fichier choisi par
+            // erreur gelait l'écran et pouvait saturer la mémoire.
+            autoEqScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val raw = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(32 * 1024)
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read < 0) break
+                            if (buffer.size() + read > 512 * 1024) return@use null
+                            buffer.write(chunk, 0, read)
+                        }
+                        buffer.toString(Charsets.UTF_8.name())
+                    }
+                }.getOrNull()
+                val parsed = raw?.let { AutoEqProfile.parse(it) }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (raw != null && parsed != null) {
+                        extra.setAutoEqCustomRaw(raw)
+                        extra.setAutoEqId("custom")
+                        viewModel.showBriefToast("Profil AutoEq chargé : ${parsed.name}")
+                    } else {
+                        viewModel.showBriefToast(
+                            "Format AutoEq (.txt / .json) non reconnu ou fichier trop volumineux",
+                        )
+                    }
+                }
             }
         }
     }
@@ -602,6 +766,15 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
         SectionLabel("Boost audio & Pistes")
         SliderRow("Amplification (LoudnessEnhancer)", boostPercent.toFloat(), 100f..200f, "$boostPercent %") {
             viewModel.setAudioBoost(it.toInt())
+        }
+        if (audioTracks.isEmpty()) {
+            Text(
+                dev.endlesssea.app.i18n.t(
+                    "Aucune piste audio alternative détectée pour cette source.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         audioTracks.forEach { track ->
             Surface(
@@ -636,8 +809,16 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
             val bandsToShow = if (eqPresetId == EqPreset.CUSTOM.id) customBands else EqPreset.of(eqPresetId).bandsDb
             EqPreset.BAND_LABELS.forEachIndexed { idx, hzLabel ->
                 val db = bandsToShow.getOrElse(idx) { 0f }
-                SliderRow(hzLabel, db, -15f..15f, "%+.1f dB".format(db)) {
-                    extra.setEqCustomBand(idx, it)
+                SliderRow(hzLabel, db, -15f..15f, "%+.1f dB".format(db)) { value ->
+                    if (eqPresetId != EqPreset.CUSTOM.id) {
+                        // Partir de la courbe affichée : sinon les autres
+                        // bandes retombaient sur l'ancien personnalisé et
+                        // tout le son sautait au premier glissement.
+                        bandsToShow.forEachIndexed { bandIdx, bandDb ->
+                            if (bandIdx != idx) extra.setEqCustomBand(bandIdx, bandDb)
+                        }
+                    }
+                    extra.setEqCustomBand(idx, value)
                 }
             }
         }
@@ -722,6 +903,9 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
                 }
             }
         }
+        HorizontalDivider()
+        // Tranche 14-N : silences, plafond boost, presets EQ nommés.
+        AudioGapSection(viewModel)
     }
 }
 
@@ -763,7 +947,36 @@ private fun HudToolsAndSleepTab(
     var noteText by remember { mutableStateOf("") }
     var bookmarkLabel by remember { mutableStateOf("") }
 
+    val dockCompact by PlayerUiPrefs.dockCompact.collectAsState()
+    val posterColorEnabled by PlayerUiPrefs.posterColorEnabled.collectAsState()
+    val posterIntensity by PlayerUiPrefs.posterColorIntensity.collectAsState()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Tranche 14-J : dock compact + couleur d'affiche, réglables ici
+        // et effectifs immédiatement (mêmes préférences que le lecteur).
+        SectionLabel("Dock et couleur")
+        ToggleRow(
+            title = "Dock compact",
+            subtitle = "5 outils directs (qualité, sous-titres, audio, vitesse, menu) ; " +
+                "le reste dans ce hub. Désactiver = dock complet ordonnable.",
+            checked = dockCompact,
+            onChange = { PlayerUiPrefs.setDockCompact(it) },
+        )
+        ToggleRow(
+            title = "Couleur de l'affiche",
+            subtitle = "Accent, verre et chips du lecteur suivent l'affiche " +
+                "(si l'option globale « suivre la couverture » est active).",
+            checked = posterColorEnabled,
+            onChange = { PlayerUiPrefs.setPosterColorEnabled(it) },
+        )
+        SliderRow(
+            label = "Intensité de la couleur",
+            value = posterIntensity,
+            range = 0f..1f,
+            valueLabel = "${(posterIntensity * 100).roundToInt()} %",
+            enabled = posterColorEnabled,
+            onChange = { PlayerUiPrefs.setPosterColorIntensity(it) },
+        )
+        HorizontalDivider()
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -917,17 +1130,37 @@ private fun HudToolsAndSleepTab(
         TextButton(onClick = { danmakuPicker.launch(arrayOf("*/*")) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
             Text("Importer Danmaku (.xml / .json)")
         }
+        HorizontalDivider()
+        // Tranche 14-N : gestes fins, sous-titres atelier, PiP,
+        // capture, dispositions partageables, profil par contexte.
+        GestureSubtitleSection(viewModel)
+        HorizontalDivider()
+        PipCaptureLayoutContextSection(viewModel)
     }
 }
 
 @Composable
 internal fun SectionLabel(text: String) {
-    Text(
-        dev.endlesssea.app.i18n.t(text),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 4.dp),
-    )
+    val poster = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
+    Row(
+        Modifier.padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(poster?.accentColor ?: MaterialTheme.colorScheme.primary),
+        )
+        Text(
+            dev.endlesssea.app.i18n.t(text),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 @Composable
@@ -941,12 +1174,34 @@ internal fun ChipStrip(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val poster = dev.endlesssea.app.ui.theme.LocalPosterPalette.current
         items.forEach { (id, label) ->
+            val selected = selectedId == id
             FilterChip(
-                selected = selectedId == id,
+                selected = selected,
                 enabled = enabled,
                 onClick = { onSelect(id) },
                 label = { Text(label, maxLines = 1, softWrap = false) },
+                leadingIcon = if (selected) {
+                    {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = if (poster != null) {
+                    FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = poster.chipSelectedBgColor,
+                        selectedLabelColor = poster.chipSelectedFgColor,
+                        selectedLeadingIconColor = poster.chipSelectedFgColor,
+                    )
+                } else {
+                    FilterChipDefaults.filterChipColors()
+                },
             )
         }
     }
@@ -1053,6 +1308,24 @@ internal fun ButtonCustomizerDialog(
                             label = { Text("Vue pure") },
                         )
                     }
+                    // §es-093 : presets complets (thème+ordre+seekbar+opacité),
+                    // pas seulement la visibilité.
+                    Text(
+                        dev.endlesssea.app.i18n.t("Presets complets"),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PlayerHudPreset.BUILT_INS.forEach { preset ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { viewModel.applyHudPreset(preset) },
+                                label = { Text(dev.endlesssea.app.i18n.t(preset.name)) },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         ALL_PLAYER_BUTTONS.forEach { (id, label) ->
@@ -1085,9 +1358,9 @@ internal fun ButtonCustomizerDialog(
                                 IconButton(
                                     enabled = idx > 0,
                                     onClick = {
-                                        viewModel.appPrefs.setPlayerToolOrder(
-                                            dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(rawOrder, id, -1),
-                                        )
+                                        val next = dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(rawOrder, id, -1)
+                                        viewModel.appPrefs.setPlayerToolOrder(next)
+                                        PlayerUiPrefs.setToolOrderRaw(next)
                                     },
                                 ) {
                                     Text("↑")
@@ -1095,9 +1368,9 @@ internal fun ButtonCustomizerDialog(
                                 IconButton(
                                     enabled = idx < orderedTools.lastIndex,
                                     onClick = {
-                                        viewModel.appPrefs.setPlayerToolOrder(
-                                            dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(rawOrder, id, +1),
-                                        )
+                                        val next = dev.endlesssea.app.ui.player.themes.PlayerToolOrder.move(rawOrder, id, +1)
+                                        viewModel.appPrefs.setPlayerToolOrder(next)
+                                        PlayerUiPrefs.setToolOrderRaw(next)
                                     },
                                 ) {
                                     Text("↓")
@@ -1185,7 +1458,7 @@ internal fun PlayerFramingDialog(
  * Qualite reellement affichable pour un lien.
  *
  * Les fichiers « sur l'appareil » (lecture locale ou telechargement) sont
- * declares `Quality.UNKNOWN` : personne ne connait leur definition au moment
+ * declares `Quality.UNKNOWN`: personne ne connait leur definition au moment
  * ou la file de lecture est construite, et la boite de dialogue affichait donc
  * un « ? ». On la retrouve ici, dans l'ordre :
  *   1. la hauteur reellement decodee par le lecteur, pour la piste en cours —
@@ -1201,10 +1474,16 @@ internal fun resolvedQuality(
     measuredHeight: Int,
 ): dev.endlesssea.extensions.api.model.Quality {
     if (link.quality != dev.endlesssea.extensions.api.model.Quality.UNKNOWN) return link.quality
-    if (isActive && measuredHeight > 0) {
+    if (isActive && measuredHeight in 240..4320) {
         return dev.endlesssea.extensions.api.model.Quality.fromLabel(measuredHeight.toString())
     }
-    val fromName = Regex("""(\d{3,4})[pP]""").find(link.url)?.groupValues?.getOrNull(1)
+    // Nom de fichier seulement, hauteurs connues seulement : avant, le
+    // premier « NNNp » de toute l'URL (jeton, identifiant, dossier)
+    // devenait la qualité affichée, ex. « 2024p » lu comme 2160p.
+    val fileName = link.url.substringBefore('?').substringBefore('#')
+        .substringAfterLast('/').lowercase()
+    val fromName = Regex("(?<![0-9])(360|480|720|1080|1440|2160)p(?![0-9])")
+        .find(fileName)?.groupValues?.getOrNull(1)
     if (fromName != null) return dev.endlesssea.extensions.api.model.Quality.fromLabel(fromName)
     return dev.endlesssea.extensions.api.model.Quality.UNKNOWN
 }
@@ -1220,6 +1499,37 @@ internal fun PlayerQualityDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    // §tranche14-O : téléchargement (dont extérieur) depuis le lecteur,
+    // avec le lien courant complet (en-têtes, type, qualité).
+    var downloadLink by remember { mutableStateOf<dev.endlesssea.extensions.api.model.VideoLink?>(null) }
+    downloadLink?.let { link ->
+        val queueItem = state.playlist.getOrNull(state.playlistIndex)
+        dev.endlesssea.app.ui.downloads.ExternalDownloadChoiceSheet(
+            request = dev.endlesssea.app.ui.downloads.ExternalDownloadRequest(
+                title = state.title.ifBlank { "Épisode" },
+                description = listOf(link.server, link.quality.label, link.audioLang.name)
+                    .filter { it.isNotBlank() }.joinToString(" · "),
+                url = link.url,
+                streamType = link.streamType.name,
+                headers = link.headers,
+                fileName = buildString {
+                    append(state.title.ifBlank { "Épisode" })
+                    if (link.quality.label.isNotBlank() && link.quality.label != "?") {
+                        append(" [").append(link.quality.label).append("]")
+                    }
+                },
+                subtitleCount = link.subtitles.size,
+                mediaId = queueItem?.mediaId,
+                episodeId = queueItem?.episodeId,
+                quality = link.quality.label,
+                language = link.audioLang.name,
+                internalUnavailableReason =
+                    "Depuis le lecteur, utilisez la fiche de l'épisode pour " +
+                        "le téléchargement dans EndlessSea.",
+            ),
+            onDismiss = { downloadLink = null },
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
@@ -1249,13 +1559,38 @@ internal fun PlayerQualityDialog(
                     )
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                if (state.links.isEmpty()) {
+                    Text(
+                        dev.endlesssea.app.i18n.t(
+                            "Aucune autre source disponible pour cet épisode.",
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
                 state.links.forEachIndexed { i, link ->
                     val active = i == state.currentLinkIndex
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (active) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    androidx.compose.ui.graphics.Color.Transparent
+                                },
+                            )
                             .defaultMinSize(minHeight = 48.dp)
                             .clickable {
+                                // Chantier G : re-taper la qualité déjà
+                                // active relançait le même flux (re-buffer,
+                                // position menacée) pour aucun changement.
+                                if (active && openKind(link.url, link.streamType) == OpenKind.PLAYER) {
+                                    onDismiss()
+                                    return@clickable
+                                }
                                 when (openKind(link.url, link.streamType)) {
                                     OpenKind.PAGE ->
                                         context.startActivity(
@@ -1305,11 +1640,41 @@ internal fun PlayerQualityDialog(
                                 "DIRECT_FILE" -> ""
                                 else -> "Flux vidéo (${link.streamType.name})"
                             }
-                            if (streamLabel.isNotBlank()) {
-                                Text(streamLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            // Langue audio et sous-titres : deux liens même
+                            // serveur/qualité en VF et VOSTFR étaient
+                            // indiscernables, bascule au hasard.
+                            val trackLabel = listOfNotNull(
+                                streamLabel.takeIf { it.isNotBlank() },
+                                link.audioLang.name.takeIf { it != "OTHER" },
+                                link.subtitles.size.takeIf { it > 0 }?.let { count ->
+                                    "$count " + dev.endlesssea.app.i18n.t("sous-titre(s)")
+                                },
+                            ).joinToString(" · ")
+                            if (trackLabel.isNotBlank()) {
+                                Text(trackLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            // Qualité déclarée ≠ qualité rendue en ABR :
+                            // HLS/DASH varient selon le réseau.
+                            if (abrEnabled && link.streamType.name in setOf("HLS", "DASH")) {
+                                Text(
+                                    "ABR actif : définition réelle variable selon le réseau",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         if (active) Icon(Icons.Filled.Check, "Actif", tint = MaterialTheme.colorScheme.primary)
+                        IconButton(
+                            onClick = { downloadLink = link },
+                            modifier = Modifier.size(48.dp)
+                                .testTag("player_download_link_$i"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = "Télécharger cet épisode",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -1322,31 +1687,110 @@ internal fun PlayerChaptersSheet(
     chapters: List<Media3ChapterSegment>,
     onSeek: (Long) -> Unit,
     onDismiss: () -> Unit,
+    // Tranche 14-N : signets nommés + position, navigation TV/D-pad.
+    bookmarks: List<Pair<Long, String>> = emptyList(),
+    positionMs: Long = 0L,
+    onAddBookmark: (() -> Unit)? = null,
+    onRemoveBookmark: ((Long) -> Unit)? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val max13cOnMenus by dev.endlesssea.app.max13c.Max13cPrefs.materialOnMenus.collectAsState()
+    val max13cSheetColors = dev.endlesssea.app.max13c.materialSheetColors(
+        dev.endlesssea.app.max13c.LocalPlayerMaterial.current,
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = if (max13cOnMenus) max13cSheetColors.first
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (max13cOnMenus) max13cSheetColors.second
+        else MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Chapitres & Segments", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Télécommande : flèches pour naviguer, OK pour aller au chapitre.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (chapters.isEmpty()) {
                 Text("Aucun chapitre détecté pour cette vidéo.", style = MaterialTheme.typography.bodySmall)
             } else {
-                chapters.forEach { chap ->
+                val currentIndex = chapters.indexOfLast { it.startMs <= positionMs }
+                chapters.forEachIndexed { index, chap ->
+                    val isCurrent = index == currentIndex
+                    Surface(
+                        onClick = { onSeek(chap.startMs); onDismiss() },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    (if (isCurrent) "▶ " else "") + chap.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(chap.categoryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text("${fmtTime(chap.startMs)} → ${fmtTime(chap.endMs)}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Signets (${bookmarks.size})", style = MaterialTheme.typography.titleSmall)
+                if (onAddBookmark != null) {
+                    TextButton(onClick = onAddBookmark) { Text("Ajouter ici") }
+                }
+            }
+            if (bookmarks.isEmpty()) {
+                Text(
+                    "Aucun signet pour ce titre.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                bookmarks.sortedBy { it.first }.forEach { (pos, label) ->
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSeek(chap.startMs); onDismiss() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(chap.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(chap.categoryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Surface(
+                            onClick = { onSeek(pos); onDismiss() },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                                .defaultMinSize(minHeight = 52.dp),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(fmtTime(pos), style = MaterialTheme.typography.labelMedium)
+                            }
                         }
-                        Text("${fmtTime(chap.startMs)} → ${fmtTime(chap.endMs)}", style = MaterialTheme.typography.labelMedium)
+                        if (onRemoveBookmark != null) {
+                            TextButton(onClick = { onRemoveBookmark(pos) }) {
+                                Text("Retirer")
+                            }
+                        }
                     }
                 }
             }

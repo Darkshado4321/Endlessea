@@ -31,7 +31,7 @@ interface TrackerService {
         query: String,
     ): List<TrackerSearchHit>
 
-    /** Null means confirmed absence; network/auth failures must throw, never mean zero. */
+    /** Null means confirmed absence ; network/auth failures must throw, never mean zero. */
     suspend fun readProgress(account: dev.endlesssea.data.db.TrackerAccountEntity, remoteId: String): RemoteTrackerProgress? =
         throw TrackerError("Ce service ne fournit pas de progression")
 
@@ -114,17 +114,25 @@ private fun OkHttpClient.call(request: Request): String {
                 val body = res.body?.string().orEmpty()
                 if (res.code == 401 || res.code == 403) throw TrackerError("Jeton refusé ou expiré (HTTP ${res.code})", res.code)
                 if (res.code == 429) {
-                    if (attempt == 0 && request.method == "GET") {
-                        Thread.sleep(600)
+                    // §tranche15-E : Retry-After du service respecté (borné).
+                    val waitMs = TrackerCapabilities.retryAfterMs(
+                        res.header("Retry-After"), fallbackMs = 600,
+                    )
+                    if (attempt == 0 && request.method == "GET" && waitMs <= 5_000) {
+                        Thread.sleep(waitMs)
                         return@use
                     }
-                    throw TrackerError("Quota atteint (HTTP 429) — réessaie dans quelques secondes", 429)
+                    throw TrackerError(
+                        "Quota atteint (HTTP 429) — réessaie dans " +
+                            "${(waitMs / 1000).coerceAtLeast(1)} s",
+                        429,
+                    )
                 }
                 if (res.code in 500..599 && attempt == 0 && request.method == "GET") {
                     Thread.sleep(400)
                     return@use
                 }
-                if (res.code !in 200..299) throw TrackerError("HTTP ${res.code} : ${body.take(160)}", res.code)
+                if (res.code !in 200..299) throw TrackerError("Le service a répondu HTTP ${res.code}", res.code)
                 return body
             }
         } catch (e: TrackerError) {
@@ -775,7 +783,16 @@ class TmdbService(private val http: OkHttpClient) : TrackerService {
     }
 }
 
-/** Fabrique centralisée : connaît les 11 services (LocalList, AniList, MAL, Kitsu, Shikimori, Simkl, Trakt, Bangumi, MangaUpdates, MangaBaka, TMDB). */
+/**
+ * Fabrique centralisée : connaît les 9 services anime/films/séries
+ * (LocalList, AniList, MAL, Kitsu, Shikimori, Simkl, Trakt, Bangumi, TMDB).
+ *
+ * Périmètre sans lecture : les anciens services de suivi de lecture ne sont
+ * plus instanciés ni proposés. Les comptes/rattachements déjà enregistrés
+ * sous leurs identifiants restent en base (aucune purge silencieuse) mais
+ * sont ignorés : `TrackerRepository.service(id)` rend `null` pour un id
+ * inconnu et chaque appelant traite ce cas sans planter.
+ */
 object TrackerRegistry {
     fun all(http: OkHttpClient, context: android.content.Context? = null): List<TrackerService> = buildList {
         if (context != null) add(LocalListService(context.applicationContext ?: context, http))
@@ -786,8 +803,6 @@ object TrackerRegistry {
         add(SimklService(http))
         add(TraktService(http))
         add(BangumiService(http))
-        add(MangaUpdatesService(http))
-        add(MangaBakaService(http))
         add(TmdbService(http))
     }
 
@@ -801,8 +816,6 @@ object TrackerRegistry {
         "SIMKL" to "Simkl (Films, Séries & Anime)",
         "TRAKT" to "Trakt.tv",
         "BANGUMI" to "Bangumi (bgm.tv)",
-        "MANGAUPDATES" to "MangaUpdates",
-        "MANGABAKA" to "MangaBaka",
         "TMDB" to "TMDB (Affiches & bandes-annonces)",
     )
 
@@ -815,8 +828,6 @@ object TrackerRegistry {
         "SIMKL" to "Créez une application AUTH V2 sur simkl.com/settings/developer, collez son Client ID et validez le code PIN.",
         "TRAKT" to "Connexion OAuth2 intégrée ou via navigateur (redirection endlesssea://auth/trakt) pour vos films et séries.",
         "BANGUMI" to "Renseignez votre jeton personnel Bangumi (next.bgm.tv/demo/access-token).",
-        "MANGAUPDATES" to "Collez votre jeton MangaUpdates API v1.",
-        "MANGABAKA" to "Collez votre jeton personnel MangaBaka.",
         "TMDB" to "themoviedb.org/settings/api → clé API gratuite (v3) pour enrichir affiches, synopsis et bandes-annonces.",
     )
 
@@ -829,8 +840,6 @@ object TrackerRegistry {
         "SIMKL" to "https://simkl.com/settings/developer",
         "TRAKT" to "https://trakt.tv/oauth/applications",
         "BANGUMI" to "https://next.bgm.tv/demo/access-token",
-        "MANGAUPDATES" to "https://www.mangaupdates.com/account",
-        "MANGABAKA" to "https://mangabaka.dev/settings",
         "TMDB" to "https://www.themoviedb.org/settings/api",
     )
 

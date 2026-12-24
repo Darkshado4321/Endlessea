@@ -1,10 +1,22 @@
 package dev.endlesssea.app.ui.library
 
-/** A number means an exact episode, not a substring (1000 must not return 10001). */
+import dev.endlesssea.app.ui.common.TextSearch
+
+/**
+ * A number means an exact episode, not a substring (1000 must not return 10001).
+ *
+ * §chantier-K : la partie titre passe par [TextSearch] (accents/casse
+ * ignorés, mots dans n'importe quel ordre), et « ep 12 » / « épisode 12 »
+ * vaut le numéro exact 12, comme « #12 ».
+ */
 internal fun matchesEpisodeSearch(query: String, number: Double?, vararg titles: String?): Boolean {
     val q = query.trim()
     if (q.isEmpty()) return true
-    val numeric = q.removePrefix("#").replace(',', '.').toDoubleOrNull()
+    val numericText = q.lowercase().removePrefix("#").trim()
+        .removePrefix("épisode ").removePrefix("episode ").removePrefix("ep ")
+        .trim().replace(',', '.')
+    val numeric = numericText.toDoubleOrNull()
     if (numeric != null && number != null) return numeric == number
-    return titles.any { it?.contains(q, ignoreCase = true) == true }
+    if (numeric != null && number == null) return false
+    return TextSearch.matches(q, *titles)
 }

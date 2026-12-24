@@ -34,7 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,20 +60,21 @@ internal fun RepositoriesSettingsContent(
     onOpenTrackers: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
-    val showNsfw by viewModel.showNsfw.collectAsState()
-    val hiddenSources by viewModel.hiddenSources.collectAsState()
-    val hideNsfwCatalog by viewModel.hideNsfwCatalog.collectAsState()
+    val autoUpdate by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
+    val showNsfw by viewModel.showNsfw.collectAsStateWithLifecycle()
+    val hiddenSources by viewModel.hiddenSources.collectAsStateWithLifecycle()
+    val hideNsfwCatalog by viewModel.hideNsfwCatalog.collectAsStateWithLifecycle()
+    val askServer by viewModel.askServerBeforePlay.collectAsStateWithLifecycle()
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsSectionTitle("Catalogue d'extensions (.esx)")
+        SettingsSectionTitle("Vos extensions")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    t("Extensions & dépôts de sources"),
+                    t("Installer, activer et mettre à jour vos sources"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -90,7 +91,7 @@ internal fun RepositoriesSettingsContent(
                 ) {
                     Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(t("Ouvrir le navigateur d'extensions (.esx)"))
+                    Text(t("Ouvrir les extensions"))
                 }
                 OutlinedButton(
                     onClick = onOpenTrackers,
@@ -100,12 +101,12 @@ internal fun RepositoriesSettingsContent(
                 ) {
                     Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(t("Ouvrir Comptes & suivi (Trackers)"))
+                    Text(t("Comptes & suivi"))
                 }
             }
         }
 
-        SettingsSectionTitle("Dépôts configurés (${state.repos.size})")
+        SettingsSectionTitle("Dépôts (${state.repos.size})")
         SettingsGlassCard {
             Row(
                 modifier = Modifier
@@ -151,7 +152,7 @@ internal fun RepositoriesSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        t("Aucun dépôt configuré. Ajoutez une URL index.json ou un dépôt GitHub."),
+                        t("Aucun dépôt : le catalogue est donc vide. Ajoutez l'adresse d'un dépôt de confiance, ou le catalogue Endless Sea."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -182,11 +183,11 @@ internal fun RepositoriesSettingsContent(
             }
         }
 
-        SettingsSectionTitle("Comportement & sécurité des sources")
+        SettingsSectionTitle("Comportement des sources")
         SettingsGlassCard {
             SettingsSwitchRow(
                 title = "Mises à jour automatiques des extensions",
-                subtitle = "Met à jour les modules .esx installés lors de la synchronisation en Wi-Fi",
+                subtitle = "Met à jour les extensions installées lors de la synchronisation en Wi-Fi",
                 checked = autoUpdate,
                 tag = "settings_ext_auto_update_switch",
                 onCheckedChange = viewModel::setAutoUpdateExtensions,
@@ -209,6 +210,18 @@ internal fun RepositoriesSettingsContent(
                     dev.endlesssea.app.ui.search.SearchOrdering.Mode.INTERLEAVED,
                 tag = "settings_search_interleave",
                 onCheckedChange = viewModel::setSearchInterleaved,
+            )
+            SettingsDivider()
+            // §chantier-C : consommateur réel (fiche, choix du serveur)
+            // enfin réglable ; désactivé = meilleur lien direct selon
+            // vos priorités, sans fenêtre de choix.
+            SettingsSwitchRow(
+                title = "Demander le serveur avant de lire",
+                subtitle = "Quand plusieurs serveurs existent et qu'aucun n'est confirmé pour ce titre, " +
+                    "la fiche vous laisse choisir au lieu de partir sur le premier lien",
+                checked = askServer,
+                tag = "settings_ask_server_switch",
+                onCheckedChange = viewModel::setAskServerBeforePlay,
             )
         }
 
@@ -272,7 +285,7 @@ internal fun RepositoriesSettingsContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        t("Collez l'URL d'un index JSON ou d'un dépôt GitHub hébergeant des modules .esx."),
+                        t("Collez l'adresse d'un dépôt (index JSON ou GitHub). Un dépôt fournit du code qui s'exécutera dans l'application : n'ajoutez que des dépôts en qui vous avez confiance."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -314,8 +327,8 @@ internal fun RepositoriesSettingsContent(
     deleteCandidate?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text(t("Supprimer ce dépôt ?")) },
-            text = { Text("${target.name}\n${target.url}") },
+            title = { Text(t("Retirer ce dépôt ?")) },
+            text = { Text("${target.name}\n${target.url}\n\n" + t("Ses extensions disparaîtront du catalogue. Celles déjà installées restent installées.")) },
             confirmButton = {
                 Button(
                     onClick = {

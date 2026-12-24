@@ -7,19 +7,19 @@ import kotlinx.coroutines.flow.StateFlow
  * Source de l'arrière-plan du verre.
  *
  * §verre-dynamique : transposition de `GlassBackgroundSource.dart` de
- * Dartotsu, qui résout le fond dans cet ordre précis :
+ * la référence, qui résout le fond dans cet ordre précis :
  *
  *  1. l'image choisie par l'utilisateur, si elle existe ;
  *  2. sinon la bannière du média actuellement consulté ;
  *  3. sinon rien.
  *
- * Dartotsu termine par une image de repli téléchargée depuis le web. On ne
+ * la référence termine par une image de repli téléchargée depuis le web. On ne
  * reprend pas ce troisième niveau : il ferait dépendre l'arrière-plan de
  * l'application d'une URL distante que nous ne maîtrisons pas, et le fond
  * dégradé du thème fait très bien l'affaire quand il n'y a pas d'image.
  *
  * La bannière est publiée par l'écran de détails et volontairement
- * conservée après la sortie de la fiche, comme dans Dartotsu : le fond reste
+ * conservée après la sortie de la fiche, comme dans la référence : le fond reste
  * celui du dernier titre consulté au lieu de clignoter à chaque navigation.
  */
 object GlassBackgroundSource {

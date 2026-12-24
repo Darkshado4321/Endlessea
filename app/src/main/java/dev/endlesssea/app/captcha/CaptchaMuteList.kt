@@ -5,7 +5,7 @@ package dev.endlesssea.app.captcha
  *
  * `CaptchaPolicy` traite déjà `sourceMuted` comme la règle qui l'emporte sur
  * toutes les autres, et `CaptchaCoordinator` expose un champ `mutedSources`
- * qu'il consulte à chaque défi. Mais **rien ne l'alimentait jamais** : le
+ * qu'il consulte à chaque défi. Mais **rien ne l'alimentait jamais**: le
  * champ restait vide pour toute la durée de vie du processus. La règle la
  * plus prioritaire de la politique était donc inatteignable, et un
  * utilisateur excédé par un site qui réclame sans cesse une vérification

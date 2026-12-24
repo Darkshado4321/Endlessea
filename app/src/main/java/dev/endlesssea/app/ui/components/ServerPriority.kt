@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -157,6 +156,3 @@ fun ServerPriorityRow(
         )
     }
 }
-
-/** Placement pixel d'un int offset (utilitaire drag). */
-private fun IntOffset.Companion.fromY(y: Float) = IntOffset(0, y.roundToInt())

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.i18n.LanguageSettingsRow
@@ -65,6 +68,14 @@ import dev.endlesssea.app.ui.theme.PaletteStyle
 import dev.endlesssea.app.ui.theme.ThemeConfig
 import dev.endlesssea.app.ui.theme.ThemeContrastLevel
 import dev.endlesssea.app.ui.theme.shiftHsl
+import dev.endlesssea.app.ui.config.UiConfigEntryPoint
+import dev.endlesssea.app.ui.config.UiConfigRepository
+import dev.endlesssea.app.ui.config.UiConfigResolver
+import dev.endlesssea.app.ui.config.UiPresets
+import dev.endlesssea.app.ui.config.uiPresetChangeSummary
+import dev.endlesssea.app.ui.styles.StyleFamilies
+import dev.endlesssea.app.max13e.MaterialSnapshot
+import dev.endlesssea.app.max13e.MaterialsStudioCard
 
 @Composable
 internal fun AppearanceSettingsContent(
@@ -79,8 +90,8 @@ internal fun AppearanceSettingsContent(
     // d'entrer. Les portes qui fixent leur partie passent donc showTabs=false.
     showTabs: Boolean = true,
 ) {
-    val uiLanguage by viewModel.uiLanguage.collectAsState()
-    val appLogo by viewModel.appLogo.collectAsState()
+    val uiLanguage by viewModel.uiLanguage.collectAsStateWithLifecycle()
+    val appLogo by viewModel.appLogo.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showTabs) {
@@ -113,6 +124,13 @@ internal fun AppearanceSettingsContent(
                 }
             }
             "layout" -> {
+                PresetGalleryCard(viewModel, state)
+                InterfaceWorkshopCard(
+                    bgImageUri = state.bgImageUri,
+                    bgDim = state.bgDim,
+                )
+                UiProfileTransferCard()
+                AppearanceCodeCard(viewModel, state)
                 SectionSkinsCard(viewModel)
                 UiSettingsSection(viewModel, state, "layout")
                 ExperienceSettings(viewModel, "layout")
@@ -121,7 +139,9 @@ internal fun AppearanceSettingsContent(
             else -> {
                 InterfaceStyleCard(viewModel)
                 ThemeAndPaletteCard(viewModel, state)
+                PlusAppearanceCard(viewModel)
                 BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
+                MaterialsStudioSection(viewModel, state)
                 FontAndEffectsCard(viewModel, state)
                 UiSettingsSection(viewModel, state, "look")
                 LogoSettingsSection(
@@ -129,6 +149,8 @@ internal fun AppearanceSettingsContent(
                     onSelect = viewModel::setAppLogo,
                     tint = state.logoTint,
                     onSelectTint = viewModel::setLogoTint,
+                    scale = viewModel.logoScale.collectAsStateWithLifecycle().value,
+                    onSelectScale = viewModel::setLogoScale,
                 )
             }
         }
@@ -137,7 +159,7 @@ internal fun AppearanceSettingsContent(
 
 @Composable
 private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
-    val interfaceStyle by viewModel.interfaceStyle.collectAsState()
+    val interfaceStyle by viewModel.interfaceStyle.collectAsStateWithLifecycle()
     SettingsSectionTitle("Style d'interface")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,8 +198,8 @@ private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
 
 @Composable
 private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiState) {
-    val themeConfig by viewModel.themeConfig.collectAsState()
-    val customThemes by viewModel.customThemes.collectAsState()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val customThemes by viewModel.customThemes.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val isDarkNow = themeConfig.themeMode == AppPrefs.THEME_DARK ||
@@ -239,14 +261,17 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Button(
-                        onClick = {},
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                    // §tranche15-E : état, pas un bouton mort.
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(50),
                     ) {
-                        Text(t("Actif"))
+                        Text(
+                            t("Actif"),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }
@@ -305,8 +330,10 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
             SettingsDivider()
             SettingsSwitchRow(
                 title = "Material You (couleurs dynamiques)",
+                // §chantier-C : le thème AMOLED (noir pur) garde sa
+                // palette ; la condition était tue dans le libellé.
                 subtitle = if (dynamicSupported) {
-                    "Extrait automatiquement la palette système du fond d'écran (Android 12+)."
+                    "Extrait automatiquement la palette système du fond d'écran (Android 12+). Sans effet en thème AMOLED, qui garde son noir pur."
                 } else {
                     "Nécessite Android 12 ou supérieur ; couleur d'accent appliquée à la place."
                 },
@@ -537,7 +564,7 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
         )
     }
 
-    // §personnalisation : import d'un thème décrit en JSON (modèle Dartotsu).
+    // §personnalisation : import d'un thème décrit en JSON (modèle la référence).
     SettingsExpandableCard(
         title = "Thème importé",
         subtitle = if (themeConfig.customThemeJson.isBlank()) {
@@ -732,9 +759,10 @@ private fun BackgroundAndLiquidCard(
     state: SettingsUiState,
     onPickBgImage: () -> Unit,
 ) {
-    val bgBlur by viewModel.bgBlur.collectAsState()
-    val liquid by viewModel.liquidGlass.collectAsState()
-    val glassEnabled by viewModel.glassEnabled.collectAsState()
+    val bgBlur by viewModel.bgBlur.collectAsStateWithLifecycle()
+    val liquid by viewModel.liquidGlass.collectAsStateWithLifecycle()
+    val glassEnabled by viewModel.glassEnabled.collectAsStateWithLifecycle()
+    val accentGlassLink by viewModel.accentGlassLink.collectAsStateWithLifecycle()
 
     SettingsSectionTitle("Verre liquide & arrière-plan")
     SettingsGlassCard {
@@ -768,6 +796,42 @@ private fun BackgroundAndLiquidCard(
             )
 
             SettingsDivider()
+            // §chantier-C : teinte du verre enfin réglable et appliquée
+            // (variante nommée, ou accent lié en « auto »).
+            Text(t("Teinte du verre"), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                t("Colore les surfaces en verre. « Auto » suit votre couleur d'accent si le lien ci-dessous est actif."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = state.glassVariant == "auto",
+                    onClick = { viewModel.setGlassVariant("auto") },
+                    modifier = Modifier.testTag("glass_variant_auto"),
+                    label = { Text(t("Auto"), maxLines = 1, softWrap = false) },
+                )
+                dev.endlesssea.app.di.AppPrefs.GLASS_VARIANT_LABELS.forEach { (id, label) ->
+                    FilterChip(
+                        selected = state.glassVariant == id,
+                        onClick = { viewModel.setGlassVariant(id) },
+                        modifier = Modifier.testTag("glass_variant_$id"),
+                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+            SettingsSwitchRow(
+                title = "Lier la teinte à l'accent (mode Auto)",
+                subtitle = "Désactivé, le mode Auto laisse le verre neutre",
+                checked = accentGlassLink,
+                tag = "glass_accent_link_switch",
+                onCheckedChange = viewModel::setAccentGlassLink,
+            )
+
+            SettingsDivider()
             Text(t("Image d'arrière-plan"), style = MaterialTheme.typography.bodyLarge)
             Text(
                 "Flou : ${bgBlur} dp" + if (bgBlur == 0) " (net)" else "",
@@ -779,11 +843,32 @@ private fun BackgroundAndLiquidCard(
                 onValueChange = { viewModel.setBgBlur(it.toInt()) },
                 valueRange = 0f..25f,
             )
+            // §es-040 : copie locale bornée (EXIF retiré) plutôt qu'URI SAF
+            // fragile. Une ancienne URI continue de fonctionner jusqu'au
+            // prochain choix ; une copie locale disparue est signalée.
+            val bgLocalExists = CustomBackgroundStore.localCopyExists(state.bgImageUri)
             Text(
-                if (state.bgImageUri != null) "Personnalisée — dessinée derrière toute l'application"
-                else "Aucune — fond uni du thème",
+                when {
+                    state.bgImageUri == null ->
+                        "Aucune — fond uni du thème"
+                    bgLocalExists == true ->
+                        "Personnalisée — copie locale dans l'application " +
+                            "(bornée à 1920 px, métadonnées retirées), " +
+                            "dessinée derrière toute l'application"
+                    bgLocalExists == false ->
+                        "Image de fond perdue : la copie locale est introuvable. " +
+                            "Choisissez une image à nouveau, ou retirez le fond."
+                    else ->
+                        "Personnalisée — image liée (ancien choix). " +
+                            "Choisissez-la à nouveau pour en garder une copie locale."
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (bgLocalExists == false) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.testTag("bg_image_status"),
             )
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -794,14 +879,21 @@ private fun BackgroundAndLiquidCard(
                     modifier = Modifier.testTag("pick_bg_image_button"),
                 ) { Text(t("Choisir…")) }
                 if (state.bgImageUri != null) {
-                    TextButton(onClick = { viewModel.setBgImage(null) }) { Text(t("Retirer")) }
+                    TextButton(
+                        onClick = {
+                            // Retirer supprime aussi la copie locale.
+                            CustomBackgroundStore.deleteLocalCopy(state.bgImageUri)
+                            viewModel.setBgImage(null)
+                        },
+                        modifier = Modifier.testTag("remove_bg_image_button"),
+                    ) { Text(t("Retirer")) }
                 }
             }
             // §verre-dynamique : n'a de sens que sans image choisie, puisque
             // l'image choisie reste prioritaire. On n'affiche donc l'option
             // que dans ce cas, plutot qu'un interrupteur sans effet visible.
             if (state.bgImageUri == null) {
-                val followBanner by viewModel.glassBgFollowBanner.collectAsState()
+                val followBanner by viewModel.glassBgFollowBanner.collectAsStateWithLifecycle()
                 SettingsSwitchRow(
                     title = t("Fond suivant le titre consulté"),
                     subtitle = t(
@@ -827,18 +919,21 @@ private fun BackgroundAndLiquidCard(
 
 @Composable
 private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiState) {
-    val posterColor by viewModel.usePosterColor.collectAsState()
-    val followCover by viewModel.followCoverTheme.collectAsState()
-    val bloom by viewModel.bloom.collectAsState()
-    val immersive by viewModel.immersiveMode.collectAsState()
-    val grain by viewModel.grain.collectAsState()
+    val posterColor by viewModel.usePosterColor.collectAsStateWithLifecycle()
+    val followCover by viewModel.followCoverTheme.collectAsStateWithLifecycle()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val bloom by viewModel.bloom.collectAsStateWithLifecycle()
+    val immersive by viewModel.immersiveMode.collectAsStateWithLifecycle()
+    val grain by viewModel.grain.collectAsStateWithLifecycle()
 
     SettingsSectionTitle("Typographie & ambiance")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Police de l'application"), style = MaterialTheme.typography.bodyLarge)
             Text(
-                t("Polices embarquées adaptées à l'écran (aucun téléchargement réseau requis)."),
+                // §chantier-C : fournies par le service Google Fonts
+                // du système (téléchargement possible), pas embarquées.
+                t("Fournies par le service Google Fonts du système (téléchargement possible la première fois) ; sans lui, police système."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -874,6 +969,37 @@ private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiSt
             checked = followCover,
             onCheckedChange = viewModel::setFollowCoverTheme,
         )
+        // Tranche 14-M : intensité globale de la couleur d'affiche
+        // (0 = aucune teinte), avec aperçu calculé par le vrai code
+        // de palette sur des graines fictives étiquetées.
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                t("Intensité de la couleur d'affiche") + " : " +
+                    "${(themeConfig.posterColorIntensity * 100).toInt()} %",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Slider(
+                value = themeConfig.posterColorIntensity,
+                onValueChange = viewModel::setPosterColorIntensity,
+                valueRange = 0f..1f,
+                steps = 19,
+                modifier = Modifier.testTag("poster_color_intensity"),
+            )
+            val systemDark = isSystemInDarkTheme()
+            dev.endlesssea.app.ui.theme.PosterPalettePreview(
+                intensity = themeConfig.posterColorIntensity,
+                enabled = followCover,
+                dark = when (themeConfig.themeMode) {
+                    AppPrefs.THEME_LIGHT -> false
+                    AppPrefs.THEME_DARK, AppPrefs.THEME_AMOLED -> true
+                    else -> systemDark
+                },
+                amoled = themeConfig.themeMode == AppPrefs.THEME_AMOLED,
+            )
+        }
         SettingsDivider()
         SettingsSwitchRow(
             title = "Bloom",
@@ -900,7 +1026,7 @@ private fun FontAndEffectsCard(viewModel: SettingsViewModel, state: SettingsUiSt
 
 @Composable
 private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: SettingsUiState) {
-    val startTab by viewModel.startTab.collectAsState()
+    val startTab by viewModel.startTab.collectAsStateWithLifecycle()
 
     SettingsSectionTitle("Démarrage & ordre de la barre")
     SettingsGlassCard {
@@ -930,6 +1056,42 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // §restes-t2 : plafond explicite + onglet de secours +
+            // suggestion adaptative (ES-217, jamais automatique).
+            val enabledInOrder = state.tabOrder.filter { it in state.barTabs }
+            val suggestion = dev.endlesssea.app.navigation.NavAdaptiveSuggestion
+                .suggest(enabledInOrder, startTab)
+            Text(
+                t("Plafond") + " : ${dev.endlesssea.app.navigation.MAX_NAV_TABS} " +
+                    t("onglets affichés") + " · " +
+                    "${enabledInOrder.size} " + t("activé(s)") + " · " +
+                    t("Accueil reste toujours affiché (onglet de secours)."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("nav_tabs_cap"),
+            )
+            if (suggestion != null) {
+                Text(
+                    t("Suggestion") + " : " + t(suggestion.message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("nav_tabs_suggestion"),
+                )
+                TextButton(
+                    onClick = {
+                        when (suggestion.kind) {
+                            dev.endlesssea.app.navigation.NavAdaptiveSuggestion
+                                .Kind.TRIM_TO_CAP -> enabledInOrder
+                                .drop(dev.endlesssea.app.navigation.MAX_NAV_TABS)
+                                .forEach { viewModel.setBarTab(it, false) }
+                            else -> suggestion.route?.let {
+                                viewModel.setBarTab(it, true)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("nav_tabs_suggestion_apply"),
+                ) { Text(t("Appliquer la suggestion")) }
+            }
             state.tabOrder.mapNotNull { route -> allTabScreens.find { it.route == route } }
                 .forEach { screen ->
                     Row(
@@ -946,8 +1108,16 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre"))
                         }
                         Switch(
-                            checked = screen.route in state.barTabs,
+                            checked = screen.route in state.barTabs ||
+                                screen.route ==
+                                dev.endlesssea.app.navigation.RESCUE_NAV_TAB,
+                            enabled = screen.route !=
+                                dev.endlesssea.app.navigation.RESCUE_NAV_TAB &&
+                                (screen.route in state.barTabs ||
+                                    enabledInOrder.size <
+                                    dev.endlesssea.app.navigation.MAX_NAV_TABS),
                             onCheckedChange = { viewModel.setBarTab(screen.route, it) },
+                            modifier = Modifier.testTag("nav_tab_switch_${screen.route}"),
                         )
                     }
                 }
@@ -970,7 +1140,7 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
  */
 @Composable
 private fun SectionSkinsCard(viewModel: SettingsViewModel) {
-    val chosen by viewModel.sectionSkins.collectAsState()
+    val chosen by viewModel.sectionSkins.collectAsStateWithLifecycle()
     SettingsGlassCard {
         SettingsSectionTitle("Présentation par section")
         dev.endlesssea.app.ui.skins.SectionSkins.sections.forEachIndexed { idx, section ->
@@ -1004,12 +1174,504 @@ private fun SectionSkinsCard(viewModel: SettingsViewModel) {
                 Spacer(Modifier.height(6.dp))
                 section.skins.firstOrNull { it.id == current }?.let { skin ->
                     Text(
-                        t(skin.description) + "  —  " + t("inspiré de") + " " + skin.inspiration,
+                        t(skin.description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * §es-022/023 (minimal) — galerie de presets d'interface.
+ *
+ * Chaque preset est un bundle de choix melangeable axe par axe
+ * ([UiPresets]) : « Tout appliquer » pose tous ses axes, chaque puce
+ * d'axe n'en pose qu'un, et l'ecart au preset de base reste visible
+ * (« personnalise ») sans perdre le reste. L'application passe par
+ * [UiConfigRepository], qui persiste le document et ecrit le miroir
+ * legacy : l'interface change immediatement par les reglages existants,
+ * et un rollback retrouve le meme etat.
+ *
+ * §chantier H : résumé des axes changés avant application, aperçu
+ * mini-rendu de chaque axe spécifié (badge modifié/actuel/défaut),
+ * avant/après de l'axe touché, application en entier ou axe par axe
+ * seulement après aperçu.
+ */
+@Composable
+private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            UiConfigEntryPoint::class.java,
+        ).uiConfigRepository()
+    }
+    val document by repository.document.collectAsStateWithLifecycle()
+    val resolved by repository.resolved.collectAsStateWithLifecycle()
+
+    // Les anciens ecrans de reglage restent la source visible : tout
+    // changement legacy reflete dans le document (ecart a jour).
+    val interfaceStyle by viewModel.interfaceStyle.collectAsStateWithLifecycle()
+    val navBarStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
+    val carouselStyle by viewModel.carouselStyle.collectAsStateWithLifecycle()
+    val historyCardStyle by viewModel.historyCardStyle.collectAsStateWithLifecycle()
+    val playerTheme by viewModel.playerTheme.collectAsStateWithLifecycle()
+    val sectionSkins by viewModel.sectionSkins.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        interfaceStyle, navBarStyle, carouselStyle, historyCardStyle,
+        playerTheme, sectionSkins, state.cardStyle,
+    ) {
+        repository.refreshFromLegacy()
+    }
+
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    // §chantier H : axe du preset en aperçu avant/après, pas encore appliqué.
+    var selectedAxisId by remember { mutableStateOf<String?>(null) }
+    val preset = UiPresets.byId(selectedId)
+        ?: UiPresets.byId(document.basePresetId)
+        ?: UiPresets.byId(UiPresets.DEFAULT_ID)
+        ?: UiPresets.all.first()
+    val deviations = UiConfigResolver.deviationsFrom(resolved, preset)
+    // Axes lus dynamiquement : ordre du registre, familles du preset
+    // inconnues du registre reléguées en fin (libellé = identifiant).
+    val axisOrder = StyleFamilies.all.map { it.familyId }
+        .filter { it in preset.choices } +
+        preset.choices.keys.filter { StyleFamilies.byId(it) == null }.sorted()
+
+    SettingsSectionTitle("Galerie de presets d'interface")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                t(
+                    "Un preset mélange surface, barre, carrousel, cartes, fiche, " +
+                        "bibliothèque et lecteur. Appliquez-le en entier ou axe par axe : " +
+                        "le fond, la police et vos outils du lecteur sont conservés.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (resolved.isCustomized) {
+                Text(
+                    t("Personnalisé") + " — " + t("écart au preset de base sur") + " " +
+                        resolved.deviations.joinToString(", ") {
+                            t(workshopFamilyLabel(it.familyId))
+                        },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("preset_gallery_customized"),
+                )
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                UiPresets.all.forEach { candidate ->
+                    FilterChip(
+                        selected = candidate.id == preset.id,
+                        onClick = { selectedId = candidate.id },
+                        modifier = Modifier.testTag(
+                            "preset_gallery_" + candidate.id.substringAfter(':'),
+                        ),
+                        label = { Text(t(candidate.name), maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+            Text(
+                t(preset.name),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (preset.description.isNotBlank()) {
+                Text(
+                    t(preset.description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                t("Axes déjà conformes") + " : " +
+                    "${preset.choices.size - deviations.size}/${preset.choices.size}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // §chantier H — résumé des axes changés AVANT application :
+            // ce qui va changer (actuel → preset), ce qui est déjà
+            // conforme, ce que le preset conserve.
+            val summary = uiPresetChangeSummary(resolved.choices, preset)
+            Column(
+                Modifier.testTag("preset_gallery_change_summary"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (summary.hasChanges) {
+                    Text(
+                        t("Axes qui vont changer") + " (${summary.changed.size}) :",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    summary.changed.forEach { change ->
+                        val fam = StyleFamilies.byId(change.familyId)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                t(workshopFamilyLabel(change.familyId)) + " : " +
+                                    t(fam?.definition(change.currentVariant)?.label ?: change.currentVariant) +
+                                    " → " +
+                                    t(fam?.definition(change.candidateVariant)?.label ?: change.candidateVariant),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            WorkshopAxisBadge(change)
+                        }
+                    }
+                } else {
+                    Text(
+                        t("Déjà conforme : appliquer ce preset ne changerait aucun axe."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (summary.alreadyConforming.isNotEmpty()) {
+                    Text(
+                        t("Déjà conformes") + " : " +
+                            summary.alreadyConforming.joinToString(", ") {
+                                t(workshopFamilyLabel(it.familyId))
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (summary.keptFamilyIds.isNotEmpty()) {
+                    Text(
+                        t("Conservés (non touchés par le preset)") + " : " +
+                            summary.keptFamilyIds.joinToString(", ") {
+                                t(workshopFamilyLabel(it))
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Aperçu par axe : mini-rendu de la variante du preset pour
+            // chaque axe spécifié, badge modifié / actuel / défaut.
+            // Toucher un axe montre son avant/après ci-dessous.
+            Text(
+                t("Aperçu des axes du preset"),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                axisOrder.forEach { familyId ->
+                    val variant = preset.choices[familyId] ?: return@forEach
+                    val fam = StyleFamilies.byId(familyId)
+                    val change = summary.changed.firstOrNull { it.familyId == familyId }
+                        ?: summary.alreadyConforming.firstOrNull { it.familyId == familyId }
+                    Column(
+                        Modifier
+                            .width(176.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(
+                                if (selectedAxisId == familyId) 2.dp else 1.dp,
+                                if (selectedAxisId == familyId) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                RoundedCornerShape(14.dp),
+                            )
+                            .background(MaterialTheme.colorScheme.background)
+                            .clickable { selectedAxisId = familyId }
+                            .padding(8.dp)
+                            .testTag("preset_gallery_axis_preview_$familyId"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        WorkshopFamilyPreview(
+                            familyId, variant,
+                            resolved.params[familyId].orEmpty() +
+                                preset.params[familyId].orEmpty(),
+                            preset.choices["carousel"] ?: resolved.choices["carousel"],
+                        )
+                        Text(
+                            t(workshopFamilyLabel(familyId)) + " : " +
+                                t(fam?.definition(variant)?.label ?: variant),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (change != null) WorkshopAxisBadge(change)
+                    }
+                }
+            }
+
+            // Avant / après de l'axe touché, application axe par axe.
+            val axisFamily = selectedAxisId?.let { StyleFamilies.byId(it) }
+            val axisVariant = selectedAxisId?.let { preset.choices[it] }
+            if (axisFamily != null && axisVariant != null) {
+                val currentAxisVariant = resolved[axisFamily.familyId]
+                if (currentAxisVariant != null) {
+                    val axisChange = dev.endlesssea.app.ui.config.uiAxisChange(
+                        axisFamily,
+                        currentAxisVariant,
+                        axisVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                t("Avant") + " · " +
+                                    t(axisFamily.definition(currentAxisVariant).label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            WorkshopFamilyPreview(
+                                axisFamily.familyId, currentAxisVariant,
+                                resolved.params[axisFamily.familyId].orEmpty(),
+                                resolved.choices["carousel"],
+                            )
+                        }
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                t("Après") + " · " +
+                                    t(axisFamily.definition(axisVariant).label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            WorkshopAxisBadge(axisChange)
+                            WorkshopFamilyPreview(
+                                axisFamily.familyId, axisVariant,
+                                resolved.params[axisFamily.familyId].orEmpty() +
+                                    preset.params[axisFamily.familyId].orEmpty(),
+                                preset.choices["carousel"]
+                                    ?: resolved.choices["carousel"],
+                            )
+                        }
+                    }
+                    if (axisChange.changesCurrent) {
+                        Button(
+                            onClick = {
+                                repository.applyAxis(preset.id, axisFamily.familyId)
+                            },
+                            modifier = Modifier.testTag(
+                                "preset_gallery_apply_axis_${axisFamily.familyId}",
+                            ),
+                        ) {
+                            Text(
+                                t("Appliquer cet axe") + " — " +
+                                    t(workshopFamilyLabel(axisFamily.familyId)),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = { repository.applyPreset(preset.id) },
+                enabled = summary.hasChanges,
+                modifier = Modifier.testTag("preset_gallery_apply_all"),
+            ) {
+                Text(
+                    if (summary.hasChanges) {
+                        t("Tout appliquer") + " (${summary.changed.size} " +
+                            t("axes modifiés") + ")"
+                    } else {
+                        t("Tout appliquer")
+                    },
+                )
+            }
+            Text(
+                t("Ou axe par axe : touchez un aperçu ci-dessus."),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                axisOrder.forEach { familyId ->
+                    val variant = preset.choices[familyId] ?: return@forEach
+                    val variantLabel = StyleFamilies.byId(familyId)
+                        ?.definition(variant)?.label ?: variant
+                    val axisIsModified = summary.changed.any { it.familyId == familyId }
+                    FilterChip(
+                        selected = selectedAxisId == familyId ||
+                            resolved[familyId] == variant,
+                        onClick = { selectedAxisId = familyId },
+                        modifier = Modifier.testTag("preset_gallery_axis_$familyId"),
+                        label = {
+                            Text(
+                                t(workshopFamilyLabel(familyId)) + " : " +
+                                    t(variantLabel) +
+                                    if (axisIsModified) {
+                                        " · " + t("modifié")
+                                    } else {
+                                        " · " + t("actuel")
+                                    },
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * §13-E : studio des matériaux (verre liquide, dépoli, néon, aurora,
+ * AMOLED, lisible, éco). Appliquer écrit les réglages réels existants
+ * (aucune clé nouvelle) plus, quand le matériau le déclare, le fond et
+ * la surface de l'atelier via le dépôt de configuration d'interface.
+ */
+@Composable
+private fun MaterialsStudioSection(viewModel: SettingsViewModel, state: SettingsUiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repository = remember(context) {
+        dagger.hilt.android.EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            UiConfigEntryPoint::class.java,
+        ).uiConfigRepository()
+    }
+    val glassEnabled by viewModel.glassEnabled.collectAsStateWithLifecycle()
+    val liquid by viewModel.liquidGlass.collectAsStateWithLifecycle()
+    val bgBlur by viewModel.bgBlur.collectAsStateWithLifecycle()
+    val blurMultiplier by viewModel.blurMultiplier.collectAsStateWithLifecycle()
+    val glowMultiplier by viewModel.glowMultiplier.collectAsStateWithLifecycle()
+    val bloom by viewModel.bloom.collectAsStateWithLifecycle()
+    val grain by viewModel.grain.collectAsStateWithLifecycle()
+    val borderStrength by viewModel.borderStrength.collectAsStateWithLifecycle()
+    val translucentNav by viewModel.translucentNav.collectAsStateWithLifecycle()
+    val animations by viewModel.enableAnimation.collectAsStateWithLifecycle()
+
+    val current = MaterialSnapshot(
+        glassEnabled = glassEnabled,
+        liquid = liquid,
+        glassOverlay = state.glassOverlay,
+        glassScrim = state.glassScrim,
+        bgBlur = bgBlur,
+        blurMultiplier = blurMultiplier,
+        glowMultiplier = glowMultiplier,
+        bloom = bloom,
+        grain = grain,
+        borderStrength = borderStrength,
+        translucentNav = translucentNav,
+        animations = animations,
+    )
+
+    fun write(snapshot: MaterialSnapshot) {
+        val v = snapshot.coerced()
+        viewModel.setGlassEnabled(v.glassEnabled)
+        viewModel.setLiquidGlass(v.liquid)
+        viewModel.setGlassOverlay(v.glassOverlay)
+        viewModel.setGlassScrim(v.glassScrim)
+        viewModel.setBgBlur(v.bgBlur)
+        viewModel.setBlurMultiplier(v.blurMultiplier)
+        viewModel.setGlowMultiplier(v.glowMultiplier)
+        viewModel.setBloom(v.bloom)
+        viewModel.setGrain(v.grain)
+        viewModel.setBorderStrength(v.borderStrength)
+        viewModel.setTranslucentNav(v.translucentNav)
+        viewModel.setEnableAnimation(v.animations)
+    }
+
+    SettingsSectionTitle("Matériaux")
+    MaterialsStudioCard(
+        current = current,
+        onApply = { snapshot, backgroundStyle, surfaceStyle ->
+            write(snapshot)
+            backgroundStyle?.let { repository.setChoice("background", it) }
+            surfaceStyle?.let { repository.setChoice("surface", it) }
+            viewModel.toastState("Matériau appliqué. Vous pouvez encore régler chaque effet séparément.")
+        },
+        onLiveChange = { snapshot ->
+            // Curseurs fins : effet immédiat, un seul réglage à la fois.
+            if (snapshot.glassOverlay != current.glassOverlay) {
+                viewModel.setGlassOverlay(snapshot.glassOverlay)
+            }
+            if (snapshot.glassScrim != current.glassScrim) {
+                viewModel.setGlassScrim(snapshot.glassScrim)
+            }
+        },
+        modifier = Modifier.padding(horizontal = 12.dp),
+    )
+}
+
+/**
+ * §tranche14-O : éditeur de couleur fin + opt-ins d'écran
+ * (fond rotatif, écransaver TV, fiche rapide). Chaque interrupteur
+ * agit réellement sur l'écran concerné.
+ */
+@Composable
+private fun PlusAppearanceCard(viewModel: SettingsViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var rotating by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            dev.endlesssea.app.ui.plus.PlusPrefs.rotatingBackgroundEnabled(context),
+        )
+    }
+    var screensaver by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            dev.endlesssea.app.ui.plus.PlusPrefs.screensaverEnabled(context),
+        )
+    }
+    var quickDetails by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            dev.endlesssea.app.ui.plus.PlusPrefs.quickDetailsEnabled(context),
+        )
+    }
+    SettingsSectionTitle("Couleur fine & écrans")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            dev.endlesssea.app.ui.plus.ThemeEditorCard(
+                onApplyAccent = { argb -> viewModel.setCustomAccentArgb(argb) },
+            )
+            SettingsSwitchRow(
+                title = "Fond rotatif depuis mes favoris",
+                subtitle = "Affiches favorites locales en fond d'accueil, en rotation. Désactivé par défaut.",
+                checked = rotating,
+                onCheckedChange = {
+                    rotating = it
+                    dev.endlesssea.app.ui.plus.PlusPrefs
+                        .setRotatingBackgroundEnabled(context, it)
+                },
+            )
+            SettingsSwitchRow(
+                title = "Écransaver bibliothèque (TV)",
+                subtitle = "Après 3 minutes sans toucher à l'accueil TV, vos favoris en plein écran. Désactivé par défaut.",
+                checked = screensaver,
+                onCheckedChange = {
+                    screensaver = it
+                    dev.endlesssea.app.ui.plus.PlusPrefs
+                        .setScreensaverEnabled(context, it)
+                },
+            )
+            SettingsSwitchRow(
+                title = "Fiche rapide au focus / appui long",
+                subtitle = "Aperçu compact d'un titre avant la fiche complète, sur les rangées d'accueil.",
+                checked = quickDetails,
+                onCheckedChange = {
+                    quickDetails = it
+                    dev.endlesssea.app.ui.plus.PlusPrefs
+                        .setQuickDetailsEnabled(context, it)
+                },
+            )
         }
     }
 }

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 
 /**
  * Convertit un provider déclaratif `.json` ([JsonProviderEngine.Rules]) en script
- * JavaScript autonome `.js` compatible avec [JsProviderEngine] (QuickJS + `dom()` + `http`).
+ * JavaScript autonome `.js` compatible avec [JsProviderEngine] (QuickJS + `dom` + `http`).
  */
 object JsonToJsConverter {
     private val lenientJson = Json { ignoreUnknownKeys = true; explicitNulls = false }

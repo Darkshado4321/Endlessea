@@ -1,5 +1,6 @@
 package dev.endlesssea.app.ui.statistics
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +17,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.max13h.GenreConstellationEngine
+import dev.endlesssea.app.max13h.GentleGoal
+import dev.endlesssea.app.max13h.LibraryBalanceEngine
+import dev.endlesssea.app.max13h.SeasonalRhythmEngine
+import dev.endlesssea.app.max13h.SpacedResume
+import dev.endlesssea.app.max13h.ui.GenreConstellationBlock
+import dev.endlesssea.app.max13h.ui.GentleGoalBlock
+import dev.endlesssea.app.max13h.ui.LibraryBalanceBlock
+import dev.endlesssea.app.max13h.ui.Max13hSection
+import dev.endlesssea.app.max13h.ui.SeasonalAndConstancyBlock
+import dev.endlesssea.app.max13h.ui.SpacedResumeBlock
 import dev.endlesssea.app.ui.components.GlassCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -26,7 +39,7 @@ fun StatisticsScreen(
     onOpenLocalAnalytics: () -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         GlassCard(
@@ -124,6 +137,64 @@ fun StatisticsScreen(
                             state.topTitles.forEach { Text("· $it", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                     }
+                }
+            }
+            YearReviewCard(state, viewModel)
+            // §chantier H : regards inédits transverses, opt-in (défaut off),
+            // calculés des données locales réelles du profil actif ; aperçu
+            // étiqueté avec données d'exemple.
+            Max13hSection { preview ->
+                if (preview) {
+                    GentleGoalBlock(finishedLastWeek = 8, finishedThisWeek = 3)
+                    SeasonalAndConstancyBlock(
+                        rhythm = SeasonalRhythmEngine.analyse(
+                            listOf(2, 2, 4, 4, 3, 1, 1, 1, 5, 6, 5, 3),
+                        ),
+                        constancyScore = GentleGoal.constancyScore(listOf(2, 3, 3, 4, 2, 3)),
+                    )
+                    LibraryBalanceBlock(LibraryBalanceEngine.analyse(40, 26))
+                    GenreConstellationBlock(
+                        GenreConstellationEngine.analyse(
+                            listOf(
+                                listOf("Action", "Drame"),
+                                listOf("Action", "Drame"),
+                                listOf("Action", "Comédie"),
+                                listOf("Drame", "Romance"),
+                            ),
+                        ),
+                    )
+                    SpacedResumeBlock(
+                        SpacedResume.suggestAll(
+                            listOf(
+                                Triple(
+                                    "Exemple — série en pause",
+                                    18L * 60_000L,
+                                    System.currentTimeMillis() - 45L * 86_400_000L,
+                                ),
+                            ),
+                            nowMs = System.currentTimeMillis(),
+                        ),
+                    )
+                } else {
+                    GentleGoalBlock(state.finishedLastWeek, state.finishedThisWeek)
+                    state.yearReview?.let { review ->
+                        SeasonalAndConstancyBlock(
+                            rhythm = SeasonalRhythmEngine.analyse(review.finishedByMonth),
+                            constancyScore = GentleGoal.constancyScore(review.activeDaysByWeek),
+                        )
+                    }
+                    LibraryBalanceBlock(
+                        LibraryBalanceEngine.analyse(state.startedCount, state.totalEpisodesWatched),
+                    )
+                    GenreConstellationBlock(
+                        GenreConstellationEngine.analyse(state.genresByTitle),
+                    )
+                    SpacedResumeBlock(
+                        SpacedResume.suggestAll(
+                            state.spacedResumeCandidates,
+                            nowMs = System.currentTimeMillis(),
+                        ),
+                    )
                 }
             }
             DataUsageCard(viewModel)
@@ -309,6 +380,16 @@ data class StatisticsState(
     val topTitles: List<String> = emptyList(),
     val statsByService: Map<String, ServiceStats> = emptyMap(),
     val recentActivity: List<RecentActivity> = emptyList(),
+    /** §p6-stats : bilan annuel local exportable. */
+    val yearReview: YearReview.Review? = null,
+    val availableYears: List<Int> = emptyList(),
+    /** §chantier H : épisodes terminés semaine passée / en cours (local). */
+    val finishedLastWeek: Int = 0,
+    val finishedThisWeek: Int = 0,
+    /** §chantier H : genres par titre regardé, pour la constellation. */
+    val genresByTitle: List<List<String>> = emptyList(),
+    /** §chantier H : reprises inachevées (titre, position ms, dernière activité). */
+    val spacedResumeCandidates: List<Triple<String, Long, Long>> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
 )
@@ -327,7 +408,7 @@ data class RecentActivity(
 
 @Composable
 private fun DataUsageCard(viewModel: StatisticsViewModel) {
-    val allow by viewModel.allowMobileData.collectAsState()
+    val allow by viewModel.allowMobileData.collectAsStateWithLifecycle()
     val uid = android.os.Process.myUid()
     val received = android.net.TrafficStats.getUidRxBytes(uid)
     val sent = android.net.TrafficStats.getUidTxBytes(uid)
@@ -372,4 +453,170 @@ private fun formatBytes(value: Long): String {
         unit++
     }
     return if (unit == 0) "${value} o" else "%.1f %s".format(amount, units[unit])
+}
+
+/**
+ * §p6-stats (ES-135) — bilan annuel : heatmap mensuelle, affinité genres,
+ * export JSON/texte par SAF, effacement des statistiques du profil.
+ * Calcul 100 % local, aucune télémétrie.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun YearReviewCard(state: StatisticsState, viewModel: StatisticsViewModel) {
+    val review = state.yearReview ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var confirmClear by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+            "application/json",
+        ),
+    ) { uri ->
+        if (uri != null) {
+            exportMessage = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(review.toJson().toByteArray(Charsets.UTF_8))
+                } ?: error("Écriture impossible")
+                "Bilan ${review.year} exporté (JSON)"
+            }.getOrElse { "Export impossible : ${it.message}" }
+        }
+    }
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                t("Bilan annuel") + " ${review.year}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (state.availableYears.size > 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.availableYears.take(6).forEach { year ->
+                        FilterChip(
+                            selected = year == review.year,
+                            onClick = { viewModel.setReviewYear(year) },
+                            label = { Text(year.toString()) },
+                        )
+                    }
+                }
+            }
+            if (review.isEmpty) {
+                Text(
+                    t("Aucune lecture enregistrée cette année pour ce profil."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "${review.episodesFinished} épisode(s) terminé(s) · " +
+                        "${review.titlesCount} titre(s) · ${review.activeDays} jour(s) actif(s) " +
+                        "(série max ${review.longestStreakDays} j)",
+                )
+                Text(
+                    "Position cumulée : ${formatDuration(review.cumulativePositionMs)} " +
+                        "(positions enregistrées, pas le temps réel)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Heatmap mensuelle : hauteur proportionnelle aux épisodes terminés.
+                val maxMonth = review.finishedByMonth.maxOrNull()?.coerceAtLeast(1) ?: 1
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    review.finishedByMonth.forEachIndexed { index, count ->
+                        Column(
+                            Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .height((8 + 44 * count / maxMonth).dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(
+                                            alpha = if (count == 0) 0.15f else 0.85f,
+                                        ),
+                                        androidx.compose.foundation.shape.RoundedCornerShape(3.dp),
+                                    ),
+                            )
+                            Text(
+                                listOf(
+                                    "J", "F", "M", "A", "M", "J",
+                                    "J", "A", "S", "O", "N", "D",
+                                )[index],
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+                if (review.topTitles.isNotEmpty()) {
+                    Text(t("Titres de l'année"), fontWeight = FontWeight.SemiBold)
+                    review.topTitles.forEach { (title, count) ->
+                        Text("· $title ($count)", maxLines = 1)
+                    }
+                }
+                if (review.topGenres.isNotEmpty()) {
+                    Text(
+                        t("Genres dominants") + " : " +
+                            review.topGenres.joinToString { it.first },
+                    )
+                }
+                if (review.byType.isNotEmpty()) {
+                    Text(
+                        review.byType.joinToString(" · ") { (type, count) ->
+                            "$type $count"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        exportLauncher.launch("endlesssea_bilan_${review.year}.json")
+                    },
+                    modifier = Modifier.testTag("stats_export_year_review"),
+                ) { Text(t("Exporter le bilan")) }
+                TextButton(
+                    onClick = { confirmClear = true },
+                    modifier = Modifier.testTag("stats_clear"),
+                ) {
+                    Text(
+                        t("Effacer les statistiques"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(t("Effacer les statistiques ?")) },
+            text = {
+                Text(
+                    t(
+                        "L'historique du profil actif sera supprimé (progression " +
+                            "incluse). Les autres profils ne sont pas touchés.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearStatistics()
+                    confirmClear = false
+                }) {
+                    Text(t("Effacer"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(t("Annuler")) }
+            },
+        )
+    }
 }

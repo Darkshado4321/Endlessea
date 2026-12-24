@@ -32,7 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +56,7 @@ internal fun AniListLibraryPanel(
     onFindSource: (String) -> Unit,
     model: AniListLibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val state by model.state.collectAsState()
+    val state by model.state.collectAsStateWithLifecycle()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, model) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -142,6 +142,7 @@ internal fun AniListLibraryPanel(
                 modifier = Modifier.padding(24.dp),
             )
         }
+        val cardResolution = dev.endlesssea.app.ui.components.rememberEsCardResolution()
         LazyVerticalGrid(
             GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
             contentPadding = PaddingValues(16.dp),
@@ -160,6 +161,7 @@ internal fun AniListLibraryPanel(
                         remoteStatusLabel(entry.status),
                     ).joinToString(" · "),
                     originLabel = if (isLinked) t("Lié") else null,
+                    resolution = cardResolution,
                 )
             }
         }
@@ -188,7 +190,7 @@ internal fun AniListLibraryPanel(
                         OutlinedTextField(
                             value = targetQuery,
                             onValueChange = { targetQuery = it },
-                            label = { Text(t("Rechercher dans ma liste")) },
+                            label = { Text(t("Filtrer · ma liste")) },
                             singleLine = true,
                         )
                         LazyColumn(Modifier.heightIn(max = 260.dp)) {

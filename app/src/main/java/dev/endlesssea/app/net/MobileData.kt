@@ -13,6 +13,31 @@ object MobileData {
     const val PREF_KEY = "allow_mobile_data"
     const val WIFI_ONLY_KEY = "wifi_only"
 
+    /** Clé du hors-ligne strict (ES-117), même fichier que [dev.endlesssea.app.di.AppPrefs]. */
+    const val STRICT_OFFLINE_KEY = "dl_strict_offline"
+
+    /**
+     * Hors-ligne strict lu depuis la préférence persistée, pas depuis le
+     * volatile [dev.endlesssea.core.net.EsNet.strictOffline]: un worker ou
+     * un service démarré dans un processus frais (avant toute construction
+     * d'AppPrefs) doit voir le vrai réglage, sinon il partait sur le réseau
+     * malgré le mode strict.
+     */
+    fun strictOffline(context: Context): Boolean =
+        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+            .getBoolean(STRICT_OFFLINE_KEY, false)
+
+    /**
+     * État réseau unique (chantier M) : voir
+     * [dev.endlesssea.core.net.OfflinePolicy]. À consulter avant tout appel
+     * automatique et pour les états vides hors ligne.
+     */
+    fun availability(context: Context): dev.endlesssea.core.net.NetworkAvailability =
+        dev.endlesssea.core.net.OfflinePolicy.decide(
+            strictOffline = strictOffline(context),
+            hasNetwork = isNetworkConnected(context),
+        )
+
     fun allowed(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
         val wifiOnly = prefs.getBoolean(WIFI_ONLY_KEY, true)

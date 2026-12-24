@@ -27,15 +27,21 @@ internal fun parseAniListPage(response: JSONObject): RemoteLibraryPage {
     return RemoteLibraryPage(entries, page.getJSONObject("pageInfo").getBoolean("hasNextPage"))
 }
 internal fun normalizeAniListStatus(status: String) = if (status == "CURRENT") "WATCHING" else status
+/**
+ * Libellé de nature d'une entrée distante, ou `null` sans badge.
+ *
+ * Périmètre anime/films/séries : un format/type de lecture renvoyé par un
+ * service distant (donnée existante, cache ancien) ne produit plus de
+ * libellé « Lecture » — l'entrée reste affichable sans badge, sans crash.
+ * Les valeurs brutes sont comparées sans les recopier dans l'UI.
+ */
 fun mediaKindLabel(format: String?, type: String? = null): String? = when (format?.uppercase()) {
     "MOVIE" -> "Film"
     "TV", "TV_SHORT" -> "Série"
     "ONA" -> "ONA"
     "OVA" -> "OVA"
     "SPECIAL" -> "Spécial"
-    "MANGA", "NOVEL", "ONE_SHOT" -> "Lecture"
     else -> when (type?.uppercase()) {
-        "MANGA" -> "Lecture"
         "ANIME" -> "Anime"
         else -> null
     }

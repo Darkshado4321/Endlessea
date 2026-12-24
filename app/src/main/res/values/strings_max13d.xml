@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- §max13d chantier D : téléchargements / hors-ligne. -->
+<resources>
+    <string name="max13d_title">Prêt hors-ligne</string>
+    <string name="max13d_subtitle">Audit local, quota, doublons, pack voyage et journal. Aucune suppression sans ta confirmation ; les éléments épinglés sont protégés.</string>
+    <string name="max13d_enable">Activer les outils hors-ligne</string>
+    <string name="max13d_preview">Aperçu (données d\'exemple) — active pour auditer tes vrais téléchargements.</string>
+    <string name="max13d_score">Prêt : %1$d %% · %2$d fichier(s) lisible(s) hors ligne (%3$s)</string>
+    <string name="max13d_pending">En attente : %1$d · reste environ %2$s</string>
+    <string name="max13d_issue_missing_uri">%1$d terminé(s) sans fichier local retrouvé</string>
+    <string name="max13d_issue_partial">%1$d fichier(s) partiel(s) (.part) non lisible(s)</string>
+    <string name="max13d_issue_no_subs">%1$d sans sous-titres locaux</string>
+    <string name="max13d_issue_no_sha">%1$d sans empreinte SHA-256 (intégrité non vérifiable)</string>
+    <string name="max13d_issue_stale">%1$d ancien(s) à revérifier (péremption choisie)</string>
+    <string name="max13d_issue_failed">%1$d échec(s) en file</string>
+    <string name="max13d_issue_storage">Espace libre insuffisant pour finir la file</string>
+    <string name="max13d_quota">Quota de stockage des terminés</string>
+    <string name="max13d_keep">Garder par série (plus récents)</string>
+    <string name="max13d_stale">Signaler les terminés plus vieux que</string>
+    <string name="max13d_off">Désactivé</string>
+    <string name="max13d_days">%1$d j</string>
+    <string name="max13d_propose_duplicates">Doublons : %1$d fichier(s), %2$s libérable(s)</string>
+    <string name="max13d_propose_quota">Hors quota : %1$d fichier(s), %2$s libérable(s)</string>
+    <string name="max13d_propose_keep">Au-delà du garder-N : %1$d fichier(s), %2$s libérable(s)</string>
+    <string name="max13d_delete">Supprimer</string>
+    <string name="max13d_confirm_delete">Confirmer la suppression</string>
+    <string name="max13d_pin">Épingler (protéger)</string>
+    <string name="max13d_unpin">Désépingler</string>
+    <string name="max13d_trip">Pack voyage : budget pour la file</string>
+    <string name="max13d_trip_plan">%1$d téléchargement(s) tiennent dans le budget (%2$s), %3$d reporté(s).</string>
+    <string name="max13d_trip_apply">Mettre en tête de file</string>
+    <string name="max13d_preflight_ok">Reprise possible : réseau et stockage OK.</string>
+    <string name="max13d_preflight_blocked">Reprise bloquée : %1$s</string>
+    <string name="max13d_block_strict">hors-ligne strict actif</string>
+    <string name="max13d_block_network">aucun réseau</string>
+    <string name="max13d_block_wifi">Wi-Fi seul activé, réseau mobile actuel</string>
+    <string name="max13d_block_storage">stockage libre insuffisant</string>
+    <string name="max13d_block_nothing">rien en attente</string>
+    <string name="max13d_journal">Journal local</string>
+    <string name="max13d_journal_empty">Aucun événement pour l\'instant.</string>
+    <string name="max13d_journal_clear">Effacer le journal</string>
+    <string name="max13d_inventory">Copier l\'inventaire hors-ligne</string>
+    <string name="max13d_inventory_copied">Inventaire copié (texte local, sans chemin privé).</string>
+</resources>

@@ -2,6 +2,8 @@ package dev.endlesssea.app.iptv
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,21 +19,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +57,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.core.net.readBoundedText
+import dev.endlesssea.core.diag.DiagnosticRedactor
+import dev.endlesssea.app.ui.components.EsButton
+import dev.endlesssea.app.ui.components.EsButtonRole
+import dev.endlesssea.app.ui.components.EsButtonState
+import dev.endlesssea.app.ui.components.EsChipAction
+import dev.endlesssea.app.ui.components.EsFeedbackHost
+import dev.endlesssea.app.ui.components.EsFeedbackKind
+import dev.endlesssea.app.ui.components.EsIconButton
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.rememberEsFeedbackController
+import dev.endlesssea.app.ui.downloads.DownloadsUi15Logic
+import dev.endlesssea.app.ui.downloads.ExternalDownloadChoiceSheet
+import dev.endlesssea.app.ui.downloads.ExternalDownloadRequest
+import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.ui.player.PlayerActivity
 import dev.endlesssea.app.ui.player.PlayerLaunchStore
 import dev.endlesssea.core.net.HttpClients
@@ -58,13 +79,18 @@ import dev.endlesssea.extensions.api.model.Quality
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
-fun IptvScreen(onBack: () -> Unit) {
+fun IptvScreen(onBack: () -> Unit, downloadViewModel: IptvDownloadViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("endless_sea_prefs", android.content.Context.MODE_PRIVATE) }
@@ -81,14 +107,43 @@ fun IptvScreen(onBack: () -> Unit) {
     var channels by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
     var epgMap by remember { mutableStateOf<Map<String, List<EpgProgram>>>(emptyMap()) }
     var channelFilter by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var loadGeneration by remember { mutableIntStateOf(0) }
+    var expandedKey by remember { mutableStateOf<String?>(null) }
+    // §tranche15-B : favoris (empreintes d'URL, jamais les URL), groupe, extérieur.
+    var favorites by remember {
+        mutableStateOf(
+            prefs.getString("iptv_favorites", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }.toSet(),
+        )
+    }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var groupFilter by remember { mutableStateOf<String?>(null) }
+    var externalChannel by remember { mutableStateOf<IptvChannel?>(null) }
+    val feedback = rememberEsFeedbackController()
+    // Horloge now/next : avant, le programme affiché ne changeait jamais
+    // tant que l'écran restait ouvert.
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            nowMs = now
+            delay(60_000L - (now % 60_000L) + 250L)
+        }
+    }
     var saved by remember { mutableStateOf(prefs.getString("iptv_lists", "").orEmpty().lines().filter { it.isNotBlank() }) }
 
-    val filteredChannels = remember(channels, channelFilter) {
-        if (channelFilter.isBlank()) channels
-        else channels.filter {
-            it.name.contains(channelFilter, ignoreCase = true) ||
-                it.group.contains(channelFilter, ignoreCase = true)
+    val filteredChannels = remember(channels, channelFilter, favorites, favoritesOnly, groupFilter) {
+        channels.filter { channel ->
+            (channelFilter.isBlank() ||
+                DownloadsUi15Logic.fold(channel.name).contains(DownloadsUi15Logic.fold(channelFilter)) ||
+                DownloadsUi15Logic.fold(channel.group).contains(DownloadsUi15Logic.fold(channelFilter))) &&
+                (!favoritesOnly || DownloadsUi15Logic.channelKey(channel.url) in favorites) &&
+                (groupFilter == null || channel.group == groupFilter)
         }
+    }
+    val channelGroups = remember(channels) {
+        DownloadsUi15Logic.channelGroups(channels.map { it.group })
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -98,9 +153,12 @@ fun IptvScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("iptv_back_button")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Retour"))
-                }
+                EsIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = t("Retour"),
+                    onClick = onBack,
+                    modifier = Modifier.testTag("iptv_back_button"),
+                )
                 Icon(Icons.Filled.LiveTv, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -165,11 +223,27 @@ fun IptvScreen(onBack: () -> Unit) {
                                 shape = RoundedCornerShape(16.dp),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                                EsButton(
+                                    label = t(if (loading) "Chargement…" else "Charger la liste"),
+                                    state = if (loading) EsButtonState.Loading else EsButtonState.Normal,
+                                    loadingLabel = t("Chargement…"),
+                                    enabled = !loading && address.isNotBlank(),
+                                    disabledReason = when {
+                                        loading -> null
+                                        address.isBlank() -> t("Colle d'abord une adresse ou une liste")
+                                        else -> null
+                                    },
+                                    role = EsButtonRole.Primary,
                                     onClick = {
+                                        val generation = ++loadGeneration
+                                        loading = true
                                         scope.launch {
                                             status = "Chargement…"
                                             val result = withContext(Dispatchers.IO) { loadPlaylistWithEpg(address, epgUrl) }
+                                            // Un résultat périmé (nouveau chargement
+                                            // lancé entre-temps) ne doit pas écraser l'écran.
+                                            if (generation != loadGeneration) return@launch
+                                            loading = false
                                             result.fold(
                                                 onSuccess = { loaded ->
                                                     channels = loaded.channels
@@ -177,24 +251,35 @@ fun IptvScreen(onBack: () -> Unit) {
                                                     if (loaded.detectedEpgUrl != null && epgUrl.isBlank()) {
                                                         epgUrl = loaded.detectedEpgUrl
                                                     }
-                                                    if (epgUrl.isNotBlank()) {
+                                                    // Une URL EPG portant un mot de passe
+                                                    // n'est pas persistée en clair.
+                                                    if (epgUrl.isNotBlank() && !DiagnosticRedactor.urlCarriesSecret(epgUrl)) {
                                                         prefs.edit().putString("iptv_epg_url", epgUrl.trim()).apply()
                                                     }
                                                     status = "${loaded.channels.size} chaînes chargées" +
-                                                        if (loaded.epg.isNotEmpty()) " · EPG (${loaded.epg.size} chaînes)" else ""
+                                                        if (loaded.epg.isNotEmpty()) " · EPG (${loaded.epg.size} chaînes)" else "" +
+                                                        (loaded.epgError?.let { " · $it" } ?: "")
                                                     if (IptvPlaylist.playable(address.trim()) && !address.trim().contains("\n")) {
                                                         val next = (listOf(address.trim()) + saved).distinct().take(12)
                                                         saved = next
                                                         prefs.edit().putString("iptv_lists", next.joinToString("\n")).apply()
                                                     }
                                                 },
-                                                onFailure = { status = it.message ?: "Liste illisible." },
+                                                onFailure = { status = DiagnosticRedactor.redactMessage(it.message).ifBlank { "Liste illisible." } },
                                             )
                                         }
                                     },
                                     modifier = Modifier.testTag("iptv_load_button"),
-                                ) { Text(t("Charger")) }
-                                OutlinedButton(
+                                )
+                                EsButton(
+                                    label = t("Vider l'écran"),
+                                    enabled = channels.isNotEmpty() && !loading,
+                                    disabledReason = if (channels.isEmpty()) {
+                                        t("Aucune chaîne chargée")
+                                    } else {
+                                        null
+                                    },
+                                    role = EsButtonRole.Secondary,
                                     onClick = {
                                         channels = emptyList()
                                         epgMap = emptyMap()
@@ -202,7 +287,7 @@ fun IptvScreen(onBack: () -> Unit) {
                                         status = "Liste effacée de l'écran. Les adresses enregistrées restent."
                                     },
                                     modifier = Modifier.testTag("iptv_clear_button"),
-                                ) { Text(t("Vider")) }
+                                )
                             }
                         } else {
                             OutlinedTextField(
@@ -230,8 +315,24 @@ fun IptvScreen(onBack: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth().testTag("iptv_xtream_pass"),
                                 shape = RoundedCornerShape(16.dp),
                             )
-                            Button(
+                            EsButton(
+                                label = t(if (loading) "Connexion…" else "Charger le bouquet"),
+                                state = if (loading) EsButtonState.Loading else EsButtonState.Normal,
+                                loadingLabel = t("Connexion…"),
+                                enabled = !loading && xtreamServer.isNotBlank() &&
+                                    xtreamUser.isNotBlank() && xtreamPass.isNotBlank(),
+                                disabledReason = if (
+                                    xtreamServer.isBlank() || xtreamUser.isBlank() ||
+                                    xtreamPass.isBlank()
+                                ) {
+                                    t("Serveur, nom d'utilisateur et mot de passe requis")
+                                } else {
+                                    null
+                                },
+                                role = EsButtonRole.Primary,
                                 onClick = {
+                                    val generation = ++loadGeneration
+                                    loading = true
                                     scope.launch {
                                         status = "Connexion Xtream…"
                                         prefs.edit()
@@ -239,28 +340,40 @@ fun IptvScreen(onBack: () -> Unit) {
                                             .putString("iptv_xtream_user", xtreamUser.trim())
                                             .apply()
                                         val res = withContext(Dispatchers.IO) {
-                                            XtreamCodesClient.fetchLiveChannels(
+                                            XtreamCodesClient.fetchLiveChannelsWithWarnings(
                                                 httpClient,
                                                 XtreamCredentials(xtreamServer.trim(), xtreamUser.trim(), xtreamPass),
                                             )
                                         }
+                                        if (generation != loadGeneration) return@launch
+                                        loading = false
                                         res.fold(
-                                            onSuccess = { list ->
-                                                channels = list
+                                            onSuccess = { result ->
+                                                channels = result.channels
+                                                var epgNote = ""
                                                 if (epgUrl.isBlank() && xtreamServer.isNotBlank() && xtreamUser.isNotBlank() && xtreamPass.isNotBlank()) {
-                                                    val autoEpg = "${xtreamServer.trim().trimEnd('/')}/xmltv.php?username=${xtreamUser.trim()}&password=$xtreamPass"
-                                                    epgMap = withContext(Dispatchers.IO) { loadXmltv(autoEpg) }
+                                                    // Identifiants encodés (un mot de passe
+                                                    // avec & ou # cassait l'URL) et jamais
+                                                    // persistés : cette URL reste en mémoire.
+                                                    val autoEpg = "${xtreamServer.trim().trimEnd('/')}/xmltv.php" +
+                                                        "?username=${URLEncoder.encode(xtreamUser.trim(), "UTF-8")}" +
+                                                        "&password=${URLEncoder.encode(xtreamPass, "UTF-8")}"
+                                                    val xmltv = withContext(Dispatchers.IO) { loadXmltv(autoEpg) }
+                                                    epgMap = xmltv.programs
+                                                    epgNote = xmltv.error?.let { " · $it" }
+                                                        ?: if (xmltv.programs.isNotEmpty()) " · EPG (${xmltv.programs.size} chaînes)" else ""
                                                 }
-                                                status = "${list.size} chaînes Xtream chargées."
+                                                status = "${result.channels.size} chaînes Xtream chargées." +
+                                                    result.warnings.joinToString("") { " · $it" } + epgNote
                                             },
                                             onFailure = { err ->
-                                                status = err.message ?: "Connexion Xtream échouée."
+                                                status = DiagnosticRedactor.redactMessage(err.message).ifBlank { "Connexion Xtream échouée." }
                                             },
                                         )
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().testTag("iptv_xtream_connect"),
-                            ) { Text(t("Charger le bouquet Xtream")) }
+                            )
                         }
                     }
                 }
@@ -276,14 +389,41 @@ fun IptvScreen(onBack: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(t("Adresses enregistrées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             saved.forEach { url ->
-                                Text(
-                                    url,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().clickable { address = url }.padding(vertical = 4.dp),
-                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        // Affichage expurgé : ces URL portent souvent
+                                        // identifiant/mot de passe en requête.
+                                        DiagnosticRedactor.redactUrl(url),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                            .clickable { address = url }
+                                            .padding(vertical = 14.dp),
+                                    )
+                                    EsIconButton(
+                                        icon = Icons.Filled.Delete,
+                                        contentDescription = t("Oublier cette adresse"),
+                                        onClick = {
+                                            val next = saved - url
+                                            saved = next
+                                            prefs.edit()
+                                                .putString("iptv_lists", next.joinToString("\n"))
+                                                .apply()
+                                            feedback.show(
+                                                t("Adresse oubliée."),
+                                                EsFeedbackKind.Success,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag(
+                                            "iptv_saved_delete_${DownloadsUi15Logic.channelKey(url)}",
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
@@ -292,6 +432,7 @@ fun IptvScreen(onBack: () -> Unit) {
 
             if (channels.isNotEmpty()) {
                 item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = channelFilter,
                         onValueChange = { channelFilter = it },
@@ -301,11 +442,79 @@ fun IptvScreen(onBack: () -> Unit) {
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().testTag("iptv_channel_search"),
                     )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        EsChipAction(
+                            label = t("Toutes") + " (${channels.size})",
+                            selected = !favoritesOnly && groupFilter == null,
+                            onClick = { favoritesOnly = false; groupFilter = null },
+                            modifier = Modifier.testTag("iptv_filter_all"),
+                        )
+                        EsChipAction(
+                            label = t("Favoris") + " (${channels.count {
+                                DownloadsUi15Logic.channelKey(it.url) in favorites
+                            }})",
+                            icon = Icons.Filled.Star,
+                            selected = favoritesOnly,
+                            onClick = { favoritesOnly = !favoritesOnly },
+                            modifier = Modifier.testTag("iptv_filter_favorites"),
+                        )
+                        channelGroups.forEach { group ->
+                            EsChipAction(
+                                label = group,
+                                selected = groupFilter == group,
+                                onClick = {
+                                    groupFilter = if (groupFilter == group) null else group
+                                },
+                                modifier = Modifier.testTag(
+                                    "iptv_filter_group_${DownloadsUi15Logic.channelKey(group)}",
+                                ),
+                            )
+                        }
+                    }
+                    Text(
+                        "${filteredChannels.size} " + t("chaîne(s) affichée(s)"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("iptv_channel_count"),
+                    )
+                    }
+                }
+                if (filteredChannels.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                t("Aucune chaîne ne correspond à ce filtre."),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            EsButton(
+                                label = t("Réinitialiser les filtres"),
+                                onClick = {
+                                    channelFilter = ""
+                                    favoritesOnly = false
+                                    groupFilter = null
+                                },
+                                role = EsButtonRole.Secondary,
+                                modifier = Modifier.testTag("iptv_filter_reset"),
+                            )
+                        }
+                    }
                 }
             }
 
             items(filteredChannels, key = { "${it.name}|${it.url}" }) { channel ->
-                val epgNowNext = remember(epgMap, channel) { XmltvParser.currentAndNext(epgMap, channel) }
+                val channelKey = "${channel.name}|${channel.url}"
+                // nowMs dans la clé : le programme suit l'horloge (tick minute).
+                val epgNowNext = remember(epgMap, channel, nowMs) {
+                    XmltvParser.currentAndNext(epgMap, channel, nowMs)
+                }
+                val expanded = expandedKey == channelKey
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().clickable { playChannel(context, channel) },
                     cornerRadius = 16.dp,
@@ -351,40 +560,144 @@ fun IptvScreen(onBack: () -> Unit) {
                             }
                             epgNowNext.current?.let { prog ->
                                 Text(
-                                    "▶ ${prog.title}",
+                                    "▶ ${prog.title} · ${formatEpgTime(prog.startMs)}–${formatEpgTime(prog.stopMs)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                LinearProgressIndicator(
+                                    progress = { prog.progressAt(nowMs) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                             epgNowNext.next?.let { next ->
                                 Text(
-                                    "${t("À suivre")} : ${next.title}",
+                                    "${t("À suivre")} ${formatEpgTime(next.startMs)} : ${next.title}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (expanded) {
+                                // Programmes à venir déjà chargés (pas la
+                                // grille complète ES-185, hors périmètre).
+                                DownloadsUi15Logic.iptvDownloadRefusal(channel.url)?.let { refusal ->
+                                    Text(
+                                        t(refusal),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                val upcoming = XmltvParser.upcoming(epgMap, channel, nowMs)
+                                if (upcoming.isEmpty()) {
+                                    Text(
+                                        t("Aucun programme à venir dans le guide chargé."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                upcoming.forEach { prog ->
+                                    Text(
+                                        "${formatEpgTime(prog.startMs)}–${formatEpgTime(prog.stopMs)}  ${prog.title}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (prog.description.isNotBlank()) {
+                                        Text(
+                                            prog.description,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = t("Lire"),
+                        val favoriteKey = DownloadsUi15Logic.channelKey(channel.url)
+                        val isFavorite = favoriteKey in favorites
+                        EsIconButton(
+                            icon = if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = if (isFavorite) {
+                                t("Retirer des favoris")
+                            } else {
+                                t("Ajouter aux favoris")
+                            },
+                            selected = isFavorite,
+                            onClick = {
+                                favorites = DownloadsUi15Logic.toggle(favorites, favoriteKey)
+                                prefs.edit()
+                                    .putString("iptv_favorites", favorites.joinToString(","))
+                                    .apply()
+                            },
+                            modifier = Modifier.testTag("iptv_favorite_$favoriteKey"),
+                        )
+                        if (DownloadsUi15Logic.iptvDownloadable(channel.url)) {
+                            EsIconButton(
+                                icon = Icons.Filled.Download,
+                                contentDescription = t("Télécharger ce fichier"),
+                                onClick = { externalChannel = channel },
+                                modifier = Modifier.testTag("iptv_download_$favoriteKey"),
+                            )
+                        }
+                        if (epgMap.isNotEmpty()) {
+                            EsIconButton(
+                                icon = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = t("Programmes"),
+                                selected = expanded,
+                                onClick = { expandedKey = if (expanded) null else channelKey },
+                                modifier = Modifier.testTag("iptv_epg_expand_$favoriteKey"),
+                            )
+                        }
+                        EsIconButton(
+                            icon = Icons.Filled.PlayArrow,
+                            contentDescription = t("Lire") + " " + channel.name,
+                            onClick = { playChannel(context, channel) },
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.testTag("iptv_play_$favoriteKey"),
                         )
                     }
                 }
             }
         }
     }
+    externalChannel?.let { channel ->
+        ExternalDownloadChoiceSheet(
+            request = ExternalDownloadRequest(
+                title = channel.name,
+                description = channel.group,
+                url = channel.url,
+                streamType = "DIRECT_FILE",
+                fileName = channel.name,
+                onInternal = {
+                    downloadViewModel.enqueue(
+                        channel,
+                        onDone = { fileName ->
+                            feedback.show(
+                                t("En file dans EndlessSea") + " : $fileName",
+                                EsFeedbackKind.Success,
+                            )
+                        },
+                        onError = { message ->
+                            feedback.show(message, EsFeedbackKind.Error)
+                        },
+                    )
+                },
+            ),
+            onDismiss = { externalChannel = null },
+        )
+    }
+    EsFeedbackHost(controller = feedback)
 }
 
 private data class LoadedPlaylist(
     val channels: List<IptvChannel>,
     val epg: Map<String, List<EpgProgram>>,
     val detectedEpgUrl: String?,
+    val epgError: String? = null,
 )
 
 private fun loadPlaylistWithEpg(raw: String, manualEpgUrl: String): Result<LoadedPlaylist> = runCatching {
@@ -399,10 +712,11 @@ private fun loadPlaylistWithEpg(raw: String, manualEpgUrl: String): Result<Loade
     } else {
         if (!IptvPlaylist.playable(text)) error("Protocole non pris en charge (utilisez HTTP, HTTPS, UDP, RTP ou RTSP).")
         val path = text.substringBefore('?').lowercase()
-        if (path.endsWith(".m3u") || path.endsWith(".m3u8") && text.contains("type=m3u", true) ||
-            text.contains("m3u_plus", true) || text.contains("type=m3u", true)
-        ) {
-            val m3uBody = fetchText(text)
+        val looksLikePlaylist = path.endsWith(".m3u") ||
+            text.contains("m3u_plus", true) || text.contains("type=m3u", true) ||
+            (path.endsWith(".m3u8") && text.contains("type=m3u", true))
+        if (looksLikePlaylist) {
+            val m3uBody = fetchText(text, IptvLimits.M3U_MAX_BYTES)
             autoEpg = IptvPlaylist.extractEpgUrl(m3uBody)
             val parsed = IptvPlaylist.parse(m3uBody)
             if (parsed.isEmpty()) error("La liste ne contient aucun flux lisible.")
@@ -411,24 +725,56 @@ private fun loadPlaylistWithEpg(raw: String, manualEpgUrl: String): Result<Loade
             listOf(IptvChannel(name = "Flux", url = text))
         }
     }
-    val effectiveEpg = manualEpgUrl.trim().takeIf { it.startsWith("http", true) } ?: autoEpg
-    val epg = if (!effectiveEpg.isNullOrBlank()) loadXmltv(effectiveEpg) else emptyMap()
-    LoadedPlaylist(parsedChannels, epg, autoEpg)
+    val effectiveEpg = manualEpgUrl.trim()
+        .takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) } ?: autoEpg
+    // Échec EPG visible : avant, loadXmltv avalait tout et l'écran
+    // affichait simplement des chaînes sans guide, sans cause.
+    val xmltv = if (!effectiveEpg.isNullOrBlank()) loadXmltv(effectiveEpg) else XmltvResult()
+    LoadedPlaylist(parsedChannels, xmltv.programs, autoEpg, xmltv.error)
 }
 
-private fun loadXmltv(url: String): Map<String, List<EpgProgram>> = runCatching {
-    val xml = fetchText(url)
-    XmltvParser.parse(xml)
-}.getOrDefault(emptyMap())
+private fun loadXmltv(url: String): XmltvResult = runCatching {
+    XmltvParser.parseResult(fetchText(url, IptvLimits.EPG_MAX_BYTES))
+}.getOrElse { err ->
+    XmltvResult(error = "Guide TV non chargé : ${DiagnosticRedactor.redactMessage(err.message ?: err.javaClass.simpleName, 160)}")
+}
 
-private fun fetchText(url: String): String {
+/**
+ * Récupération texte bornée : plafond d'octets, statut HTTP vérifié,
+ * charset annoncé honoré. Avant : readText sans plafond ni contrôle
+ * de statut (une page d'erreur HTML était « analysée » comme liste).
+ */
+private fun fetchText(url: String, maxBytes: Long): String {
+    // §chantier-M : HttpURLConnection contourne l'intercepteur OkHttp.
+    // Hors-ligne strict : hôte public refusé tout de suite, liste/guide
+    // sur le réseau domestique toujours possibles.
+    if (dev.endlesssea.core.net.OfflinePolicy.blocksUrl(
+            dev.endlesssea.core.net.EsNet.strictOffline, url,
+        )
+    ) {
+        error(dev.endlesssea.core.net.OfflinePolicy.blockedMessage(url))
+    }
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.connectTimeout = 15_000
     connection.readTimeout = 25_000
     connection.instanceFollowRedirects = true
     connection.setRequestProperty("User-Agent", "EndlessSea")
-    return connection.inputStream.bufferedReader().use { it.readText() }
+    try {
+        val code = connection.responseCode
+        if (code !in 200..299) error("HTTP $code en récupérant ${DiagnosticRedactor.redactUrl(url)}")
+        val charset = connection.contentType
+            ?.substringAfter("charset=", "")
+            ?.substringBefore(';')?.trim()
+            ?.let { runCatching { charset(it) }.getOrNull() }
+            ?: Charsets.UTF_8
+        return connection.inputStream.use { readBoundedText(it, maxBytes, charset) }
+    } finally {
+        connection.disconnect()
+    }
 }
+
+private fun formatEpgTime(ms: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
 
 private fun playChannel(context: android.content.Context, channel: IptvChannel) {
     val hls = channel.url.contains(".m3u8", ignoreCase = true)

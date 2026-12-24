@@ -45,10 +45,69 @@ fun preferredOpenIndex(links: List<VideoLink>, preference: String): Int {
     return 0
 }
 
-fun viewExternal(context: android.content.Context, url: String): Boolean = runCatching {
-    context.startActivity(
-        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-    true
-}.getOrDefault(false)
+/**
+ * §tranche14-O — ouverture externe unifiée.
+ * Avant : quatre copies (viewExternal, openExternal, downloadPoster,
+ * sharePoster) avec des comportements divergents (drapeau NEW_TASK
+ * présent ou non, échec muet ou toast). Une seule implémentation ici ;
+ * les anciens noms délèguent pour compatibilité d'appel.
+ */
+fun openExternalUrl(context: android.content.Context, url: String): Boolean {
+    val clean = url.trim()
+    if (clean.isBlank()) return false
+    return runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(clean))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+}
+
+fun viewExternal(context: android.content.Context, url: String): Boolean =
+    openExternalUrl(context, url)
+
+fun sharePosterText(context: android.content.Context, title: String, url: String): Boolean =
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$url")
+        }
+        context.startActivity(
+            android.content.Intent.createChooser(intent, "Partager l'affiche")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+fun downloadPosterImage(context: android.content.Context, title: String, url: String): Boolean =
+    runCatching {
+        val dm = context.getSystemService(android.content.Context.DOWNLOAD_SERVICE)
+            as android.app.DownloadManager
+        val clean = title.replace(Regex("[^\\p{L}0-9._-]+"), "_").take(60)
+            .ifBlank { "affiche" }
+        val request = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+            .setTitle("Affiche — $title")
+            .setNotificationVisibility(
+                android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
+            )
+            .setDestinationInExternalFilesDir(
+                context,
+                android.os.Environment.DIRECTORY_PICTURES,
+                "EndlessSea/$clean.jpg",
+            )
+        dm.enqueue(request)
+        android.widget.Toast.makeText(
+            context,
+            "Affiche enregistrée dans Android ▸ Images/EndlessSea",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        true
+    }.getOrElse {
+        android.widget.Toast.makeText(
+            context,
+            "Téléchargement de l'affiche impossible",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        false
+    }

@@ -28,7 +28,11 @@ object NetworkModePolicy {
     private val logs = ConcurrentLinkedDeque<ExtensionNetworkLogEntry>()
 
     fun allowRequest(extensionId: String, host: String, method: String = "GET"): Boolean {
-        if (strictOfflineMode) {
+        // §chantier-M : même règle que l'intercepteur OkHttp — en
+        // hors-ligne strict, le LAN domestique reste joignable. Avant, ce
+        // garde-fou (jamais branché) bloquait aussi les hôtes locaux et
+        // ignorait le réglage réel publié dans EsNet : deux vérités.
+        if (StrictOffline.blocks(strictOfflineMode || EsNet.strictOffline, host)) {
             record(ExtensionNetworkLogEntry(extensionId, host, method, statusCode = null, blockedOffline = true))
             return false
         }

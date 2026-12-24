@@ -90,6 +90,7 @@ internal fun CharacterSheet(
                         contentDescription = profile.name,
                         modifier = Modifier.size(84.dp),
                         contentScale = ContentScale.Crop,
+                        targetWidthDp = 84f, targetHeightDp = 84f,
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -128,12 +129,57 @@ internal fun CharacterSheet(
                     }
                     if (profile.favourites > 0) {
                         Text(
-                            "${profile.favourites} " + t("favoris sur AniList"),
+                            "${profile.favourites} " + t("favoris publics"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+            }
+
+            // §tranche15-C : personnage / voix en favori, local et persistant.
+            val peopleContext = androidx.compose.ui.platform.LocalContext.current
+            var favoritePeople by remember {
+                mutableStateOf(
+                    dev.endlesssea.app.ui.surfaces.SurfacesStore.favoritePeople(peopleContext),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                dev.endlesssea.app.ui.components.EsToggleButton(
+                    label = t("Personnage favori"),
+                    selected = profile.name in favoritePeople,
+                    selectedLabel = t("Personnage favori"),
+                    onClick = {
+                        favoritePeople = dev.endlesssea.app.ui.surfaces.SurfacesStore
+                            .setFavoritePerson(
+                                peopleContext, profile.name,
+                                profile.name !in favoritePeople,
+                            )
+                    },
+                    modifier = Modifier.testTag("character_favorite"),
+                )
+                profile.voiceActor?.takeIf { it.isNotBlank() }?.let { voice ->
+                    dev.endlesssea.app.ui.components.EsToggleButton(
+                        label = t("Voix favorite"),
+                        selected = voice in favoritePeople,
+                        selectedLabel = t("Voix favorite"),
+                        onClick = {
+                            favoritePeople = dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                .setFavoritePerson(
+                                    peopleContext, voice, voice !in favoritePeople,
+                                )
+                        },
+                        modifier = Modifier.testTag("voice_favorite"),
+                    )
+                }
+            }
+            if (favoritePeople.isNotEmpty()) {
+                Text(
+                    t("Vos personnes favorites : ") +
+                        favoritePeople.sorted().take(8).joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (profile.loading) {

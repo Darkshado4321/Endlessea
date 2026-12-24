@@ -9,14 +9,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.tracking.TrackerSearchHit
 import dev.endlesssea.app.ui.components.GlassCard
 
 /** Metadata choice is deliberately separate from the progress tracker, including on movies. */
 @Composable
 internal fun MetadataCard(viewModel: DetailsViewModel, onOpenAccounts: () -> Unit) {
-    val services by viewModel.metadataServices.collectAsState()
-    val search by viewModel.metadataSearch.collectAsState()
+    val services by viewModel.metadataServices.collectAsStateWithLifecycle()
+    val search by viewModel.metadataSearch.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }

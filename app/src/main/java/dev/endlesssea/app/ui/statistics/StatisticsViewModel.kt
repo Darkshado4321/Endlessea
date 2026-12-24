@@ -31,6 +31,22 @@ class StatisticsViewModel @Inject constructor(
     val allowMobileData = prefs.allowMobileData
     fun setAllowMobileData(v: Boolean) = prefs.setAllowMobileData(v)
 
+    /** §p6-stats : année du bilan affiché (défaut : année courante). */
+    private val _reviewYear = MutableStateFlow(java.time.LocalDate.now().year)
+    val reviewYear: StateFlow<Int> = _reviewYear
+    fun setReviewYear(year: Int) {
+        _reviewYear.value = year
+        refresh()
+    }
+
+    /** Efface les statistiques du profil actif (historique), sur confirmation UI. */
+    fun clearStatistics() {
+        safeLaunch {
+            historyDao.deleteAll(prefs.activeProfileId.value)
+            refresh()
+        }
+    }
+
     private val _uiState = MutableStateFlow(StatisticsState(loading = true))
     val uiState: StateFlow<StatisticsState> = _uiState.asStateFlow()
     private var statisticsJob: Job? = null
@@ -42,7 +58,7 @@ class StatisticsViewModel @Inject constructor(
         statisticsJob = safeLaunch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
-                // Both Room flows are long-lived: sequential collect calls never reach the UI update.
+                // Both Room flows are long-lived : sequential collect calls never reach the UI update.
                 combine(
                     trackerRepository.links,
                     prefs.activeProfileId.flatMapLatest { historyDao.observeAll(it) },
@@ -66,6 +82,35 @@ class StatisticsViewModel @Inject constructor(
                         .sortedByDescending { (_, rows) -> rows.sumOf { it.positionMs.coerceAtLeast(0) } }
                         .take(5)
                         .map { (id, _) -> mediaDao.byId(id)?.customTitle ?: mediaDao.byId(id)?.title ?: id }
+                    // §p6-stats : bilan annuel local (genres/types des fiches).
+                    val mediaById = history.map { it.mediaId }.distinct()
+                        .chunked(400)
+                        .flatMap { batch -> mediaDao.byIds(batch) }
+                        .associateBy { it.id }
+                    fun genresOf(mediaId: String): List<String> =
+                        runCatching {
+                            val array = org.json.JSONArray(
+                                mediaById[mediaId]?.genresJson ?: "[]",
+                            )
+                            (0 until array.length()).map { array.optString(it) }
+                                .filter { it.isNotBlank() }
+                        }.getOrDefault(emptyList())
+                    val review = YearReview.compute(
+                        events = history.map { entry ->
+                            YearReview.Event(
+                                mediaId = entry.mediaId,
+                                title = mediaById[entry.mediaId]?.customTitle
+                                    ?: mediaById[entry.mediaId]?.title
+                                    ?: entry.mediaId,
+                                type = mediaById[entry.mediaId]?.type,
+                                genres = genresOf(entry.mediaId),
+                                positionMs = entry.positionMs,
+                                watched = entry.watched,
+                                updatedAtMs = entry.updatedAt,
+                            )
+                        },
+                        year = _reviewYear.value,
+                    )
                     StatisticsState(
                         totalEpisodesWatched = finished,
                         totalSeriesTracked = byService.values.sumOf { it.seriesTracked },
@@ -76,6 +121,35 @@ class StatisticsViewModel @Inject constructor(
                         topTitles = top,
                         statsByService = byService,
                         recentActivity = recent,
+                        yearReview = review,
+                        availableYears = YearReview.availableYears(
+                            history.map { it.updatedAt },
+                        ),
+                        // §chantier H : données locales des regards inédits.
+                        finishedThisWeek = history.count {
+                            it.watched && it.updatedAt >= weekAgo
+                        },
+                        finishedLastWeek = history.count {
+                            it.watched && it.updatedAt >= weekAgo - 7L * 24 * 60 * 60 * 1000 &&
+                                it.updatedAt < weekAgo
+                        },
+                        genresByTitle = mediaById.keys.map { genresOf(it) }
+                            .filter { it.isNotEmpty() },
+                        spacedResumeCandidates = history
+                            .filter { !it.watched && it.positionMs > 0 }
+                            .groupBy { it.mediaId }
+                            .values
+                            .map { rows -> rows.maxByOrNull { it.updatedAt } }
+                            .filterNotNull()
+                            .map { entry ->
+                                Triple(
+                                    mediaById[entry.mediaId]?.customTitle
+                                        ?: mediaById[entry.mediaId]?.title
+                                        ?: entry.mediaId,
+                                    entry.positionMs,
+                                    entry.updatedAt,
+                                )
+                            },
                     )
                 }.collect { _uiState.value = it }
             } catch (e: CancellationException) {

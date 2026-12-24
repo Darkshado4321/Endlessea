@@ -58,6 +58,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     private val p = context.getSharedPreferences("endless_sea_prefs", Context.MODE_PRIVATE)
 
+    // Tranche 15 F : coffre KeyStore partagé (clés API chiffrées au repos).
+    private val vault = dev.endlesssea.app.security.SecureTokenVault(context)
+
     init {
         val edit = p.edit()
         if (!p.getBoolean("nav_doors_v42", false)) {
@@ -137,9 +140,13 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("accent", safe).apply(); _accent.value = safe
     }
 
-    /** Un nom d'accent inconnu — valeur héritée d'une ancienne version — retombe sur le défaut. */
+    /**
+     * Un nom d'accent inconnu — valeur héritée d'une ancienne version — retombe
+     * sur le défaut. « palette » (accent suivant la palette, tranche 1) est une
+     * valeur valide : sans elle, le miroir legacy écrasait le choix en bleu.
+     */
     private fun normalizeAccent(name: String?): String =
-        if (name != null && ACCENTS.containsKey(name)) name else DEFAULT_ACCENT
+        if (name == "palette" || (name != null && ACCENTS.containsKey(name))) name else DEFAULT_ACCENT
 
     private val _palette = MutableStateFlow(p.getString("palette", "mer") ?: "mer")
     val palette: StateFlow<String> = _palette
@@ -159,6 +166,20 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         if (i < 0 || j !in cur.indices) return
         cur.add(j, cur.removeAt(i))
         p.edit().putString("tab_order", cur.joinToString(",")).apply(); _tabOrder.value = cur
+    }
+
+    /**
+     * §es-020 tranche 2 : setter public de l'ordre complet des onglets,
+     * pour le miroir legacy du modele composable. Validation stricte :
+     * routes inconnues ignorees, doublons retires, routes manquantes
+     * ajoutees en fin dans l'ordre canonique ([normalizeTabOrder]) —
+     * l'ordre stocke est donc toujours complet et normalise. Aucune cle
+     * ni aucun defaut ne change.
+     */
+    fun setTabOrder(routes: List<String>) {
+        val normalized = normalizeTabOrder(routes, ALL_TAB_ROUTES)
+        p.edit().putString("tab_order", normalized.joinToString(",")).apply()
+        _tabOrder.value = normalized
     }
 
     // Marge horizontale de la barre flottante (dp)
@@ -454,9 +475,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("auto_frame_rate", v).apply(); _autoFrameRate.value = v
     }
 
-    fun trackerClientId(service: String): String = p.getString("tracker_client_" + service, "") ?: ""
+    fun trackerClientId(service: String): String =
+        dev.endlesssea.app.security.VaultedSecretPref.read(p, "tracker_client_" + service, vault)
     fun setTrackerClientId(service: String, value: String) {
-        p.edit().putString("tracker_client_" + service, value.trim()).apply()
+        dev.endlesssea.app.security.VaultedSecretPref.write(p, "tracker_client_" + service, value, vault)
     }
 
     private val _barWide = MutableStateFlow(p.getBoolean("bar_wide", false))
@@ -492,6 +514,43 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val logoScale: StateFlow<Float> = _logoScale
     fun setLogoScale(v: Float) { val c = v.coerceIn(1.2f, 2.4f); p.edit().putFloat("logo_scale", c).apply(); _logoScale.value = c }
 
+    // §chantier-L : intégration des chantiers F–K. Préférences additives,
+    // toutes désactivées par défaut (opt-in) : aucun écran ne change pour
+    // un utilisateur existant tant qu'il n'active rien. Chaque clé a un
+    // consommateur réel branché au chantier L (pas de réglage fantôme).
+    private val _compassEnabled = MutableStateFlow(p.getBoolean("inedit_compass_enabled", false))
+    val compassEnabled: StateFlow<Boolean> = _compassEnabled
+    fun setCompassEnabled(v: Boolean) { p.edit().putBoolean("inedit_compass_enabled", v).apply(); _compassEnabled.value = v }
+
+    private val _memoriesEnabled = MutableStateFlow(p.getBoolean("crossapp_memories_enabled", false))
+    val memoriesEnabled: StateFlow<Boolean> = _memoriesEnabled
+    fun setMemoriesEnabled(v: Boolean) { p.edit().putBoolean("crossapp_memories_enabled", v).apply(); _memoriesEnabled.value = v }
+
+    /** Objectif hebdomadaire doux (titres/semaine) ; 0 = désactivé. */
+    private val _weeklyGoalTarget = MutableStateFlow(p.getInt("refplus_weekly_goal", 0).coerceIn(0, 21))
+    val weeklyGoalTarget: StateFlow<Int> = _weeklyGoalTarget
+    fun setWeeklyGoalTarget(v: Int) { val c = v.coerceIn(0, 21); p.edit().putInt("refplus_weekly_goal", c).apply(); _weeklyGoalTarget.value = c }
+
+    private val _dynamicCategoriesEnabled = MutableStateFlow(p.getBoolean("transposable_dynamic_categories_enabled", false))
+    val dynamicCategoriesEnabled: StateFlow<Boolean> = _dynamicCategoriesEnabled
+    fun setDynamicCategoriesEnabled(v: Boolean) { p.edit().putBoolean("transposable_dynamic_categories_enabled", v).apply(); _dynamicCategoriesEnabled.value = v }
+
+    private val _historyInsightsEnabled = MutableStateFlow(p.getBoolean("transposable_history_insights_enabled", false))
+    val historyInsightsEnabled: StateFlow<Boolean> = _historyInsightsEnabled
+    fun setHistoryInsightsEnabled(v: Boolean) { p.edit().putBoolean("transposable_history_insights_enabled", v).apply(); _historyInsightsEnabled.value = v }
+
+    /** Niveau du bouclier anti-spoiler gradué : OFF/SOFT/STRICT/FORTRESS. */
+    private val _spoilerLevel = MutableStateFlow(normalizeSpoilerLevel(p.getString("inedit_spoiler_level", "OFF")))
+    val spoilerLevel: StateFlow<String> = _spoilerLevel
+    fun setSpoilerLevel(v: String) {
+        val safe = normalizeSpoilerLevel(v)
+        p.edit().putString("inedit_spoiler_level", safe).apply(); _spoilerLevel.value = safe
+    }
+
+    private val _trustExplainedEnabled = MutableStateFlow(p.getBoolean("inedit_trust_enabled", false))
+    val trustExplainedEnabled: StateFlow<Boolean> = _trustExplainedEnabled
+    fun setTrustExplainedEnabled(v: Boolean) { p.edit().putBoolean("inedit_trust_enabled", v).apply(); _trustExplainedEnabled.value = v }
+
     private val _wifiPrefetch = MutableStateFlow(p.getBoolean("wifi_prefetch", true))
     val wifiPrefetch: StateFlow<Boolean> = _wifiPrefetch
     fun setWifiPrefetch(v: Boolean) { p.edit().putBoolean("wifi_prefetch", v).apply(); _wifiPrefetch.value = v }
@@ -500,9 +559,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val pipEnabled: StateFlow<Boolean> = _pipEnabled
     fun setPipEnabled(v: Boolean) { p.edit().putBoolean("pip_enabled", v).apply(); _pipEnabled.value = v }
 
-    private val _jimakuKey = MutableStateFlow(p.getString("jimaku_key", "") ?: "")
+    private val _jimakuKey = MutableStateFlow(dev.endlesssea.app.security.VaultedSecretPref.read(p, "jimaku_key", vault))
     val jimakuKey: StateFlow<String> = _jimakuKey
-    fun setJimakuKey(v: String) { p.edit().putString("jimaku_key", v.trim()).apply(); _jimakuKey.value = v.trim() }
+    fun setJimakuKey(v: String) { dev.endlesssea.app.security.VaultedSecretPref.write(p, "jimaku_key", v, vault); _jimakuKey.value = v.trim() }
 
     fun rememberedServer(mediaId: String): String? = playbackMemory(mediaId)?.optString("server")?.takeIf { it.isNotBlank() }
     fun rememberedAudio(mediaId: String): String? = playbackMemory(mediaId)?.optString("audio")?.takeIf { it.isNotBlank() }
@@ -677,7 +736,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     /**
      * §rendu-vidéo : surface de rendu du lecteur.
      *  - "texture" (défaut) : TextureView, nécessaire aux filtres vidéo ;
-     *  - "surface" : SurfaceView avec effets GPU désactivés ; privilégie le
+     *  - "surface": SurfaceView avec effets GPU désactivés ; privilégie le
      *    chemin HDR natif de l'appareil quand source/décodeur/écran le permettent.
      */
     private val _videoRender = MutableStateFlow(p.getString("video_render", "texture") ?: "texture")
@@ -762,7 +821,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     /**
      * §verre-dynamique : a defaut d'image choisie, utiliser la banniere du
-     * dernier titre consulte comme fond (comportement de Dartotsu).
+     * dernier titre consulte comme fond (comportement de la référence).
      * Desactive par defaut : on ne change pas l'aspect sans que l'utilisateur
      * l'ait demande.
      */
@@ -986,18 +1045,25 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val appLockHash: StateFlow<String> = _appLockHash
     fun setAppLockCode(code: String) {
         val clean = code.trim()
-        val hash = if (clean.length < 4) "" else hashAppLock(clean)
+        // Tranche 15 F : PBKDF2 salé versionné (AppLockHash v2), fini le
+        // SHA-256 non salé cassable hors-ligne.
+        val hash = if (clean.length < 4) "" else
+            dev.endlesssea.app.max13g.AppLockHash.create(clean)
         p.edit().putString("app_lock_hash", hash).apply()
         _appLockHash.value = hash
     }
     fun matchesAppLock(code: String): Boolean {
-        val hash = _appLockHash.value
-        return hash.isNotEmpty() && hash == hashAppLock(code.trim())
-    }
-    private fun hashAppLock(code: String): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest("endless-sea-lock:$code".toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        val stored = _appLockHash.value
+        val clean = code.trim()
+        val ok = dev.endlesssea.app.max13g.AppLockHash.verify(clean, stored)
+        if (ok && dev.endlesssea.app.max13g.AppLockHash.needsUpgrade(stored)) {
+            // Migration sans perte : l'ancien format vient d'être prouvé,
+            // on réécrit en v2 avec le code saisi.
+            val upgraded = dev.endlesssea.app.max13g.AppLockHash.create(clean)
+            p.edit().putString("app_lock_hash", upgraded).apply()
+            _appLockHash.value = upgraded
+        }
+        return ok
     }
 
     /** Remet les réglages d'affichage, de lecture et de téléchargement. Comptes, jetons, bibliothèque et fichiers restent. */
@@ -1094,22 +1160,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     // ---------------------------------------------------------------- LECTEUR
-    /** §lecteur-placement : "bottom" (défaut) ou "top" pour la barre de progression. */
-    private val _progressPosition = MutableStateFlow(p.getString("player_progress_pos", "bottom") ?: "bottom")
-    val progressPosition: StateFlow<String> = _progressPosition
-    fun setProgressPosition(v: String) {
-        val safe = if (v == "top") "top" else "bottom"
-        p.edit().putString("player_progress_pos", safe).apply(); _progressPosition.value = safe
-    }
-
-    /** §lecteur-placement : où vivent les outils (verrou, vitesse, filtres…). */
-    private val _toolsPosition = MutableStateFlow(p.getString("player_tools_pos", "top") ?: "top")
-    val toolsPosition: StateFlow<String> = _toolsPosition
-    fun setToolsPosition(v: String) {
-        val safe = if (v == "bottom") "bottom" else "top"
-        p.edit().putString("player_tools_pos", safe).apply(); _toolsPosition.value = safe
-    }
-
+    // Positions seekbar/outils (player_progress_pos / player_tools_pos) :
+    // propriétaire unique = PlayerUiPrefs (branchées aux thèmes en
+    // tranche 3). Les flux doublons d'ici, sans lecteur, ont été retirés
+    // à l'intégration tranches 5-6 (audit F) ; les clés et valeurs sont
+    // inchangées, relues par PlayerUiPrefs sur le même fichier.
     private val _playerToolOrder = MutableStateFlow(p.getString("player_tool_order", "") ?: "")
     val playerToolOrder: StateFlow<String> = _playerToolOrder
     fun setPlayerToolOrder(v: String) {
@@ -1142,7 +1197,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * migrés vers "cinema", y compris lors de la restauration d'une sauvegarde.
      */
     private val _playerTheme = MutableStateFlow(run {
-        // Make the requested visual rebuild visible once; keep the old choice recoverable.
+        // Make the requested visual rebuild visible once ; keep the old choice recoverable.
         if (!p.getBoolean("player_essential_v1", false)) {
             p.edit().putString("player_theme_before_essential", p.getString("player_theme", "default"))
                 .putString("player_theme", "cinema").putBoolean("player_essential_v1", true).apply()
@@ -1237,7 +1292,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putBoolean("local_in_history", v).apply(); _localInHistory.value = v
     }
 
-    /** §fichiers-caches : inclure les fichiers/dossiers commençant par « . ». */
+    /** §fichiers-caches : inclure les fichiers/dossiers commençant par «. ». */
     private val _showHiddenFiles = MutableStateFlow(p.getBoolean("show_hidden_files", false))
     val showHiddenFiles: StateFlow<Boolean> = _showHiddenFiles
     fun setShowHiddenFiles(v: Boolean) {
@@ -1461,14 +1516,41 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * Serialisees en JSON sous une seule cle : le nombre de rangees depend des
      * extensions installees, une cle par champ serait ingerable.
      */
-    private val _homeSectionPrefs = MutableStateFlow(
-        dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null)),
-    )
+    /**
+     * §accueil-par-profil : rangées/collections/recherches sauvegardées de
+     * l'accueil cloisonnées par profil. Le profil par défaut garde la clé
+     * historique `home_section_prefs` (migration : rien ne bouge pour lui) ;
+     * les autres profils ont leur propre clé, créée vide — aucun contenu
+     * par défaut, l'accueil d'un nouveau profil part des rangées sources.
+     */
+    private fun homeSectionPrefsKey(profileId: String): String =
+        if (profileId.isBlank() || profileId == "default") {
+            "home_section_prefs"
+        } else {
+            "home_section_prefs_$profileId"
+        }
+
+    private fun loadHomeSectionPrefs(): Map<String, dev.endlesssea.app.ui.home.HomeSectionPref> =
+        dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(
+            p.getString(
+                homeSectionPrefsKey(p.getString("active_profile_id", "default") ?: "default"),
+                null,
+            ),
+        )
+
+    private val _homeSectionPrefs = MutableStateFlow(loadHomeSectionPrefs())
     val homeSectionPrefs: StateFlow<Map<String, dev.endlesssea.app.ui.home.HomeSectionPref>> = _homeSectionPrefs
 
     fun setHomeSectionPrefs(value: Map<String, dev.endlesssea.app.ui.home.HomeSectionPref>) {
-        p.edit().putString("home_section_prefs", dev.endlesssea.app.ui.home.HomeSectionPrefs.toJson(value)).apply()
+        val key = homeSectionPrefsKey(p.getString("active_profile_id", "default") ?: "default")
+        p.edit().putString(key, dev.endlesssea.app.ui.home.HomeSectionPrefs.toJson(value)).apply()
         _homeSectionPrefs.value = value
+    }
+
+    /** §accueil-par-profil : efface l'accueil d'un profil supprimé (cascade). */
+    fun clearHomeSectionPrefsForProfile(profileId: String) {
+        if (profileId.isBlank() || profileId == "default") return
+        p.edit().remove(homeSectionPrefsKey(profileId)).apply()
     }
 
     /** Masque ou reaffiche une rangee d'accueil. */
@@ -1495,7 +1577,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     /** Retablit l'accueil d'origine. */
     fun resetHomeSectionPrefs() = setHomeSectionPrefs(emptyMap())
 
-    /** Style des cartes d'historique : "regular" | "frosted" | "bootiful". */
+    /** Style des cartes d'historique : variante du registre `history` (défaut "bootiful"). */
     private val _historyCardStyle = MutableStateFlow(p.getString("history_card_style", "bootiful") ?: "bootiful")
     val historyCardStyle: StateFlow<String> = _historyCardStyle
     fun setHistoryCardStyle(v: String) {
@@ -1641,6 +1723,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val safe = v.ifBlank { "default" }
         p.edit().putString("active_profile_id", safe).apply()
         _activeProfileId.value = safe
+        // §accueil-par-profil : l'accueil suit le profil immédiatement.
+        _homeSectionPrefs.value = loadHomeSectionPrefs()
     }
 
     /** §suivi : marquer automatiquement l'épisode suivant comme vu sur les services. */
@@ -1751,11 +1835,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     fun setPlayerStats(v: Boolean) { p.edit().putBoolean("player_stats", v).apply(); _playerStats.value = v }
 
     /** Jeton d'application AnimeSchedule (sub, dub, retards). Vide = calendrier inchangé. */
-    private val _animeScheduleToken = MutableStateFlow(p.getString("anime_schedule_token", "") ?: "")
+    private val _animeScheduleToken = MutableStateFlow(dev.endlesssea.app.security.VaultedSecretPref.read(p, "anime_schedule_token", vault))
     val animeScheduleToken: StateFlow<String> = _animeScheduleToken
     fun setAnimeScheduleToken(v: String) {
         val clean = v.trim().removePrefix("Bearer ").trim()
-        p.edit().putString("anime_schedule_token", clean).apply()
+        dev.endlesssea.app.security.VaultedSecretPref.write(p, "anime_schedule_token", clean, vault)
         _animeScheduleToken.value = clean
     }
 
@@ -1806,7 +1890,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
      * §shaders : identifiants des shaders multi-passes actifs, separes par
      * des virgules, dans l'ordre choisi.
      *
-     * Une chaine de caracteres plutot qu'un `Set` : l'ORDRE compte. Deband
+     * Une chaine de caracteres plutot qu'un `Set`: l'ORDRE compte. Deband
      * puis restauration puis agrandissement ne donne pas le meme resultat
      * que l'inverse, et un ensemble non ordonne perdrait precisement
      * l'information qui fait la difference.
@@ -2063,10 +2147,18 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _backupTreeUri.value = clean
     }
 
-    private val nonPortableBackupKeys = setOf(
-        "app_lock_hash",
-        "anime_schedule_token",
-        "jimaku_key",
+    /**
+     * §backup-secrets (ES-012) : deux familles exclues, pour des raisons
+     * différentes.
+     * - [deviceLocalBackupKeys]: URI/dossiers propres à cet appareil,
+     *   jamais portables, même chiffrés (comportement 2.0.29 conservé).
+     * - secrets (voir BackupSecretPolicy : clés API, jetons,
+     *   tracker_client_*, empreinte de verrouillage) : exportés et
+     *   importés **uniquement** dans une sauvegarde chiffrée par mot de
+     *   passe. Avant, tracker_client_* et les clés API des sous-titres
+     *   partaient en clair dans l'auto-backup miroité dans Documents.
+     */
+    private val deviceLocalBackupKeys = setOf(
         "storage_uri",
         "storage_history",
         "local_video_dirs",
@@ -2074,12 +2166,33 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         "backup_tree_uri",
     )
 
-    fun exportPortablePrefs(): Map<String, Any?> =
-        p.all.filterKeys { it !in nonPortableBackupKeys }
+    fun exportPortablePrefs(includeSecrets: Boolean = false): Map<String, Any?> =
+        p.all.filterKeys { key ->
+            key !in deviceLocalBackupKeys &&
+                (includeSecrets || !dev.endlesssea.data.backup.BackupSecretPolicy.isSecretPrefKey(key))
+        }.mapValues { (key, value) ->
+            // Tranche 15 F : les secrets coffrés sont déchiffrés pour
+            // l'export chiffré par mot de passe (portable sur un autre
+            // appareil) ; ils ne partent jamais dans un export en clair
+            // (filtrés ci-dessus quand includeSecrets = false).
+            if (includeSecrets && value is String && vault.isEncrypted(value)) {
+                vault.decrypt(value) ?: ""
+            } else {
+                value
+            }
+        }
 
-    fun importPortablePrefs(values: Map<String, Any?>, merge: Boolean) {
+    fun importPortablePrefs(values: Map<String, Any?>, merge: Boolean, allowSecrets: Boolean = false) {
+        // En remplacement, on préserve ce que la sauvegarde ne peut pas
+        // contenir : clés propres à l'appareil, et secrets absents de la
+        // sauvegarde (cas d'un auto-backup en clair restauré sur le même
+        // appareil : ses clés API ne doivent pas disparaître).
         val preserved = if (!merge) {
-            p.all.filterKeys { it in nonPortableBackupKeys }
+            p.all.filterKeys { key ->
+                key in deviceLocalBackupKeys ||
+                    (dev.endlesssea.data.backup.BackupSecretPolicy.isSecretPrefKey(key) &&
+                        !(allowSecrets && values.containsKey(key)))
+            }
         } else {
             emptyMap()
         }
@@ -2089,7 +2202,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             preserved.forEach { (key, value) -> writeAnyPref(edit, key, value) }
         }
         values.forEach { (key, value) ->
-            if (key !in nonPortableBackupKeys) {
+            val secret = dev.endlesssea.data.backup.BackupSecretPolicy.isSecretPrefKey(key)
+            if (key !in deviceLocalBackupKeys && (allowSecrets || !secret)) {
                 writeAnyPref(edit, key, value)
             }
         }
@@ -2109,6 +2223,23 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
+    /**
+     * §backup-restauration (ES-011) : recharge **tous** les StateFlow de
+     * cette classe depuis SharedPreferences, dans l'ordre de déclaration
+     * (les flux dérivés gpuNext/useVulkan/useYuv420p lisent
+     * _mediacodecEmbed déjà rechargé). Chaque ligne reprend exactement
+     * l'expression d'initialisation du flux : mêmes clés, mêmes défauts,
+     * mêmes normalisations. Avant, seuls ~44 flux étaient rechargés et
+     * le reste de l'interface gardait les anciennes valeurs jusqu'au
+     * redémarrage.
+     *
+     * Limite connue (hors périmètre de cette tranche) : les flux de
+     * [extra] (PlayerExtraPrefs) et [net] (NetworkDownloadPrefs), qui
+     * partagent le même fichier de préférences, n'ont pas de méthode de
+     * rechargement ; leurs valeurs restaurées ne seront visibles qu'au
+     * prochain démarrage tant qu'un reload n'existe pas dans ces
+     * classes. Les clés restaurées, elles, sont bien écrites.
+     */
     private fun reloadKeyStateFlows() {
         _recordHistory.value = p.getBoolean("record_history", true)
         _startTab.value = p.getString("start_tab", "home")?.takeIf { it in ALL_TAB_ROUTES } ?: "home"
@@ -2118,42 +2249,254 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             .filter { it in ALL_TAB_ROUTES }.toSet().ifEmpty { DEFAULT_TABS }
         _accent.value = normalizeAccent(p.getString("accent", DEFAULT_ACCENT))
         _palette.value = p.getString("palette", "mer") ?: "mer"
-        _tabOrder.value = p.getString("tab_order", null)?.split(",")?.filter { it in ALL_TAB_ROUTES }
-            ?.takeIf { it.isNotEmpty() } ?: ALL_TAB_ROUTES
+        _tabOrder.value = (p.getString("tab_order", null)?.split(",")?.filter { it in ALL_TAB_ROUTES }
+            ?.takeIf { it.isNotEmpty() } ?: ALL_TAB_ROUTES)
         _barMargin.value = p.getInt("bar_margin", 16)
-        _floatingBar.value = p.getBoolean("floating_bar", true)
-        _followCoverTheme.value = p.getBoolean("follow_cover_theme", false)
-        _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
-        _homeSectionPrefs.value = dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null))
+        _usePosterColor.value = p.getBoolean("use_poster_color", true)
+        _bloom.value = p.getBoolean("bloom_enabled", true)
+        _grain.value = p.getBoolean("grain_enabled", false)
+        _immersiveMode.value = p.getBoolean("immersive_mode", false)
+        _navBarStyle.value = p.getString("nav_bar_style", "reference") ?: "reference"
+        _storageUri.value = p.getString("storage_uri", null)
         _wifiOnly.value = p.getBoolean("wifi_only", true)
+        _partsPerTask.value = p.getInt("parts", 4)
+        _tasksPerSource.value = p.getInt("tasks_per_source", dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE)
+        _parallelTasks.value = p.getInt("tasks", 2)
+        _updateAutoCheck.value = p.getBoolean("update_auto_check", true)
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
+        _glassOverlay.value = p.getInt("glass_overlay", 22)
+        _glassScrim.value = p.getInt("glass_scrim", 16)
+        _glassEnabled.value = p.getBoolean("glass_enabled", true)
+        _cardScale.value = p.getFloat("card_scale", 1f)
+        _cardGap.value = p.getInt("card_gap", 14)
+        _posterShape.value = p.getString("poster_shape", "portrait") ?: "portrait"
+        _seasonPosterShape.value = p.getString("season_poster_shape", "portrait") ?: "portrait"
+        _localPosterShape.value = p.getString("local_poster_shape", "portrait") ?: "portrait"
+        _privatePlayback.value = p.getBoolean("private_playback", false)
+        _playConfirm.value = p.getBoolean("play_confirm", false)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
-        _hideNsfwCatalog.value = p.getBoolean("hide_nsfw_catalog", false)
         _captchaAutoOpen.value = p.getBoolean("captcha_auto_open", true)
         _captchaMutedHosts.value = dev.endlesssea.app.captcha.CaptchaMuteList.sorted(
             p.getStringSet("captcha_muted_hosts", emptySet())?.toSet() ?: emptySet(),
-        ).toSet()
+            ).toSet()
+        _hideNsfwCatalog.value = p.getBoolean("hide_nsfw_catalog", false)
         _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
+        _hideFloatingBar.value = p.getBoolean("hide_floating_bar", false)
+        _followCoverTheme.value = p.getBoolean("follow_cover_theme", false)
+        _floatingBar.value = p.getBoolean("floating_bar", true)
+        _navLabelMode.value = p.getString("nav_label_mode", "selected") ?: "selected"
+        _barScale.value = p.getFloat("bar_scale", 1f)
+        _barLift.value = p.getInt("bar_lift", 12)
+        _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
+        _upscaleTarget.value = p.getInt("upscale_target", 0)
+        _autoFrameRate.value = p.getBoolean("auto_frame_rate", true)
+        _barWide.value = p.getBoolean("bar_wide", false)
+        _subScale.value = p.getFloat("sub_scale", 1f)
+        _subBgAlpha.value = p.getInt("sub_bg_alpha", 50)
+        _subBottom.value = p.getInt("sub_bottom", 10)
+        _subTextColor.value = p.getInt("sub_text_color", dev.endlesssea.player.DEFAULT_SUBTITLE_TEXT_COLOR)
+        _logoScale.value = p.getFloat("logo_scale", 1.9f)
+        _compassEnabled.value = p.getBoolean("inedit_compass_enabled", false)
+        _memoriesEnabled.value = p.getBoolean("crossapp_memories_enabled", false)
+        _weeklyGoalTarget.value = p.getInt("refplus_weekly_goal", 0).coerceIn(0, 21)
+        _dynamicCategoriesEnabled.value = p.getBoolean("transposable_dynamic_categories_enabled", false)
+        _historyInsightsEnabled.value = p.getBoolean("transposable_history_insights_enabled", false)
+        _spoilerLevel.value = normalizeSpoilerLevel(p.getString("inedit_spoiler_level", "OFF"))
+        _trustExplainedEnabled.value = p.getBoolean("inedit_trust_enabled", false)
+        _wifiPrefetch.value = p.getBoolean("wifi_prefetch", true)
+        _pipEnabled.value = p.getBoolean("pip_enabled", true)
+        _jimakuKey.value = dev.endlesssea.app.security.VaultedSecretPref.read(p, "jimaku_key", vault)
+        _askServerBeforePlay.value = p.getBoolean("ask_server_before_play", true)
+        _showRowSourceIcons.value = p.getBoolean("show_row_source_icons", false)
+        _autoTranslate.value = p.getBoolean("auto_translate_descriptions", false)
+        _searchResultOrder.value = p.getString("search_result_order", "INTERLEAVED") ?: "INTERLEAVED"
+        _cardSpecJson.value = p.getString("card_spec_json", "") ?: ""
+        _cardStyle.value = migrateCardStyle(p.getString("card_style", "portrait"))
+        _skipSeconds.value = p.getInt("skip_sec", 10)
+        _megaSkipSeconds.value = p.getInt("mega_skip_sec", 85).coerceIn(0, 255)
+        _autoSkipMarkers.value = p.getBoolean("auto_skip_markers", true)
+        _videoRender.value = p.getString("video_render", "texture") ?: "texture"
+        // Même péremption par version qu'à l'initialisation.
+        _gpuEffectsBlocked.value = p.getBoolean("gpu_effects_blocked", false) &&
+            p.getInt("gpu_effects_blocked_build", -1) == dev.endlesssea.app.BuildConfig.VERSION_CODE
+        _playerOrientation.value = normalizePlayerOrientation(p.getString("player_orientation", "video") ?: "video")
+        _videoBrightness.value = p.getFloat("vf_bright", 0f)
+        _videoSaturation.value = p.getFloat("vf_sat", 0f)
+        _videoHue.value = p.getFloat("vf_hue", 0f)
+        _videoPreset.value = p.getString("vf_preset", "none") ?: "none"
+        _videoPresetsJson.value = p.getString("vf_presets", "[]") ?: "[]"
+        _bgImageUri.value = p.getString("bg_image_uri", null)
+        _glassBgFollowBanner.value = p.getBoolean("glass_bg_follow_banner", false)
+        _bgDim.value = p.getInt("bg_dim", 35)
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"
         _preferredPlaybackQuality.value = p.getString("playback_quality", "auto")?.takeIf { it in PLAYBACK_QUALITY_OPTIONS } ?: "auto"
-        _customCategories.value = loadJsonStringList("lib_categories")
-        _categoryItemsTick.value++
+        _appLogo.value = dev.endlesssea.app.branding.AppLogos.resolve(p.getString("app_logo", null)).id
+        _floatingDebugOverlay.value = p.getBoolean("floating_debug_overlay", false)
+        _logoTint.value = p.getString("logo_tint", "original") ?: "original"
+        _localVideoDirs.value = loadJsonStringList("local_video_dirs")
+        _visibleLocalMetaTick.value++ // compteur de rafraîchissement, pas une préférence
+        _serverOrder.value = loadJsonStringList("server_order")
+        _serverRanks.value = dev.endlesssea.app.downloads.ServerRanks.decode(p.getString("server_ranks", null))
         _sourcePriority.value = loadJsonStringList("source_priority")
         _languagePriority.value = loadJsonStringList("language_priority").ifEmpty { defaultLanguagePriority }
-        _extensionRepos.value = loadJsonStringList("extension_repos")
-        _floatingDebugOverlay.value = p.getBoolean("floating_debug_overlay", false)
-        _autoLocalBackup.value = p.getBoolean("auto_local_backup", true)
-        _upscaleLevel.value = p.getString("upscale_level", "off") ?: "off"
-        _upscaleTarget.value = p.getInt("upscale_target", 0)
+        _playbackPriorityOrder.value = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            loadJsonStringList("playback_priority_criteria"),
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_PLAYBACK,
+            ).map { it.id }
+        _downloadPriorityOrder.value = dev.endlesssea.app.downloads.PriorityCriterion.decode(
+            loadJsonStringList("download_priority_criteria"),
+            dev.endlesssea.app.downloads.PriorityCriterion.DEFAULT_DOWNLOAD,
+            ).map { it.id }
+        _preferDirectDownload.value = p.getBoolean("prefer_direct_download", false)
+        _appLockHash.value = p.getString("app_lock_hash", "") ?: ""
+        _customCategories.value = loadJsonStringList("lib_categories")
+        _categoryItemsTick.value++ // compteur de rafraîchissement, pas une préférence
+        _borderStrength.value = p.getInt("border_strength", 18)
+        _searchExcluded.value = loadJsonStringList("search_excluded").toSet()
+        _searchResultsOnly.value = p.getBoolean("search_results_only", false)
+        _mergeLocalLibrary.value = p.getBoolean("merge_local_library", true)
+        _playerToolOrder.value = p.getString("player_tool_order", "") ?: ""
+        _megaSkipSide.value = p.getString("player_mega_side", "right") ?: "right"
+        _progressThickness.value = p.getInt("player_progress_thickness", 6).coerceIn(2, 14)
+        _progressRounded.value = p.getBoolean("player_progress_round", true)
         _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "cinema"))
-        p.getString("ui_language", "")?.let { code ->
-            _uiLanguage.value = code
-            if (code.isNotBlank()) dev.endlesssea.app.i18n.AppText.setLanguage(code)
+        _playerFramingMode.value = p.getInt("player_framing_mode", 0).coerceIn(0, 8)
+        _seekThumb.value = p.getInt("seek_thumb", 12).coerceIn(8, 20)
+        _seekBuffer.value = p.getInt("seek_buffer", 3).coerceIn(2, 8)
+        _seekHideThumb.value = p.getBoolean("seek_hide_thumb", false)
+        _subtitleDelayMs.value = p.getInt("player_sub_delay_ms", 0)
+        _audioDelayMs.value = p.getInt("player_audio_delay_ms", 0)
+        _settingsEssentialMode.value = p.getBoolean("settings_essential_mode", true)
+        _audioBoostPercent.value = p.getInt("player_audio_boost", 100)
+        _videoEnhance.value = p.getString("video_enhance", "none") ?: "none"
+        _videoContrast.value = p.getFloat("vf_contrast", 1f)
+        _videoGamma.value = p.getFloat("vf_gamma", 1f)
+        _videoSharp.value = p.getFloat("vf_sharp", 0f)
+        _videoTemp.value = p.getFloat("vf_temp", 0f)
+        _localInHistory.value = p.getBoolean("local_in_history", true)
+        _showHiddenFiles.value = p.getBoolean("show_hidden_files", false)
+        _localFolderView.value = p.getString("local_folder_view", "folders") ?: "folders"
+        _resumePrompt.value = p.getBoolean("resume_prompt", true)
+        _bgBlur.value = p.getInt("bg_blur", 0)
+        _extLanguages.value = loadJsonStringList("ext_languages").toSet()
+        _videoScale.value = p.getFloat("video_scale", 1f)
+        _upscaleLevel.value = p.getString("upscale_level", "off") ?: "off"
+        _thermalGuard.value = p.getBoolean("thermal_guard", true)
+        _videoSharpen.value = p.getFloat("video_sharpen", 0.6f)
+        _storageHistory.value = (p.getString("storage_history", "") ?: "").split("|").filter { it.isNotBlank() }
+        _textOutline.value = p.getBoolean("text_outline", true)
+        _playerScreenBrightness.value = p.getInt("player_screen_brightness", 75).coerceIn(10, 100)
+        _uiBrightness.value = p.getInt("ui_brightness", 18)
+        _storagePromptDismissed.value = p.getBoolean("storage_prompt_dismissed", false)
+        _glassVariant.value = p.getString("glass_variant", "auto") ?: "auto"
+        _liquidGlass.value = p.getInt("liquid_glass", 70)
+        _accentLinkedToGlass.value = p.getBoolean("accent_glass_link", true)
+        _fontId.value = p.getString("font_id", "system") ?: "system"
+        _dnsMode.value = p.getString("dns_mode", "system") ?: "system"
+        _customDohUrl.value = p.getString("dns_custom_url", "") ?: ""
+        _interfaceStyle.value = p.getString("style_interface", "endless_sea") ?: "endless_sea"
+        _sectionSkins.value = dev.endlesssea.app.ui.skins.SectionSkins.sections.associate { section ->
+            section.id to section.normalize(p.getString(dev.endlesssea.app.ui.skins.SectionSkins.prefKey(section.id), null))
+            }
+        _homeSectionPrefs.value = loadHomeSectionPrefs()
+        _historyCardStyle.value = p.getString("history_card_style", "bootiful") ?: "bootiful"
+        _carouselStyle.value = p.getString("carousel_style", "classic") ?: "classic"
+        _glowMultiplier.value = p.getFloat("glow_mult", 1f).coerceIn(0f, 5f)
+        _radiusMultiplier.value = p.getFloat("radius_mult", 1f).coerceIn(0f, 5f)
+        _blurMultiplier.value = p.getFloat("blur_mult", 1f).coerceIn(0f, 5f)
+        _cardRoundness.value = p.getFloat("card_roundness", 1f).coerceIn(0f, 5f)
+        _cardAnimation.value = p.getBoolean("card_animation", true)
+        _enableAnimation.value = p.getBoolean("enable_animation", true)
+        _translucentNav.value = p.getBoolean("translucent_nav", true)
+        _skipAutoIntro.value = p.getBoolean("skip_auto_intro", true)
+        _skipAutoRecap.value = p.getBoolean("skip_auto_recap", false)
+        _skipAutoCredits.value = p.getBoolean("skip_auto_credits", true)
+        _skipAutoPreview.value = p.getBoolean("skip_auto_preview", false)
+        _skipCountdown.value = p.getInt("skip_countdown", 3)
+        _skipShowButton.value = p.getBoolean("skip_show_button", true)
+        _skipProviderTheIntroDb.value = p.getBoolean("skip_provider_theintrodb", true)
+        _skipProviderIntroDb.value = p.getBoolean("skip_provider_introdb", true)
+        _skipProviderAniSkip.value = p.getBoolean("skip_provider_aniskip", true)
+        _pinchZoom.value = p.getBoolean("gesture_pinch_zoom", true)
+        _swapVolumeBrightness.value = p.getBoolean("gesture_swap_vb", false)
+        _doubleTapLeft.value = p.getString("gesture_dt_left", "seek") ?: "seek"
+        _doubleTapCenter.value = p.getString("gesture_dt_center", "playpause") ?: "playpause"
+        _doubleTapRight.value = p.getString("gesture_dt_right", "seek") ?: "seek"
+        _longPressAction.value = p.getString("gesture_longpress", "speed") ?: "speed"
+        _activeProfileId.value = p.getString("active_profile_id", "default") ?: "default"
+        _autoMarkWatched.value = p.getBoolean("tracker_auto_mark", true)
+        _enrichWithTmdb.value = p.getBoolean("tracker_enrich_tmdb", true)
+        _metadataLanguage.value = p.getString("metadata_language", "fr-FR") ?: "fr-FR"
+        _uiLanguage.value = p.getString("ui_language", "") ?: ""
+        _firstRunDone.value = p.getBoolean("first_run_done", false)
+        _downloadSpeedLimitKb.value = p.getInt("dl_speed_limit_kb", 0)
+        _dataSaver.value = p.getBoolean("dl_data_saver", false)
+        _batteryOptimization.value = p.getBoolean("battery_optimization", true)
+        _allowMobileData.value = p.getBoolean("allow_mobile_data", false)
+        _extensionRepos.value = loadJsonStringList("extension_repos")
+        _extensionRepoSeeded.value = p.getBoolean("extension_repo_seeded", false)
+        _downloadAutoCleanDays.value = p.getInt("dl_auto_clean_days", 0)
+        _playerStats.value = p.getBoolean("player_stats", false)
+        _animeScheduleToken.value = dev.endlesssea.app.security.VaultedSecretPref.read(p, "anime_schedule_token", vault)
+        _airingNotifications.value = p.getBoolean("airing_notifications", true)
+        _defaultTrackerService.value = p.getString("default_tracker_service", null)
+        _playerProfile.value = dev.endlesssea.player.PlayerProfile.of(p.getString("player_profile", "fast")).id
+        _tryHwDec.value = p.getBoolean("try_hw_dec", true)
+        _requestedDecoder.value = dev.endlesssea.player.RequestedDecoder.of(p.getString("requested_decoder", "")).id
+        _shaderChain.value = p.getString("shader_chain", "").orEmpty()
+            .split(',').map(String::trim).filter(String::isNotEmpty)
+        _mediacodecEmbed.value = p.getBoolean("mediacodec_embed", false)
+        _gpuNext.value = p.getBoolean("gpu_next", false) && !_mediacodecEmbed.value
+        _useVulkan.value = p.getBoolean("use_vulkan", false) && isVulkanSupported && !_mediacodecEmbed.value
+        _vulkanFrameImport.value = dev.endlesssea.player.VulkanFrameImport.of(p.getString("vulkan_frame_import", "auto")).id
+        _dolbyVisionDirect.value = p.getBoolean("dolby_vision_direct", false)
+        _doviProfile7.value = dev.endlesssea.player.DoviProfile7Mode.of(p.getString("dovi_profile7", "automatic")).id
+        _keepVideoFrameBetweenFiles.value = p.getBoolean("keep_video_frame_between_files", true)
+        _useYuv420p.value = p.getBoolean("use_yuv420p", false) && !_mediacodecEmbed.value
+        _playbackEngine.value = dev.endlesssea.player.PlaybackEngineChoice.of(p.getString("playback_engine", "auto")).id
+        _debanding.value = dev.endlesssea.player.DebandMode.of(p.getString("debanding", "none")).id
+        _debandIterations.value = p.getInt("deband_iterations", 1).coerceIn(0, 16)
+        _debandThreshold.value = p.getInt("deband_threshold", 48).coerceIn(0, 200)
+        _debandRange.value = p.getInt("deband_range", 16).coerceIn(1, 64)
+        _debandGrain.value = p.getInt("deband_grain", 8).coerceIn(0, 200)
+        _hdrScreenOutput.value = p.getBoolean("hdr_screen_output", false)
+        _hdrScreenMode.value = dev.endlesssea.player.HdrScreenMode.of(p.getString("hdr_screen_mode", "off")).id
+        _hdrLastSelectedMode.value = dev.endlesssea.player.HdrScreenMode.of(p.getString("hdr_last_selected_mode", "pq")).id.takeIf { it != "off" } ?: "pq"
+        _boostSdrToHdr.value = p.getBoolean("boost_sdr_to_hdr", true)
+        _liquidGlassInHdr.value = p.getBoolean("liquid_glass_in_hdr", false)
+        _enableHdrToys.value = p.getBoolean("enable_hdr_toys", false)
+        _hdrToysToneMapping.value = dev.endlesssea.player.HdrToysToneMapper.of(p.getString("hdr_toys_tone_mapping", "astra")).id
+        _astraRefWhite.value = p.getFloat("astra_ref_white", 203f).coerceIn(1f, 1000f)
+        _astraContrastRatio.value = p.getFloat("astra_contrast_ratio", 1000f).coerceIn(0f, 1e8f)
+        _astraAutoExpAnchor.value = p.getFloat("astra_auto_exp_anchor", 0.6f).coerceIn(0f, 1f)
+        _astraAutoExpLimitNeg.value = p.getFloat("astra_auto_exp_limit_neg", 2.3f).coerceIn(0f, 5f)
+        _astraAutoExpLimitPos.value = p.getFloat("astra_auto_exp_limit_pos", 0f).coerceIn(0f, 5f)
+        _astraAutoExpLimitInput.value = p.getBoolean("astra_auto_exp_limit_input", true)
+        _astraExposureValue.value = p.getFloat("astra_exposure_value", 0f).coerceIn(-64f, 64f)
+        _astraShadowWeight.value = p.getFloat("astra_shadow_weight", 0.4f).coerceIn(0f, 1f)
+        _hdrToysGamutMapping.value = dev.endlesssea.player.HdrToysGamutMapper.of(p.getString("hdr_toys_gamut_mapping", "bottosson")).id
+        _nativeToneMapping.value = dev.endlesssea.player.NativeToneMapper.of(p.getString("tone_mapping", "auto")).id
+        _targetPeak.value = p.getInt("target_peak", 0).coerceIn(0, 4000)
+        _hdrComputePeak.value = p.getBoolean("hdr_compute_peak", true)
+        _gamutMappingMode.value = dev.endlesssea.player.GamutMappingMode.of(p.getString("gamut_mapping_mode", "auto")).id
+        _inverseToneMapping.value = p.getBoolean("inverse_tone_mapping", false)
+        _mpvSharpen.value = p.getFloat("mpv_sharpen", 0f).coerceIn(0f, 2f)
+        _autoLocalBackup.value = p.getBoolean("auto_local_backup", true)
+        _backupTreeUri.value = p.getString("backup_tree_uri", null)?.takeIf { it.isNotBlank() }
+        // Effets de bord globaux alignés sur l'initialisation.
+        dev.endlesssea.app.branding.ActiveAppLogo.currentId.value = _appLogo.value
+        if (_uiLanguage.value.isNotBlank()) {
+            dev.endlesssea.app.i18n.AppText.setLanguage(_uiLanguage.value)
         }
         dev.endlesssea.core.net.EsNet.dnsMode = _dnsMode.value
         dev.endlesssea.core.net.EsNet.customDohUrl = _customDohUrl.value
+        // §backup (tranche 1) : les deux magasins partageant le même fichier
+        // de préférences relisent aussi leurs flux, sinon l'UI lecteur/réseau
+        // garderait les anciennes valeurs jusqu'au redémarrage.
+        extra.reload()
+        net.reload()
     }
 
     fun buildPlayerRenderConfig(): dev.endlesssea.player.PlayerRenderConfig = dev.endlesssea.player.PlayerRenderConfig(
@@ -2200,8 +2543,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     )
 
     init {
-        extra = PlayerExtraPrefs(p)
-        net = NetworkDownloadPrefs(p)
+        extra = PlayerExtraPrefs(p, vault)
+        // §chantier-C : coffre transmis pour le mot de passe proxy.
+        net = NetworkDownloadPrefs(p, vault)
         dev.endlesssea.app.branding.ActiveAppLogo.currentId.value = _appLogo.value
         // Synchronise le résolveur réseau global dès la création des préférences.
         dev.endlesssea.core.net.EsNet.dnsMode = _dnsMode.value
@@ -2223,3 +2567,7 @@ internal fun normalizeForYouPlace(value: String?): String = when (value) {
     "off" -> "off"
     else -> "library"
 }
+
+/** §chantier-L : niveau anti-spoiler gradué, inconnu = OFF (comportement historique). */
+internal fun normalizeSpoilerLevel(value: String?): String =
+    value?.uppercase()?.takeIf { it in setOf("OFF", "SOFT", "STRICT", "FORTRESS") } ?: "OFF"

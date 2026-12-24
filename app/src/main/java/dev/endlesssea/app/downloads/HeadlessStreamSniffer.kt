@@ -14,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.endlesssea.core.diag.DiagnosticRedactor
 import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.core.net.HttpClients
 import kotlinx.coroutines.CompletableDeferred
@@ -29,7 +30,7 @@ import java.util.Collections
 
 /**
  * Résolveur headless basé sur un WebView hors écran pour capturer les flux vidéo réels
- * (.m3u8, .mpd, .mp4, .mkv, .webm) émis par des lecteurs JS/Cloudflare/embed difficiles.
+ * (.m3u8,.mpd,.mp4,.mkv,.webm) émis par des lecteurs JS/Cloudflare/embed difficiles.
  *
  * Améliorations principales :
  * - Bouclier anti-popups / redirections publicitaires (`shouldOverrideUrlLoading` + `window.open` neutralisé).
@@ -47,6 +48,8 @@ object HeadlessStreamSniffer {
     )
 
     private const val SNIFF_TIMEOUT_MS = 14_000L
+    private const val MAX_CANDIDATES = 64
+    private const val MAX_CANDIDATE_URL_CHARS = 4_096
     private const val HLS_UPGRADE_GRACE_MS = 450L
     private const val MAX_NESTED_IFRAME_HOPS = 2
     private val webViewSemaphore = Semaphore(permits = 1)
@@ -105,7 +108,8 @@ object HeadlessStreamSniffer {
     ): SniffedStream? {
         if (!isHttpUrl(pageUrl)) return null
         return webViewSemaphore.withPermit {
-            sniffSingleInstance(context, pageUrl, initialHeaders, timeoutMs)
+            // Délai borné quel que soit l'appelant.
+            sniffSingleInstance(context, pageUrl, initialHeaders, timeoutMs.coerceIn(1_000L, 30_000L))
         }
     }
 
@@ -140,6 +144,9 @@ object HeadlessStreamSniffer {
             cookieManager: CookieManager?,
         ) {
             if (deferred.isCompleted) return
+            // Une page hostile peut générer des URL en boucle : plafond
+            // de candidats et de longueur, sinon mémoire sans borne.
+            if (captured.size >= MAX_CANDIDATES || candidateUrl.length > MAX_CANDIDATE_URL_CHARS) return
             val kind = detectStreamKind(candidateUrl) ?: return
             if (!seenUrls.add(candidateUrl)) return
             val cookies = runCatching { cookieManager?.getCookie(candidateUrl) }.getOrNull().orEmpty()
@@ -297,7 +304,8 @@ object HeadlessStreamSniffer {
             }
             val resolved = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: chooseBestStream(captured.toList())
             if (resolved == null) {
-                EsLog.w("Sniffer", "HeadlessStreamSniffer", "Aucun flux détecté (timeout ou embed vide)", pageUrl.substringBefore('?'))
+                // Hôte seulement : le chemin peut porter un jeton.
+                EsLog.w("Sniffer", "HeadlessStreamSniffer", "Aucun flux détecté (timeout ou embed vide)", DiagnosticRedactor.redactMessage(pageUrl))
             }
             resolved
         } catch (t: Throwable) {
@@ -338,9 +346,9 @@ object HeadlessStreamSniffer {
             val arr: JSONArray? = obj.optJSONArray("streams")
             val streams = buildList {
                 if (arr != null) {
-                    for (i in 0 until arr.length()) {
+                    for (i in 0 until minOf(arr.length(), MAX_CANDIDATES)) {
                         val item = arr.optString(i).trim()
-                        if (isHttpUrl(item)) add(item)
+                        if (item.length <= MAX_CANDIDATE_URL_CHARS && isHttpUrl(item)) add(item)
                     }
                 }
             }

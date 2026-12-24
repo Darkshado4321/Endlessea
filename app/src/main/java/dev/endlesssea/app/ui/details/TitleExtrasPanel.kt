@@ -175,6 +175,7 @@ private fun PlayableExtraCard(
                     imageUrl, title,
                     Modifier.width(92.dp).height(56.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentScale = ContentScale.Crop,
+                    targetWidthDp = 92f, targetHeightDp = 56f,
                 )
                 Spacer(Modifier.width(10.dp))
             }
@@ -242,7 +243,9 @@ fun InAppWebSheet(title: String, url: String, summary: String, onDismiss: () -> 
 }
 
 private fun readableArticle(url: String): String {
-    val client = okhttp3.OkHttpClient.Builder()
+    // §chantier-M : client partagé (hors-ligne strict, cookies, DNS) —
+    // un client neuf contournait le mode strict.
+    val client = dev.endlesssea.core.net.HttpClients.baseBuilder()
         .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     val html = client.newCall(
@@ -259,7 +262,7 @@ private fun readableArticle(url: String): String {
         .replace(Regex("(?is)</p>"), "\n\n")
         .replace(Regex("(?is)<[^>]+>"), " ")
         .let { dev.endlesssea.core.text.HtmlEntities.decodeRequired(it) }
-        // L'espace insecable vient de &nbsp; : on le ramene a une espace
+        // L'espace insecable vient de &nbsp;: on le ramene a une espace
         // ordinaire pour que la compression des blancs ci-dessous le voie.
         .replace('\u00A0', ' ')
         .replace(Regex("[ \t]{2,}"), " ")

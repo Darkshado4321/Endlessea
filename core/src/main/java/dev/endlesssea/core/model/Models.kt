@@ -1,6 +1,6 @@
 package dev.endlesssea.core.model
 
-/** App-side enums & shared state models (DB mirrors in :data). */
+/** App-side enums & shared state models (DB mirrors in:data). */
 
 enum class LibraryCategory { ANIME, FILMS, SERIES, OVA, ONA, CUSTOM }
 
@@ -34,7 +34,7 @@ data class DownloadProgress(
         }
 }
 
-/** Normalized location shown in Settings: "/Téléchargements/EndlessSea/" etc. */
+/** Normalized location shown in Settings : "/Téléchargements/EndlessSea/" etc. */
 sealed interface StorageTarget {
     data object Internal : StorageTarget
     data class MediaStoreDownloads(val displayPath: String) : StorageTarget

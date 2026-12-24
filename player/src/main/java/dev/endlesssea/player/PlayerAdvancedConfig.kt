@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
+import java.util.Locale
 
 enum class PlayerProfile(val id: String, val label: String) {
     FAST("fast", "Fast"),
@@ -56,7 +57,11 @@ enum class DoviProfile7Mode(val id: String, val label: String) {
 
 enum class PlaybackEngineChoice(val id: String, val label: String) {
     AUTO("auto", "Auto (routage intelligent)"),
-    PLAYER("player", "Lecteur avancé"),
+
+    // Chantier G : « Lecteur avancé » laissait croire à un second moteur
+    // toujours présent. En réalité PLAYER ne joue en libmpv que si le pont
+    // est initialisé ; sinon c'est Media3 (effets GPU Media3 compris).
+    PLAYER("player", "Avancé · mpv si actif, sinon Media3"),
     NATIVE("native", "Media3 (natif)");
 
     companion object {
@@ -121,6 +126,19 @@ enum class NativeToneMapper(val id: String, val label: String) {
     BT2446A("bt2446a", "BT.2446a"),
     ST2094_40("st2094-40", "ST2094-40"),
     ST2094_10("st2094-10", "ST2094-10");
+
+    /**
+     * Valeur attendue par mpv. L'id stocké (« bt2390 ») n'est pas une
+     * valeur mpv valide (« bt.2390 ») : l'option générée était écartée
+     * en silence par la validation du pont, réglage sans effet.
+     * L'id stocké ne change pas (préférences préservées).
+     */
+    val mpvValue: String
+        get() = when (this) {
+            BT2390 -> "bt.2390"
+            BT2446A -> "bt.2446a"
+            else -> id
+        }
 
     companion object {
         fun of(id: String?): NativeToneMapper = entries.firstOrNull { it.id == id } ?: AUTO
@@ -189,12 +207,29 @@ data class PlayerRenderConfig(
     val mpvSharpen: Float = 0f,
 )
 
+/** Moteur qui décode/rend réellement, par opposition au choix demandé. */
+enum class ActualPlaybackEngine(val id: String, val label: String) {
+    MEDIA3("media3", "Media3"),
+    LIBMPV("libmpv", "libmpv"),
+}
+
 data class ResolvedRenderBackend(
+    /** Choix résolu (AUTO routé), pas une preuve du moteur réel. */
     val activeEngine: PlaybackEngineChoice,
+    /**
+     * Sortie vidéo **réelle**. Avant le chantier G, ce champ valait
+     * « gpu »/« gpu-next »/« mediacodec_embed » même quand libmpv n'avait
+     * jamais été initialisé : les statistiques affichaient un VO mpv
+     * pendant une lecture Media3. Il vaut « media3 » tant que mpv ne
+     * joue pas ; le VO mpv visé reste dans [mpvVoBackend] pour la
+     * génération d'options/conf.
+     */
     val voBackend: String,
+    /** API graphique réelle (« media3 » hors libmpv), voir [voBackend]. */
     val gpuApi: String,
     val effectiveDecoder: RequestedDecoder,
     val zeroCopyHwPlusAvailable: Boolean,
+    /** Anime4K autorisé sur le moteur **réel** (Media3 GL ou libmpv). */
     val anime4kAllowed: Boolean,
     val debandEffective: DebandMode,
     val openglPboDisabled: Boolean,
@@ -202,7 +237,31 @@ data class ResolvedRenderBackend(
     val subtitlesAndOsdDisabled: Boolean,
     val vulkanSupported: Boolean,
     val reason: String,
-)
+    /** Moteur réel ; MEDIA3 tant que le pont libmpv n'est pas initialisé. */
+    val actualEngine: ActualPlaybackEngine = ActualPlaybackEngine.MEDIA3,
+    /** Vrai si libmpv est initialisé (voir [MpvRuntimeStatus]). */
+    val mpvActive: Boolean = false,
+    /** VO mpv demandé, à poser à l'initialisation du pont. */
+    val mpvVoBackend: String = voBackend,
+    /** gpu-api mpv demandé, à poser à l'initialisation du pont. */
+    val mpvGpuApi: String = gpuApi,
+    /** Correctif opengl-pbo=no à poser si mpv démarre en gpu-next/OpenGL. */
+    val mpvOpenglPboDisabled: Boolean = openglPboDisabled,
+) {
+    /** Libellé honnête du moteur réel, pour HUD/statistiques/réglages. */
+    val actualEngineLabel: String
+        get() = when (actualEngine) {
+            ActualPlaybackEngine.LIBMPV -> "libmpv ($mpvVoBackend)"
+            ActualPlaybackEngine.MEDIA3 ->
+                if (activeEngine == PlaybackEngineChoice.NATIVE) "Media3 natif"
+                else "Media3 (mpv inactif)"
+        }
+
+    /** Vrai quand l'utilisateur a demandé l'avancé mais joue en Media3. */
+    val isMpvFallback: Boolean
+        get() = activeEngine == PlaybackEngineChoice.PLAYER &&
+            actualEngine == ActualPlaybackEngine.MEDIA3
+}
 
 object PlayerRenderPolicy {
 
@@ -225,6 +284,11 @@ object PlayerRenderPolicy {
         isHlsOrDash: Boolean = false,
         isDolbyVisionStream: Boolean = false,
         perVideoEngineOverride: PlaybackEngineChoice? = null,
+        // Chantier G : la résolution doit savoir si libmpv joue vraiment.
+        // Sans ce paramètre, elle annonçait vo=gpu-next/Vulkan/HW+ pendant
+        // une lecture Media3 (le pont n'a aucun appelant d'initialisation
+        // dans le chemin de lecture actuel).
+        mpvActive: Boolean = MpvRuntimeStatus.isActive,
     ): ResolvedRenderBackend {
         val chosenEngine = perVideoEngineOverride ?: config.playbackEngine
         val activeEngine = when (chosenEngine) {
@@ -232,31 +296,59 @@ object PlayerRenderPolicy {
                 if (isHlsOrDash || isDolbyVisionStream) PlaybackEngineChoice.NATIVE else PlaybackEngineChoice.PLAYER
             else -> chosenEngine
         }
+        // libmpv ne joue que s'il est initialisé ET demandé : un pont
+        // initialisé ne détourne pas une lecture « Media3 natif », et un
+        // choix « Avancé » sans pont initialisé reste du Media3.
+        val actualEngine = if (mpvActive && activeEngine == PlaybackEngineChoice.PLAYER) {
+            ActualPlaybackEngine.LIBMPV
+        } else {
+            ActualPlaybackEngine.MEDIA3
+        }
+        val mpvPlays = actualEngine == ActualPlaybackEngine.LIBMPV
 
         if (config.mediacodecEmbed) {
             return ResolvedRenderBackend(
                 activeEngine = activeEngine,
-                voBackend = "mediacodec_embed",
-                gpuApi = "direct",
+                voBackend = if (mpvPlays) "mediacodec_embed" else "media3",
+                gpuApi = if (mpvPlays) "direct" else "media3",
                 effectiveDecoder = RequestedDecoder.HW_PLUS,
-                zeroCopyHwPlusAvailable = true,
+                zeroCopyHwPlusAvailable = mpvPlays,
                 anime4kAllowed = false,
                 debandEffective = DebandMode.NONE,
                 openglPboDisabled = false,
                 purpleScreenWarning = false,
                 subtitlesAndOsdDisabled = true,
                 vulkanSupported = vulkanSupported,
-                reason = "MediaCodec Embed actif : vidéo directe à l'écran (DV direct forcé, sous-titres/OSD désactivés).",
+                reason = if (mpvPlays) {
+                    "MediaCodec Embed actif (libmpv) : vidéo directe à l'écran, sous-titres/OSD désactivés."
+                } else {
+                    "Lecture réelle : Media3. MediaCodec Embed (vo mpv) est inactif tant que mpv ne joue pas ; " +
+                        "ce réglage coupe dès maintenant les effets GPU Media3 et masque sous-titres/OSD."
+                },
+                actualEngine = actualEngine,
+                mpvActive = mpvActive,
+                mpvVoBackend = "mediacodec_embed",
+                mpvGpuApi = "direct",
+                mpvOpenglPboDisabled = false,
             )
         }
 
         val effectiveVulkan = config.useVulkan && vulkanSupported
         val effectiveGpuNext = config.gpuNext
-        val voBackend = if (effectiveGpuNext) "gpu-next" else "gpu"
-        val gpuApi = if (effectiveVulkan) "vulkan" else "opengl"
-        val zeroCopyHwPlus = effectiveGpuNext && effectiveVulkan
-        val purpleWarning = effectiveGpuNext && !effectiveVulkan
-        val anime4kAllowed = !effectiveGpuNext || effectiveVulkan
+        val mpvVoBackend = if (effectiveGpuNext) "gpu-next" else "gpu"
+        val mpvGpuApi = if (effectiveVulkan) "vulkan" else "opengl"
+        val zeroCopyHwPlus = mpvPlays && effectiveGpuNext && effectiveVulkan
+        // Écran violet et correctif PBO : phénomènes libmpv uniquement.
+        // Les annoncer pendant une lecture Media3 était un faux diagnostic.
+        val purpleWarning = mpvPlays && effectiveGpuNext && !effectiveVulkan
+        val mpvPboDisabled = effectiveGpuNext && !effectiveVulkan
+        // Anime4K est incompatible avec gpu-next **dans libmpv** (vérifié
+        // dans le code la référence : refus inconditionnel, sans exception
+        // Vulkan). Sur Media3, Anime4K est un effet GL Media3 : un
+        // gpu-next fictif ne doit pas le couper. L'ancien calcul
+        // (!gpuNext || vulkan) coupait Anime4K Media3 dès que gpu-next
+        // était coché sans Vulkan, sans rien afficher.
+        val anime4kAllowed = !(mpvPlays && effectiveGpuNext)
 
         val baseDecoder = when {
             !config.tryHwDec -> RequestedDecoder.SW
@@ -274,16 +366,24 @@ object PlayerRenderPolicy {
         }
 
         val reason = when {
-            purpleWarning -> "gpu-next sans Vulkan : correctif opengl-pbo=no actif (Anime4K désactivé)."
-            zeroCopyHwPlus -> "Smart Render : gpu-next + Vulkan actif — chemin zéro-copie HW+ disponible."
-            activeEngine == PlaybackEngineChoice.NATIVE -> "Routage Media3 / Native actif (chapitres, sous-titres doubles, HDR natif)."
-            else -> "Rendu OpenGL standard ($voBackend · décodeur ${baseDecoder.id.ifBlank { "auto" }})."
+            purpleWarning ->
+                "libmpv gpu-next sans Vulkan : correctif opengl-pbo=no posé, Anime4K incompatible avec gpu-next (désactivé)."
+            mpvPlays && zeroCopyHwPlus ->
+                "Moteur réel : libmpv gpu-next + Vulkan — chemin zéro-copie HW+ disponible, Anime4K incompatible avec gpu-next."
+            mpvPlays ->
+                "Moteur réel : libmpv ($mpvVoBackend · $mpvGpuApi · décodeur ${baseDecoder.id.ifBlank { "auto" }})."
+            activeEngine == PlaybackEngineChoice.NATIVE ->
+                "Moteur réel : Media3 natif (chapitres, sous-titres doubles, HDR natif)."
+            else ->
+                "Moteur réel : Media3 — le moteur avancé/mpv demandé n'est pas actif, repli Media3. " +
+                    "Les réglages mpv (vo=$mpvVoBackend, profil, GPU Next, Vulkan) sont sans effet ; " +
+                    "Anime4K et les shaders passent par les effets GPU Media3."
         }
 
         return ResolvedRenderBackend(
             activeEngine = activeEngine,
-            voBackend = voBackend,
-            gpuApi = gpuApi,
+            voBackend = if (mpvPlays) mpvVoBackend else "media3",
+            gpuApi = if (mpvPlays) mpvGpuApi else "media3",
             effectiveDecoder = baseDecoder,
             zeroCopyHwPlusAvailable = zeroCopyHwPlus,
             anime4kAllowed = anime4kAllowed,
@@ -293,6 +393,58 @@ object PlayerRenderPolicy {
             subtitlesAndOsdDisabled = false,
             vulkanSupported = vulkanSupported,
             reason = reason,
+            actualEngine = actualEngine,
+            mpvActive = mpvActive,
+            mpvVoBackend = mpvVoBackend,
+            mpvGpuApi = mpvGpuApi,
+            mpvOpenglPboDisabled = mpvPboDisabled,
+        )
+    }
+}
+
+/**
+ * État moteur réel exposé aux écrans (chantier G) : une seule phrase vraie
+ * sur qui joue, si le repli Media3 doit être annoncé, et si Anime4K est
+ * bloqué — et par quoi. Logique pure, testée sans appareil.
+ */
+data class EngineReality(
+    val actualEngine: ActualPlaybackEngine,
+    val label: String,
+    val detail: String,
+    /** Repli visible : avancé demandé, Media3 joue. */
+    val fallbackVisible: Boolean,
+    /** Les options mpv posées maintenant auraient un effet. */
+    val mpvOptionsApply: Boolean,
+    /** Anime4K bloqué par l'incompatibilité libmpv gpu-next. */
+    val anime4kBlockedByGpuNext: Boolean,
+)
+
+object PlaybackEngineReality {
+
+    fun of(
+        config: PlayerRenderConfig,
+        backend: ResolvedRenderBackend,
+        mpvReason: MpvRuntimeStatus.Reason = MpvRuntimeStatus.reason,
+        gpuEffectsActive: Boolean? = null,
+    ): EngineReality {
+        val mpvPlays = backend.actualEngine == ActualPlaybackEngine.LIBMPV
+        val detail = when {
+            mpvPlays -> backend.reason
+            backend.isMpvFallback ->
+                backend.reason + " " + MpvRuntimeStatus.explanation(mpvReason)
+            gpuEffectsActive == true ->
+                "Moteur réel : Media3, effets GPU Media3 actifs (shaders/Anime4K en direct)."
+            gpuEffectsActive == false ->
+                "Moteur réel : Media3 natif, aucun effet GPU actif."
+            else -> backend.reason
+        }
+        return EngineReality(
+            actualEngine = backend.actualEngine,
+            label = backend.actualEngineLabel,
+            detail = detail,
+            fallbackVisible = backend.isMpvFallback,
+            mpvOptionsApply = mpvPlays,
+            anime4kBlockedByGpuNext = mpvPlays && config.gpuNext && !config.mediacodecEmbed,
         )
     }
 }
@@ -321,11 +473,11 @@ object HdrToysConfigGenerator {
     ): List<Pair<String, String>> = buildList {
         add("profile" to config.profile.id)
         add("hwdec" to backend.effectiveDecoder.confValue.ifBlank { if (config.tryHwDec) "auto-copy" else "no" })
-        add("vo" to backend.voBackend)
+        add("vo" to backend.mpvVoBackend)
         if (!config.mediacodecEmbed) {
-            add("gpu-api" to backend.gpuApi)
-            if (backend.openglPboDisabled) add("opengl-pbo" to "no")
-            if (backend.gpuApi == "vulkan") add("vulkan-frame-import" to config.vulkanFrameImport.id)
+            add("gpu-api" to backend.mpvGpuApi)
+            if (backend.mpvOpenglPboDisabled) add("opengl-pbo" to "no")
+            if (backend.mpvGpuApi == "vulkan") add("vulkan-frame-import" to config.vulkanFrameImport.id)
         }
         if (config.keepVideoFrameBetweenFiles) add("keep-open" to "yes")
         add("dovi-profile7" to config.doviProfile7.id)
@@ -336,32 +488,32 @@ object HdrToysConfigGenerator {
             DebandMode.CPU -> Unit
             DebandMode.GPU -> {
                 add("deband" to "yes")
-                add("deband-iterations" to config.debandIterations.toString())
-                add("deband-threshold" to config.debandThreshold.toString())
-                add("deband-range" to config.debandRange.toString())
-                add("deband-grain" to config.debandGrain.toString())
+                add("deband-iterations" to config.debandIterations.coerceIn(1, 8).toString())
+                add("deband-threshold" to config.debandThreshold.coerceIn(0, 256).toString())
+                add("deband-range" to config.debandRange.coerceIn(1, 64).toString())
+                add("deband-grain" to config.debandGrain.coerceIn(0, 256).toString())
             }
         }
-        add("tone-mapping" to config.nativeToneMapping.id)
-        if (config.targetPeak > 0) add("target-peak" to config.targetPeak.toString())
+        add("tone-mapping" to config.nativeToneMapping.mpvValue)
+        if (config.targetPeak > 0) add("target-peak" to config.targetPeak.coerceAtMost(10_000).toString())
         add("hdr-compute-peak" to if (config.hdrComputePeak) "yes" else "no")
         add("gamut-mapping-mode" to config.gamutMappingMode.id)
         if (config.inverseToneMapping) add("inverse-tone-mapping" to "yes")
-        if (config.mpvSharpen > 0.01f) add("sharpen" to "%.2f".format(config.mpvSharpen))
+        if (config.mpvSharpen > 0.01f) add("sharpen" to "%.2f".format(Locale.US, config.mpvSharpen.coerceIn(0f, 1.5f)))
     }
 
     fun buildPlayerConf(config: PlayerRenderConfig, backend: ResolvedRenderBackend): String = buildString {
         appendLine("profile=${config.profile.id}")
         appendLine("hwdec=${backend.effectiveDecoder.confValue.ifBlank { if (config.tryHwDec) "auto-copy" else "no" }}")
-        appendLine("vo=${backend.voBackend}")
+        appendLine("vo=${backend.mpvVoBackend}")
         if (config.mediacodecEmbed) {
             appendLine("# mediacodec_embed bloque gpu-next, Vulkan, deband, YUV420P et Anime4K")
         } else {
-            appendLine("gpu-api=${backend.gpuApi}")
-            if (backend.openglPboDisabled) {
+            appendLine("gpu-api=${backend.mpvGpuApi}")
+            if (backend.mpvOpenglPboDisabled) {
                 appendLine("opengl-pbo=no")
             }
-            if (backend.gpuApi == "vulkan") {
+            if (backend.mpvGpuApi == "vulkan") {
                 appendLine("vulkan-frame-import=${config.vulkanFrameImport.id}")
             }
         }
@@ -377,18 +529,18 @@ object HdrToysConfigGenerator {
             DebandMode.CPU -> appendLine("vf-add=gradfun")
             DebandMode.GPU -> {
                 appendLine("deband=yes")
-                appendLine("deband-iterations=${config.debandIterations}")
-                appendLine("deband-threshold=${config.debandThreshold}")
-                appendLine("deband-range=${config.debandRange}")
-                appendLine("deband-grain=${config.debandGrain}")
+                appendLine("deband-iterations=${config.debandIterations.coerceIn(1, 8)}")
+                appendLine("deband-threshold=${config.debandThreshold.coerceIn(0, 256)}")
+                appendLine("deband-range=${config.debandRange.coerceIn(1, 64)}")
+                appendLine("deband-grain=${config.debandGrain.coerceIn(0, 256)}")
             }
         }
-        appendLine("tone-mapping=${config.nativeToneMapping.id}")
-        if (config.targetPeak > 0) appendLine("target-peak=${config.targetPeak}")
+        appendLine("tone-mapping=${config.nativeToneMapping.mpvValue}")
+        if (config.targetPeak > 0) appendLine("target-peak=${config.targetPeak.coerceAtMost(10_000)}")
         appendLine("hdr-compute-peak=${if (config.hdrComputePeak) "yes" else "no"}")
         appendLine("gamut-mapping-mode=${config.gamutMappingMode.id}")
         if (config.inverseToneMapping) appendLine("inverse-tone-mapping=yes")
-        if (config.mpvSharpen > 0.01f) appendLine("sharpen=${"%.2f".format(config.mpvSharpen)}")
+        if (config.mpvSharpen > 0.01f) appendLine("sharpen=${"%.2f".format(Locale.US, config.mpvSharpen.coerceIn(0f, 1.5f))}")
         if (config.enableHdrToys) {
             appendLine("include=hdr-toys.conf")
         }
@@ -445,7 +597,19 @@ data class PlaybackHandoffState(
     val engineChoice: PlaybackEngineChoice,
 )
 
+@Volatile
+private var cachedCodecProbe: List<MediaCodecEntry>? = null
+
+/** Enumeration MediaCodecList couteuse et appelee depuis l'UI : mise en
+ *  cache processus (la liste des codecs ne change pas en cours de session). */
 fun probeCodecs(): List<MediaCodecEntry> {
+    cachedCodecProbe?.let { return it }
+    val result = probeCodecsUncached()
+    cachedCodecProbe = result
+    return result
+}
+
+private fun probeCodecsUncached(): List<MediaCodecEntry> {
     val list = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.toList() }.getOrDefault(emptyList())
     return list.filter { !it.isEncoder }.flatMap { info ->
         val hw = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else !info.name.contains("c2.android", true) && !info.name.contains("OMX.google", true)

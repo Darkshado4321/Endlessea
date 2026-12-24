@@ -372,8 +372,8 @@ object MetadataEnricher {
         if (text.isBlank() || text.equals("null", true)) return null
         // Decodage par le decodeur partage : la chaine de replace manuelle
         // qui etait ici ne connaissait que trois entites (les accents
-        // restaient bruts) et traitait &amp; en premier, ce qui decodait
-        // deux fois « &amp;lt; ».
+        // restaient bruts) et traitait &amp ; en premier, ce qui decodait
+        // deux fois « &amp;lt ; ».
         return dev.endlesssea.core.text.HtmlEntities.decodeRequired(
             text
                 .replace(Regex("(?i)<br\\s*/?>"), "\n")

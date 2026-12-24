@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface MediaDao {
     @Upsert suspend fun upsertAll(items: List<MediaEntity>)
     @Query("SELECT * FROM media WHERE id = :id") suspend fun byId(id: String): MediaEntity?
-    /** Batch title resolution for large history lists; callers should keep `ids` below SQLite's bind limit. */
+    /** Batch title resolution for large history lists ; callers should keep `ids` below SQLite's bind limit. */
     @Query("SELECT * FROM media WHERE id IN (:ids)") suspend fun byIds(ids: List<String>): List<MediaEntity>
     @Query("SELECT * FROM media WHERE titleKey LIKE '%' || :key || '%' LIMIT :limit")
     fun searchLocal(key: String, limit: Int = 50): Flow<List<MediaEntity>>
@@ -33,6 +33,24 @@ interface MediaDao {
     @Query("UPDATE media SET customTitle = :title, customCoverUri = :coverUri WHERE id = :id")
     suspend fun setCustomMeta(id: String, title: String?, coverUri: String?)
     @Query("SELECT * FROM media") suspend fun all(): List<MediaEntity>
+    /**
+     * §balayage-I : variante bornée de [all] pour les écrans (similaires
+     * locaux) — le plafond est appliqué par SQLite, pas après avoir chargé
+     * toute la table en mémoire. Ordre déterministe (plus récents d'abord).
+     */
+    @Query("SELECT * FROM media ORDER BY cachedAt DESC LIMIT :limit")
+    suspend fun recentBounded(limit: Int): List<MediaEntity>
+    /**
+     * §balayage-I : candidats de migration de source, bornés. La clé
+     * indexée [MediaEntity.titleKey] couvre le cas normal ; les fiches à
+     * titre personnalisé sont incluses (leur titre affiché peut différer)
+     * et le filtrage exact reste fait en Kotlin par l'appelant.
+     */
+    @Query(
+        "SELECT * FROM media WHERE titleKey = :titleKey OR customTitle IS NOT NULL " +
+            "ORDER BY (titleKey = :titleKey) DESC, cachedAt DESC LIMIT :limit",
+    )
+    suspend fun migrationCandidatesBounded(titleKey: String, limit: Int = 500): List<MediaEntity>
     @Query("DELETE FROM media") suspend fun deleteAll()
 }
 
@@ -40,6 +58,8 @@ interface MediaDao {
 interface EpisodeDao {
     @Query("SELECT * FROM episodes WHERE id = :id") suspend fun byId(id: String): EpisodeEntity?
     @Upsert suspend fun upsertAll(items: List<EpisodeEntity>)
+    /** §balayage-I : résolution en lot (évite N requêtes par tick d'écran). */
+    @Query("SELECT * FROM episodes WHERE id IN (:ids)") suspend fun byIds(ids: List<String>): List<EpisodeEntity>
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY season, number")
     fun ofMedia(mediaId: String): Flow<List<EpisodeEntity>>
     @Query("SELECT * FROM episodes") suspend fun all(): List<EpisodeEntity>
@@ -159,6 +179,10 @@ interface DownloadsDao {
     suspend fun updateStatus(id: String, status: String, error: String? = null, at: Long = System.currentTimeMillis())
     @Query("SELECT * FROM download_tasks ORDER BY priority DESC, createdAt ASC")
     fun observeAllOrdered(): Flow<List<DownloadTaskEntity>>
+    @Query("SELECT * FROM download_tasks WHERE profileId = :profileId ORDER BY priority DESC, createdAt ASC")
+    fun observeAllOrderedForProfile(profileId: String): Flow<List<DownloadTaskEntity>>
+    @Query("DELETE FROM download_tasks WHERE profileId = :profileId")
+    suspend fun deleteAllForProfile(profileId: String): Int
     @Query("SELECT * FROM download_tasks WHERE status IN ('QUEUED','PROBING','DOWNLOADING','PAUSED')")
     fun observeActive(): Flow<List<DownloadTaskEntity>>
     @Query("SELECT * FROM download_tasks WHERE status IN ('QUEUED','PROBING','DOWNLOADING') ORDER BY priority DESC, createdAt ASC")
@@ -177,7 +201,7 @@ interface DownloadsDao {
     suspend fun activeFileNames(): List<String>
     /** §integrite : mémorise l'empreinte SHA-256 calculée après téléchargement. */
     @Query("UPDATE download_tasks SET sha256 = :hash WHERE id = :id") suspend fun setHash(id: String, hash: String?)
-    /** §nettoyage : tâches terminées plus vieilles que :before (purge automatique). */
+    /** §nettoyage : tâches terminées plus vieilles que:before (purge automatique). */
     @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED' AND updatedAt < :before")
     suspend fun completedOlderThan(before: Long): List<DownloadTaskEntity>
     /** §hors-ligne : fichiers téléchargés d'un média (fiche « Sur l'appareil »). */
