@@ -42,7 +42,7 @@ data class DashPlan(
     val audios: List<DashTrack> = listOfNotNull(audio),
 )
 
-class DashError(message: String) : Exception(message)
+open class DashError(message: String) : Exception(message)
 
 private const val MAX_SEGMENTS = 8_000
 

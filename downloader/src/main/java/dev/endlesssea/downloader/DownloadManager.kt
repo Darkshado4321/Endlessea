@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import java.io.File
@@ -1815,7 +1816,7 @@ class DownloadManager(
         }
         lock.withLock {
             val size = file.length()
-            val uri = runCatching { pub(task, file) }.getOrNull() ?: return
+            val uri = runCatching { pub(task, file) }.getOrNull() ?: return@withLock
             dao.upsert(
                 (dao.byId(taskId) ?: task).copy(
                     targetUri = uri,

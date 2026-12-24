@@ -240,7 +240,7 @@ class SegmentEngine(private val client: OkHttpClient) {
         return Probe(url, name, total, ranges, header("ETag"), contentType = type)
     }
 
-    class SourceError(msg: String) : IOException(msg)
+    open class SourceError(msg: String) : IOException(msg)
     class IntegrityError(expected: Long, actual: Long) :
         IOException("size mismatch: expected $expected, got $actual")
 
