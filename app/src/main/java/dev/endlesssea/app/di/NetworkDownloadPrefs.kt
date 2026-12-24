@@ -387,7 +387,8 @@ class NetworkDownloadPrefs(
     val audiobookshelfUrl: StateFlow<String> = _audiobookshelfUrl
     fun setAudiobookshelfUrl(v: String) { val t = v.trim(); p.edit().putString("audiobookshelf_url", t).apply(); _audiobookshelfUrl.value = t }
 
-    private val _syncplayServer = MutableStateFlow(p.getString("syncplay_server", "") ?: "" // tranche 15 F : aucun serveur par défaut, valeur déjà saisie conservée)
+    // Tranche 15 F : aucun serveur par défaut, valeur déjà saisie conservée.
+    private val _syncplayServer = MutableStateFlow(p.getString("syncplay_server", "") ?: "")
     val syncplayServer: StateFlow<String> = _syncplayServer
     fun setSyncplayServer(v: String) { val t = v.trim(); p.edit().putString("syncplay_server", t).apply(); _syncplayServer.value = t }
 

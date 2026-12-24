@@ -1190,7 +1190,9 @@ class JsProviderEngine(
                             ?.let { if (it in 1..9_999_999_999L) it * 1000L else it }
                         ?: 0L).coerceAtLeast(0L)
                 }
-                if (!seen.add(EngineGuards.linkDedupKey(link))) continue
+                // Une même URL ne doit jamais remplir plusieurs places du plafond
+                // uniquement parce que ses métadonnées ou en-têtes diffèrent.
+                if (!seen.add(link.url.trim().lowercase())) continue
                 out += link
             }
             return out

@@ -1068,7 +1068,7 @@ fun LibraryScreen(
                                 tab == 1 -> "Aucun favori pour le moment"
                                 tab == 2 -> "Aucun fichier hors-ligne"
                                 else -> "Votre bibliothèque est vide"
-                            },
+                            }
                         ),
                         message = (
                             when {
@@ -1080,7 +1080,7 @@ fun LibraryScreen(
                                     "Ajoutez un dossier de l'appareil : aucun fichier ne sera copié ni supprimé."
                                 else ->
                                     "Ajoutez des titres depuis Explorer ou un dossier local de l'appareil."
-                            },
+                            }
                         ),
                         icon = if (tab == 1) Icons.Default.Favorite else Icons.Default.VideoLibrary,
                         actionLabel = when {

@@ -942,14 +942,14 @@ fun HistoryScreen(
                                 "Aucun historique pour le moment"
                             } else {
                                 "Aucune entrée ne correspond aux filtres"
-                            },
+                            }
                         ),
                         message = (
                             if (entries.isEmpty()) {
                                 "Les titres que vous regardez apparaîtront ici pour reprendre où vous vous étiez arrêté."
                             } else {
                                 "Effacez la recherche et les filtres pour tout réafficher."
-                            },
+                            }
                         ),
                         icon = Icons.Default.History,
                         actionLabel = if (entries.isEmpty()) null else t("Réinitialiser les filtres"),

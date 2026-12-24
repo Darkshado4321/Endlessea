@@ -27,7 +27,7 @@ object ProfilePin {
      *  restent vérifiés avec leur propre valeur : voir [verify]. */
     const val ITERATIONS = 600_000
     private const val LEGACY_ITERATIONS = 120_000
-    private const val V2_PREFIX = "v2:
+    private const val V2_PREFIX = "v2:"
     const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
 
