@@ -483,7 +483,7 @@ internal object BackupJsonCodec {
         }.toSet()
     }
 
-    private fun encodeExtensionSettings(settings: Map<String, Map<String, String>>): JSONObject {
+    internal fun encodeExtensionSettings(settings: Map<String, Map<String, String>>): JSONObject {
         val out = JSONObject()
         settings.forEach { (pkg, entries) ->
             val obj = JSONObject()

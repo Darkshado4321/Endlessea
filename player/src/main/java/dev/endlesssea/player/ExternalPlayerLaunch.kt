@@ -111,7 +111,7 @@ object ExternalPlayerLaunch {
     /**
      * MIME : le type de flux connu prime sur l'extension, car les URL
      * signées (`…/video.m3u8?token=…`) ou sans extension faisaient
-     * retomber l'ancien code sur `video/*`, que plusieurs lecteurs
+     * retomber l'ancien code sur un type vidéo générique, que plusieurs lecteurs
      * refusent pour du HLS/DASH.
      */
     fun mimeType(url: String, streamType: StreamType): String = when (streamType) {

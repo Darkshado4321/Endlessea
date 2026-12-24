@@ -183,7 +183,11 @@ fun sanitizeStreamHeaders(headers: Map<String, String>): Map<String, String> {
         val name = rawName.trim()
         val value = rawValue.trim()
         if (name.isEmpty() || value.isEmpty()) continue
-        if (!name.all { it in '!'..'~' && it !in "()<>@,;:\\"[]?={} \t" }) continue
+        if (!name.all { char ->
+                char in '!'..'~' &&
+                    char !in setOf('(', ')', '<', '>', '@', ',', ';', ':', '\', '"', '/', '[', ']', '?', '=', '{', '}', ' ')
+            }
+        ) continue
         if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) continue
         out[name.lowercase()] = name to value
     }

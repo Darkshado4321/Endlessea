@@ -148,7 +148,7 @@ object ExternalDownload {
 
     /**
      * Sélecteur « autre application ». Pré-vérifie les candidates en
-     * excluant EndlessSea elle-même (elle répond à `VIEW video/*`:
+     * excluant EndlessSea elle-même (elle répond à l’intent VIEW vidéo générique :
      * sans exclusion, le sélecteur la proposerait en boucle).
      */
     fun otherApp(
