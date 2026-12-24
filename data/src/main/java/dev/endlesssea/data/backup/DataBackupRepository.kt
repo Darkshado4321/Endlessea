@@ -468,7 +468,7 @@ internal object BackupJsonCodec {
                 }
             }
             is Boolean, is Int, is Long, is String -> raw
-            is Double -> if (raw.isFinite()) raw.toFloat() else invalid()
+            is Number -> if (raw.toDouble().isFinite()) raw.toFloat() else invalid()
             is JSONArray -> decodeStringSet(key, raw)
             else -> invalid()
         }

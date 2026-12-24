@@ -139,6 +139,20 @@ fun nextToStart(
     running: List<QueueTask>,
     maxTasks: Int,
     perHostCap: (host: String) -> Int,
+): List<QueueTask> = nextToStart(
+    waiting = waiting,
+    running = running,
+    maxTasks = maxTasks,
+    perHostCap = perHostCap,
+    perSourceCap = Int.MAX_VALUE,
+    nowEpochMs = System.currentTimeMillis(),
+)
+
+fun nextToStart(
+    waiting: List<QueueTask>,
+    running: List<QueueTask>,
+    maxTasks: Int,
+    perHostCap: (host: String) -> Int,
     perSourceCap: Int = Int.MAX_VALUE,
     nowEpochMs: Long = System.currentTimeMillis(),
 ): List<QueueTask> {
