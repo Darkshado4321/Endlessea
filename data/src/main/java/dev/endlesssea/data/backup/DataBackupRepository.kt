@@ -360,7 +360,7 @@ object BackupPrefTypeValidator {
         "anime4k_mode", "anime4k_tier", "anime_schedule_token", "app_lock_hash",
         "app_logo", "ass_override_mode", "audio_visualizer", "audiobookshelf_url",
         "autoeq_custom_raw", "autoeq_id", "backup_tree_uri", "betaseries_api_key",
-        "bg_image_uri", "bookmarks_$mediaId", "card_spec_json", "card_style",
+        "bg_image_uri", "card_spec_json", "card_style",
         "carousel_style", "color_filter_preset", "custom_script_buttons", "custom_shader_source",
         "custom_sub_font_dir", "debanding", "default_tracker_service", "dl_power_profile",
         "dns_custom_url", "dns_mode", "dovi_profile7", "download_priority_criteria",
