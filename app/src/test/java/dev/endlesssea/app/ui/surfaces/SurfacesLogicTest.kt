@@ -226,7 +226,7 @@ class SurfacesLogicTest {
             collectionNames = listOf("Week-end"),
         )
         assertThat(thread.hasAnything).isTrue()
-        assertThat(thread.lines.joinToString(" ")).contains("encore 9")
+        assertThat(thread.linesFr.joinToString(" ")).contains("encore 9")
         val empty = SurfacesLogic.titleThread(
             watchedCount = 0,
             episodeCount = null,
