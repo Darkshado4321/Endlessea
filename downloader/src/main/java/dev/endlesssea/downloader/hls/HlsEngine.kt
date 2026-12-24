@@ -389,6 +389,12 @@ class HlsEngine(private val client: OkHttpClient) {
         }
         val window = if (plan.endList) parallelism.coerceIn(1, 8) else 1
         val keyCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+        // Charge chaque clé une seule fois avant la fenêtre parallèle. Sans cela,
+        // plusieurs segments chiffrés pouvaient demander simultanément la même
+        // clé, épuiser les connexions du serveur et finir en faux timeout.
+        pending.mapNotNull { it.keyUri }.distinct().forEach { keyUri ->
+            keyBytes(keyUri, headers, keyCache)
+        }
         val tempFiles = java.util.concurrent.ConcurrentHashMap.newKeySet<File>()
         try {
             withContext(Dispatchers.IO) {

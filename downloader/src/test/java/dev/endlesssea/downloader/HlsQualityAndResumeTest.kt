@@ -62,11 +62,14 @@ class HlsQualityAndResumeTest {
             assertEquals(server.url("/redirect/a.ts").toString(), plan.segments.single().url)
         }
     }
-    @Test fun byteRangesAreRejectedRatherThanDownloadingTheWholeFileRepeatedly() = runBlocking {
+    @Test fun byteRangesAreParsedWithoutDownloadingTheWholeFileRepeatedly() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("#EXTM3U\n#EXT-X-BYTERANGE:1000@0\nwhole.mp4")); server.start()
-            try { HlsEngine(OkHttpClient()).resolve(server.url("/list.m3u8").toString()); fail("Unsupported ranges accepted") }
-            catch (e: HlsEngine.HlsError) { assertTrue(e.message!!.contains("plages")) }
+            val segment = HlsEngine(OkHttpClient())
+                .resolve(server.url("/list.m3u8").toString())
+                .segments.single()
+            assertEquals(0L, segment.byteRangeOffset)
+            assertEquals(1000L, segment.byteRangeLength)
             assertEquals(1, server.requestCount)
         }
     }

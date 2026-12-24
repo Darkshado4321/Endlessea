@@ -250,10 +250,14 @@ class DataPersistenceAndBackupTest {
 
         var restoredPrefs: Map<String, Any?> = emptyMap()
         var restoredMergeFlag = true
-        backupRepo.restore(json, merge = false) { prefsMap, mergeFlag ->
-            restoredPrefs = prefsMap
-            restoredMergeFlag = mergeFlag
-        }.getOrThrow()
+        backupRepo.restore(
+            json,
+            merge = false,
+            onRestorePrefs = { prefsMap, mergeFlag, _ ->
+                restoredPrefs = prefsMap
+                restoredMergeFlag = mergeFlag
+            },
+        ).getOrThrow()
 
         assertThat(restoredMergeFlag).isFalse()
         assertThat(restoredPrefs["theme_mode"]).isEqualTo(2)
