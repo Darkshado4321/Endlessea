@@ -33,7 +33,10 @@ class StyleRegistryTest {
     @Test
     fun `history and navbar families match their persisted identifiers`() {
         // Valeurs acceptees jusqu'ici par AppPrefs.setHistoryCardStyle.
-        assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful").inOrder()
+        assertThat(StyleFamilies.HISTORY.ids).containsExactly(
+            "regular", "frosted", "bootiful", "resume_rich", "compact_line",
+            "poster_progress", "minimal_text",
+        ).inOrder()
         assertThat(StyleFamilies.HISTORY.normalize(null)).isEqualTo("bootiful")
         // setNavBarStyle ne validait rien : le registre doit refuser l'inconnu.
         assertThat(StyleFamilies.NAVBAR.ids).containsExactly(

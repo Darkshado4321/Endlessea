@@ -48,6 +48,7 @@ class ThemeDataStore internal constructor(
         legacyPrefs = context.getSharedPreferences("endless_sea_prefs", Context.MODE_PRIVATE),
     )
 
+    private val pendingLocalWrites = java.util.concurrent.atomic.AtomicInteger(0)
     private val _themeConfig = MutableStateFlow(legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig())
     val themeConfig: StateFlow<ThemeConfig> = _themeConfig
 
@@ -67,7 +68,9 @@ class ThemeDataStore internal constructor(
                     if (e is IOException) emit(emptyPreferences()) else throw e
                 }
                 .collect { prefs ->
-                    _themeConfig.value = prefs.toThemeConfig()
+                    if (pendingLocalWrites.get() == 0) {
+                        _themeConfig.value = prefs.toThemeConfig()
+                    }
                     _customThemesJson.value = prefs[KEY_CUSTOM_THEMES_JSON] ?: "[]"
                     // Valeur absente ou hors domaine : on garde la
                     // préférence courante (repli sûr, jamais clair/système).
@@ -328,10 +331,15 @@ class ThemeDataStore internal constructor(
     }
 
     private fun persist(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        pendingLocalWrites.incrementAndGet()
         scope.launch {
-            dataStore.edit { prefs ->
-                prefs[KEY_MIGRATED] = true
-                block(prefs)
+            try {
+                dataStore.edit { prefs ->
+                    prefs[KEY_MIGRATED] = true
+                    block(prefs)
+                }
+            } finally {
+                pendingLocalWrites.decrementAndGet()
             }
         }
     }

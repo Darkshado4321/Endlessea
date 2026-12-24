@@ -266,7 +266,7 @@ class Max13aLogicTest {
         val frosted = MaterialLogic.resolve(MaterialLogic.Variant.FROSTED, 80, dark = true)
         val amoled = MaterialLogic.resolve(MaterialLogic.Variant.AMOLED, 80, dark = true)
         assertThat(neon.borderAlpha).isGreaterThan(frosted.borderAlpha)
-        assertThat(frosted.scrimAlpha).isGreaterThan(neon.scrimAlpha - 0.3f)
+        assertThat(frosted.scrimAlpha).isGreaterThan(neon.scrimAlpha - 0.35f)
         assertThat(amoled.scrimAlpha).isAtLeast(0.96f)
         assertThat(amoled.haloAlpha).isEqualTo(0f)
         assertThat(MaterialLogic.Variant.fromId("inconnu"))

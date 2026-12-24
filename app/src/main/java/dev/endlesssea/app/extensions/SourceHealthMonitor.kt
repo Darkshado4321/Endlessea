@@ -211,11 +211,11 @@ class SourceHealthMonitor @Inject constructor(
         if (_checking.value) return@withContext
         _checking.value = true
         try {
-            val allEnabled = extensionDao.enabled()
+            val allEnabled = extensionDao.enabled().orEmpty()
             if (allEnabled.isEmpty()) return@withContext
             // Élaguer seulement les désinstallées : désactiver une source ne
             // doit pas effacer son historique de santé.
-            pruneStale(extensionDao.all().map { it.pkg }.toSet())
+            pruneStale(extensionDao.all().orEmpty().map { it.pkg }.toSet())
             // §corpus-J : la sonde quotidienne ne doit pas interroger une
             // source adulte en arrière-plan quand l'utilisateur ne les
             // affiche pas (recherche « a » + fiche, noms persistés/journalisés).
@@ -245,8 +245,8 @@ class SourceHealthMonitor @Inject constructor(
         if (_checking.value) return@withContext
         _checking.value = true
         try {
-            val enabled = extensionDao.enabled()
-            pruneStale(extensionDao.all().map { it.pkg }.toSet())
+            val enabled = extensionDao.enabled().orEmpty()
+            pruneStale(extensionDao.all().orEmpty().map { it.pkg }.toSet())
             if (enabled.isEmpty()) return@withContext
             probeBatch(enabled, _reports.value, forceLinksProbe = true, nowMs = System.currentTimeMillis())
         } finally {

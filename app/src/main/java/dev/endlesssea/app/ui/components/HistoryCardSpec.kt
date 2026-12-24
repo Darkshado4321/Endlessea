@@ -240,8 +240,8 @@ internal fun historyRemainingMinutes(positionMs: Long, durationMs: Long): Long? 
     return (remainingMs + 59_999L) / 60_000L
 }
 
-private val SEASON_REGEX = Regex("(?i)\\bS(\\d{1,3})\\b")
-private val EPISODE_REGEX = Regex("(?i)(?:épisode|episode|\\bE)\\s*(\\d{1,4})\\b")
+private val SEASON_REGEX = Regex("""(?i)\bS(\d{1,3})\b""")
+private val EPISODE_REGEX = Regex("""(?i)(?:épisode|episode|\bE)\s*(\d{1,4})\b""")
 
 /**
  * Pastille « S2 E5 » extraite d'un libellé d'épisode libre (« Saison 2 ·
@@ -249,12 +249,12 @@ private val EPISODE_REGEX = Regex("(?i)(?:épisode|episode|\\bE)\\s*(\\d{1,4})\\
  * identifiable : on n'invente ni saison ni épisode.
  */
 internal fun historyEpisodePill(label: String): String {
-    val compact = Regex("(?i)\\bS(\\d{1,3})\\s*E(\\d{1,4})\\b").find(label)
+    val compact = Regex("""(?i)\bS(\d{1,3})\s*E(\d{1,4})\b""").find(label)
     if (compact != null) {
         return "S${compact.groupValues[1].toInt()} E${compact.groupValues[2].toInt()}"
     }
     val season = SEASON_REGEX.find(label)?.groupValues?.get(1)?.toIntOrNull()
-        ?: Regex("(?i)saison\\s*(\\d{1,3})").find(label)?.groupValues?.get(1)?.toIntOrNull()
+        ?: Regex("""(?i)saison\s*(\d{1,3})""").find(label)?.groupValues?.get(1)?.toIntOrNull()
     val episode = EPISODE_REGEX.find(label)?.groupValues?.get(1)?.toIntOrNull()
     return when {
         season != null && episode != null -> "S$season E$episode"

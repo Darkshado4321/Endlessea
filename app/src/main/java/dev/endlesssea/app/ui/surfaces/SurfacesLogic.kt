@@ -389,6 +389,7 @@ object SurfacesLogic {
         pinned && count > 1 -> "Épinglée · cherchée $count fois"
         pinned -> "Épinglée"
         count > 1 -> "Cherchée $count fois"
+        count == 1 -> "Cherchée 1 fois"
         else -> ""
     }
 }

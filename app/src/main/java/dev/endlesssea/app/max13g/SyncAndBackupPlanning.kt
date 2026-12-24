@@ -162,7 +162,7 @@ data class BackupSelection(
 object SecretKeyClassifier {
     private val markers = listOf(
         "token", "secret", "password", "passwd", "api_key", "apikey",
-        "credential", "cookie", "session", "private", "vault", "_hash",
+        "credential", "cookie", "session", "private", "vault", "hash",
         "pin", "auth", "bearer", "refresh", "client_id",
     )
     private val knownSafe = setOf(

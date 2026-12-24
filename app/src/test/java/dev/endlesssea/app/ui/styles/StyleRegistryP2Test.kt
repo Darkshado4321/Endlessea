@@ -51,6 +51,7 @@ class StyleRegistryP2Test {
         assertThat(StyleFamilies.DOWNLOADS.defaultId).isEqualTo("cards")
         assertThat(StyleFamilies.DOWNLOADS.ids).containsExactly(
             "cards", "dense_list", "grouped_title", "grouped_season",
+            "grouped_profile", "poster_grid", "queue_offline",
         ).inOrder()
         for (family in listOf(
             StyleFamilies.HOME, StyleFamilies.EXPLORE,

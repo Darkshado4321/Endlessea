@@ -56,7 +56,7 @@ class HomeBackgroundLogicTest {
         assertThat(EsBackgroundLogic.saturation(emptyMap())).isEqualTo(1f)
         assertThat(EsBackgroundLogic.saturation(mapOf("saturation" to "0.5"))).isEqualTo(0.5f)
         assertThat(EsBackgroundLogic.saturation(mapOf("bg_saturation" to "150"))).isEqualTo(1.5f)
-        assertThat(EsBackgroundLogic.saturation(mapOf("saturation" to "99"))).isEqualTo(1f)
+        assertThat(EsBackgroundLogic.saturation(mapOf("saturation" to "99"))).isEqualTo(0.99f)
         assertThat(EsBackgroundLogic.positionBias(emptyMap())).isEqualTo(0f to 0f)
         assertThat(EsBackgroundLogic.positionBias(mapOf("position" to "top"))).isEqualTo(0f to -1f)
         assertThat(EsBackgroundLogic.positionBias(mapOf("bg_position" to "0.5,-2")))

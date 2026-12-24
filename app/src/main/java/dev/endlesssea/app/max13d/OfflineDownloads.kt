@@ -228,8 +228,8 @@ object DuplicatePlanner {
                         it.targetUri.startsWith("file://")) && it.fileExists != false
                 }.thenBy { it.hasLocalSubtitles }
                     .thenBy { it.hasSha256 }
-                    .thenBy { it.totalBytes }
-                    .thenBy { it.createdAt },
+                    .thenBy { it.createdAt }
+                    .thenBy { it.totalBytes },
             ) ?: continue
             doomed += group.filter { it.id != keeper.id && it.id !in protectedIds }
         }

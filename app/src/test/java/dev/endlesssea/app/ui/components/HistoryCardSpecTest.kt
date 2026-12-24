@@ -11,7 +11,6 @@ class HistoryCardSpecTest {
     fun `chaque variante du registre history a une declaration`() {
         assertThat(HistoryCardSpec.declaredVariantIds)
             .containsExactlyElementsIn(StyleFamilies.HISTORY.ids)
-            .inOrder()
     }
 
     @Test

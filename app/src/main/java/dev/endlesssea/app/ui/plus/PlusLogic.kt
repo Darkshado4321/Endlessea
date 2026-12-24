@@ -550,8 +550,8 @@ fun estimateSubtitleOffset(
     maxOffsetMs: Long = 30_000L,
     toleranceMs: Long = 250L,
 ): SubtitleResyncEstimate? {
-    val ref = referenceOnsetsMs.filter { it >= 0 }.sorted().take(2_000)
-    val target = targetOnsetsMs.filter { it >= 0 }.sorted().take(2_000)
+    val ref = referenceOnsetsMs.sorted().take(2_000)
+    val target = targetOnsetsMs.sorted().take(2_000)
     if (ref.size < 8 || target.size < 8) return null
     // Différences candidates issues des premières répliques appariables.
     val candidates = LinkedHashSet<Long>()

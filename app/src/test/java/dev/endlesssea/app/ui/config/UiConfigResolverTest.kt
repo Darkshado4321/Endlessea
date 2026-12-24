@@ -37,7 +37,7 @@ class UiConfigResolverTest {
         val preset = UiPresets.byId("builtin:dense-cloudstream")!!
         val applied = UiConfigResolver.applyPreset(UiProfileDocument(), preset)
         val resolved = UiConfigResolver.resolve(applied)
-        assertThat(resolved.surface).isEqualTo("minimal")
+        assertThat(resolved.surface).isEqualTo("compact")
         assertThat(resolved.card).isEqualTo("list")
         assertThat(resolved.library).isEqualTo("tabs")
         assertThat(resolved.deviations).isEmpty()
@@ -46,7 +46,7 @@ class UiConfigResolverTest {
         // Changer un seul axe : personnalise, le reste du preset survit.
         val tweaked = UiConfigResolver.resolve(applied.withChoice("card", "portrait"))
         assertThat(tweaked.card).isEqualTo("portrait")
-        assertThat(tweaked.surface).isEqualTo("minimal")
+        assertThat(tweaked.surface).isEqualTo("compact")
         assertThat(tweaked.library).isEqualTo("tabs")
         assertThat(tweaked.isCustomized).isTrue()
         assertThat(tweaked.deviations).containsExactly(

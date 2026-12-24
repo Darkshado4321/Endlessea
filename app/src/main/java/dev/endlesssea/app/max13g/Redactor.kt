@@ -14,7 +14,7 @@ object Redactor {
 
     private val patterns: List<Pair<Regex, String>> = listOf(
         // En-têtes d'authentification et cookies.
-        Regex("""(?i)\b(authorization|cookie|set-cookie|x-api-key|api[-_ ]?key)\s*[:=]\s*\S+""")
+        Regex("""(?i)\b(authorization|cookie|set-cookie|x-api-key|api[-_ ]?key)\s*[:=]\s*[^\r\n]+""")
             to "$1=[expurgé]",
         Regex("""(?i)\bbearer\s+[A-Za-z0-9._\-+/=]{8,}""") to "Bearer [expurgé]",
         // JWT (trois segments base64url).

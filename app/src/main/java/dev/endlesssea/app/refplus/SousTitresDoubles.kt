@@ -88,7 +88,7 @@ object SousTitresDoubles {
      */
     data class Alignement(val decalageMs: Long, val pente: Double = 1.0) {
         fun corriger(instantMs: Long): Long =
-            (instantMs * pente).toLong() + decalageMs
+            kotlin.math.round(instantMs * pente).toLong() + decalageMs
     }
 
     /**

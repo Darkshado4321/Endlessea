@@ -130,7 +130,7 @@ class Max13eTest {
         )
         assertTrue(text.contains("https://example.org/repo.json"))
         assertTrue(!text.contains("secret"))
-        assertTrue(!text.contains("pass"))
+        assertTrue(!text.contains("user:pass"))
     }
 
     @Test

@@ -174,7 +174,7 @@ fun percentEncode(bytes: ByteArray): String = buildString(bytes.size * 3) {
         val value = byte.toInt() and 0xFF
         if (value in '0'.code..'9'.code || value in 'A'.code..'Z'.code || value in 'a'.code..'z'.code || value == '-'.code || value == '_'.code || value == '.'.code || value == '~'.code) {
             append(value.toChar())
-        } else append("%02X".format(value))
+        } else append("%%%02X".format(value))
     }
 }
 

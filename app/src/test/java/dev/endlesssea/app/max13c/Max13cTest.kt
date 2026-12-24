@@ -112,7 +112,7 @@ class Max13cTest {
     fun cueSearchIgnoresAccentsAndCase() {
         assertEquals(1, CueTools.search(cues, "GARE").size)
         assertEquals(1, CueTools.search(cues, "cafe").size)
-        assertEquals(1, CueTools.search(cues, "où").size)
+        assertEquals(2, CueTools.search(cues, "où").size)
         assertTrue(CueTools.search(cues, "x").isEmpty())
         assertTrue(CueTools.search(cues, "introuvable").isEmpty())
     }

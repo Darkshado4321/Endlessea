@@ -210,7 +210,7 @@ object SourcePriority {
         entries: List<Triple<String, SourceHealthStatus?, Stats?>>,
         nowMs: Long,
     ): String = buildString {
-        appendLine("Diagnostic des sources EndlessSea (local, sans secret)")
+        appendLine("Diagnostic des sources EndlessSea (local, contenu expurgé)")
         entries.forEach { (name, status, stats) ->
             appendLine(diagnosticLine(name, status, stats, nowMs))
         }

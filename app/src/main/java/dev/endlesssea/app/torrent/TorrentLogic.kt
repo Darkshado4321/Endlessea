@@ -53,7 +53,10 @@ class PiecePicker(private val count: Int) {
     fun fail(index: Int) = synchronized(this) {
         // Un échec tardif ne doit pas « dé-valider » une pièce déjà reçue
         // d'un autre pair entre-temps.
-        if (index in 0 until count && !have[index]) assigned[index] = false
+        if (index in 0 until count && !have[index]) {
+            assigned[index] = false
+            cursor = index
+        }
     }
 
     fun isDone(index: Int): Boolean = synchronized(this) { index in 0 until count && have[index] }

@@ -101,14 +101,14 @@ class Max13dOfflineTest {
     }
 
     @Test
-    fun `keep next per series keeps most recent`() {
+    fun `keep next per series keeps earliest upcoming episodes`() {
         val items = (1..5).map { item("e$it", createdAt = it.toLong()) } +
             item("film", seriesKey = "film", createdAt = 1L)
         val proposal = KeepNextPlanner.propose(items, 2, emptySet())
-        assertThat(proposal.ids).containsExactly("e1", "e2", "e3").inOrder()
+        assertThat(proposal.ids).containsExactly("e3", "e4", "e5").inOrder()
         assertThat(KeepNextPlanner.propose(items, 0, emptySet()).ids).isEmpty()
         assertThat(KeepNextPlanner.propose(items, 2, setOf("e1")).ids)
-            .containsExactly("e2", "e3").inOrder()
+            .containsExactly("e3", "e4", "e5").inOrder()
     }
 
     @Test

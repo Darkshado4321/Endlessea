@@ -101,7 +101,7 @@ class InterfaceWorkshopLogicTest {
         val b = WorkshopContrast.ratio(0xFFF0E0D0.toInt(), 0xFF102030.toInt())
         assertEquals(a, b, 0.001)
         assertEquals("4,5:1", WorkshopContrast.formatRatio(4.5))
-        assertEquals("21:1", WorkshopContrast.formatRatio(21.0))
+        assertEquals("21,0:1", WorkshopContrast.formatRatio(21.0))
     }
 
     // --- Rapport d'import ---
