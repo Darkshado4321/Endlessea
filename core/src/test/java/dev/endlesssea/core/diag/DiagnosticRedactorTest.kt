@@ -99,7 +99,7 @@ class DiagnosticRedactorTest {
         assertThat(out).doesNotContain("abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH")
         assertThat(DiagnosticRedactor.redactMessage(null)).isEmpty()
         assertThat(DiagnosticRedactor.redactMessage("  ")).isEmpty()
-        assertThat(DiagnosticRedactor.redactMessage("x".repeat(500), 100)).hasLength(100)
+        assertThat(DiagnosticRedactor.redactMessage("message neutre ".repeat(50), 100)).hasLength(100)
     }
 
     @Test
