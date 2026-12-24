@@ -1243,7 +1243,7 @@ private fun DetailsVariantHeader(
             ) {
                 HeaderPoster(
                     state, 112f * scale, 164f * scale, corner = 18,
-                    borderColor = Color.White.copy(alpha = 0.25f),
+                    borderColor = DetailsGlassPalette.Border,
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(

@@ -31,8 +31,8 @@
     <string name="max13g_lock_1min">1 min</string>
     <string name="max13g_lock_5min">5 min</string>
     <string name="max13g_lock_15min">15 min</string>
-    <string name="max13g_lock_process">Jusqu'à fermeture</string>
+    <string name="max13g_lock_process">Jusqu\'à fermeture</string>
     <string name="max13g_biometric_toggle">Biométrie pour déverrouiller</string>
-    <string name="max13g_biometric_help">Empreinte, visage ou code de l'appareil, en plus du code de l'application. Elle ouvre la porte, elle ne déchiffre rien.</string>
+    <string name="max13g_biometric_help">Empreinte, visage ou code de l\'appareil, en plus du code de l\'application. Elle ouvre la porte, elle ne déchiffre rien.</string>
     <string name="max13g_child_age_note">Les sources adultes restent masquées pour ce profil. Aucune limite d\'âge n\'est proposée : les sources ne fournissent pas de classification d\'âge.</string>
 </resources>
