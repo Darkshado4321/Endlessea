@@ -1825,7 +1825,7 @@ fun PlayerScreen(
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 16.dp)
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectDragGestures { change, drag ->
+                        detectDragGestures { change, drag ->
                             change.consume()
                             miniOffsetX = (miniOffsetX + drag.x)
                                 .coerceIn(-viewport.width * 0.55f, 0f)

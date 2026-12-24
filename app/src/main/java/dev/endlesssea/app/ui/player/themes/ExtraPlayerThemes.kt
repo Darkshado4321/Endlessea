@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
  *    (le parcours TV complet reste le chantier P7/ES-160).
  */
 
-private data class ThemeSkin(
+data class ThemeSkin(
     val style: ToolButtonStyle,
     val topToolIds: List<String>,
     val showTitle: Boolean = true,

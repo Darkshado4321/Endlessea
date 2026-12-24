@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION_ERROR")
+
 package dev.endlesssea.app.ui.focus
 
 import android.view.KeyEvent
@@ -195,12 +197,68 @@ class EsFocusIndication(
     }
 }
 
+/** Indication à fournir à la racine (couleur primaire du thème). */
+@Composable
+fun rememberEsFocusIndication(): Indication {
+    val ringColor = MaterialTheme.colorScheme.primary
+    val keyboardActive = rememberEsKeyboardActive()
+    val reducedMotion = !LocalAppMotion.current.enabled
+    return remember(ringColor, keyboardActive, reducedMotion) {
+        EsFocusIndication(ringColor, keyboardActive, reducedMotion)
+    }
+}
+
+/** Anneau + zoom de focus pour les surfaces à indication `null` (cartes). */
+fun Modifier.esFocusRing(cornerDp: Float = 18f): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val keyboardActive = rememberEsKeyboardActive()
+    val formFactor = LocalEsFormFactor.current
+    val motion = LocalAppMotion.current
+    val show = focused && keyboardActive
+    val scale by animateFloatAsState(
+        targetValue = if (show) formFactor.focusScale(motion.enabled) else 1f,
+        animationSpec = tween(motion.duration(MotionPolicy.PRESS)),
+        label = "esFocusScale",
+    )
+    val ringColor = MaterialTheme.colorScheme.primary
+    val reducedMotion = !motion.enabled
+    Modifier
+        .onFocusChanged { focused = it.hasFocus }
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .drawWithContent {
+            drawContent()
+            if (!show) return@drawWithContent
+            val stroke = (if (reducedMotion) 4.dp else 3.dp).toPx()
+            val inset = stroke / 2f + 1.dp.toPx()
+            val w = (size.width - inset * 2).coerceAtLeast(0f)
+            val h = (size.height - inset * 2).coerceAtLeast(0f)
+            if (w <= 0f || h <= 0f) return@drawWithContent
+            val corner = CornerRadius(cornerDp.dp.toPx(), cornerDp.dp.toPx())
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.55f),
+                topLeft = Offset(inset - stroke, inset - stroke),
+                size = Size(w + stroke * 2, h + stroke * 2),
+                cornerRadius = corner,
+                style = Stroke(width = stroke),
+            )
+            drawRoundRect(
+                color = ringColor.copy(alpha = 0.08f),
+                topLeft = Offset(inset, inset), size = Size(w, h), cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = ringColor,
+                topLeft = Offset(inset, inset), size = Size(w, h), cornerRadius = corner,
+                style = Stroke(width = stroke),
+            )
+        }
+}
+
 /**
  * Restauration de focus intra-écran (ES-233) : quand le focus quitte un
  * groupe (rangée/grille) vers le rail puis y revient, il retombe sur le
  * dernier élément focalisé du groupe plutôt qu'au début.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun Modifier.esFocusRestorer(): Modifier = this.focusRestorer()
 
 /**

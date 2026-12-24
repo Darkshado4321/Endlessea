@@ -1131,7 +1131,7 @@ class HomeViewModel @Inject constructor(
         val ext = entry.second
         _uiState.update { it.copy(loading = true, remoteRows = it.remoteRows.filterNot { row -> row.sourcePkg == id }) }
         val rows: List<HomeRowUi> = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            runCatching { rowsFor(ext, maxCategories = 6, itemCap = 16) }
+            runCatching { rowsFor(ext, maxCategories = 6, itemCap = 16).first }
                 .getOrDefault(emptyList())
         }
         publishRemoteRows(rows)

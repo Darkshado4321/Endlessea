@@ -302,7 +302,6 @@ fun LibraryScreen(
             // quand la requête en contient, sinon recherche tolérante existante.
             if (query.contains(':')) {
                 val hits = dev.endlesssea.app.crossapp.InstantLocalSearch.search(
-                    query,
                     candidates.map {
                         dev.endlesssea.app.crossapp.LocalSearchItem(
                             id = it.id,
@@ -316,6 +315,7 @@ fun LibraryScreen(
                             lastTouchedMs = state.lastWatchedById[it.id] ?: 0L,
                         )
                     },
+                    query,
                 )
                 hits.any { it.item.id == item.id }
             } else {

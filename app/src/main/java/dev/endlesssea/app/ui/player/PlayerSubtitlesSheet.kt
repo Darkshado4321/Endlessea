@@ -44,6 +44,8 @@ internal fun PlayerSubtitlesSheet(
     val secondarySubTrack by viewModel.secondarySubtitleTrack.collectAsState()
     val secondarySubError by viewModel.secondarySubtitleError.collectAsState()
     val activeSubTrack by viewModel.activeSubtitle.collectAsState()
+    val activeTrack = activeSubTrack
+    val secondaryTrack = secondarySubTrack
     val secondaryDelay by viewModel.secondarySubtitleDelayMs.collectAsState()
     val secondaryAtBottom by PlayerUiPrefs.secondarySubAtBottom.collectAsState()
     var autoSyncBusy by remember { mutableStateOf(false) }
@@ -476,9 +478,9 @@ internal fun PlayerSubtitlesSheet(
                             Text("Désactivé", modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.primary)
                         }
                         subtitleTracks.forEach { track ->
-                            val isActiveTrack = activeSubTrack != null &&
-                                activeSubTrack.url == track.url &&
-                                activeSubTrack.label == track.label
+                            val isActiveTrack = activeTrack != null &&
+                                activeTrack.url == track.url &&
+                                activeTrack.label == track.label
                             Surface(
                                 onClick = { viewModel.engine.selectSubtitle(track); onDismiss() },
                                 shape = RoundedCornerShape(12.dp),
@@ -545,14 +547,14 @@ internal fun PlayerSubtitlesSheet(
                             // d'une piste sur elle-même) et les clés sont des
                             // index : deux pistes peuvent partager la même URL.
                             val secondaryChoices = subtitleTracks.withIndex().filter { (_, track) ->
-                                activeSubTrack == null ||
-                                    track.url != activeSubTrack.url ||
-                                    track.label != activeSubTrack.label
+                                activeTrack == null ||
+                                    track.url != activeTrack.url ||
+                                    track.label != activeTrack.label
                             }
                             val selectedSecondaryId = secondaryChoices.firstOrNull { (_, track) ->
-                                secondarySubTrack != null &&
-                                    track.url == secondarySubTrack.url &&
-                                    track.label == secondarySubTrack.label
+                                secondaryTrack != null &&
+                                    track.url == secondaryTrack.url &&
+                                    track.label == secondaryTrack.label
                             }?.index?.toString() ?: "none"
                             ChipStrip(
                                 listOf("none" to "Aucun") + secondaryChoices.map { (index, track) ->
@@ -564,9 +566,9 @@ internal fun PlayerSubtitlesSheet(
                                     viewModel.engine.selectSecondarySubtitle(found)
                                 },
                             )
-                            if (secondarySubTrack != null && activeSubTrack != null &&
-                                secondarySubTrack.url == activeSubTrack.url &&
-                                secondarySubTrack.label == activeSubTrack.label
+                            if (secondaryTrack != null && activeTrack != null &&
+                                secondaryTrack.url == activeTrack.url &&
+                                secondaryTrack.label == activeTrack.label
                             ) {
                                 Text(
                                     dev.endlesssea.app.i18n.t(
@@ -579,7 +581,7 @@ internal fun PlayerSubtitlesSheet(
                             }
                         }
 
-                        if (secondarySubTrack != null) {
+                        if (secondaryTrack != null) {
                             // §es-104 : délai et position indépendants du
                             // second sous-titre.
                             SectionLabel("Second sous-titre : délai et position")
@@ -663,8 +665,8 @@ internal fun PlayerSubtitlesSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        val primary = activeSubTrack
-                        val secondary = secondarySubTrack
+                        val primary = activeTrack
+                        val secondary = secondaryTrack
                         val sameTrack = primary != null && secondary != null &&
                             primary.url == secondary.url && primary.label == secondary.label
                         val currentAutoSyncKey = listOf(
