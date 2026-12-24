@@ -354,75 +354,12 @@ internal fun InterfaceWorkshopCard(
                 bgDim = bgDim,
             )
 
-            // Éditeurs par famille, générés depuis le registre.
-            families.forEach { fam ->
-                val applied = resolved[fam.familyId]
-                Column(
-                    Modifier.testTag("workshop_family_${fam.familyId}"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            t(workshopFamilyLabel(fam.familyId)) + " — " +
-                                t(fam.definition(applied).label),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        // Badge « modifié » vs défaut, visible sans ouvrir l'axe.
-                        WorkshopAxisBadge(uiAxisChange(fam, applied, applied))
-                    }
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        fam.styles.forEach { style ->
-                            val isCandidate = candidate == (fam.familyId to style.id)
-                            FilterChip(
-                                selected = isCandidate || (candidate == null && applied == style.id),
-                                onClick = {
-                                    selectedFamilyId = fam.familyId
-                                    candidate = if (applied == style.id) {
-                                        null
-                                    } else {
-                                        fam.familyId to style.id
-                                    }
-                                },
-                                modifier = Modifier.testTag(
-                                    "workshop_variant_${fam.familyId}_${style.id}",
-                                ),
-                                label = {
-                                    val chipChange = uiAxisChange(fam, applied, style.id)
-                                    Text(
-                                        t(style.label) + when (chipChange.badge) {
-                                            UiAxisBadge.CURRENT_DEFAULT ->
-                                                " · " + t("actuel · défaut")
-                                            UiAxisBadge.CURRENT ->
-                                                " · " + t("actuel")
-                                            UiAxisBadge.CHANGED_TO_DEFAULT ->
-                                                " · " + t("défaut")
-                                            UiAxisBadge.MODIFIED -> ""
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    val shown = candidate?.takeIf { it.first == fam.familyId }?.second
-                        ?: applied
-                    val description = fam.definition(shown).description
-                    if (description.isNotBlank()) {
-                        Text(
-                            t(description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            // Le sélecteur de famille et la bande d'aperçus ci-dessus donnent
+            // déjà accès à toutes les variantes. L'ancienne seconde liste
+            // recomposait encore les 15 familles et tous leurs contrôles, même
+            // hors écran. Elle était redondante et très coûteuse sur Android 12.
+            // Une seule famille est désormais composée à la fois, sans retirer
+            // aucune option ni modifier le format de persistance.
         }
     }
 }

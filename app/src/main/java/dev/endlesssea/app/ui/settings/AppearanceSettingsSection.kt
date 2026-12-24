@@ -124,17 +124,35 @@ internal fun AppearanceSettingsContent(
                 }
             }
             "layout" -> {
-                PresetGalleryCard(viewModel, state)
-                InterfaceWorkshopCard(
-                    bgImageUri = state.bgImageUri,
-                    bgDim = state.bgDim,
+                // Cette page contenait auparavant tous les ateliers, aperçus et
+                // éditeurs dans un seul item Compose. Sur les appareils à mémoire
+                // modeste, ouvrir « Interface » composait plusieurs centaines de
+                // contrôles et d'aperçus à la fois : jank important, voire arrêt du
+                // processus. La navigation progressive conserve chaque fonction,
+                // mais ne compose que l'outil effectivement ouvert.
+                var interfaceTool by remember { mutableStateOf("overview") }
+                InterfaceToolPicker(
+                    selected = interfaceTool,
+                    onSelect = { interfaceTool = it },
                 )
-                UiProfileTransferCard()
-                AppearanceCodeCard(viewModel, state)
-                SectionSkinsCard(viewModel)
-                UiSettingsSection(viewModel, state, "layout")
-                ExperienceSettings(viewModel, "layout")
-                StartTabAndBarOrderCard(viewModel, state)
+                when (interfaceTool) {
+                    "presets" -> PresetGalleryCard(viewModel, state)
+                    "workshop" -> InterfaceWorkshopCard(
+                        bgImageUri = state.bgImageUri,
+                        bgDim = state.bgDim,
+                    )
+                    "cards" -> {
+                        UiSettingsSection(viewModel, state, "layout")
+                        ExperienceSettings(viewModel, "layout")
+                    }
+                    "skins" -> SectionSkinsCard(viewModel)
+                    "navigation" -> StartTabAndBarOrderCard(viewModel, state)
+                    "transfer" -> {
+                        UiProfileTransferCard()
+                        AppearanceCodeCard(viewModel, state)
+                    }
+                    else -> InterfaceToolOverview(onSelect = { interfaceTool = it })
+                }
             }
             else -> {
                 InterfaceStyleCard(viewModel)
@@ -151,6 +169,75 @@ internal fun AppearanceSettingsContent(
                     onSelectTint = viewModel::setLogoTint,
                     scale = viewModel.logoScale.collectAsStateWithLifecycle().value,
                     onSelectScale = viewModel::setLogoScale,
+                )
+            }
+        }
+    }
+}
+
+private val INTERFACE_TOOLS = listOf(
+    "overview" to "Vue d'ensemble",
+    "presets" to "Styles complets",
+    "workshop" to "Atelier détaillé",
+    "cards" to "Cartes et animations",
+    "skins" to "Habillage des écrans",
+    "navigation" to "Navigation",
+    "transfer" to "Importer et partager",
+)
+
+@Composable
+private fun InterfaceToolPicker(selected: String, onSelect: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        INTERFACE_TOOLS.forEach { (id, label) ->
+            FilterChip(
+                selected = selected == id,
+                onClick = { onSelect(id) },
+                label = { Text(t(label), maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("interface_tool_$id"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
+    SettingsSectionTitle("Personnaliser l'interface")
+    SettingsGlassCard(Modifier.testTag("interface_tools_overview")) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                t("Choisissez ce que vous voulez modifier. Un seul atelier est chargé à la fois pour garder l'application fluide."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            INTERFACE_TOOLS.drop(1).forEachIndexed { index, (id, label) ->
+                if (index > 0) {
+                    androidx.compose.material3.HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+                }
+                SettingsActionRow(
+                    title = t(label),
+                    subtitle = t(
+                        when (id) {
+                            "presets" -> "Choisir une base visuelle complète sans perdre vos réglages personnels."
+                            "workshop" -> "Mélanger les styles axe par axe avec un aperçu avant application."
+                            "cards" -> "Régler cartes, carrousels, historique, tailles et mouvements."
+                            "skins" -> "Changer l'apparence de l'accueil, des fiches et des autres écrans."
+                            "navigation" -> "Choisir la barre, les onglets, leur ordre et l'écran de départ."
+                            else -> "Sauvegarder, importer ou partager votre configuration visuelle."
+                        },
+                    ),
+                    tag = "interface_overview_$id",
+                    onClick = { onSelect(id) },
                 )
             }
         }
