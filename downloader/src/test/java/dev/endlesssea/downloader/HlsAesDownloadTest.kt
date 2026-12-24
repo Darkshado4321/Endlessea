@@ -47,7 +47,10 @@ class HlsAesDownloadTest {
             val engine = HlsEngine(OkHttpClient())
             val plan = engine.resolve(server.url("/media.m3u8").toString())
             val checkpoints = mutableListOf<Int>()
-            val bytes = engine.download(plan, emptyMap(), target, start) { checkpoints += it }
+            val bytes = engine.download(
+                plan, emptyMap(), target, start,
+                parallelism = 1,
+            ) { checkpoints += it }
             assertArrayEquals(plain[0] + plain[1], target.readBytes())
             assertEquals(220L, bytes)
             assertEquals((start..1).toList(), checkpoints)

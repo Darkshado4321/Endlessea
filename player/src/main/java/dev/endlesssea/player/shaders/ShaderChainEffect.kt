@@ -40,6 +40,21 @@ class ShaderChainEffect(
     private val sources: List<Pair<String, String>>,
 ) : GlEffect {
 
+    data class Status(
+        val requestedPasses: Int = 0,
+        val activePasses: Int = 0,
+        val error: String? = null,
+        val warnings: List<String> = emptyList(),
+        /** Vrai entre configure et release : distingue « actif » de « derniere lecture ». */
+        val running: Boolean = false,
+        val outputWidth: Int = 0,
+        val outputHeight: Int = 0,
+    ) {
+        val active: Boolean get() = running && activePasses > 0
+        /** Vrai quand on a demandé quelque chose qui ne s'exécute pas. */
+        val silentlyInactive: Boolean get() = requestedPasses > 0 && activePasses == 0
+    }
+
     companion object {
         /** Dernier état connu, pour que les réglages puissent le dire. */
         private val state = AtomicReference(Status())
@@ -91,20 +106,6 @@ class ShaderChainEffect(
          * coché sans effet et n'avait aucun moyen de savoir pourquoi. Tout
          * ce qui suit existe pour que l'interface puisse répondre.
          */
-        data class Status(
-            val requestedPasses: Int = 0,
-            val activePasses: Int = 0,
-            val error: String? = null,
-            val warnings: List<String> = emptyList(),
-            /** Vrai entre configure et release : distingue « actif » de « derniere lecture ». */
-            val running: Boolean = false,
-            val outputWidth: Int = 0,
-            val outputHeight: Int = 0,
-        ) {
-            val active: Boolean get() = running && activePasses > 0
-            /** Vrai quand on a demandé quelque chose qui ne s'exécute pas. */
-            val silentlyInactive: Boolean get() = requestedPasses > 0 && activePasses == 0
-        }
     }
 
     /**
