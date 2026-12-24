@@ -222,7 +222,9 @@ class SourceHealthMonitor @Inject constructor(
             val enabled = if (dev.endlesssea.extensions.loader.AppEnv.showNsfw) {
                 allEnabled
             } else {
-                allEnabled.filterNot { registry.isNsfw(it.pkg) }
+                allEnabled.filterNot {
+                    runCatching { registry.isNsfw(it.pkg) }.getOrNull() == true
+                }
             }
             if (enabled.isEmpty()) return@withContext
             val existing = _reports.value

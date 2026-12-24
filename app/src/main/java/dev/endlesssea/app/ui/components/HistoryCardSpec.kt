@@ -249,13 +249,17 @@ private val EPISODE_REGEX = Regex("""(?i)(?:épisode|episode|\bE)\s*(\d{1,4})\b"
  * identifiable : on n'invente ni saison ni épisode.
  */
 internal fun historyEpisodePill(label: String): String {
-    val compact = Regex("""(?i)\bS(\d{1,3})\s*E(\d{1,4})\b""").find(label)
+    val normalized = label.lowercase()
+    val compact = Regex("""\bs(\d{1,3})\s*e(\d{1,4})\b""").find(normalized)
     if (compact != null) {
         return "S${compact.groupValues[1].toInt()} E${compact.groupValues[2].toInt()}"
     }
-    val season = SEASON_REGEX.find(label)?.groupValues?.get(1)?.toIntOrNull()
-        ?: Regex("""(?i)saison\s*(\d{1,3})""").find(label)?.groupValues?.get(1)?.toIntOrNull()
-    val episode = EPISODE_REGEX.find(label)?.groupValues?.get(1)?.toIntOrNull()
+    val season = Regex("""\bs(\d{1,3})\b""").find(normalized)
+        ?.groupValues?.get(1)?.toIntOrNull()
+        ?: Regex("""saison\s*(\d{1,3})""").find(normalized)
+            ?.groupValues?.get(1)?.toIntOrNull()
+    val episode = Regex("""(?:épisode|episode|\be)\s*(\d{1,4})\b""")
+        .find(normalized)?.groupValues?.get(1)?.toIntOrNull()
     return when {
         season != null && episode != null -> "S$season E$episode"
         episode != null -> "E$episode"

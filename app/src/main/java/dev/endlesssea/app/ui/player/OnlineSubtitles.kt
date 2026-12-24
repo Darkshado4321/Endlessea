@@ -1404,7 +1404,9 @@ object OnlineSubtitles {
     }
 
     internal fun cleanTitleForSearch(raw: String): String {
-        var text = raw.trim()
+        val trimmed = raw.trim()
+        if (Regex("""^(?:19|20)\d{2}$""").matches(trimmed)) return trimmed
+        var text = trimmed
             .replace(Regex("""\.(mkv|mp4|webm|avi|mov|ts|srt|vtt|ass|ssa|zip)$""", RegexOption.IGNORE_CASE), " ")
         text = cleanPlaybackTitle(text)
         text = text
@@ -1445,11 +1447,14 @@ object OnlineSubtitles {
 
     /** SxxExx, 1x03, « Saison 2 Épisode 3 », EP03/E03 absolu. */
     internal fun parseSeasonEpisodeFr(raw: String): Pair<Int?, Int?> {
-        Regex("""(?i)\bs(\d{1,2})[: ._-]*e(\d{1,3})\b""").find(raw)?.let {
-            return it.groupValues[1].toInt() to it.groupValues[2].toInt()
-        }
-        Regex("""(?i)saison\s*(\d{1,2})\D{0,12}(?:épisode|episode|ep)\s*(\d{1,4})""")
+        Regex("""\bs(\d{1,2})[: ._-]*e(\d{1,3})\b""", RegexOption.IGNORE_CASE)
             .find(raw)?.let {
+                return it.groupValues[1].toInt() to it.groupValues[2].toInt()
+            }
+        Regex(
+            """saison\s*(\d{1,2}).*?(?:épisode|episode|ep)\s*(\d{1,4})""",
+            RegexOption.IGNORE_CASE,
+        ).find(raw)?.let {
                 return it.groupValues[1].toInt() to it.groupValues[2].toInt()
             }
         val parsed = SkipTarget.parseSeasonEpisode(raw)
@@ -1677,7 +1682,7 @@ object OnlineSubtitles {
                 sub.langCode.isBlank() -> -5.0
                 else -> 0.0
             }
-            if (sub.hearingImpaired) value -= 8.0
+            if (sub.hearingImpaired) value -= 18.0
             if (sub.isAiTranslated) value -= 25.0
             sub.downloadCount?.takeIf { it > 0 }?.let {
                 value += min(15.0, log10(it.toDouble() + 1.0) * 4.0)

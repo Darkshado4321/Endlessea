@@ -38,7 +38,7 @@ class UiConfigResolverTest {
         val applied = UiConfigResolver.applyPreset(UiProfileDocument(), preset)
         val resolved = UiConfigResolver.resolve(applied)
         assertThat(resolved.surface).isEqualTo("compact")
-        assertThat(resolved.card).isEqualTo("list")
+        assertThat(resolved.card).isEqualTo("dense_library")
         assertThat(resolved.library).isEqualTo("tabs")
         assertThat(resolved.deviations).isEmpty()
         assertThat(resolved.isCustomized).isFalse()
@@ -50,7 +50,7 @@ class UiConfigResolverTest {
         assertThat(tweaked.library).isEqualTo("tabs")
         assertThat(tweaked.isCustomized).isTrue()
         assertThat(tweaked.deviations).containsExactly(
-            UiDeviation("card", presetVariant = "list", currentVariant = "portrait"),
+            UiDeviation("card", presetVariant = "dense_library", currentVariant = "portrait"),
         )
     }
 
@@ -234,7 +234,7 @@ class UiConfigResolverTest {
         )
         assertThat(merged.basePresetId).isEqualTo(UiPresets.DEFAULT_ID)
         val resolved = UiConfigResolver.resolve(merged)
-        assertThat(resolved.card).isEqualTo("list")
+        assertThat(resolved.card).isEqualTo("dense_library")
         assertThat(resolved.isCustomized).isTrue()
         assertThat(resolved.deviations.map { it.familyId }).containsExactly("card")
     }
