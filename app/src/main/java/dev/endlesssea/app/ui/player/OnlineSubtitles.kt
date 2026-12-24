@@ -1445,7 +1445,7 @@ object OnlineSubtitles {
 
     /** SxxExx, 1x03, « Saison 2 Épisode 3 », EP03/E03 absolu. */
     internal fun parseSeasonEpisodeFr(raw: String): Pair<Int?, Int?> {
-        Regex("(?i)\bs(\d{1,2})[: ._-]*e(\d{1,3})\b").find(raw)?.let {
+        Regex("""(?i)\bs(\d{1,2})[: ._-]*e(\d{1,3})\b""").find(raw)?.let {
             return it.groupValues[1].toInt() to it.groupValues[2].toInt()
         }
         Regex("""(?i)saison\s*(\d{1,2})\D{0,12}(?:épisode|episode|ep)\s*(\d{1,4})""")
