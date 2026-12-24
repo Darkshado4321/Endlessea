@@ -49,6 +49,7 @@ class ThemeDataStore internal constructor(
     )
 
     private val pendingLocalWrites = java.util.concurrent.atomic.AtomicInteger(0)
+    private val writeMutex = kotlinx.coroutines.sync.Mutex()
     private val _themeConfig = MutableStateFlow(legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig())
     val themeConfig: StateFlow<ThemeConfig> = _themeConfig
 
@@ -83,25 +84,30 @@ class ThemeDataStore internal constructor(
     }
 
     private suspend fun migrateLegacyIfNeeded() {
-        dataStore.edit { prefs ->
-            if (prefs[KEY_MIGRATED] == true) return@edit
-            val seed = legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig()
-            prefs[KEY_THEME_MODE] = seed.themeMode
-            prefs[KEY_PREFERRED_DARK_MODE] =
-                if (seed.themeMode == AppPrefs.THEME_AMOLED) AppPrefs.THEME_AMOLED else AppPrefs.THEME_DARK
-            prefs[KEY_DYNAMIC_COLOR] = seed.dynamicColor
-            prefs[KEY_ACCENT_KEY] = seed.accentKey
-            seed.customAccentArgb?.let { prefs[KEY_CUSTOM_ACCENT_ARGB] = it }
-            prefs[KEY_PALETTE_ID] = seed.paletteId
-            prefs[KEY_PALETTE_STYLE] = seed.paletteStyle.id
-            prefs[KEY_CONTRAST_LEVEL] = seed.contrastLevel.id
-            prefs[KEY_UI_BRIGHTNESS] = seed.uiBrightness
-            prefs[KEY_TEXT_OUTLINE] = seed.textOutline
-            prefs[KEY_FONT_ID] = seed.fontId
-            if (prefs[KEY_CUSTOM_THEMES_JSON] == null) {
-                prefs[KEY_CUSTOM_THEMES_JSON] = "[]"
+        writeMutex.lock()
+        try {
+            dataStore.edit { prefs ->
+                if (prefs[KEY_MIGRATED] == true) return@edit
+                val seed = legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig()
+                prefs[KEY_THEME_MODE] = seed.themeMode
+                prefs[KEY_PREFERRED_DARK_MODE] =
+                    if (seed.themeMode == AppPrefs.THEME_AMOLED) AppPrefs.THEME_AMOLED else AppPrefs.THEME_DARK
+                prefs[KEY_DYNAMIC_COLOR] = seed.dynamicColor
+                prefs[KEY_ACCENT_KEY] = seed.accentKey
+                seed.customAccentArgb?.let { prefs[KEY_CUSTOM_ACCENT_ARGB] = it }
+                prefs[KEY_PALETTE_ID] = seed.paletteId
+                prefs[KEY_PALETTE_STYLE] = seed.paletteStyle.id
+                prefs[KEY_CONTRAST_LEVEL] = seed.contrastLevel.id
+                prefs[KEY_UI_BRIGHTNESS] = seed.uiBrightness
+                prefs[KEY_TEXT_OUTLINE] = seed.textOutline
+                prefs[KEY_FONT_ID] = seed.fontId
+                if (prefs[KEY_CUSTOM_THEMES_JSON] == null) {
+                    prefs[KEY_CUSTOM_THEMES_JSON] = "[]"
+                }
+                prefs[KEY_MIGRATED] = true
             }
-            prefs[KEY_MIGRATED] = true
+        } finally {
+            writeMutex.unlock()
         }
     }
 
@@ -332,13 +338,15 @@ class ThemeDataStore internal constructor(
 
     private fun persist(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         pendingLocalWrites.incrementAndGet()
-        scope.launch {
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            writeMutex.lock()
             try {
                 dataStore.edit { prefs ->
                     prefs[KEY_MIGRATED] = true
                     block(prefs)
                 }
             } finally {
+                writeMutex.unlock()
                 pendingLocalWrites.decrementAndGet()
             }
         }
