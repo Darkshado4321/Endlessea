@@ -10,8 +10,9 @@ class PlayerTranche3Test {
 
     @Test
     fun watchedThresholdDefaultsToHistorical90() {
-        assertFalse(PlayerWatchedThreshold.isWatched(89_000, 100_000, ended = false))
-        assertTrue(PlayerWatchedThreshold.isWatched(90_000, 100_000, ended = false))
+        // Durée assez longue pour ne pas déclencher aussi la fenêtre « 15 s ».
+        assertFalse(PlayerWatchedThreshold.isWatched(890_000, 1_000_000, ended = false))
+        assertTrue(PlayerWatchedThreshold.isWatched(900_000, 1_000_000, ended = false))
         // Fenêtre historique « à 15 s de la fin ».
         assertTrue(PlayerWatchedThreshold.isWatched(1_185_000, 1_200_000, ended = false))
         assertTrue(PlayerWatchedThreshold.isWatched(0, 0, ended = true))

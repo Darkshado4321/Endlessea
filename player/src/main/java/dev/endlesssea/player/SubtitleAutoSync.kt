@@ -163,10 +163,20 @@ object SubtitleAutoSync {
         if (energyBinMs <= 0L) return BooleanArray(0)
         val totalMs = energy.size * energyBinMs
         val size = (totalMs / BIN_MS).toInt().coerceIn(1, 432_000)
-        // Seuil adaptatif : médiane des niveaux non nuls, bornée.
-        val sorted = energy.filter { it > 0f }.sorted()
-        val threshold = if (sorted.isEmpty()) 0.5f
-        else sorted[sorted.size / 2].coerceIn(0.05f, 0.9f)
+        // Seuil adaptatif sur la dynamique du signal. La médiane seule
+        // classait tout comme parole quand le bruit de fond occupait plus
+        // de la moitié des échantillons (par ex. 0,05 au repos / 0,9 en
+        // parole), ce qui créait des pics périodiques complètement faux.
+        val finite = energy.filter { it.isFinite() && it >= 0f }
+        val minLevel = finite.minOrNull()
+        val maxLevel = finite.maxOrNull()
+        val threshold = if (minLevel == null || maxLevel == null) {
+            0.5f
+        } else if (maxLevel - minLevel < 0.01f) {
+            maxLevel.coerceIn(0.05f, 0.9f)
+        } else {
+            (minLevel + (maxLevel - minLevel) * 0.35f).coerceIn(0.05f, 0.9f)
+        }
         val bins = BooleanArray(size)
         for (i in bins.indices) {
             val src = ((i * BIN_MS) / energyBinMs).toInt().coerceIn(0, energy.lastIndex)

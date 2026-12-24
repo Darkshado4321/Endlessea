@@ -74,7 +74,10 @@ class PlayerGap14NTest {
         assertFalse(SeekCancelLogic.isInCancelZone(-100f, 1000f))
         val controller = VolumeBrightnessGestureController(GestureConfig())
         controller.startDrag(100f, 1000f, 1000f, 60_000L, 600_000L, 0.5f, 7, 15)
-        val update = controller.onDrag(200f, -300f, { "$it" })
+        // Le mouvement horizontal choisit d'abord le mode seek ; la remontée
+        // verticale suivante arme ensuite la zone d'annulation.
+        assertEquals(PlayerDragMode.SEEK, controller.onDrag(200f, 0f, { "$it" }).mode)
+        val update = controller.onDrag(0f, -300f, { "$it" })
         assertEquals(PlayerDragMode.SEEK, update.mode)
         assertTrue(update.seekCancelArmed)
         assertNull(controller.endDrag())

@@ -304,6 +304,7 @@ class MpvUserShaderTest {
         assertThat(plan.passes[1].size).isEqualTo(MpvShaderPlan.Size(1920, 1080))
         assertThat(plan.passes[2].size).isEqualTo(MpvShaderPlan.Size(1920, 1080))
         assertThat(plan.passes[1].binds).containsExactly("HOOKED", "LINELUMA").inOrder()
-        assertThat(plan.warnings).isEmpty()
+        assertThat(plan.warnings).hasSize(3)
+        assertThat(plan.warnings.all { it.contains("LUMA") && it.contains("approxime") }).isTrue()
     }
 }
