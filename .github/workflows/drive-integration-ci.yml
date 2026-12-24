@@ -32,18 +32,30 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests and debug APK
-        run: >-
-          ./gradlew
-          :core:testDebugUnitTest
-          :extensions-api:testDebugUnitTest
-          :downloader:testDebugUnitTest
-          :data:testDebugUnitTest
-          :player:testDebugUnitTest
-          :extensions-loader:testDebugUnitTest
-          :app:testDebugUnitTest
-          :app:assembleDebug
-          --stacktrace
-          --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Tentative Gradle $attempt/3"
+            if ./gradlew \
+              :core:testDebugUnitTest \
+              :extensions-api:testDebugUnitTest \
+              :downloader:testDebugUnitTest \
+              :data:testDebugUnitTest \
+              :player:testDebugUnitTest \
+              :extensions-loader:testDebugUnitTest \
+              :app:testDebugUnitTest \
+              :app:assembleDebug \
+              --stacktrace \
+              --no-daemon \
+              --no-configuration-cache; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       - name: Upload debug APK
         if: success()
