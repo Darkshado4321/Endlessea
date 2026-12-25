@@ -1469,11 +1469,14 @@ internal fun QueueNextCarousel(
     heightOverride: Int?,
 ) {
     val rowHeight = (heightOverride ?: 76).coerceIn(64, 140)
+    var visibleCount by remember(items.size, items.firstOrNull()?.id) {
+        mutableStateOf(minOf(5, items.size))
+    }
     Column(
         Modifier.padding(horizontal = 16.dp).testTag("home_carousel_queue_next"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items.forEachIndexed { index, item ->
+        items.take(visibleCount).forEachIndexed { index, item ->
             Surface(
                 onClick = { onClick(item.id) },
                 shape = RoundedCornerShape(16.dp),
@@ -1532,6 +1535,17 @@ internal fun QueueNextCarousel(
                         modifier = Modifier.size(24.dp),
                     )
                 }
+            }
+        }
+        if (visibleCount < items.size) {
+            Button(
+                onClick = { visibleCount = (visibleCount + 5).coerceAtMost(items.size) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_queue_show_more"),
+            ) {
+                Text(t("Afficher la suite") + " (${items.size - visibleCount})")
             }
         }
     }
