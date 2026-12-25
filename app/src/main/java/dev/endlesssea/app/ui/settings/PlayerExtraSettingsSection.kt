@@ -18,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -34,6 +37,40 @@ import dev.endlesssea.player.PostProcessingFx
 
 @Composable
 internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
+    var extraPart by remember { mutableStateOf("video") }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            "video" to "Image & ambiance",
+            "audio" to "Audio",
+            "hud" to "HUD & gestes",
+            "subtitles" to "Sous-titres",
+            "advanced" to "Lecteur avancé",
+        ).forEach { (id, label) ->
+            FilterChip(
+                selected = extraPart == id,
+                onClick = { extraPart = id },
+                label = { Text(t(label), maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("player_extra_part_$id"),
+            )
+        }
+    }
+    when (extraPart) {
+        "audio" -> PlayerExtraAudioSettings(viewModel)
+        "hud" -> PlayerHudSettingsPart(viewModel)
+        "subtitles" -> PlayerExtraSubtitleSettings(viewModel)
+        "advanced" -> PlayerExtraMpvSettings(viewModel)
+        else -> PlayerExtraVideoSettings(viewModel)
+    }
+}
+
+@Composable
+private fun PlayerExtraVideoSettings(viewModel: SettingsViewModel) {
     val extra = viewModel.extra
     val renderMode by viewModel.videoRender.collectAsStateWithLifecycle()
     val mediacodecEmbed by viewModel.mediacodecEmbed.collectAsStateWithLifecycle()
@@ -44,38 +81,10 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
     val a4k4k by extra.anime4k4k.collectAsStateWithLifecycle()
     val colorPreset by extra.colorFilterPreset.collectAsStateWithLifecycle()
     val postFx by extra.postProcessingFx.collectAsStateWithLifecycle()
-
     val flowOn by extra.flowEnabled.collectAsStateWithLifecycle()
     val flowFps by extra.flowTargetFps.collectAsStateWithLifecycle()
-
     val ambientOn by extra.ambientEnabled.collectAsStateWithLifecycle()
     val ambientStyle by extra.ambientStyle.collectAsStateWithLifecycle()
-
-    val eqOn by extra.eqEnabled.collectAsStateWithLifecycle()
-    val eqPreset by extra.eqPreset.collectAsStateWithLifecycle()
-    val autoEqId by extra.autoEqId.collectAsStateWithLifecycle()
-    val drc by extra.audioDrcEnabled.collectAsStateWithLifecycle()
-    val spatial by extra.audioSpatialEnabled.collectAsStateWithLifecycle()
-    val pitch by extra.audioPitchCorrection.collectAsStateWithLifecycle()
-    val visStyle by extra.audioVisualizerStyle.collectAsStateWithLifecycle()
-
-    val persistentHud by extra.persistentHud.collectAsStateWithLifecycle()
-    val hudOpacity by extra.hudOpacity.collectAsStateWithLifecycle()
-    val hudAutoHideSec by extra.hudAutoHideSec.collectAsStateWithLifecycle()
-    val hudCompactMode by extra.hudCompactMode.collectAsStateWithLifecycle()
-    val danmakuOn by extra.danmakuEnabled.collectAsStateWithLifecycle()
-    val assMode by extra.assOverrideMode.collectAsStateWithLifecycle()
-    val shotFmt by extra.screenshotFormat.collectAsStateWithLifecycle()
-
-    val wyzieKey by extra.wyzieApiKey.collectAsStateWithLifecycle()
-    val includeAiSubs by extra.includeAiSubtitles.collectAsStateWithLifecycle()
-    val osKey by extra.openSubtitlesApiKey.collectAsStateWithLifecycle()
-    val subdlKey by extra.subdlApiKey.collectAsStateWithLifecycle()
-    val subsourceKey by extra.subsourceApiKey.collectAsStateWithLifecycle()
-    val betaKey by extra.betaSeriesApiKey.collectAsStateWithLifecycle()
-    val transProvider by extra.subTranslateProvider.collectAsStateWithLifecycle()
-    val transKey by extra.subTranslateApiKey.collectAsStateWithLifecycle()
-
     // §fantomes (tranche 1) : les presets ShaderPreset et les réglages
     // PlayerFlow qualité/API/tscale étaient exposés sans moteur ; retirés de
     // l'UI, valeurs stockées conservées. Le seul effet réel de flow_* est la
@@ -150,6 +159,19 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         }
     }
 
+
+}
+
+@Composable
+private fun PlayerExtraAudioSettings(viewModel: SettingsViewModel) {
+    val extra = viewModel.extra
+    val eqOn by extra.eqEnabled.collectAsStateWithLifecycle()
+    val eqPreset by extra.eqPreset.collectAsStateWithLifecycle()
+    val autoEqId by extra.autoEqId.collectAsStateWithLifecycle()
+    val drc by extra.audioDrcEnabled.collectAsStateWithLifecycle()
+    val spatial by extra.audioSpatialEnabled.collectAsStateWithLifecycle()
+    val pitch by extra.audioPitchCorrection.collectAsStateWithLifecycle()
+    val visStyle by extra.audioVisualizerStyle.collectAsStateWithLifecycle()
     SettingsSectionTitle("Audio Pro, Égaliseur & Visualiseur")
     SettingsGlassCard {
         SettingsSwitchRow(title = "Égaliseur 7 bandes (EQ)", subtitle = "17 préréglages intégrés + courbes personnalisées", checked = eqOn, onCheckedChange = extra::setEqEnabled)
@@ -181,6 +203,11 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         SettingsSwitchRow(title = "Correction de hauteur (Pitch)", subtitle = "Préserve la tonalité naturelle lors du changement de vitesse", checked = pitch, onCheckedChange = extra::setAudioPitchCorrection)
     }
 
+
+}
+
+@Composable
+private fun PlayerExtraMpvSettings(viewModel: SettingsViewModel) {
     // §mpv-a-la-demande : les bibliotheques natives du lecteur avance ne sont
     // plus embarquees (88,9 Mo pour quatre architectures). On ne telecharge que
     // celle de l'appareil, et seulement si l'utilisateur la demande.
@@ -238,10 +265,27 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
         }
     }
 
-    // §tranche 3 (P4) : thèmes multipliés, positions, presets complets,
-    // seuil vu, gestes, still-watching (mpv.conf : éditeur retiré, voir PlayerHudSettingsPart).
-    PlayerHudSettingsPart(viewModel)
 
+}
+
+@Composable
+private fun PlayerExtraSubtitleSettings(viewModel: SettingsViewModel) {
+    val extra = viewModel.extra
+    val persistentHud by extra.persistentHud.collectAsStateWithLifecycle()
+    val hudOpacity by extra.hudOpacity.collectAsStateWithLifecycle()
+    val hudAutoHideSec by extra.hudAutoHideSec.collectAsStateWithLifecycle()
+    val hudCompactMode by extra.hudCompactMode.collectAsStateWithLifecycle()
+    val danmakuOn by extra.danmakuEnabled.collectAsStateWithLifecycle()
+    val assMode by extra.assOverrideMode.collectAsStateWithLifecycle()
+    val shotFmt by extra.screenshotFormat.collectAsStateWithLifecycle()
+    val wyzieKey by extra.wyzieApiKey.collectAsStateWithLifecycle()
+    val includeAiSubs by extra.includeAiSubtitles.collectAsStateWithLifecycle()
+    val osKey by extra.openSubtitlesApiKey.collectAsStateWithLifecycle()
+    val subdlKey by extra.subdlApiKey.collectAsStateWithLifecycle()
+    val subsourceKey by extra.subsourceApiKey.collectAsStateWithLifecycle()
+    val betaKey by extra.betaSeriesApiKey.collectAsStateWithLifecycle()
+    val transProvider by extra.subTranslateProvider.collectAsStateWithLifecycle()
+    val transKey by extra.subTranslateApiKey.collectAsStateWithLifecycle()
     SettingsSectionTitle("Sous-titres : ASS & fournisseurs")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -346,4 +390,5 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
             }
         }
     }
+
 }
