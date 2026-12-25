@@ -265,6 +265,10 @@ fun DownloadsScreen(
     var detailsRow by remember { mutableStateOf<DownloadRowUi?>(null) }
     var bulkDeleteConfirm by remember { mutableStateOf(false) }
     var tidyConfirm by remember { mutableStateOf(false) }
+    // Les réglages d'automatisation, de quota et le suivi WorkManager sont
+    // utiles mais secondaires. Ils ne doivent plus repousser la vraie liste
+    // des téléchargements sous plusieurs grandes cartes à chaque ouverture.
+    var toolsExpanded by remember { mutableStateOf(false) }
     val selecting = selectedIds.isNotEmpty()
 
     fun languageOf(row: DownloadRowUi): String = row.language.ifBlank {
@@ -935,7 +939,36 @@ fun DownloadsScreen(
                     onCleanOld = { tidyConfirm = true },
                 )
             }
-            item(key = "downloads_auto_card") {
+            item(key = "downloads_tools_summary") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().testTag("downloads_tools_summary"),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t("Automatisation et espace"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                t("Téléchargement automatique, quotas, nettoyage et diagnostic."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = { toolsExpanded = !toolsExpanded }) {
+                            Text(t(if (toolsExpanded) "Masquer" else "Gérer"))
+                        }
+                    }
+                }
+            }
+            if (toolsExpanded) item(key = "downloads_auto_card") {
                 DownloadsAutoCard(
                     autoCategories = autoCategories,
                     wifiOnly = autoWifiOnly,
@@ -963,7 +996,7 @@ fun DownloadsScreen(
                     onExcludedSeries = viewModel::setAutoDownloadExcluded,
                 )
             }
-            item(key = "downloads_max13d_card") {
+            if (toolsExpanded) item(key = "downloads_max13d_card") {
                 DownloadsMax13dCard(
                     settings = max13dSettings,
                     rows = state.allRows,
@@ -992,7 +1025,7 @@ fun DownloadsScreen(
                     },
                 )
             }
-            item(key = "workmanager_active_tracker") {
+            if (toolsExpanded) item(key = "workmanager_active_tracker") {
                 WorkManagerActiveDownloadsSection(rows = state.rows)
             }
             // §file-glisser : ordre réel de la file d'attente, glisser-déposer

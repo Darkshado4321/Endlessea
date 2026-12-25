@@ -585,62 +585,10 @@ fun HomeScreen(
                             )
                         }
                     }
-                    dev.endlesssea.app.ui.surfaces.SurfacesCard(
-                        title = "Mes rangées personnalisées",
-                        subtitle = if (sections.isEmpty()) {
-                            "Créez une rangée par genres, exclusions et recherche, avec aperçu avant création."
-                        } else {
-                            "${sections.size} rangée(s) créée(s) par vous."
-                        },
-                        testTag = "home_custom_sections_card",
-                    ) {
-                        sections.forEach { section ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    section.titre,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                dev.endlesssea.app.ui.components.EsToggleButton(
-                                    label = t("Visible"),
-                                    selected = section.active,
-                                    selectedLabel = t("Visible"),
-                                    onClick = {
-                                        val next = sections.map {
-                                            if (it.titre == section.titre) {
-                                                it.copy(active = !it.active)
-                                            } else it
-                                        }
-                                        dev.endlesssea.app.ui.surfaces.SurfacesStore
-                                            .saveCustomSections(plusContext, next)
-                                        surfacesRefresh += 1
-                                    },
-                                )
-                                dev.endlesssea.app.ui.components.EsButton(
-                                    label = t("Supprimer"),
-                                    onClick = {
-                                        dev.endlesssea.app.ui.surfaces.SurfacesStore
-                                            .saveCustomSections(
-                                                plusContext,
-                                                sections.filterNot { it.titre == section.titre },
-                                            )
-                                        surfacesRefresh += 1
-                                    },
-                                    role = dev.endlesssea.app.ui.components.EsButtonRole.Danger,
-                                )
-                            }
-                        }
-                        dev.endlesssea.app.ui.components.EsButton(
-                            label = t("Nouvelle rangée personnalisée"),
-                            onClick = { customSectionEditorOpen = true },
-                            role = dev.endlesssea.app.ui.components.EsButtonRole.Primary,
-                            modifier = Modifier.testTag("home_custom_section_new"),
-                        )
-                    }
+                    // La gestion des rangées ne vit plus au milieu de
+                    // l'accueil. Les rangées actives restent rendues ici ;
+                    // création, visibilité et suppression sont regroupées dans
+                    // l'éditeur de l'accueil, là où l'utilisateur les cherche.
                 }
                 if (customSectionEditorOpen) {
                     dev.endlesssea.app.ui.surfaces.CustomSectionEditor(
@@ -1091,6 +1039,76 @@ fun HomeScreen(
                                 Text(t("Réafficher"), maxLines = 1)
                             }
                         }
+                    }
+                    val customSections = remember(surfacesRefresh) {
+                        dev.endlesssea.app.ui.surfaces.SurfacesStore
+                            .customSections(plusContext)
+                    }
+                    dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                        title = "Rangées personnalisées",
+                        subtitle = if (customSections.isEmpty()) {
+                            "Aucune rangée créée."
+                        } else if (customSections.size == 1) {
+                            "1 rangée créée."
+                        } else {
+                            "${customSections.size} rangées créées."
+                        },
+                        testTag = "home_custom_sections_manager",
+                    ) {
+                        customSections.forEach { section ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    section.titre,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                )
+                                dev.endlesssea.app.ui.components.EsToggleButton(
+                                    label = t("Visible"),
+                                    selected = section.active,
+                                    selectedLabel = t("Visible"),
+                                    onClick = {
+                                        dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                            .saveCustomSections(
+                                                plusContext,
+                                                customSections.map {
+                                                    if (it.titre == section.titre) {
+                                                        it.copy(active = !it.active)
+                                                    } else {
+                                                        it
+                                                    }
+                                                },
+                                            )
+                                        surfacesRefresh += 1
+                                    },
+                                )
+                                TextButton(
+                                    onClick = {
+                                        dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                            .saveCustomSections(
+                                                plusContext,
+                                                customSections.filterNot {
+                                                    it.titre == section.titre
+                                                },
+                                            )
+                                        surfacesRefresh += 1
+                                    },
+                                ) { Text(t("Supprimer")) }
+                            }
+                        }
+                        dev.endlesssea.app.ui.components.EsButton(
+                            label = t("Nouvelle rangée personnalisée"),
+                            onClick = {
+                                sectionEditorOpen = false
+                                customSectionEditorOpen = true
+                            },
+                            role = dev.endlesssea.app.ui.components.EsButtonRole.Primary,
+                            modifier = Modifier.testTag("home_custom_section_new"),
+                        )
                     }
                     HomeBlocksEditorSection(
                         blocks = blocks,
