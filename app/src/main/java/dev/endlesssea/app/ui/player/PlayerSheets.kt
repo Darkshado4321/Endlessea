@@ -724,6 +724,12 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
     val lyricsResults by viewModel.lyricsResults.collectAsState()
     val selectedLyrics by viewModel.selectedLyrics.collectAsState()
     val lyricsLoading by viewModel.lyricsLoading.collectAsState()
+    val selectedAudioTrackIndex = audioTracks.indexOfFirst { it.selected }
+    var visibleAudioTrackCount by remember(audioTracks.size, selectedAudioTrackIndex) {
+        mutableStateOf(
+            maxOf(12, selectedAudioTrackIndex + 1).coerceAtMost(audioTracks.size),
+        )
+    }
     var lyricsQuery by remember(state.title) { mutableStateOf(state.title) }
     var lyricsArtist by remember { mutableStateOf("") }
     var visibleLyricsCount by remember(lyricsResults.size, lyricsResults.firstOrNull()?.title) {
@@ -779,7 +785,7 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        audioTracks.forEach { track ->
+        audioTracks.take(visibleAudioTrackCount).forEach { track ->
             Surface(
                 onClick = { viewModel.engine.selectAudio(track.id) },
                 shape = RoundedCornerShape(12.dp),
@@ -801,6 +807,18 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
                         Text("Actif", style = MaterialTheme.typography.labelMedium)
                     }
                 }
+            }
+        }
+        if (visibleAudioTrackCount < audioTracks.size) {
+            TextButton(
+                onClick = {
+                    visibleAudioTrackCount =
+                        (visibleAudioTrackCount + 12).coerceAtMost(audioTracks.size)
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("player_audio_sheet_tracks_show_more"),
+            ) {
+                Text("Afficher la suite (${audioTracks.size - visibleAudioTrackCount})")
             }
         }
 
