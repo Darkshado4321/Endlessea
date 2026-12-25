@@ -19,8 +19,8 @@ object AppLogos {
         "dev.endlesssea.app.launcher.Adventure",
     )
     val all = listOf(
-
-        AppLogo("es_gemini", "ES", R.drawable.logo_es_gemini, "dev.endlesssea.app.launcher.EsGemini"),        AppLogo("es_mono", "ES Mono", R.drawable.logo_es_mono, "dev.endlesssea.app.launcher.EsMono"),
+        AppLogo("es_gemini", "ES", R.drawable.logo_es_gemini, "dev.endlesssea.app.launcher.EsGemini"),
+        AppLogo("es_mono", "ES Mono", R.drawable.logo_es_mono, "dev.endlesssea.app.launcher.EsMono"),
         AppLogo("es_pellicule", "ES Pellicule", R.drawable.logo_es_pellicule, "dev.endlesssea.app.launcher.EsPellicule"),
         AppLogo("es_eau", "ES Eau", R.drawable.logo_es_eau, "dev.endlesssea.app.launcher.EsEau"),
         AppLogo("es_feu", "ES Feu", R.drawable.logo_es_feu, "dev.endlesssea.app.launcher.EsFeu"),
