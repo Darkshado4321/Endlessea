@@ -994,6 +994,9 @@ internal fun ExtensionAnalyticsDialog(
     onDismiss: () -> Unit,
 ) {
     val hasData = summary.totalAttempts > 0 || summary.usageStats.totalUsageCalls > 0
+    var visibleAnalyticsSources by remember(summary.perSource.size) {
+        mutableStateOf(minOf(8, summary.perSource.size))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -1093,12 +1096,29 @@ internal fun ExtensionAnalyticsDialog(
                     }
                     if (summary.perSource.isNotEmpty()) {
                         Text(t("Par origine"), style = MaterialTheme.typography.labelLarge)
-                        summary.perSource.forEach { (src, stats) ->
+                        summary.perSource.entries.take(visibleAnalyticsSources)
+                            .forEach { (src, stats) ->
                             val srcRate = String.format(java.util.Locale.US, "%.0f %%", stats.successRatePercent)
                             Text(
                                 "${src.label} : ${stats.successes}/${stats.attempts} ($srcRate)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                        }
+                        if (visibleAnalyticsSources < summary.perSource.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleAnalyticsSources =
+                                        (visibleAnalyticsSources + 8)
+                                            .coerceAtMost(summary.perSource.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("ext_analytics_sources_show_more"),
+                            ) {
+                                Text(
+                                    t("Afficher la suite") +
+                                        " (${summary.perSource.size - visibleAnalyticsSources})",
+                                )
+                            }
                         }
                     }
                     if (summary.errorCounts.isNotEmpty()) {
