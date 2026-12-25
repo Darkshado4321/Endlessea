@@ -593,11 +593,8 @@ fun PlayerScreen(
     val visStyleId by extra.audioVisualizerStyle.collectAsState()
     val showLyrics by extra.showLyricsOverlay.collectAsState()
     val lowBatteryWarningPct by viewModel.lowBatteryWarningPercent.collectAsState()
-    val castDevices by viewModel.castDevices.collectAsState()
     val isCasting by viewModel.isCasting.collectAsState()
-    val castSdkAvailable by viewModel.castSdkAvailable.collectAsState()
     val activeCastDeviceName by viewModel.activeCastDeviceName.collectAsState()
-    val castStatusMessage by viewModel.castStatusMessage.collectAsState()
     val abrEnabled by viewModel.adaptiveBitrateEnabled.collectAsState()
     val batterySaverState by viewModel.batterySaverState.collectAsState()
     val megaSide by viewModel.megaSkipSide.collectAsState()
@@ -2047,15 +2044,13 @@ fun PlayerScreen(
                 onDismiss = { showSubtitleStyleDialog = false },
             )
         }
-        if (showPlaylist) PlaylistSheet(
-                state,
+        if (showPlaylist) {
+            ActivePlaylistSheet(
+                viewModel = viewModel,
+                state = state,
                 onDismiss = { showPlaylist = false },
-                onSelect = { viewModel.playPlaylistIndex(it); showPlaylist = false },
-                shuffle = PlayerUiPrefs.queueShuffle.collectAsState().value,
-                repeatAll = PlayerUiPrefs.queueRepeatAll.collectAsState().value,
-                onShuffleChange = viewModel::setQueueShuffle,
-                onRepeatAllChange = viewModel::setQueueRepeatAll,
             )
+        }
         if (showMegaPicker) {
             MegaSkipPickerDialog(
                 initialSeconds = state.megaSkipSeconds,
@@ -2086,16 +2081,8 @@ fun PlayerScreen(
             ) { showQualityDialog = false }
         }
         if (showCastDialog) {
-            PlayerCastDialog(
-                devices = castDevices,
-                isCasting = isCasting,
-                sdkAvailable = castSdkAvailable,
-                activeDeviceName = activeCastDeviceName,
-                statusMessage = castStatusMessage,
-                onSelectDevice = viewModel::selectCastDevice,
-                onCastCurrent = viewModel::castCurrentMedia,
-                onDisconnect = viewModel::stopCasting,
-                onRefresh = viewModel::refreshCastDevices,
+            ActivePlayerCastDialog(
+                viewModel = viewModel,
                 onDismiss = {
                     viewModel.stopCastDiscovery()
                     showCastDialog = false
@@ -2103,14 +2090,13 @@ fun PlayerScreen(
             )
         }
         if (showChaptersDialog) {
-            val chapterBookmarks by viewModel.bookmarks.collectAsState()
             PlayerChaptersSheet(
                 chapters = remember(state.skipSegments, state.durationMs, state.playlistIndex) {
                     viewModel.media3Chapters()
                 },
                 onSeek = viewModel.engine::seekTo,
                 onDismiss = { showChaptersDialog = false },
-                bookmarks = chapterBookmarks,
+                bookmarks = bookmarks,
                 positionMs = state.positionMs,
                 onAddBookmark = { viewModel.addBookmarkHere() },
                 onRemoveBookmark = { viewModel.removeBookmark(it) },
@@ -2140,6 +2126,54 @@ fun PlayerScreen(
             )
         }
     }
+}
+
+@Composable
+private fun ActivePlaylistSheet(
+    viewModel: PlayerViewModel,
+    state: PlayerUiState,
+    onDismiss: () -> Unit,
+) {
+    val shuffle by PlayerUiPrefs.queueShuffle.collectAsState()
+    val repeatAll by PlayerUiPrefs.queueRepeatAll.collectAsState()
+    PlaylistSheet(
+        state = state,
+        onDismiss = onDismiss,
+        onSelect = { viewModel.playPlaylistIndex(it); onDismiss() },
+        shuffle = shuffle,
+        repeatAll = repeatAll,
+        onShuffleChange = viewModel::setQueueShuffle,
+        onRepeatAllChange = viewModel::setQueueRepeatAll,
+    )
+}
+
+/**
+ * Isole les états de découverte Cast, qui peuvent évoluer rapidement, du
+ * grand scope de composition du lecteur. Ils ne sont observés que pendant
+ * l'ouverture effective du dialogue.
+ */
+@Composable
+private fun ActivePlayerCastDialog(
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val devices by viewModel.castDevices.collectAsState()
+    val isCasting by viewModel.isCasting.collectAsState()
+    val sdkAvailable by viewModel.castSdkAvailable.collectAsState()
+    val activeDeviceName by viewModel.activeCastDeviceName.collectAsState()
+    val statusMessage by viewModel.castStatusMessage.collectAsState()
+    PlayerCastDialog(
+        devices = devices,
+        isCasting = isCasting,
+        sdkAvailable = sdkAvailable,
+        activeDeviceName = activeDeviceName,
+        statusMessage = statusMessage,
+        onSelectDevice = viewModel::selectCastDevice,
+        onCastCurrent = viewModel::castCurrentMedia,
+        onDisconnect = viewModel::stopCasting,
+        onRefresh = viewModel::refreshCastDevices,
+        onDismiss = onDismiss,
+    )
 }
 
 /**
