@@ -73,6 +73,16 @@ class PlusLogicTest {
     }
 
     @Test
+    fun discoveryDefaultsStayCalmButKeepEveryOption() {
+        assertEquals(5, DiscoverySlider.DEFAULTS.size)
+        assertEquals(2, DiscoverySlider.DEFAULTS.count { it.enabled })
+        assertEquals(
+            setOf("genre", "rating"),
+            DiscoverySlider.DEFAULTS.filter { it.enabled }.map { it.id }.toSet(),
+        )
+    }
+
+    @Test
     fun discoverySlidersRoundTripAndMatch() {
         val sliders = DiscoverySlider.DEFAULTS.map {
             if (it.id == "genre") it.copy(value = "Action") else it

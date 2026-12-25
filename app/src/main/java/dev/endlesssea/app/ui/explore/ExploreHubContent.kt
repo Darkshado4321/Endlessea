@@ -182,9 +182,22 @@ internal fun ExploreHubContent(
                             onClick = { menuOpen = false; onOpenExtensions() },
                         )
                         DropdownMenuItem(
+                            text = { Text(t("Configurer la découverte")) },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = {
+                                menuOpen = false
+                                slidersEditorOpen = true
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text(t("Paramètres")) },
                             leadingIcon = { Icon(Icons.Default.Settings, null) },
                             onClick = { menuOpen = false; onOpenSettings() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(t("Actualités")) },
+                            leadingIcon = { Icon(Icons.Default.Newspaper, null) },
+                            onClick = { menuOpen = false; onOpenAgenda("news") },
                         )
                         DropdownMenuItem(
                             text = { Text(t("Comptes & suivi")) },
@@ -303,32 +316,30 @@ internal fun ExploreHubContent(
                 }
             }
         }
-        item(key = "explore_sliders_config") {
+        if (slidersEditorOpen) item(key = "explore_sliders_config") {
             Column(verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp)) {
-                TextButton(
-                    onClick = { slidersEditorOpen = !slidersEditorOpen },
-                    modifier = Modifier.testTag("explore_sliders_configure"),
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        t(
-                            if (slidersEditorOpen) {
-                                "Masquer la configuration des curseurs"
-                            } else {
-                                "Configurer les curseurs de découverte"
-                            },
-                        ),
+                        t("Configurer la découverte"),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
                     )
+                    TextButton(
+                        onClick = { slidersEditorOpen = false },
+                        modifier = Modifier.testTag("explore_sliders_configure"),
+                    ) { Text(t("Fermer")) }
                 }
-                if (slidersEditorOpen) {
-                    dev.endlesssea.app.ui.plus.DiscoverySlidersEditor(
-                        sliders = discoverySliders,
-                        onChange = { next ->
-                            discoverySliders = next
-                            dev.endlesssea.app.ui.plus.PlusPrefs
-                                .setDiscoverySliders(plusContext, next)
-                        },
-                    )
-                }
+                dev.endlesssea.app.ui.plus.DiscoverySlidersEditor(
+                    sliders = discoverySliders,
+                    onChange = { next ->
+                        discoverySliders = next
+                        dev.endlesssea.app.ui.plus.PlusPrefs
+                            .setDiscoverySliders(plusContext, next)
+                    },
+                )
             }
         }
         if (beautyVariant == "genres" && discoveryGenres.isNotEmpty()) {
@@ -370,10 +381,10 @@ internal fun ExploreHubContent(
                         modifier = Modifier.weight(1f),
                     )
                     ExploreShortcutTile(
-                        icon = Icons.Default.Extension,
-                        label = t("Extensions"),
-                        tag = "explore_tile_extensions",
-                        onClick = onOpenExtensions,
+                        icon = Icons.Default.AutoAwesome,
+                        label = t("Suggestions"),
+                        tag = "explore_tile_suggestions",
+                        onClick = onOpenForYou,
                         modifier = Modifier.weight(1f),
                     )
                     ExploreShortcutTile(
@@ -384,37 +395,9 @@ internal fun ExploreHubContent(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                // Suggestions / Actualités / Suivi : tuiles de navigation,
-                // plus des chips déguisés en filtres (D-19).
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
-                ) {
-                    EsNavTile(
-                        icon = Icons.Default.AutoAwesome,
-                        label = "Suggestions",
-                        onClick = onOpenForYou,
-                        compact = true, vertical = true,
-                        modifier = Modifier.weight(1f),
-                        testTag = "explore_chip_suggestions",
-                    )
-                    EsNavTile(
-                        icon = Icons.Default.Newspaper,
-                        label = "Actualités",
-                        onClick = { onOpenAgenda("news") },
-                        compact = true, vertical = true,
-                        modifier = Modifier.weight(1f),
-                        testTag = "explore_chip_news",
-                    )
-                    EsNavTile(
-                        icon = Icons.Default.AccountCircle,
-                        label = "Suivi",
-                        onClick = onOpenTrackers,
-                        compact = true, vertical = true,
-                        modifier = Modifier.weight(1f),
-                        testTag = "explore_chip_trackers",
-                    )
-                }
+                // Les destinations moins fréquentes (extensions, actualités,
+                // suivi) restent dans le menu de l'en-tête au lieu de former
+                // une deuxième rangée de grosses tuiles.
             }
         }
         item(key = "explore_source_filter") {

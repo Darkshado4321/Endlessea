@@ -149,13 +149,18 @@ data class DiscoverySlider(
     val enabled: Boolean = true,
 ) {
     companion object {
-        /** Sliders proposés par défaut, tous désactivables/réordonnables. */
+        /**
+         * Sliders proposés par défaut, tous activables/réordonnables.
+         * Deux rangées seulement sont actives au premier lancement : afficher
+         * les cinq en plus de « À découvrir » transformait Explorer en six
+         * carrousels successifs avant même les sources.
+         */
         val DEFAULTS: List<DiscoverySlider> = listOf(
-            DiscoverySlider("genre", "Par genre"),
-            DiscoverySlider("type", "Par type"),
-            DiscoverySlider("year", "Par année"),
-            DiscoverySlider("rating", "Mieux notés"),
-            DiscoverySlider("recent", "Récents"),
+            DiscoverySlider("genre", "Par genre", enabled = true),
+            DiscoverySlider("type", "Par type", enabled = false),
+            DiscoverySlider("year", "Par année", enabled = false),
+            DiscoverySlider("rating", "Mieux notés", enabled = true),
+            DiscoverySlider("recent", "Récents", enabled = false),
         )
 
         fun decode(raw: String?): List<DiscoverySlider> {
