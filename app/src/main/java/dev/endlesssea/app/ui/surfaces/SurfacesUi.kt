@@ -324,6 +324,9 @@ fun InboxCard(
     val groups = remember(items, now) { InboxTriage.grouped(items, now) }
     if (groups.isEmpty()) return
     var undoSnapshot by remember { mutableStateOf<List<InboxItem>?>(null) }
+    var visibleByGroup by remember(items.size, items.firstOrNull()?.id) {
+        mutableStateOf<Map<String, Int>>(emptyMap())
+    }
     SurfacesCard(
         title = "Nouveautés à trier",
         subtitle = "Titres de votre bibliothèque avec des épisodes à voir. Reportez, mettez en file ou ignorez — tout est réversible.",
@@ -331,12 +334,13 @@ fun InboxCard(
         testTag = "surfaces_inbox",
     ) {
         groups.forEach { (group, groupItems) ->
+            val visibleCount = visibleByGroup[group.name] ?: minOf(8, groupItems.size)
             Text(
                 t(group.labelFr),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
-            groupItems.take(8).forEach { item ->
+            groupItems.take(visibleCount).forEach { item ->
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -396,6 +400,18 @@ fun InboxCard(
                             })
                         },
                     )
+                }
+            }
+            if (visibleCount < groupItems.size) {
+                TextButton(
+                    onClick = {
+                        visibleByGroup = visibleByGroup +
+                            (group.name to (visibleCount + 8).coerceAtMost(groupItems.size))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("surfaces_inbox_show_more_${group.name}"),
+                ) {
+                    Text(t("Afficher la suite") + " (${groupItems.size - visibleCount})")
                 }
             }
         }
