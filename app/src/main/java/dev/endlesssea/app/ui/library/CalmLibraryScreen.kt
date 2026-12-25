@@ -1743,6 +1743,12 @@ fun LibraryScreen(
             ?: item.id.takeIf{it.startsWith("local:")}?.removePrefix("local:")
         var editedTitle by remember(item.id) { mutableStateOf(item.title) }
         var editedPoster by remember(item.id) { mutableStateOf(item.posterUrl.orEmpty()) }
+        var visibleMigrationCandidates by remember(item.id, migrationCandidates.size) {
+            mutableStateOf(minOf(8, migrationCandidates.size))
+        }
+        var visibleFolderCategories by remember(item.id, categories.size) {
+            mutableStateOf(minOf(10, categories.size))
+        }
         AlertDialog(onDismissRequest={editing=null},title={Text(dev.endlesssea.app.i18n.t(item.title))},text={Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())) {
             if(folder==null && !item.id.startsWith("downloaded:")) {
                 OutlinedTextField(editedTitle,{editedTitle=it},label={Text(dev.endlesssea.app.i18n.t("Titre personnel"))})
@@ -1766,7 +1772,7 @@ fun LibraryScreen(
                     },
                     modifier = Modifier.testTag("library_migrate_source"),
                 ) { Text(t("Changer de source")) }
-                migrationCandidates.forEach { candidate ->
+                migrationCandidates.take(visibleMigrationCandidates).forEach { candidate ->
                     Column(Modifier.padding(vertical = 4.dp)) {
                         Text(
                             "${candidate.title} · ${candidate.sourceLabel}",
@@ -1783,6 +1789,19 @@ fun LibraryScreen(
                             migrationCandidates = emptyList()
                             editing = null
                         }) { Text(t("Migrer vers cette source")) }
+                    }
+                }
+                if (visibleMigrationCandidates < migrationCandidates.size) {
+                    TextButton(
+                        onClick = {
+                            visibleMigrationCandidates = (visibleMigrationCandidates + 8)
+                                .coerceAtMost(migrationCandidates.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("library_migration_candidates_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${migrationCandidates.size - visibleMigrationCandidates})")
                     }
                 }
             }
@@ -1803,11 +1822,33 @@ fun LibraryScreen(
                     )
                 }
             }
-            if(folder!=null) categories.forEach { name ->
-                val members=viewModel.categoryItems(name)
-                val included="folder:$folder" in members
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Checkbox(included,{viewModel.setFolderCategory(name,folder,it)});Text(dev.endlesssea.app.i18n.t(name))
+            if (folder != null) {
+                val orderedFolderCategories = categories.sortedByDescending { name ->
+                    "folder:$folder" in viewModel.categoryItems(name)
+                }
+                orderedFolderCategories.take(visibleFolderCategories).forEach { name ->
+                    val members = viewModel.categoryItems(name)
+                    val included = "folder:$folder" in members
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            included,
+                            { viewModel.setFolderCategory(name, folder, it) },
+                        )
+                        Text(dev.endlesssea.app.i18n.t(name))
+                    }
+                }
+                if (visibleFolderCategories < orderedFolderCategories.size) {
+                    TextButton(
+                        onClick = {
+                            visibleFolderCategories = (visibleFolderCategories + 10)
+                                .coerceAtMost(orderedFolderCategories.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("library_folder_categories_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedFolderCategories.size - visibleFolderCategories})")
+                    }
                 }
             }
         }},confirmButton={TextButton(onClick={editing=null}) {Text(dev.endlesssea.app.i18n.t("Fermer"))}})
