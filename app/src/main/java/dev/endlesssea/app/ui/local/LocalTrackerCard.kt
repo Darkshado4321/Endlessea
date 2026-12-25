@@ -36,6 +36,9 @@ internal fun LocalTrackerCard(
     var query by remember(folderUri, title) { mutableStateOf(title) }
     var service by remember(services, defaultService) { mutableStateOf(defaultService?.takeIf { it in services } ?: services.firstOrNull()) }
     var selected by remember(folderUri) { mutableStateOf<TrackerSearchHit?>(null) }
+    var visibleHits by remember(service, hits.size, hits.firstOrNull()?.remoteId) {
+        mutableIntStateOf(minOf(8, hits.size))
+    }
     var autoMatch by remember(folderUri) { mutableStateOf(false) }
     var season by remember(folderUri, seasons) { mutableStateOf(seasons.firstOrNull()) }
     LaunchedEffect(link?.service, link?.remoteId) { changeTracker = false }
@@ -64,7 +67,7 @@ internal fun LocalTrackerCard(
             }
             TextButton(enabled = !busy && query.isNotBlank(), onClick = { service?.let { viewModel.search(it, query) } }) { Text(dev.endlesssea.app.i18n.t("Rechercher")) }
             if (busy) dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.size(24.dp))
-            hits.forEach { hit ->
+            hits.take(visibleHits).forEach { hit ->
                 Row(Modifier.fillMaxWidth().clickable { selected = hit }.padding(vertical = 6.dp)) {
                     SafeAsyncImage(
                         url = hit.posterUrl,
@@ -77,6 +80,14 @@ internal fun LocalTrackerCard(
                         Text(dev.endlesssea.app.i18n.t(hit.title))
                         Text(listOfNotNull(hit.year?.toString(), hit.totalEpisodes?.let { "$it épisodes" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
+            if (visibleHits < hits.size) {
+                TextButton(
+                    onClick = { visibleHits = (visibleHits + 8).coerceAtMost(hits.size) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(dev.endlesssea.app.i18n.t("Afficher la suite") + " (${hits.size - visibleHits})")
                 }
             }
         }
