@@ -204,10 +204,21 @@ fun SearchScreen(
             }
         }
 
-        val history by viewModel.searchHistory.collectAsStateWithLifecycle()
-        val searchMemoryVersion by viewModel.searchMemoryVersion.collectAsStateWithLifecycle()
-        val searchMemory = androidx.compose.runtime.remember(searchMemoryVersion, history) {
-            viewModel.searchMemoryEntries().associateBy { it.query.lowercase() }
+        val needsHistory = state.query.isBlank() ||
+            (state.results.isEmpty() && state.localHits.isEmpty())
+        val history = if (needsHistory) {
+            viewModel.searchHistory.collectAsStateWithLifecycle().value
+        } else {
+            emptyList()
+        }
+        val searchMemory = if (state.query.isBlank()) {
+            val searchMemoryVersion =
+                viewModel.searchMemoryVersion.collectAsStateWithLifecycle().value
+            androidx.compose.runtime.remember(searchMemoryVersion, history) {
+                viewModel.searchMemoryEntries().associateBy { it.query.lowercase() }
+            }
+        } else {
+            emptyMap()
         }
         val activeSource = sourceItems.firstOrNull { it.id == state.sourceFilter }
         // §14-I : socle beauté — params document famille search, lus ici.
@@ -973,9 +984,16 @@ fun SearchScreen(
         // typographiques (la source ne fournit que des titres, aucune
         // URL d'affiche : pas de fausse affiche), pas en chips texte.
         // Param `empty_page`: affiches (défaut) | chips | rien.
-        val trending by viewModel.trending.collectAsStateWithLifecycle()
+        val needsTrending = state.query.isBlank() ||
+            (state.results.isEmpty() && state.localHits.isEmpty() && !state.loading)
+        val trending = if (needsTrending) {
+            viewModel.trending.collectAsStateWithLifecycle().value
+        } else {
+            emptyList()
+        }
+        if (state.query.isBlank()) {
         val emptyPage = searchParams["empty_page"]?.trim()?.lowercase()
-        if (state.query.isBlank() && trending.isNotEmpty() && emptyPage != "rien" &&
+        if (trending.isNotEmpty() && emptyPage != "rien" &&
             emptyPage != "none" && beautyVariant != "dense"
         ) {
             Column(Modifier.padding(vertical = EsSpace.SM.dp)) {
@@ -1022,6 +1040,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
 
         // §14-I : récents au focus du champ (param `recents`), page vide
