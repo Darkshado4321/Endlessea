@@ -494,6 +494,9 @@ fun HistoryScreen(
     val historySources = remember(entries) {
         entries.map { viewModel.sourceOf(it.mediaId) }.distinct().sorted()
     }
+    var visibleHistorySources by remember(historySources.size, historySources.firstOrNull()) {
+        mutableStateOf(minOf(8, historySources.size))
+    }
     Column(Modifier.fillMaxSize()) {
         // §14-I : en-tête unique compact, champ « Filtrer », une rangée
         // de filtres + feuille (avant : ~230 dp fixes, 3 rangées, « │ »).
@@ -674,12 +677,25 @@ fun HistoryScreen(
                             selected = sourceFilter == null,
                             onClick = { sourceFilter = null },
                         )
-                        historySources.forEach { source ->
+                        historySources.take(visibleHistorySources).forEach { source ->
                             EsChoiceChip(
                                 label = source,
                                 selected = sourceFilter == source,
                                 onClick = { sourceFilter = source },
                                 modifier = Modifier.testTag("history_source_$source"),
+                            )
+                        }
+                        if (visibleHistorySources < historySources.size) {
+                            EsChoiceChip(
+                                label = t("Plus") +
+                                    " (${historySources.size - visibleHistorySources})",
+                                selected = false,
+                                onClick = {
+                                    visibleHistorySources =
+                                        (visibleHistorySources + 8)
+                                            .coerceAtMost(historySources.size)
+                                },
+                                modifier = Modifier.testTag("history_sources_show_more"),
                             )
                         }
                     }
