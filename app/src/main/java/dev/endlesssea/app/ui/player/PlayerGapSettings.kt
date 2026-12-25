@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.i18n.t
 import dev.endlesssea.player.DecoderMode
 import dev.endlesssea.player.DiagnosticAction
 import dev.endlesssea.player.DiagnosticInput
@@ -206,6 +207,10 @@ internal fun AudioGapSection(viewModel: PlayerViewModel) {
     val boostCap by PlayerUiPrefs.boostCapPercent.collectAsState()
     val userPresets by viewModel.extra.eqUserPresets.collectAsState()
     var presetName by remember { mutableStateOf("") }
+    var visibleUserPresets by remember(userPresets.size) {
+        mutableStateOf(minOf(8, userPresets.size))
+    }
+    val orderedUserPresets = userPresets.asReversed()
 
     SectionLabel("Passer les silences (opt-in)")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -254,7 +259,7 @@ internal fun AudioGapSection(viewModel: PlayerViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    userPresets.forEach { preset ->
+    orderedUserPresets.take(visibleUserPresets).forEach { preset ->
         Row(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -268,6 +273,18 @@ internal fun AudioGapSection(viewModel: PlayerViewModel) {
             OutlinedButton(onClick = { viewModel.extra.deleteEqUserPreset(preset.name) }) {
                 Text("Supprimer")
             }
+        }
+    }
+    if (visibleUserPresets < orderedUserPresets.size) {
+        TextButton(
+            onClick = {
+                visibleUserPresets = (visibleUserPresets + 8)
+                    .coerceAtMost(orderedUserPresets.size)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(t("Afficher la suite") +
+                " (${orderedUserPresets.size - visibleUserPresets})")
         }
     }
     Row(
