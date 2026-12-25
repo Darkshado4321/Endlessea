@@ -256,6 +256,12 @@ internal fun EpisodesHeaderBlock(
     onSelectSeason: (Int?) -> Unit,
     onSelectLang: (String?) -> Unit,
 ) {
+    var visibleSeasonCount by remember(seasons, effectiveSeason) {
+        val selectedIndex = effectiveSeason?.let(seasons::indexOf) ?: -1
+        mutableStateOf(
+            minOf(seasons.size, maxOf(12, selectedIndex + 1)),
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Segmented Online / Downloaded pill + Batch Download & Search square-rounded frosted buttons
         Row(
@@ -380,10 +386,23 @@ internal fun EpisodesHeaderBlock(
                             text = { Text(t("Toutes saisons")) },
                             onClick = { seasonMenu = false; onSelectSeason(null) },
                         )
-                        seasons.forEach { num ->
+                        seasons.take(visibleSeasonCount).forEach { num ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("${t("Saison")} $num") },
                                 onClick = { seasonMenu = false; onSelectSeason(num) },
+                            )
+                        }
+                        if (visibleSeasonCount < seasons.size) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(t("Afficher la suite") +
+                                        " (${seasons.size - visibleSeasonCount})")
+                                },
+                                onClick = {
+                                    visibleSeasonCount = (visibleSeasonCount + 12)
+                                        .coerceAtMost(seasons.size)
+                                },
+                                modifier = Modifier.testTag("details_seasons_show_more"),
                             )
                         }
                     }
