@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -114,32 +116,44 @@ private fun PlayerControlsAndSkipPart(
     onOpenSpeedDialog: () -> Unit,
     onOpenSkipDialog: () -> Unit,
 ) {
+    var controlsPart by remember { mutableStateOf("behavior") }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            "behavior" to "Lecture",
+            "skip" to "Sauts",
+            "gestures" to "Gestes & barre",
+        ).forEach { (id, label) ->
+            FilterChip(
+                selected = controlsPart == id,
+                onClick = { controlsPart = id },
+                label = { Text(t(label), maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("player_controls_part_$id"),
+            )
+        }
+    }
+    when (controlsPart) {
+        "skip" -> PlayerSkipSettingsPart(viewModel, state, onOpenSkipDialog)
+        "gestures" -> PlayerGestureSettingsPart(viewModel)
+        else -> PlayerBehaviorSettingsPart(viewModel, state, onOpenSpeedDialog)
+    }
+}
+
+@Composable
+private fun PlayerBehaviorSettingsPart(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onOpenSpeedDialog: () -> Unit,
+) {
     val brightness by viewModel.playerScreenBrightness.collectAsStateWithLifecycle()
-    val mega by viewModel.megaSkipSeconds.collectAsStateWithLifecycle()
-    val skipIntro by viewModel.skipAutoIntro.collectAsStateWithLifecycle()
-    val skipRecap by viewModel.skipAutoRecap.collectAsStateWithLifecycle()
-    val skipCredits by viewModel.skipAutoCredits.collectAsStateWithLifecycle()
-    val skipPreview by viewModel.skipAutoPreview.collectAsStateWithLifecycle()
-    val skipCountdown by viewModel.skipCountdown.collectAsStateWithLifecycle()
-    val pTheIntro by viewModel.skipProviderTheIntroDb.collectAsStateWithLifecycle()
-    val pIntroDb by viewModel.skipProviderIntroDb.collectAsStateWithLifecycle()
-    val pAniSkip by viewModel.skipProviderAniSkip.collectAsStateWithLifecycle()
-    val skipShowButton by viewModel.skipShowButton.collectAsStateWithLifecycle()
-    val skipButtons by viewModel.skipButtons.collectAsStateWithLifecycle(initialValue = emptyList())
-    val pinchZoom by viewModel.pinchZoom.collectAsStateWithLifecycle()
-    val swapVb by viewModel.swapVolumeBrightness.collectAsStateWithLifecycle()
-    val dtLeft by viewModel.doubleTapLeft.collectAsStateWithLifecycle()
-    val dtCenter by viewModel.doubleTapCenter.collectAsStateWithLifecycle()
-    val dtRight by viewModel.doubleTapRight.collectAsStateWithLifecycle()
-    val holdAction by viewModel.longPressAction.collectAsStateWithLifecycle()
-    val playerStats by viewModel.playerStats.collectAsStateWithLifecycle()
     val orient by viewModel.playerOrientation.collectAsStateWithLifecycle()
     val playConfirm by viewModel.playConfirm.collectAsStateWithLifecycle()
     val privatePlay by viewModel.privatePlayback.collectAsStateWithLifecycle()
-    val megaSide by viewModel.megaSkipSide.collectAsStateWithLifecycle()
-    val thick by viewModel.progressThickness.collectAsStateWithLifecycle()
-    val rounded by viewModel.progressRounded.collectAsStateWithLifecycle()
-
     SettingsSectionTitle("Comportement & reprise")
     SettingsGlassCard {
         UiSettingsSection(viewModel, state, "playback")
@@ -190,7 +204,26 @@ private fun PlayerControlsAndSkipPart(
             }
         }
     }
+}
 
+@Composable
+private fun PlayerSkipSettingsPart(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onOpenSkipDialog: () -> Unit,
+) {
+    val mega by viewModel.megaSkipSeconds.collectAsStateWithLifecycle()
+    val skipIntro by viewModel.skipAutoIntro.collectAsStateWithLifecycle()
+    val skipRecap by viewModel.skipAutoRecap.collectAsStateWithLifecycle()
+    val skipCredits by viewModel.skipAutoCredits.collectAsStateWithLifecycle()
+    val skipPreview by viewModel.skipAutoPreview.collectAsStateWithLifecycle()
+    val skipCountdown by viewModel.skipCountdown.collectAsStateWithLifecycle()
+    val pTheIntro by viewModel.skipProviderTheIntroDb.collectAsStateWithLifecycle()
+    val pIntroDb by viewModel.skipProviderIntroDb.collectAsStateWithLifecycle()
+    val pAniSkip by viewModel.skipProviderAniSkip.collectAsStateWithLifecycle()
+    val skipShowButton by viewModel.skipShowButton.collectAsStateWithLifecycle()
+    val skipButtons by viewModel.skipButtons.collectAsStateWithLifecycle(initialValue = emptyList())
+    val megaSide by viewModel.megaSkipSide.collectAsStateWithLifecycle()
     SettingsSectionTitle("MegaSkip & saut automatique (AniSkip / IntroDB)")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,7 +288,19 @@ private fun PlayerControlsAndSkipPart(
         SettingsDivider()
         SettingsActionRow(title = "Vider le cache des segments", subtitle = "Force une nouvelle recherche au prochain épisode", onClick = { viewModel.clearSkipCache() })
     }
+}
 
+@Composable
+private fun PlayerGestureSettingsPart(viewModel: SettingsViewModel) {
+    val pinchZoom by viewModel.pinchZoom.collectAsStateWithLifecycle()
+    val swapVb by viewModel.swapVolumeBrightness.collectAsStateWithLifecycle()
+    val dtLeft by viewModel.doubleTapLeft.collectAsStateWithLifecycle()
+    val dtCenter by viewModel.doubleTapCenter.collectAsStateWithLifecycle()
+    val dtRight by viewModel.doubleTapRight.collectAsStateWithLifecycle()
+    val holdAction by viewModel.longPressAction.collectAsStateWithLifecycle()
+    val playerStats by viewModel.playerStats.collectAsStateWithLifecycle()
+    val thick by viewModel.progressThickness.collectAsStateWithLifecycle()
+    val rounded by viewModel.progressRounded.collectAsStateWithLifecycle()
     SettingsSectionTitle("Gestes, barre & statistiques")
     SettingsGlassCard {
         SettingsSwitchRow(title = "Pincer pour zoomer", subtitle = "Zoom 1×–3× au pincement", checked = pinchZoom, onCheckedChange = viewModel::setPinchZoom)

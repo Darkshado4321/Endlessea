@@ -2,6 +2,7 @@ package dev.endlesssea.app.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +76,7 @@ internal fun DataAndSecuritySettingsContent(
     var expSkip by remember { mutableStateOf(true) }
     var expPrefs by remember { mutableStateOf(true) }
     var expPassword by remember { mutableStateOf("") }
+    var dataPart by remember { mutableStateOf("backup") }
 
     val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
@@ -142,6 +145,28 @@ internal fun DataAndSecuritySettingsContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "backup" to "Sauvegardes",
+                "privacy" to "Confidentialité",
+                "maintenance" to "Entretien",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = dataPart == id,
+                    onClick = { dataPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("data_settings_part_$id"),
+                )
+            }
+        }
+
+        if (dataPart == "backup") {
         SettingsSectionTitle("Données et sauvegarde")
         SettingsGlassCard {
             SettingsActionRow(
@@ -207,7 +232,9 @@ internal fun DataAndSecuritySettingsContent(
                 }
             }
         }
+        }
 
+        if (dataPart == "privacy") {
         SettingsSectionTitle("Confidentialité & sécurité")
         SettingsGlassCard {
             SettingsActionRow(
@@ -330,7 +357,9 @@ internal fun DataAndSecuritySettingsContent(
                 }
             }
         }
+        }
 
+        if (dataPart == "maintenance") {
         SettingsSectionTitle("Entretien & réinitialisation")
         SettingsGlassCard {
             SettingsActionRow(
@@ -352,6 +381,7 @@ internal fun DataAndSecuritySettingsContent(
                 tag = "settings_reset_defaults_row",
                 onClick = onConfirmReset,
             )
+        }
         }
     }
 

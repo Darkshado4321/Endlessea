@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -111,6 +110,8 @@ fun ProfilePanel(
     var deleteFor by remember { mutableStateOf<ProfileEntity?>(null) }
     var deletePreview by remember { mutableStateOf<ProfileDeletionReport?>(null) }
     var editFor by remember { mutableStateOf<ProfileEntity?>(null) }
+    var managementOpen by remember { mutableStateOf(false) }
+    var privacyOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         scope.launch { repository.ensureSeeded() }
@@ -211,80 +212,105 @@ fun ProfilePanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { editFor = profile }) { Text(t("Modifier")) }
-                if (profile.id != ProfileEntity.DEFAULT_ID) {
-                    TextButton(
-                        onClick = {
-                            deleteFor = profile
-                            scope.launch {
-                                deletePreview = repository.deletionPreview(profile.id)
-                            }
-                        },
-                    ) {
-                        Text(t("Supprimer"), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-
-        // §max13g : vie privée du profil actif (incognito, notifications,
-        // limites enfant), branchée sur le magasin réel.
-        active?.let { activeProfile ->
-            PrivacyPanel(
-                profileId = activeProfile.id,
-                isChildProfile = repository.extras(activeProfile.id).child,
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
-        Text(
-            t("Nouveau profil") + " (${profiles.size}/${ProfilePolicy.MAX_PROFILES})",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (profiles.size >= ProfilePolicy.MAX_PROFILES) {
-            Text(
-                t("Plafond de profils atteint : supprimez un profil pour en créer un autre."),
-                color = MaterialTheme.colorScheme.error,
-            )
-        } else {
-            OutlinedTextField(
-                value = newName,
-                onValueChange = { newName = it },
-                label = { Text(t("Nom du profil")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("profile_new_name"),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t("Profil enfant"))
-                    Text(
-                        t("Sans contenu adulte, téléchargements masqués."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = newChild, onCheckedChange = { newChild = it })
-            }
-            Button(
-                enabled = newName.isNotBlank(),
-                onClick = {
-                    scope.launch {
-                        val created = repository.createOrNull(
-                            newName.trim(),
-                            child = newChild,
-                        )
-                        message = if (created == null) {
-                            "Plafond de ${ProfilePolicy.MAX_PROFILES} profils atteint"
-                        } else {
-                            newName = ""
-                            newChild = false
-                            "Profil « ${created.name} » créé"
+                if (managementOpen) {
+                    TextButton(onClick = { editFor = profile }) { Text(t("Modifier")) }
+                    if (profile.id != ProfileEntity.DEFAULT_ID) {
+                        TextButton(
+                            onClick = {
+                                deleteFor = profile
+                                scope.launch {
+                                    deletePreview = repository.deletionPreview(profile.id)
+                                }
+                            },
+                        ) {
+                            Text(t("Supprimer"), color = MaterialTheme.colorScheme.error)
                         }
                     }
-                },
-                modifier = Modifier.testTag("profile_create"),
-            ) { Text(t("Créer")) }
+                }
+            }
+        }
+
+        // Le choix de profil reste immédiat. Les réglages de confidentialité,
+        // la création et les actions destructives sont progressifs : ils ne
+        // composent plus plusieurs panneaux lourds dès l'ouverture.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { privacyOpen = !privacyOpen },
+                modifier = Modifier.weight(1f).testTag("profile_privacy_toggle"),
+            ) {
+                Text(t(if (privacyOpen) "Masquer la confidentialité" else "Confidentialité du profil"))
+            }
+            OutlinedButton(
+                onClick = { managementOpen = !managementOpen },
+                modifier = Modifier.weight(1f).testTag("profile_management_toggle"),
+            ) {
+                Text(t(if (managementOpen) "Terminer" else "Gérer"))
+            }
+        }
+
+        if (privacyOpen) {
+            active?.let { activeProfile ->
+                PrivacyPanel(
+                    profileId = activeProfile.id,
+                    isChildProfile = repository.extras(activeProfile.id).child,
+                )
+            }
+        }
+
+        if (managementOpen) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                t("Nouveau profil") + " (${profiles.size}/${ProfilePolicy.MAX_PROFILES})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (profiles.size >= ProfilePolicy.MAX_PROFILES) {
+                Text(
+                    t("Plafond de profils atteint : supprimez un profil pour en créer un autre."),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text(t("Nom du profil")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("profile_new_name"),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Profil enfant"))
+                        Text(
+                            t("Sans contenu adulte, téléchargements masqués."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = newChild, onCheckedChange = { newChild = it })
+                }
+                Button(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            val created = repository.createOrNull(
+                                newName.trim(),
+                                child = newChild,
+                            )
+                            message = if (created == null) {
+                                "Plafond de ${ProfilePolicy.MAX_PROFILES} profils atteint"
+                            } else {
+                                newName = ""
+                                newChild = false
+                                "Profil « ${created.name} » créé"
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("profile_create"),
+                ) { Text(t("Créer")) }
+            }
         }
     }
 
