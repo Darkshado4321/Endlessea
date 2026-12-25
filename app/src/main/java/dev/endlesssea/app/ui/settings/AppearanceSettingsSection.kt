@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -523,11 +525,11 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                     label = { Text(t("Personnalisée"), maxLines = 1, softWrap = false) },
                 )
             }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                AppPrefs.ACCENTS.forEach { (name, argb) ->
+                items(AppPrefs.ACCENTS.toList(), key = { it.first }) { (name, argb) ->
                     val selected = !themeConfig.isCustomAccent &&
                         !themeConfig.accentFollowsPalette && themeConfig.accentKey == name
                     Column(
@@ -1451,12 +1453,12 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                 t("Aperçu des axes du preset"),
                 style = MaterialTheme.typography.titleSmall,
             )
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                axisOrder.forEach { familyId ->
-                    val variant = preset.choices[familyId] ?: return@forEach
+                items(axisOrder, key = { it }) { familyId ->
+                    val variant = preset.choices.getValue(familyId)
                     val fam = StyleFamilies.byId(familyId)
                     val change = summary.changed.firstOrNull { it.familyId == familyId }
                         ?: summary.alreadyConforming.firstOrNull { it.familyId == familyId }

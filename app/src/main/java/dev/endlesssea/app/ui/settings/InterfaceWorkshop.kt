@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -270,11 +272,11 @@ internal fun InterfaceWorkshopCard(
                         t(workshopFamilyLabel(family.familyId)),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    family.styles.forEach { style ->
+                    items(family.styles, key = { it.id }) { style ->
                         val variantChange = uiAxisChange(family, currentVariant, style.id)
                         val isShown = previewVariant == style.id
                         Column(
