@@ -388,6 +388,7 @@ internal fun DataAndSecuritySettingsContent(
             SettingsActionRow(
                 title = "Supprimer les téléchargements incomplets",
                 subtitle = "Seuls les fichiers .part sont retirés. Un téléchargement terminé n'est pas touché.",
+                tag = "settings_clear_partial_row",
                 onClick = onConfirmParts,
             )
             SettingsDivider()

@@ -29,6 +29,14 @@ class ProgressiveSettingsRoutingTest {
     }
 
     @Test
+    fun diagnosticSearchTargetsTheScreenThatActuallyContainsIt() {
+        val diagnostic = SettingsSearchIndex.entries.first { it.id == "data_diagnostics" }
+        val updater = SettingsSearchIndex.entries.first { it.id == "data_auto_update" }
+        assertEquals("about", diagnostic.doorId)
+        assertEquals("about", updater.doorId)
+    }
+
+    @Test
     fun advancedPlayerSearchSelectsTheRelevantToolFamily() {
         assertEquals("video", playerExtraPartForHighlight(null))
         assertEquals("audio", playerExtraPartForHighlight("player_extra_visualizer"))
