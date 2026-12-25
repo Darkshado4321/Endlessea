@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +95,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var providerSheetOpen by remember { mutableStateOf(false) }
+    var visibleProviderCount by remember { mutableIntStateOf(10) }
     var sectionEditorOpen by remember { mutableStateOf(false) }
     // §tranche14-O : options par rangée + fond rotatif / écransaver opt-in.
     val plusContext = androidx.compose.ui.platform.LocalContext.current
@@ -875,7 +877,7 @@ fun HomeScreen(
                         onClick = { viewModel.setSourceFilter("ALL"); providerSheetOpen = false },
                     )
 
-                    state.sources.forEach { (pkg, name, iconUrl) ->
+                    state.sources.take(visibleProviderCount).forEach { (pkg, name, iconUrl) ->
                         ProviderRow(
                             title = name,
                             subtitle = "Catalogue de l'extension $name",
@@ -884,6 +886,22 @@ fun HomeScreen(
                             health = healthReports[pkg],
                             onClick = { viewModel.setSourceFilter(pkg); providerSheetOpen = false },
                         )
+                    }
+                    if (visibleProviderCount < state.sources.size) {
+                        TextButton(
+                            onClick = {
+                                visibleProviderCount =
+                                    (visibleProviderCount + 10).coerceAtMost(state.sources.size)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_providers_show_more"),
+                        ) {
+                            Text(
+                                t("Afficher la suite") +
+                                    " (${state.sources.size - visibleProviderCount})",
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(12.dp))
