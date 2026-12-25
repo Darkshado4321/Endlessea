@@ -121,28 +121,14 @@ fun DownloadsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val allowMobileData by viewModel.allowMobileData.collectAsStateWithLifecycle()
-    val torrentMobileData by viewModel.torrentMobileData.collectAsStateWithLifecycle()
     val requireCharging by viewModel.requireCharging.collectAsStateWithLifecycle()
     val requireBatteryNotLow by viewModel.requireBatteryNotLow.collectAsStateWithLifecycle()
-    val requireStorageNotLow by viewModel.requireStorageNotLow.collectAsStateWithLifecycle()
     val scheduleEnabled by viewModel.scheduleEnabled.collectAsStateWithLifecycle()
     val scheduleStart by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
     val scheduleEnd by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
-    val batteryStatus by viewModel.batteryStatus.collectAsStateWithLifecycle()
-    val autoCategories by viewModel.autoDownloadCategories.collectAsStateWithLifecycle()
     val autoSeries by viewModel.autoDownloadSeries.collectAsStateWithLifecycle()
-    val autoWifiOnly by viewModel.autoDownloadWifiOnly.collectAsStateWithLifecycle()
-    val autoCap by viewModel.autoDownloadCap.collectAsStateWithLifecycle()
-    val autoAhead by viewModel.preDownloadNextCount.collectAsStateWithLifecycle()
-    val autoDelete by viewModel.autoDeleteWatched.collectAsStateWithLifecycle()
-    val autoDeleteDelay by viewModel.autoDeleteDelayHours.collectAsStateWithLifecycle()
-    val autoDeleteThreshold by viewModel.autoDeleteThresholdPct.collectAsStateWithLifecycle()
-    val autoExcluded by viewModel.autoDownloadExcludedSeries.collectAsStateWithLifecycle()
-    val autoBackground by viewModel.autoDownloadBackground.collectAsStateWithLifecycle()
     val strictOffline by viewModel.strictOffline.collectAsStateWithLifecycle()
     val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
-    // §max13d : outils hors-ligne opt-in (audit/quota/pack voyage/journal).
-    val max13dSettings by viewModel.max13d.collectAsStateWithLifecycle()
     val activeStorageRoot by viewModel.storageRoot.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -969,60 +955,18 @@ fun DownloadsScreen(
                 }
             }
             if (toolsExpanded) item(key = "downloads_auto_card") {
-                DownloadsAutoCard(
-                    autoCategories = autoCategories,
-                    wifiOnly = autoWifiOnly,
-                    cap = autoCap,
-                    aheadCount = autoAhead,
-                    autoDelete = autoDelete,
-                    autoDeleteDelayHours = autoDeleteDelay,
-                    pendingAutoDelete = state.pendingAutoDelete,
-                    rows = state.rows,
-                    onCategory = viewModel::setAutoDownloadCategory,
-                    onWifiOnly = viewModel::setAutoDownloadWifiOnly,
-                    onCap = viewModel::setAutoDownloadCap,
-                    onAheadCount = viewModel::setPreDownloadNextCount,
-                    onAutoDelete = viewModel::setAutoDeleteWatched,
-                    onAutoDeleteDelayHours = viewModel::setAutoDeleteDelayHours,
-                    onCancelAutoDelete = viewModel::cancelAutoDelete,
-                    onCheckNow = viewModel::runAutoChecks,
-                    backgroundPass = autoBackground,
-                    onBackgroundPass = viewModel::setAutoDownloadBackground,
+                ActiveDownloadsAutoCard(
+                    viewModel = viewModel,
+                    state = state,
                     strictOffline = strictOffline,
-                    onStrictOffline = viewModel::setStrictOffline,
-                    autoDeleteThresholdPct = autoDeleteThreshold,
-                    onAutoDeleteThresholdPct = viewModel::setAutoDeleteThresholdPct,
-                    excludedSeries = autoExcluded,
-                    onExcludedSeries = viewModel::setAutoDownloadExcluded,
                 )
             }
             if (toolsExpanded) item(key = "downloads_max13d_card") {
-                DownloadsMax13dCard(
-                    settings = max13dSettings,
-                    rows = state.allRows,
-                    freeBytes = state.storageSummary.freeBytes,
+                ActiveDownloadsMax13dCard(
+                    viewModel = viewModel,
+                    state = state,
                     strictOffline = strictOffline,
                     wifiOnly = wifiOnly,
-                    networkConnected =
-                        dev.endlesssea.app.net.MobileData.isNetworkConnected(context),
-                    unmeteredWifi =
-                        dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context),
-                    onEnabled = viewModel::setMax13dEnabled,
-                    onQuotaGb = viewModel::setMax13dQuotaGb,
-                    onKeepPerSeries = viewModel::setMax13dKeepPerSeries,
-                    onStaleDays = viewModel::setMax13dStaleDays,
-                    onPinned = viewModel::setMax13dPinned,
-                    onDeleteProposal = viewModel::applyMax13dDeletion,
-                    onApplyTripPack = viewModel::applyMax13dTripPack,
-                    onClearJournal = viewModel::clearMax13dJournal,
-                    inventoryText = viewModel::max13dInventoryText,
-                    onInventoryCopied = {
-                        feedback.success(
-                            context.getString(
-                                dev.endlesssea.app.R.string.max13d_inventory_copied,
-                            ),
-                        )
-                    },
                 )
             }
             if (toolsExpanded) item(key = "workmanager_active_tracker") {
@@ -1704,6 +1648,85 @@ fun DownloadsScreen(
             },
         )
     }
+}
+
+@Composable
+private fun ActiveDownloadsAutoCard(
+    viewModel: DownloadsViewModel,
+    state: DownloadsUiState,
+    strictOffline: Boolean,
+) {
+    val autoCategories by viewModel.autoDownloadCategories.collectAsStateWithLifecycle()
+    val autoWifiOnly by viewModel.autoDownloadWifiOnly.collectAsStateWithLifecycle()
+    val autoCap by viewModel.autoDownloadCap.collectAsStateWithLifecycle()
+    val autoAhead by viewModel.preDownloadNextCount.collectAsStateWithLifecycle()
+    val autoDelete by viewModel.autoDeleteWatched.collectAsStateWithLifecycle()
+    val autoDeleteDelay by viewModel.autoDeleteDelayHours.collectAsStateWithLifecycle()
+    val autoDeleteThreshold by viewModel.autoDeleteThresholdPct.collectAsStateWithLifecycle()
+    val autoExcluded by viewModel.autoDownloadExcludedSeries.collectAsStateWithLifecycle()
+    val autoBackground by viewModel.autoDownloadBackground.collectAsStateWithLifecycle()
+
+    DownloadsAutoCard(
+        autoCategories = autoCategories,
+        wifiOnly = autoWifiOnly,
+        cap = autoCap,
+        aheadCount = autoAhead,
+        autoDelete = autoDelete,
+        autoDeleteDelayHours = autoDeleteDelay,
+        pendingAutoDelete = state.pendingAutoDelete,
+        rows = state.rows,
+        onCategory = viewModel::setAutoDownloadCategory,
+        onWifiOnly = viewModel::setAutoDownloadWifiOnly,
+        onCap = viewModel::setAutoDownloadCap,
+        onAheadCount = viewModel::setPreDownloadNextCount,
+        onAutoDelete = viewModel::setAutoDeleteWatched,
+        onAutoDeleteDelayHours = viewModel::setAutoDeleteDelayHours,
+        onCancelAutoDelete = viewModel::cancelAutoDelete,
+        onCheckNow = viewModel::runAutoChecks,
+        backgroundPass = autoBackground,
+        onBackgroundPass = viewModel::setAutoDownloadBackground,
+        strictOffline = strictOffline,
+        onStrictOffline = viewModel::setStrictOffline,
+        autoDeleteThresholdPct = autoDeleteThreshold,
+        onAutoDeleteThresholdPct = viewModel::setAutoDeleteThresholdPct,
+        excludedSeries = autoExcluded,
+        onExcludedSeries = viewModel::setAutoDownloadExcluded,
+    )
+}
+
+@Composable
+private fun ActiveDownloadsMax13dCard(
+    viewModel: DownloadsViewModel,
+    state: DownloadsUiState,
+    strictOffline: Boolean,
+    wifiOnly: Boolean,
+) {
+    val settings by viewModel.max13d.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val feedback = LocalEsFeedback.current
+    DownloadsMax13dCard(
+        settings = settings,
+        rows = state.allRows,
+        freeBytes = state.storageSummary.freeBytes,
+        strictOffline = strictOffline,
+        wifiOnly = wifiOnly,
+        networkConnected = dev.endlesssea.app.net.MobileData.isNetworkConnected(context),
+        unmeteredWifi = dev.endlesssea.app.net.MobileData.isUnmeteredWifi(context),
+        onEnabled = viewModel::setMax13dEnabled,
+        onQuotaGb = viewModel::setMax13dQuotaGb,
+        onKeepPerSeries = viewModel::setMax13dKeepPerSeries,
+        onStaleDays = viewModel::setMax13dStaleDays,
+        onPinned = viewModel::setMax13dPinned,
+        onDeleteProposal = viewModel::applyMax13dDeletion,
+        onApplyTripPack = viewModel::applyMax13dTripPack,
+        onClearJournal = viewModel::clearMax13dJournal,
+        inventoryText = viewModel::max13dInventoryText,
+        onInventoryCopied = {
+            feedback?.success(
+                context.getString(dev.endlesssea.app.R.string.max13d_inventory_copied),
+            )
+        },
+    )
 }
 
 @Composable
