@@ -46,6 +46,21 @@ internal fun PlayerSubtitlesSheet(
     val activeSubTrack by viewModel.activeSubtitle.collectAsState()
     val activeTrack = activeSubTrack
     val secondaryTrack = secondarySubTrack
+    val activeTrackIndex = subtitleTracks.indexOf(activeTrack)
+    val secondaryTrackIndex = subtitleTracks.indexOf(secondaryTrack)
+    var visibleTrackCount by remember(
+        subtitleTracks.size,
+        activeTrackIndex,
+        secondaryTrackIndex,
+    ) {
+        mutableIntStateOf(
+            maxOf(12, activeTrackIndex + 1, secondaryTrackIndex + 1)
+                .coerceAtMost(subtitleTracks.size),
+        )
+    }
+    var visibleTranslationCount by remember(subtitleTracks.size) {
+        mutableIntStateOf(minOf(12, subtitleTracks.size))
+    }
     val secondaryDelay by viewModel.secondarySubtitleDelayMs.collectAsState()
     val secondaryAtBottom by PlayerUiPrefs.secondarySubAtBottom.collectAsState()
     var autoSyncBusy by remember { mutableStateOf(false) }
@@ -479,7 +494,7 @@ internal fun PlayerSubtitlesSheet(
                         ) {
                             Text("Désactivé", modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.primary)
                         }
-                        subtitleTracks.forEach { track ->
+                        subtitleTracks.take(visibleTrackCount).forEach { track ->
                             val isActiveTrack = activeTrack != null &&
                                 activeTrack.url == track.url &&
                                 activeTrack.label == track.label
@@ -541,6 +556,18 @@ internal fun PlayerSubtitlesSheet(
                                 }
                             }
                         }
+                        if (visibleTrackCount < subtitleTracks.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleTrackCount =
+                                        (visibleTrackCount + 12).coerceAtMost(subtitleTracks.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("player_sub_tracks_show_more"),
+                            ) {
+                                Text("Afficher la suite (${subtitleTracks.size - visibleTrackCount})")
+                            }
+                        }
 
                         if (subtitleTracks.size > 1) {
                             SectionLabel("Sous-titre secondaire (double piste)")
@@ -548,7 +575,8 @@ internal fun PlayerSubtitlesSheet(
                             // secondaire (double affichage identique, AutoSync
                             // d'une piste sur elle-même) et les clés sont des
                             // index : deux pistes peuvent partager la même URL.
-                            val secondaryChoices = subtitleTracks.withIndex().filter { (_, track) ->
+                            val secondaryChoices = subtitleTracks.take(visibleTrackCount)
+                                .withIndex().filter { (_, track) ->
                                 activeTrack == null ||
                                     track.url != activeTrack.url ||
                                     track.label != activeTrack.label
@@ -1258,7 +1286,7 @@ internal fun PlayerSubtitlesSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            translatable.forEach { trk ->
+                            translatable.take(visibleTranslationCount).forEach { trk ->
                                 FilledTonalButton(
                                     onClick = {
                                         viewModel.translateAndAttachSubtitle(trk.url, trk.label.ifBlank { trk.lang }, targetTranslateLang)
@@ -1266,6 +1294,19 @@ internal fun PlayerSubtitlesSheet(
                                     },
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                                 ) { Text("Traduire « ${trk.label.ifBlank { trk.lang }} » → ${targetTranslateLang.uppercase()}") }
+                            }
+                            if (visibleTranslationCount < translatable.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleTranslationCount =
+                                            (visibleTranslationCount + 12)
+                                                .coerceAtMost(translatable.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("player_sub_translation_show_more"),
+                                ) {
+                                    Text("Afficher la suite (${translatable.size - visibleTranslationCount})")
+                                }
                             }
                         }
                     }
