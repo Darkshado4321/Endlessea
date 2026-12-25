@@ -39,6 +39,7 @@ internal fun librarySettingsPartForHighlight(tag: String?): String = when {
     tag == null -> "activity"
     "history" in tag || "stats" in tag || "genre" in tag -> "activity"
     "merge_local" in tag || "local_history" in tag || "hidden_files" in tag || "resume" in tag -> "local"
+    "profile" in tag -> "profiles"
     else -> "services"
 }
 
@@ -376,6 +377,7 @@ internal fun LibrarySettingsContent(
                 "activity" to "Activité",
                 "local" to "Fichiers locaux",
                 "services" to "Services & intégrations",
+                "profiles" to "Profils",
             ).forEach { (id, label) ->
                 FilterChip(
                     selected = libraryPart == id,
@@ -432,6 +434,7 @@ internal fun LibrarySettingsContent(
                 title = "Fichiers locaux dans l'historique",
                 subtitle = "Les vidéos du téléphone apparaissent dans « Reprendre la lecture »",
                 checked = localHistory,
+                tag = "settings_local_history_switch",
                 onCheckedChange = viewModel::setLocalInHistory,
             )
             SettingsDivider()
@@ -439,6 +442,7 @@ internal fun LibrarySettingsContent(
                 title = "Afficher les fichiers cachés",
                 subtitle = "Inclut les fichiers et dossiers commençant par un point",
                 checked = hiddenFiles,
+                tag = "settings_hidden_files_switch",
                 onCheckedChange = viewModel::setShowHiddenFiles,
             )
             SettingsDivider()
@@ -446,6 +450,7 @@ internal fun LibrarySettingsContent(
                 title = "Proposer la reprise sur la fiche",
                 subtitle = "Affiche un bandeau Reprendre quand une progression existe",
                 checked = resumePrompt,
+                tag = "settings_resume_prompt_switch",
                 onCheckedChange = viewModel::setResumePrompt,
             )
         }
@@ -458,6 +463,7 @@ internal fun LibrarySettingsContent(
                 title = "Compléter les fiches avec TMDB",
                 subtitle = "Affiches HD, bannières, synopsis et bandes-annonces enrichies",
                 checked = enrichTmdb,
+                tag = "settings_enrich_tmdb_switch",
                 onCheckedChange = viewModel::setEnrichWithTmdb,
             )
             SettingsDivider()
@@ -481,6 +487,7 @@ internal fun LibrarySettingsContent(
                 title = "Mise à jour auto des extensions",
                 subtitle = "Met à jour les extensions installées en arrière-plan sur Wi-Fi",
                 checked = autoUpdateExt,
+                tag = "settings_library_ext_update_switch",
                 onCheckedChange = viewModel::setAutoUpdateExtensions,
             )
         }
@@ -504,6 +511,10 @@ internal fun LibrarySettingsContent(
                 }
             }
         }
+        }
+
+        if (libraryPart == "profiles") {
+            dev.endlesssea.app.profiles.ProfilePanel(scrollable = false)
         }
         Spacer(Modifier.height(12.dp))
     }

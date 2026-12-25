@@ -96,6 +96,7 @@ private val ACCENT_CHOICES = listOf(
 fun ProfilePanel(
     viewModel: ProfilePanelViewModel =
         androidx.hilt.navigation.compose.hiltViewModel(),
+    scrollable: Boolean = true,
 ) {
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val active by viewModel.activeProfile.collectAsStateWithLifecycle()
@@ -157,8 +158,13 @@ fun ProfilePanel(
         }
     }
 
+    val panelModifier = if (scrollable) {
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+    } else {
+        Modifier.fillMaxWidth()
+    }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        panelModifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(t("Profils"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

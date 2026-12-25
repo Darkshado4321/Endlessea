@@ -26,6 +26,7 @@ class ProgressiveSettingsRoutingTest {
         assertEquals("activity", librarySettingsPartForHighlight("settings_manage_genres_row"))
         assertEquals("local", librarySettingsPartForHighlight("settings_local_history_switch"))
         assertEquals("services", librarySettingsPartForHighlight("settings_airing_notifications_switch"))
+        assertEquals("profiles", librarySettingsPartForHighlight("profile_privacy_toggle"))
     }
 
     @Test
