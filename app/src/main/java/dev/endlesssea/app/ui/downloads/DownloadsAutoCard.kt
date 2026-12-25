@@ -12,6 +12,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -75,6 +79,12 @@ internal fun DownloadsAutoCard(
     excludedSeries: Set<String> = emptySet(),
     onExcludedSeries: (String, Boolean) -> Unit = { _, _ -> },
 ) {
+    var visibleExcludedSeries by remember(rows.size, excludedSeries.size) {
+        mutableIntStateOf(8)
+    }
+    var visiblePendingDeletes by remember(pendingAutoDelete.size) {
+        mutableIntStateOf(8)
+    }
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
@@ -191,7 +201,7 @@ internal fun DownloadsAutoCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                excludableSeries.forEach { (mediaId, title) ->
+                excludableSeries.take(visibleExcludedSeries).forEach { (mediaId, title) ->
                     AutoToggleRow(
                         label = title,
                         checked = mediaId in excludedSeries,
@@ -201,8 +211,21 @@ internal fun DownloadsAutoCard(
                         testTag = "downloads_auto_exclude_$mediaId",
                     )
                 }
+                if (visibleExcludedSeries < excludableSeries.size) {
+                    EsButton(
+                        label = t("Afficher la suite") +
+                            " (${excludableSeries.size - visibleExcludedSeries})",
+                        onClick = {
+                            visibleExcludedSeries =
+                                (visibleExcludedSeries + 8).coerceAtMost(excludableSeries.size)
+                        },
+                        role = EsButtonRole.Ghost,
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("downloads_auto_exclusions_show_more"),
+                    )
+                }
             }
-            pendingAutoDelete.forEach { (taskId, deadline) ->
+            pendingAutoDelete.entries.take(visiblePendingDeletes).forEach { (taskId, deadline) ->
                 val title = rows.firstOrNull { it.id == taskId }?.title ?: taskId
                 val whenText = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
                     .format(Date(deadline))
@@ -223,6 +246,19 @@ internal fun DownloadsAutoCard(
                         modifier = Modifier.testTag("downloads_auto_delete_cancel_$taskId"),
                     )
                 }
+            }
+            if (visiblePendingDeletes < pendingAutoDelete.size) {
+                EsButton(
+                    label = t("Afficher la suite") +
+                        " (${pendingAutoDelete.size - visiblePendingDeletes})",
+                    onClick = {
+                        visiblePendingDeletes =
+                            (visiblePendingDeletes + 8).coerceAtMost(pendingAutoDelete.size)
+                    },
+                    role = EsButtonRole.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("downloads_auto_pending_show_more"),
+                )
             }
         }
     }
