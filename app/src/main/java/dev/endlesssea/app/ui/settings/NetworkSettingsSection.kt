@@ -279,6 +279,9 @@ private fun CaptchaMutedHostsRow(viewModel: SettingsViewModel) {
     val muted by viewModel.captchaMutedHosts.collectAsStateWithLifecycle()
     var saisie by remember { mutableStateOf("") }
     val liste = dev.endlesssea.app.captcha.CaptchaMuteList.sorted(muted)
+    var visibleMutedHosts by remember(liste.size, liste.firstOrNull()) {
+        mutableStateOf(minOf(8, liste.size))
+    }
     // On prévient avant d'ajouter plutôt qu'après : un hôte refusé en
     // silence laisserait croire que la mise en sourdine est active.
     val normalisee = dev.endlesssea.app.captcha.CaptchaMuteList.normalizeHost(saisie)
@@ -299,7 +302,7 @@ private fun CaptchaMutedHostsRow(viewModel: SettingsViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            liste.forEach { host ->
+            liste.take(visibleMutedHosts).forEach { host ->
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -312,6 +315,18 @@ private fun CaptchaMutedHostsRow(viewModel: SettingsViewModel) {
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = "Réactiver $host")
                     }
+                }
+            }
+            if (visibleMutedHosts < liste.size) {
+                TextButton(
+                    onClick = {
+                        visibleMutedHosts =
+                            (visibleMutedHosts + 8).coerceAtMost(liste.size)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("captcha_muted_hosts_show_more"),
+                ) {
+                    Text(t("Afficher la suite") + " (${liste.size - visibleMutedHosts})")
                 }
             }
         }

@@ -361,6 +361,9 @@ internal fun LibrarySettingsContent(
     var libraryPart by remember {
         mutableStateOf(librarySettingsPartForHighlight(highlightedSetting))
     }
+    var visibleExtensionSettings by remember(state.extWithSettings.size) {
+        mutableStateOf(minOf(8, state.extWithSettings.size))
+    }
     LaunchedEffect(highlightedSetting) {
         highlightedSetting?.let { libraryPart = librarySettingsPartForHighlight(it) }
     }
@@ -501,12 +504,27 @@ internal fun LibrarySettingsContent(
         if (state.extWithSettings.isNotEmpty()) {
             SettingsSectionTitle("Options rapides par source")
             SettingsGlassCard {
-                state.extWithSettings.forEachIndexed { index, (pkg, name) ->
+                state.extWithSettings.take(visibleExtensionSettings)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsActionRow(
                         title = name,
                         subtitle = pkg,
                         onClick = { viewModel.openExtSettings(pkg, name) },
+                    )
+                }
+                if (visibleExtensionSettings < state.extWithSettings.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.extWithSettings.size - visibleExtensionSettings})",
+                        subtitle = t("Charger les options rapides suivantes"),
+                        tag = "library_extension_settings_show_more",
+                        onClick = {
+                            visibleExtensionSettings =
+                                (visibleExtensionSettings + 8)
+                                    .coerceAtMost(state.extWithSettings.size)
+                        },
                     )
                 }
             }

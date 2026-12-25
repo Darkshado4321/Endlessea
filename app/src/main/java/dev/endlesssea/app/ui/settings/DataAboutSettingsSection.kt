@@ -734,6 +734,9 @@ internal fun AboutSettingsContent(
     if (journalOpen) {
         var diagTick by remember { mutableIntStateOf(0) }
         val entries = remember(diagTick) { EsLog.entries() }
+        var visibleLogEntries by remember(diagTick, entries.size) {
+            mutableIntStateOf(minOf(80, entries.size))
+        }
         AlertDialog(
             onDismissRequest = { journalOpen = false },
             confirmButton = { TextButton(onClick = { journalOpen = false }) { Text(t("Fermer")) } },
@@ -770,7 +773,7 @@ internal fun AboutSettingsContent(
                         Text(t("Aucune erreur enregistrée depuis le lancement"), style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Text("${entries.size}", style = MaterialTheme.typography.labelMedium)
-                        entries.take(80).forEach { entry ->
+                        entries.take(visibleLogEntries).forEach { entry ->
                             Text(
                                 "[${entry.category}] ${entry.message}",
                                 maxLines = 2,
@@ -778,6 +781,18 @@ internal fun AboutSettingsContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(vertical = 3.dp),
                             )
+                        }
+                        if (visibleLogEntries < entries.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleLogEntries =
+                                        (visibleLogEntries + 80).coerceAtMost(entries.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("settings_log_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") + " (${entries.size - visibleLogEntries})")
+                            }
                         }
                     }
                 }
