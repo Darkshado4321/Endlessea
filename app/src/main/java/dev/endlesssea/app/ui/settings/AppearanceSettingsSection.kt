@@ -851,11 +851,10 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                 }
             }
             if (customThemes.isNotEmpty()) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    customThemes.forEach { preset ->
+                    items(customThemes, key = { it.id }) { preset ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = RoundedCornerShape(14.dp),
