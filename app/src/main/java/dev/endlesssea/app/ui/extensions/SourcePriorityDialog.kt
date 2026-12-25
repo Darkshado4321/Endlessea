@@ -69,6 +69,8 @@ internal fun SourcePriorityDialog(
     }
     var languageOrder by remember(languages) { mutableStateOf(languages) }
     var customLangInput by remember { mutableStateOf("") }
+    var visibleSources by remember(sources.size) { mutableStateOf(minOf(10, sources.size)) }
+    var visibleLanguages by remember(languages.size) { mutableStateOf(minOf(10, languages.size)) }
     var playbackCriteria by remember(playbackCriteriaIds) {
         mutableStateOf(PriorityCriterion.decode(playbackCriteriaIds, PriorityCriterion.DEFAULT_PLAYBACK))
     }
@@ -179,13 +181,29 @@ internal fun SourcePriorityDialog(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
-                                sourcesOrder.forEachIndexed { index, (_, name) ->
-                                    ReorderablePriorityRow(
-                                        index = index,
-                                        total = sourcesOrder.size,
-                                        label = name,
-                                        onMove = { delta -> sourcesOrder = sourcesOrder.moved(index, delta) },
-                                    )
+                                sourcesOrder.take(visibleSources)
+                                    .forEachIndexed { index, (_, name) ->
+                                        ReorderablePriorityRow(
+                                            index = index,
+                                            total = sourcesOrder.size,
+                                            label = name,
+                                            onMove = {
+                                                delta -> sourcesOrder = sourcesOrder.moved(index, delta)
+                                            },
+                                        )
+                                    }
+                                if (visibleSources < sourcesOrder.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleSources = (visibleSources + 10)
+                                                .coerceAtMost(sourcesOrder.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("priority_sources_show_more"),
+                                    ) {
+                                        Text(t("Afficher la suite") +
+                                            " (${sourcesOrder.size - visibleSources})")
+                                    }
                                 }
                             }
                         }
@@ -234,7 +252,7 @@ internal fun SourcePriorityDialog(
                                         )
                                     }
                             }
-                            languageOrder.forEachIndexed { index, name ->
+                            languageOrder.take(visibleLanguages).forEachIndexed { index, name ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
                                     Text(name, modifier = Modifier.weight(1f), maxLines = 1)
@@ -249,6 +267,19 @@ internal fun SourcePriorityDialog(
                                             Icon(Icons.Filled.Close, t("Retirer") + " " + name)
                                         }
                                     }
+                                }
+                            }
+                            if (visibleLanguages < languageOrder.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleLanguages = (visibleLanguages + 10)
+                                            .coerceAtMost(languageOrder.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("priority_languages_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") +
+                                        " (${languageOrder.size - visibleLanguages})")
                                 }
                             }
                         }
