@@ -396,6 +396,10 @@ fun LibraryScreen(
         )
     }
     var libraryFeedback by remember { mutableStateOf<String?>(null) }
+    // Les statistiques, filtres avancés, actions en masse, mur d'affiches
+    // et file de lecture formaient un second écran complet avant la grille.
+    // Ils restent disponibles dans un panneau replié par défaut.
+    var libraryToolsExpanded by rememberSaveable { mutableStateOf(false) }
     var undoEntries by remember {
         mutableStateOf<List<dev.endlesssea.data.db.LibraryEntity>>(emptyList())
     }
@@ -700,13 +704,17 @@ fun LibraryScreen(
             }
             // §max13b : lettre + audit local opt-in, sur les cartes affichées.
             if (tab != 3 && cards.isNotEmpty()) {
-                dev.endlesssea.app.max13b.LibraryLetterRail(
-                    items = cards,
-                    selected = max13bLetter,
-                    onSelect = { max13bLetterRaw = it?.toString() ?: "" },
-                )
+                if (cards.size >= 24 &&
+                    EsBeautyLogic.boolParam(libraryParams, "show_letter_index", true)
+                ) {
+                    dev.endlesssea.app.max13b.LibraryLetterRail(
+                        items = cards,
+                        selected = max13bLetter,
+                        onSelect = { max13bLetterRaw = it?.toString() ?: "" },
+                    )
+                }
                 if (beautyVariant != "calme" &&
-                    EsBeautyLogic.boolParam(libraryParams, "show_audit", true)
+                    EsBeautyLogic.boolParam(libraryParams, "show_audit", false)
                 ) {
                     dev.endlesssea.app.max13b.LibraryHealthCard(
                         items = cards,
@@ -749,7 +757,22 @@ fun LibraryScreen(
             // §tranche15-C : panneau surfaces (filtres précis, sélection,
             // mur justifié, file, favori du jour, bilan de collection).
             if (tab != 3 && baseVisibleCards.isNotEmpty()) {
-                Column(
+                dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                    title = "Outils de la bibliothèque",
+                    subtitle = if (visibleCards.size == 1) {
+                        "1 titre affiché"
+                    } else {
+                        "${visibleCards.size} titres affichés"
+                    },
+                    testTag = "library_tools_summary",
+                ) {
+                    TextButton(
+                        onClick = { libraryToolsExpanded = !libraryToolsExpanded },
+                    ) {
+                        Text(t(if (libraryToolsExpanded) "Masquer" else "Gérer"))
+                    }
+                }
+                if (libraryToolsExpanded) Column(
                     Modifier.fillMaxWidth()
                         .heightIn(max = 520.dp)
                         .verticalScroll(rememberScrollState()),
