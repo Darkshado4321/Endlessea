@@ -177,9 +177,6 @@ private fun DetailsScreenContent(
     val privateOn by viewModel.privatePlayback.collectAsStateWithLifecycle()
     val linked by viewModel.trackerLink.collectAsStateWithLifecycle()
     val usePosterColor by viewModel.usePosterColor.collectAsStateWithLifecycle()
-    val scheduleStartHour by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
-    val scheduleEndHour by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
-    val scheduleHoursLabel = "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
     val context = LocalContext.current
 
     var localTool by remember { mutableStateOf<String?>(null) }
@@ -188,6 +185,13 @@ private fun DetailsScreenContent(
     val snackbar = remember { SnackbarHostState() }
     var downloadSheetEpisode by remember { mutableStateOf<Episode?>(null) }
     var serverOrderDialog by remember { mutableStateOf(false) }
+    val scheduleHoursLabel = if (downloadSheetEpisode != null || serverOrderDialog) {
+        val scheduleStartHour by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
+        val scheduleEndHour by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
+        "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
+    } else {
+        ""
+    }
     var batchSelectionSeed by remember { mutableStateOf<Set<String>?>(null) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var selectedLang by remember { mutableStateOf<String?>(null) }
