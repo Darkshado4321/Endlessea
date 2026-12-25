@@ -421,6 +421,32 @@ fun ExtensionsScreen(
                                 modifier = Modifier.testTag("ext_sync_all_button"),
                             )
                             DropdownMenuItem(
+                                text = { Text(t("Priorité des sources")) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+                                onClick = { topOverflowOpen = false; priorityOpen = true },
+                                modifier = Modifier.testTag("ext_priority_menu_button"),
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        t(
+                                            if (healthChecking) {
+                                                "Test de santé en cours…"
+                                            } else {
+                                                "Vérifier la santé des sources"
+                                            },
+                                        ),
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Filled.HealthAndSafety, null) },
+                                enabled = installedList.isNotEmpty() && !healthChecking,
+                                onClick = {
+                                    topOverflowOpen = false
+                                    viewModel.checkAllSourcesHealth()
+                                },
+                                modifier = Modifier.testTag("ext_health_menu_button"),
+                            )
+                            DropdownMenuItem(
                                 text = { Text(t("Installer un fichier (.js / .esx / .json)")) },
                                 leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
                                 onClick = {
@@ -492,42 +518,19 @@ fun ExtensionsScreen(
                                 scope = t("les extensions"),
                                 testTag = "ext_search_input",
                             )
-                            // Actions = tuiles, pas chips (D-24).
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
-                            ) {
-                                EsNavTile(
-                                    icon = Icons.Filled.Add,
-                                    label = "Ajouter un dépôt",
-                                    onClick = { addDialog = true },
-                                    compact = true, vertical = true,
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "ext_add_repo_button",
-                                )
-                                EsNavTile(
-                                    icon = Icons.AutoMirrored.Filled.Sort,
-                                    label = "Priorité des sources",
-                                    onClick = { priorityOpen = true },
-                                    compact = true, vertical = true,
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "ext_priority_button",
-                                )
-                                EsNavTile(
-                                    icon = Icons.Filled.HealthAndSafety,
-                                    label = if (healthChecking) {
-                                        "Santé : test en cours…"
-                                    } else {
-                                        "Vérifier la santé"
-                                    },
-                                    onClick = { viewModel.checkAllSourcesHealth() },
-                                    compact = true, vertical = true,
-                                    loading = healthChecking,
-                                    enabled = installedList.isNotEmpty(),
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "ext_health_check_button",
-                                )
-                            }
+                            // Une seule action principale reste visible. Les
+                            // outils moins fréquents (priorité et santé) sont
+                            // dans le menu de l'en-tête : mêmes fonctions,
+                            // beaucoup moins de bruit visuel.
+                            EsNavTile(
+                                icon = Icons.Filled.Add,
+                                label = "Ajouter un dépôt",
+                                onClick = { addDialog = true },
+                                compact = true,
+                                vertical = false,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "ext_add_repo_button",
+                            )
                             SingleChoiceSegmentedButtonRow(
                                 modifier = Modifier.fillMaxWidth().testTag("ext_tabs"),
                             ) {

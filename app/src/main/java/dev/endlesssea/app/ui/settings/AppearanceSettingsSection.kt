@@ -157,20 +157,100 @@ internal fun AppearanceSettingsContent(
                 }
             }
             else -> {
-                InterfaceStyleCard(viewModel)
-                ThemeAndPaletteCard(viewModel, state)
-                PlusAppearanceCard(viewModel)
-                BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
-                MaterialsStudioSection(viewModel, state)
-                FontAndEffectsCard(viewModel, state)
-                UiSettingsSection(viewModel, state, "look")
-                LogoSettingsSection(
-                    selected = appLogo,
-                    onSelect = viewModel::setAppLogo,
-                    tint = state.logoTint,
-                    onSelectTint = viewModel::setLogoTint,
-                    scale = viewModel.logoScale.collectAsStateWithLifecycle().value,
-                    onSelectScale = viewModel::setLogoScale,
+                // Même principe que la page Interface : ne plus empiler thème,
+                // fonds animés, matériaux, polices, effets et logo dans une
+                // page interminable. Chaque groupe reste accessible sans être
+                // composé tant que l'utilisateur ne l'ouvre pas.
+                var lookTool by remember { mutableStateOf("overview") }
+                LookToolPicker(selected = lookTool, onSelect = { lookTool = it })
+                when (lookTool) {
+                    "theme" -> {
+                        InterfaceStyleCard(viewModel)
+                        ThemeAndPaletteCard(viewModel, state)
+                    }
+                    "background" -> {
+                        PlusAppearanceCard(viewModel)
+                        BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
+                        MaterialsStudioSection(viewModel, state)
+                    }
+                    "text" -> {
+                        FontAndEffectsCard(viewModel, state)
+                        UiSettingsSection(viewModel, state, "look")
+                    }
+                    "logo" -> LogoSettingsSection(
+                        selected = appLogo,
+                        onSelect = viewModel::setAppLogo,
+                        tint = state.logoTint,
+                        onSelectTint = viewModel::setLogoTint,
+                        scale = viewModel.logoScale.collectAsStateWithLifecycle().value,
+                        onSelectScale = viewModel::setLogoScale,
+                    )
+                    else -> LookToolOverview(onSelect = { lookTool = it })
+                }
+            }
+        }
+    }
+}
+
+private val LOOK_TOOLS = listOf(
+    "overview" to "Vue d'ensemble",
+    "theme" to "Thème et couleurs",
+    "background" to "Fonds et matériaux",
+    "text" to "Texte et lisibilité",
+    "logo" to "Logo",
+)
+
+@Composable
+private fun LookToolPicker(selected: String, onSelect: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LOOK_TOOLS.forEach { (id, label) ->
+            FilterChip(
+                selected = selected == id,
+                onClick = { onSelect(id) },
+                label = { Text(t(label), maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("look_tool_$id"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LookToolOverview(onSelect: (String) -> Unit) {
+    SettingsSectionTitle("Apparence")
+    SettingsGlassCard(Modifier.testTag("look_tools_overview")) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                t("Modifiez un groupe à la fois. Les options avancées restent disponibles sans encombrer l'écran."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LOOK_TOOLS.drop(1).forEachIndexed { index, (id, label) ->
+                if (index > 0) {
+                    androidx.compose.material3.HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+                }
+                SettingsActionRow(
+                    title = t(label),
+                    subtitle = t(
+                        when (id) {
+                            "theme" -> "Mode clair ou sombre, palette et couleur d'accent."
+                            "background" -> "Fond, verre et effets visuels, avec leurs coûts indiqués."
+                            "text" -> "Police, contraste, halo et dimensions de lecture."
+                            else -> "Icône et identité visuelle de l'application."
+                        },
+                    ),
+                    tag = "look_overview_$id",
+                    onClick = { onSelect(id) },
                 )
             }
         }
@@ -209,6 +289,7 @@ private fun InterfaceToolPicker(selected: String, onSelect: (String) -> Unit) {
 
 @Composable
 private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
+    val repository = rememberUiConfigRepository()
     SettingsSectionTitle("Personnaliser l'interface")
     SettingsGlassCard(Modifier.testTag("interface_tools_overview")) {
         Column(
@@ -217,6 +298,17 @@ private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
         ) {
             Text(
                 t("Choisissez ce que vous voulez modifier. Un seul atelier est chargé à la fois pour garder l'application fluide."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = { repository.applyPreset("builtin:lisible-calme") },
+                modifier = Modifier.fillMaxWidth().testTag("interface_apply_calm"),
+            ) {
+                Text(t("Appliquer une interface calme et lisible"))
+            }
+            Text(
+                t("Réduit les effets, les grands carrousels et les blocs secondaires sans retirer aucune fonctionnalité."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -423,6 +423,55 @@ private fun DetailsScreenContent(
                             .isQueued(surfacesContext, mediaId)
                     }
                     Column {
+                        // Les outils personnels étaient tous affichés les uns
+                        // sous les autres dès l'ouverture de la fiche (fil,
+                        // file à suivre, sub/dub, preuve couleur, notes…). Cela
+                        // surchargeait fortement l'écran principal. Ils restent
+                        // tous disponibles, mais derrière un résumé unique.
+                        var personalToolsExpanded by rememberSaveable(mediaId) {
+                            mutableStateOf(false)
+                        }
+                        dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                            title = "Votre espace",
+                            subtitle = buildString {
+                                append(
+                                    if (watchedCount == 1) {
+                                        "1 épisode vu"
+                                    } else {
+                                        "$watchedCount épisodes vus"
+                                    },
+                                )
+                                if (noteCount > 0) {
+                                    append(if (noteCount == 1) " · 1 note" else " · $noteCount notes")
+                                }
+                                if (queued) append(" · dans votre file")
+                                if (collectionNames.isNotEmpty()) {
+                                    append(
+                                        if (collectionNames.size == 1) {
+                                            " · 1 collection"
+                                        } else {
+                                            " · ${collectionNames.size} collections"
+                                        },
+                                    )
+                                }
+                            },
+                            testTag = "details_personal_tools_summary",
+                        ) {
+                            TextButton(
+                                onClick = { personalToolsExpanded = !personalToolsExpanded },
+                            ) {
+                                Text(
+                                    t(
+                                        if (personalToolsExpanded) {
+                                            "Masquer les outils"
+                                        } else {
+                                            "Afficher les outils"
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        if (personalToolsExpanded) {
                         dev.endlesssea.app.ui.surfaces.TitleThreadCard(
                             thread = dev.endlesssea.app.ui.surfaces.SurfacesLogic.titleThread(
                                 watchedCount = watchedIds.size,
@@ -679,6 +728,7 @@ private fun DetailsScreenContent(
                             title = detailsTitle,
                             onNotesChanged = { surfacesRefresh += 1 },
                         )
+                        }
                     }
                 }
                 item {
