@@ -109,6 +109,7 @@ internal fun PlayerSubtitlesSheet(
     var subLangFilter by remember { mutableStateOf("fre,eng,jpn") }
     var subLoading by remember(episodeKey) { mutableStateOf(false) }
     var outcome by remember(episodeKey) { mutableStateOf<SubtitleSearchOutcome?>(null) }
+    var onlineVisibleCount by remember(episodeKey) { mutableIntStateOf(8) }
     var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var onlineBusyKey by remember { mutableStateOf<String?>(null) }
     var previewSub by remember { mutableStateOf<OnlineSubtitle?>(null) }
@@ -126,6 +127,7 @@ internal fun PlayerSubtitlesSheet(
         if (subQuery.isBlank()) return
         searchJob?.cancel()
         subLoading = true
+        onlineVisibleCount = 8
         val generation = ++searchGeneration
         val year = yearText.toIntOrNull()?.takeIf { it in 1900..2100 }
         searchJob = scope.launch {
@@ -1052,7 +1054,7 @@ internal fun PlayerSubtitlesSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                res.results.forEachIndexed { index, sub ->
+                                res.results.take(onlineVisibleCount).forEachIndexed { index, sub ->
                                     val busy = onlineBusyKey == sub.downloadUrl + sub.name
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -1190,6 +1192,22 @@ internal fun PlayerSubtitlesSheet(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                                if (onlineVisibleCount < res.results.size) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            onlineVisibleCount =
+                                                (onlineVisibleCount + 8).coerceAtMost(res.results.size)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("player_sub_show_more_results"),
+                                    ) {
+                                        Text(
+                                            "Afficher plus (${res.results.size - onlineVisibleCount} restant(s))",
+                                        )
                                     }
                                 }
                             }
