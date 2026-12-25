@@ -179,6 +179,9 @@ fun ExtensionsScreen(
     var debouncedQuery by remember { mutableStateOf("") }
     var tabChoice by remember { mutableStateOf<ExtensionsTab?>(null) }
     var catalogRepoUrl by remember { mutableStateOf<String?>(null) }
+    var visibleCatalogRepos by remember(state.repos.size) {
+        mutableStateOf(minOf(8, state.repos.size))
+    }
     var lang by remember { mutableStateOf<String?>(null) }
     var installedFilter by remember { mutableStateOf(InstalledFilter.ALL) }
     var repoCatalogFilter by remember { mutableStateOf(RepoCatalogFilter.ALL) }
@@ -966,12 +969,27 @@ fun ExtensionsScreen(
                                             t("Tous les dépôts"),
                                             catalogRepoUrl == null,
                                         ) { catalogRepoUrl = null }
-                                        state.repos.forEach { repo ->
+                                        val orderedRepos = state.repos.sortedByDescending {
+                                            it.url == catalogRepoUrl
+                                        }
+                                        orderedRepos.take(visibleCatalogRepos).forEach { repo ->
                                             StoreChip(
                                                 repo.name +
                                                     if (!repo.error.isNullOrBlank()) " · " + t("erreur") else "",
                                                 catalogRepoUrl == repo.url,
                                             ) { catalogRepoUrl = repo.url }
+                                        }
+                                        if (visibleCatalogRepos < orderedRepos.size) {
+                                            TextButton(
+                                                onClick = {
+                                                    visibleCatalogRepos = (visibleCatalogRepos + 8)
+                                                        .coerceAtMost(orderedRepos.size)
+                                                },
+                                                modifier = Modifier.testTag("ext_catalog_repos_show_more"),
+                                            ) {
+                                                Text(t("Afficher la suite") +
+                                                    " (${orderedRepos.size - visibleCatalogRepos})")
+                                            }
                                         }
                                         }
                                     }
