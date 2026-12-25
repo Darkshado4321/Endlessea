@@ -122,10 +122,7 @@ fun DownloadsScreen(
     val wifiOnly by viewModel.wifiOnly.collectAsStateWithLifecycle()
     val allowMobileData by viewModel.allowMobileData.collectAsStateWithLifecycle()
     val requireCharging by viewModel.requireCharging.collectAsStateWithLifecycle()
-    val requireBatteryNotLow by viewModel.requireBatteryNotLow.collectAsStateWithLifecycle()
     val scheduleEnabled by viewModel.scheduleEnabled.collectAsStateWithLifecycle()
-    val scheduleStart by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
-    val scheduleEnd by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
     val autoSeries by viewModel.autoDownloadSeries.collectAsStateWithLifecycle()
     val strictOffline by viewModel.strictOffline.collectAsStateWithLifecycle()
     val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
@@ -1480,6 +1477,9 @@ fun DownloadsScreen(
     }
 
     if (schedulerOpen) {
+        val scheduleStart by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
+        val scheduleEnd by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
+        val requireBatteryNotLow by viewModel.requireBatteryNotLow.collectAsStateWithLifecycle()
         var draftEnabled by remember(scheduleEnabled) { mutableStateOf(scheduleEnabled) }
         var draftStart by remember(scheduleStart) { mutableIntStateOf(scheduleStart.coerceIn(0, 23)) }
         var draftEnd by remember(scheduleEnd) { mutableIntStateOf(scheduleEnd.coerceIn(0, 23)) }
