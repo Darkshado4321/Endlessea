@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +80,11 @@ internal fun RepositoriesSettingsContent(
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
     val highlightedSetting = LocalSettingsHighlight.current
-    var sourcesPart by remember(highlightedSetting) {
+    var sourcesPart by remember {
         mutableStateOf(sourcesSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { sourcesPart = sourcesSettingsPartForHighlight(it) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

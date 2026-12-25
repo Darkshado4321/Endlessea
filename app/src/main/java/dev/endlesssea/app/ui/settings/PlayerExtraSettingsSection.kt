@@ -47,8 +47,11 @@ internal fun playerExtraPartForHighlight(tag: String?): String = when {
 @Composable
 internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
     val highlightedSetting = LocalSettingsHighlight.current
-    var extraPart by remember(highlightedSetting) {
+    var extraPart by remember {
         mutableStateOf(playerExtraPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { extraPart = playerExtraPartForHighlight(it) }
     }
     Row(
         Modifier

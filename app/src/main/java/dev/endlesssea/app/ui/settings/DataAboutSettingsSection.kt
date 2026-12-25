@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,8 +85,11 @@ internal fun DataAndSecuritySettingsContent(
     var expPrefs by remember { mutableStateOf(true) }
     var expPassword by remember { mutableStateOf("") }
     val highlightedSetting = LocalSettingsHighlight.current
-    var dataPart by remember(highlightedSetting) {
+    var dataPart by remember {
         mutableStateOf(dataSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { dataPart = dataSettingsPartForHighlight(it) }
     }
 
     val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(

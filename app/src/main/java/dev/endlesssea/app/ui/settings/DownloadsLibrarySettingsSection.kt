@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +56,11 @@ internal fun DownloadsSettingsContent(
     val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
     val customDns by viewModel.customDohUrl.collectAsStateWithLifecycle()
     val highlightedSetting = LocalSettingsHighlight.current
-    var downloadsPart by remember(highlightedSetting) {
+    var downloadsPart by remember {
         mutableStateOf(downloadsSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { downloadsPart = downloadsSettingsPartForHighlight(it) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,8 +357,11 @@ internal fun LibrarySettingsContent(
     val airingNotifs by viewModel.airingNotifications.collectAsStateWithLifecycle()
     val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
     val highlightedSetting = LocalSettingsHighlight.current
-    var libraryPart by remember(highlightedSetting) {
+    var libraryPart by remember {
         mutableStateOf(librarySettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { libraryPart = librarySettingsPartForHighlight(it) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
