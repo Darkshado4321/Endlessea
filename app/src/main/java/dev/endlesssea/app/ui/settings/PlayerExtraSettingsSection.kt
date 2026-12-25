@@ -35,9 +35,21 @@ import dev.endlesssea.player.ColorFilterPreset
 import dev.endlesssea.player.EqPreset
 import dev.endlesssea.player.PostProcessingFx
 
+internal fun playerExtraPartForHighlight(tag: String?): String = when {
+    tag == null -> "video"
+    "audio" in tag || "visualizer" in tag -> "audio"
+    "subtitle" in tag || "screenshot" in tag -> "subtitles"
+    "hud" in tag || "gesture" in tag || "watched" in tag || "still_watching" in tag -> "hud"
+    "mpv" in tag -> "advanced"
+    else -> "video"
+}
+
 @Composable
 internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
-    var extraPart by remember { mutableStateOf("video") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var extraPart by remember(highlightedSetting) {
+        mutableStateOf(playerExtraPartForHighlight(highlightedSetting))
+    }
     Row(
         Modifier
             .fillMaxWidth()

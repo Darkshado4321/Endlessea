@@ -27,6 +27,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 
+internal fun downloadsSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "method"
+    "storage" in tag || "connections" in tag || "wifi" in tag || "mobile_data" in tag || "data_saver" in tag || "battery_opt" in tag -> "storage"
+    "speed" in tag || "clean" in tag -> "automation"
+    else -> "network"
+}
+
+internal fun librarySettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "activity"
+    "history" in tag || "stats" in tag || "genre" in tag -> "activity"
+    "merge_local" in tag || "local_history" in tag || "hidden_files" in tag || "resume" in tag -> "local"
+    else -> "services"
+}
+
 @Composable
 internal fun DownloadsSettingsContent(
     viewModel: SettingsViewModel,
@@ -40,7 +54,10 @@ internal fun DownloadsSettingsContent(
     val speedLimit by viewModel.downloadSpeedLimitKb.collectAsStateWithLifecycle()
     val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
     val customDns by viewModel.customDohUrl.collectAsStateWithLifecycle()
-    var downloadsPart by remember { mutableStateOf("method") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var downloadsPart by remember(highlightedSetting) {
+        mutableStateOf(downloadsSettingsPartForHighlight(highlightedSetting))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -164,6 +181,7 @@ internal fun DownloadsSettingsContent(
                 title = "Wi-Fi uniquement",
                 subtitle = "Suspendre la file sur données mobiles",
                 checked = state.wifiOnly,
+                tag = "downloads_wifi_only_switch",
                 onCheckedChange = viewModel::setWifiOnly,
             )
             SettingsDivider()
@@ -171,6 +189,7 @@ internal fun DownloadsSettingsContent(
                 title = "Autoriser les données mobiles",
                 subtitle = "Permet les téléchargements manuels, torrents et mises à jour sur réseau facturé",
                 checked = allowMobile,
+                tag = "downloads_mobile_data_switch",
                 onCheckedChange = viewModel::setAllowMobileData,
             )
             SettingsDivider()
@@ -178,6 +197,7 @@ internal fun DownloadsSettingsContent(
                 title = "Économie de données",
                 subtitle = "Une seule connexion par fichier pour ménager la bande passante",
                 checked = state.dataSaver,
+                tag = "downloads_data_saver_switch",
                 onCheckedChange = viewModel::setDataSaver,
             )
             SettingsDivider()
@@ -185,6 +205,7 @@ internal fun DownloadsSettingsContent(
                 title = "Optimisation batterie",
                 subtitle = "Moins de travail au démarrage et pas de réveil inutile",
                 checked = batteryOpt,
+                tag = "downloads_battery_opt_switch",
                 onCheckedChange = viewModel::setBatteryOptimization,
             )
         }
@@ -331,7 +352,10 @@ internal fun LibrarySettingsContent(
     val enrichTmdb by viewModel.enrichWithTmdb.collectAsStateWithLifecycle()
     val airingNotifs by viewModel.airingNotifications.collectAsStateWithLifecycle()
     val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
-    var libraryPart by remember { mutableStateOf("activity") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var libraryPart by remember(highlightedSetting) {
+        mutableStateOf(librarySettingsPartForHighlight(highlightedSetting))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -434,6 +458,7 @@ internal fun LibrarySettingsContent(
                 title = "Marquer automatiquement les épisodes vus",
                 subtitle = "Synchronise votre progression vers les trackers connectés",
                 checked = autoMark,
+                tag = "settings_auto_mark_watched_switch",
                 onCheckedChange = viewModel::setAutoMarkWatched,
             )
             SettingsDivider()
@@ -441,6 +466,7 @@ internal fun LibrarySettingsContent(
                 title = "Alertes de sortie d'épisodes",
                 subtitle = "Notification locale lorsqu'un nouvel épisode suivi est diffusé",
                 checked = airingNotifs,
+                tag = "settings_airing_notifications_switch",
                 onCheckedChange = viewModel::setAiringNotifications,
             )
             SettingsDivider()

@@ -79,13 +79,13 @@ object SettingsSearchIndex {
         SettingSearchEntry("ambient_mode", "Mode Ambiant décoratif (6 styles, couleurs du thème)", "Lecteur, HDR & Image", "playback", "extra", "ambient mode ambiance lumiere bordures halo decoratif"),
         SettingSearchEntry("audio_eq_autoeq", "Audio Pro : EQ 7 bandes, Tone Pad, AutoEq, DRC, Spatializer", "Lecteur, HDR & Image", "playback", "extra", "audio equaliseur eq autoeq tone pad drc spatializer visualizer lrclib"),
         SettingSearchEntry("player_hud_theme", "Thème du lecteur, positions, presets & Danmaku", "Lecteur, HDR & Image", "playback", "extra", "hud theme cinema epure minimal pro verre tv seekbar outils positions preset danmaku capture", hasPreview = true),
-        SettingSearchEntry("hud_customization", "Opacité HUD, délai de masquage auto & mode compact", "Lecteur, HDR & Image", "playback", "extra", "hud opacite transparence autohide compact lecture vue"),
+        SettingSearchEntry("hud_customization", "Opacité HUD, délai de masquage auto & mode compact", "Lecteur, HDR & Image", "playback", "extra", "hud opacite transparence autohide compact lecture vue", rowTag = "player_extra_subtitles_hud"),
         SettingSearchEntry("subtitle_ass_providers", "Sous-titres : ASS inactif (mpv), traduction & clés API", "Lecteur, HDR & Image", "playback", "extra", "sous titre ass override inactif mpv traduction google gemini openai deepl wyzie opensubtitles subdl subsource betaseries", sensitive = true),
 
         // Player : langues
         SettingSearchEntry("audio_sub_prefs", "Langue audio préférée, qualité, sous-titres & Jimaku", "Lecteur, HDR & Image", "playback", "langues", "langue vf vostfr qualite pip jimaku sous-titres doubles"),
 
-        SettingSearchEntry("player_mpv_inactive", "libmpv inactif : téléchargement et réglages conservés", "Lecteur, HDR & Image", "playback", "extra", "libmpv mpv inactif telecharger natif ass moteur avance"),
+        SettingSearchEntry("player_mpv_inactive", "libmpv inactif : téléchargement et réglages conservés", "Lecteur, HDR & Image", "playback", "extra", "libmpv mpv inactif telecharger natif ass moteur avance", rowTag = "player_extra_mpv"),
         SettingSearchEntry("player_watched_threshold", "Marquer comme vu à partir de (%)", "Lecteur, HDR & Image", "playback", "extra", "vu seuil pourcentage historique reprendre tracker"),
         SettingSearchEntry("player_gesture_zones", "Zones gestuelles du double appui", "Lecteur, HDR & Image", "playback", "extra", "zones gestuelles tiers centre bords double appui"),
         SettingSearchEntry("player_still_watching", "« Vous regardez toujours ? » après N épisodes", "Lecteur, HDR & Image", "playback", "extra", "toujours regarder still watching episodes enchainement"),
@@ -112,10 +112,10 @@ object SettingsSearchIndex {
         SettingSearchEntry("data_backup", "Sauvegarde et restauration JSON (bibliothèque, historique, sources)", "Confidentialité & Maintenance", "data", "data", "sauvegarde backup export import json restaurer fusionner bibliotheque historique", rowTag = "settings_export_backup_row", sensitive = true),
 
         // Téléchargements — réglages unitaires
-        SettingSearchEntry("dl_wifi_only", "Wi-Fi uniquement pour les téléchargements", "Téléchargements & réseau", "downloads", "downloads", "wifi uniquement donnees mobiles cellulaire reseau telechargement"),
-        SettingSearchEntry("dl_pause_mobile", "Suspendre la file sur données mobiles", "Téléchargements & réseau", "downloads", "downloads", "suspendre pause file donnees mobiles cellulaire forfait"),
-        SettingSearchEntry("dl_data_saver", "Économie de données (une connexion par fichier)", "Téléchargements & réseau", "downloads", "downloads", "economie donnees data saver connexion unique bande passante segment"),
-        SettingSearchEntry("dl_battery_opt", "Optimisation batterie & réveils en arrière-plan", "Téléchargements & réseau", "downloads", "downloads", "batterie optimisation reveil arriere plan demarrage doze"),
+        SettingSearchEntry("dl_wifi_only", "Wi-Fi uniquement pour les téléchargements", "Téléchargements & réseau", "downloads", "downloads", "wifi uniquement donnees mobiles cellulaire reseau telechargement", rowTag = "downloads_wifi_only_switch"),
+        SettingSearchEntry("dl_pause_mobile", "Suspendre la file sur données mobiles", "Téléchargements & réseau", "downloads", "downloads", "suspendre pause file donnees mobiles cellulaire forfait", rowTag = "downloads_mobile_data_switch"),
+        SettingSearchEntry("dl_data_saver", "Économie de données (une connexion par fichier)", "Téléchargements & réseau", "downloads", "downloads", "economie donnees data saver connexion unique bande passante segment", rowTag = "downloads_data_saver_switch"),
+        SettingSearchEntry("dl_battery_opt", "Optimisation batterie & réveils en arrière-plan", "Téléchargements & réseau", "downloads", "downloads", "batterie optimisation reveil arriere plan demarrage doze", rowTag = "downloads_battery_opt_switch"),
         SettingSearchEntry("dl_charging_only", "Uniquement pendant la charge (requiresCharging)", "Téléchargements & réseau", "downloads", "downloads", "charge chargeur secteur branche requirescharging", rowTag = "dl_require_charging_switch"),
         SettingSearchEntry("dl_storage_low", "Exiger un stockage suffisant (requiresStorageNotLow)", "Téléchargements & réseau", "downloads", "downloads", "stockage espace disque faible plein requiresstoragenotlow", rowTag = "dl_require_storage_not_low_switch"),
         SettingSearchEntry("dl_battery_low", "Suspendre si batterie faible (requiresBatteryNotLow)", "Téléchargements & réseau", "downloads", "downloads", "batterie faible suspendre requiresbatterynotlow", rowTag = "dl_require_battery_not_low_switch"),
@@ -124,12 +124,12 @@ object SettingsSearchIndex {
         SettingSearchEntry("dl_captcha_muted", "Sites en sourdine (vérifications anti-robot)", "Téléchargements & réseau", "downloads", "downloads", "captcha sourdine muet ignorer site domaine anti-robot cloudflare", rowTag = "captcha_mute_field"),
 
         // Bibliothèque — réglages unitaires
-        SettingSearchEntry("lib_resume_banner", "Bandeau Reprendre sur la fiche", "Bibliothèque & Historique", "library", "library", "reprendre resume bandeau progression fiche continuer"),
-        SettingSearchEntry("lib_mark_watched", "Marquer automatiquement les épisodes vus", "Bibliothèque & Historique", "library", "library", "marquer vu automatique episode progression"),
-        SettingSearchEntry("lib_sync_trackers", "Synchroniser la progression vers les trackers", "Bibliothèque & Historique", "library", "library", "synchroniser progression tracker anilist mal simkl"),
-        SettingSearchEntry("lib_local_history", "Fichiers locaux dans l'historique", "Bibliothèque & Historique", "library", "library", "fichier local historique lecture hors ligne"),
-        SettingSearchEntry("lib_hidden_files", "Afficher les fichiers cachés", "Bibliothèque & Historique", "library", "library", "fichier cache masque point dotfile explorateur"),
-        SettingSearchEntry("lib_airing_alerts", "Alertes de sortie d'épisodes", "Bibliothèque & Historique", "library", "library", "alerte notification sortie episode diffusion airing"),
+        SettingSearchEntry("lib_resume_banner", "Bandeau Reprendre sur la fiche", "Bibliothèque & Historique", "library", "library", "reprendre resume bandeau progression fiche continuer", rowTag = "settings_resume_prompt_switch"),
+        SettingSearchEntry("lib_mark_watched", "Marquer automatiquement les épisodes vus", "Bibliothèque & Historique", "library", "library", "marquer vu automatique episode progression", rowTag = "settings_auto_mark_watched_switch"),
+        SettingSearchEntry("lib_sync_trackers", "Synchroniser la progression vers les trackers", "Bibliothèque & Historique", "library", "library", "synchroniser progression tracker anilist mal simkl", rowTag = "settings_auto_mark_watched_switch"),
+        SettingSearchEntry("lib_local_history", "Fichiers locaux dans l'historique", "Bibliothèque & Historique", "library", "library", "fichier local historique lecture hors ligne", rowTag = "settings_local_history_switch"),
+        SettingSearchEntry("lib_hidden_files", "Afficher les fichiers cachés", "Bibliothèque & Historique", "library", "library", "fichier cache masque point dotfile explorateur", rowTag = "settings_hidden_files_switch"),
+        SettingSearchEntry("lib_airing_alerts", "Alertes de sortie d'épisodes", "Bibliothèque & Historique", "library", "library", "alerte notification sortie episode diffusion airing", rowTag = "settings_airing_notifications_switch"),
 
         // Extensions & dépôts
         SettingSearchEntry("ext_auto_update", "Mise à jour auto des extensions sur Wi-Fi", "Extensions & dépôts", "sources", "sources", "mise a jour automatique extension wifi arriere plan", rowTag = "settings_ext_auto_update_switch"),
@@ -137,13 +137,13 @@ object SettingsSearchIndex {
         SettingSearchEntry("ext_unhide", "Tout réafficher (sources masquées)", "Extensions & dépôts", "sources", "sources", "reafficher masquer source cachee restaurer", rowTag = "settings_sources_show_all"),
 
         // Confidentialité & maintenance — réglages unitaires
-        SettingSearchEntry("data_screenshots", "Bloquer les captures d'écran", "Confidentialité & Maintenance", "data", "data", "capture ecran screenshot bloquer flag secure confidentialite"),
-        SettingSearchEntry("data_auto_update", "Mise à jour automatique de l'application", "Confidentialité & Maintenance", "data", "data", "mise a jour application version nouvelle avertir", rowTag = "settings_check_update_row"),
+        SettingSearchEntry("data_screenshots", "Bloquer les captures d'écran", "Confidentialité & Maintenance", "data", "data", "capture ecran screenshot bloquer flag secure confidentialite", rowTag = "settings_block_capture_switch"),
+        SettingSearchEntry("data_auto_update", "Mise à jour automatique de l'application", "Diagnostic & projet", "about", "about", "mise a jour application version nouvelle avertir", rowTag = "settings_check_update_row"),
         SettingSearchEntry("data_auto_backup", "Sauvegarde automatique (interne)", "Confidentialité & Maintenance", "data", "data", "sauvegarde automatique documents interne periodique", rowTag = "settings_auto_local_backup_switch"),
         SettingSearchEntry("data_backup_folder", "Dossier de sauvegarde personnalisé", "Confidentialité & Maintenance", "data", "data", "dossier sauvegarde personnalise saf emplacement", rowTag = "settings_backup_custom_folder_row"),
         SettingSearchEntry("data_diagnostics", "Diagnostics, journal d'erreurs & traces en direct", "Confidentialité & Maintenance", "data", "data", "diagnostic journal erreur log plantage crash trace realme", rowTag = "settings_open_diagnostics_row"),
         SettingSearchEntry("data_export_diag", "Exporter les diagnostics (.txt)", "Confidentialité & Maintenance", "data", "data", "exporter diagnostic txt journal appareil fichier", rowTag = "settings_export_logs_txt_row"),
-        SettingSearchEntry("data_debug_overlay", "Overlay debug flottant", "Confidentialité & Maintenance", "data", "data", "overlay debug flottant developpeur fps", rowTag = "settings_floating_debug_switch"),
+        SettingSearchEntry("data_debug_overlay", "Overlay debug flottant", "Diagnostic & projet", "about", "about", "overlay debug flottant developpeur fps", rowTag = "settings_floating_debug_switch"),
         SettingSearchEntry("data_clear_cache", "Vider les caches", "Confidentialité & Maintenance", "data", "data", "vider cache nettoyer espace image memoire", rowTag = "settings_clear_cache_row"),
         SettingSearchEntry("data_clear_partial", "Supprimer les téléchargements incomplets", "Confidentialité & Maintenance", "data", "data", "supprimer incomplet partiel telechargement echoue nettoyer"),
         SettingSearchEntry("data_reset", "Revenir aux paramètres par défaut", "Confidentialité & Maintenance", "data", "data", "reinitialiser reset defaut usine effacer reglages", rowTag = "settings_reset_defaults_row"),

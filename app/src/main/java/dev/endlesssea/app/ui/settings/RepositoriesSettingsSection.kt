@@ -54,6 +54,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+internal fun sourcesSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "extensions"
+    "repo" in tag -> "repos"
+    "source_visible" in tag || "sources_show" in tag || "ext_config" in tag -> "visibility"
+    "interleave" in tag || "ask_server" in tag || "auto_update" in tag || "nsfw" in tag -> "behavior"
+    else -> "extensions"
+}
+
 @Composable
 internal fun RepositoriesSettingsContent(
     viewModel: SettingsViewModel,
@@ -70,7 +78,10 @@ internal fun RepositoriesSettingsContent(
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
-    var sourcesPart by remember { mutableStateOf("extensions") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var sourcesPart by remember(highlightedSetting) {
+        mutableStateOf(sourcesSettingsPartForHighlight(highlightedSetting))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(

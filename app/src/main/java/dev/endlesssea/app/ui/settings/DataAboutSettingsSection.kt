@@ -50,6 +50,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
+internal fun dataSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "backup"
+    "backup" in tag || "export" in tag || "import" in tag -> "backup"
+    "cache" in tag || "reset" in tag || "partial" in tag -> "maintenance"
+    else -> "privacy"
+}
+
 @Composable
 internal fun DataAndSecuritySettingsContent(
     viewModel: SettingsViewModel,
@@ -76,7 +83,10 @@ internal fun DataAndSecuritySettingsContent(
     var expSkip by remember { mutableStateOf(true) }
     var expPrefs by remember { mutableStateOf(true) }
     var expPassword by remember { mutableStateOf("") }
-    var dataPart by remember { mutableStateOf("backup") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var dataPart by remember(highlightedSetting) {
+        mutableStateOf(dataSettingsPartForHighlight(highlightedSetting))
+    }
 
     val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
@@ -248,6 +258,7 @@ internal fun DataAndSecuritySettingsContent(
                 title = "Bloquer les captures d'écran",
                 subtitle = "Masque l'application dans les aperçus récents et bloque les captures.",
                 checked = blockCapture,
+                tag = "settings_block_capture_switch",
                 onCheckedChange = viewModel::setBlockCapture,
             )
             SettingsDivider()
@@ -255,6 +266,7 @@ internal fun DataAndSecuritySettingsContent(
                 title = "Afficher les sources et résultats 18+",
                 subtitle = "Désactivé, les extensions marquées 18+ et résultats adultes sont masqués.",
                 checked = showNsfw,
+                tag = "settings_data_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
             )
         }
