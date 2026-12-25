@@ -270,6 +270,9 @@ fun SettingsScreen(
         val query = settingsQuery.trim()
         if (query.isNotEmpty()) {
             val hits = SettingsSearchIndex.search(query)
+            var visibleSettingsHits by remember(query, hits.size) {
+                mutableStateOf(minOf(10, hits.size))
+            }
             if (hits.isEmpty()) {
                 item(key = "settings_search_empty") {
                     Column(
@@ -310,7 +313,7 @@ fun SettingsScreen(
                 item(key = "settings_search_results") {
                     SettingsSectionTitle(t("Réglages correspondants") + " (${hits.size})")
                     SettingsGlassCard {
-                        hits.forEachIndexed { idx, hit ->
+                        hits.take(visibleSettingsHits).forEachIndexed { idx, hit ->
                             if (idx > 0) SettingsDivider()
                             val notes = buildList {
                                 add(SettingsCatalog.breadcrumb(hit.doorId))
@@ -322,6 +325,19 @@ fun SettingsScreen(
                                 subtitle = notes,
                                 tag = "settings_search_hit_${hit.id}",
                                 onClick = { navigateToTarget(hit.doorId, hit.subPart, hit.rowTag) },
+                            )
+                        }
+                        if (visibleSettingsHits < hits.size) {
+                            SettingsDivider()
+                            SettingsActionRow(
+                                title = t("Afficher la suite") +
+                                    " (${hits.size - visibleSettingsHits})",
+                                subtitle = t("Charger les réglages correspondants suivants"),
+                                tag = "settings_search_show_more",
+                                onClick = {
+                                    visibleSettingsHits =
+                                        (visibleSettingsHits + 10).coerceAtMost(hits.size)
+                                },
                             )
                         }
                     }
