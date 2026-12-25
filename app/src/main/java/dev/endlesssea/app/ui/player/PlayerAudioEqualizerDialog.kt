@@ -72,6 +72,12 @@ internal fun PlayerAudioEqualizerDialog(
     val audioDelayMs by viewModel.audioDelayMs.collectAsState()
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    val selectedAudioIndex = audioTracks.indexOfFirst { it.selected }
+    var visibleAudioTracks by remember(audioTracks.size, selectedAudioIndex) {
+        mutableIntStateOf(
+            maxOf(12, selectedAudioIndex + 1).coerceAtMost(audioTracks.size),
+        )
+    }
 
     val bandsToShow = if (eqPresetId == EqPreset.CUSTOM.id) {
         customBands
@@ -210,7 +216,7 @@ internal fun PlayerAudioEqualizerDialog(
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                audioTracks.forEach { track ->
+                                audioTracks.take(visibleAudioTracks).forEach { track ->
                                     val label = listOfNotNull(
                                         track.label.ifBlank { null },
                                         track.language?.uppercase(),
@@ -303,6 +309,19 @@ internal fun PlayerAudioEqualizerDialog(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                                if (visibleAudioTracks < audioTracks.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleAudioTracks =
+                                                (visibleAudioTracks + 12)
+                                                    .coerceAtMost(audioTracks.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("player_audio_tracks_show_more"),
+                                    ) {
+                                        Text("Afficher la suite (${audioTracks.size - visibleAudioTracks})")
                                     }
                                 }
                             }
