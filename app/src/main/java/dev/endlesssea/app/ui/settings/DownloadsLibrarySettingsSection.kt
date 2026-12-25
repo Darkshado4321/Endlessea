@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,8 +40,32 @@ internal fun DownloadsSettingsContent(
     val speedLimit by viewModel.downloadSpeedLimitKb.collectAsStateWithLifecycle()
     val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
     val customDns by viewModel.customDohUrl.collectAsStateWithLifecycle()
+    var downloadsPart by remember { mutableStateOf("method") }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "method" to "Méthode",
+                "storage" to "Stockage",
+                "automation" to "Débit & entretien",
+                "network" to "Réseau",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = downloadsPart == id,
+                    onClick = { downloadsPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("downloads_settings_part_$id"),
+                )
+            }
+        }
+
+        if (downloadsPart == "method") {
         // §tranche14-O : méthode de téléchargement par défaut, branchée
         // sur le même store que les feuilles de choix.
         SettingsSectionTitle("Méthode de téléchargement")
@@ -95,6 +121,9 @@ internal fun DownloadsSettingsContent(
                 )
             }
         }
+        }
+
+        if (downloadsPart == "storage") {
         SettingsSectionTitle("Stockage & file d'attente")
         SettingsGlassCard {
             SettingsActionRow(
@@ -165,7 +194,9 @@ internal fun DownloadsSettingsContent(
             activeStorageUri = state.storageUri,
             onStorageAuthorized = { uri -> viewModel.onStorageChosen(uri) },
         )
+        }
 
+        if (downloadsPart == "automation") {
         SettingsSectionTitle("Débit & nettoyage automatique")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,7 +260,9 @@ internal fun DownloadsSettingsContent(
                 }
             }
         }
+        }
 
+        if (downloadsPart == "network") {
         SettingsSectionTitle("Réseau & DNS-over-HTTPS (DoH)")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,6 +310,7 @@ internal fun DownloadsSettingsContent(
         }
         NetworkAndSharesSettingsSection(viewModel)
         PersonalServerCard(viewModel, onOpenPersonalServer)
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -297,8 +331,31 @@ internal fun LibrarySettingsContent(
     val enrichTmdb by viewModel.enrichWithTmdb.collectAsStateWithLifecycle()
     val airingNotifs by viewModel.airingNotifications.collectAsStateWithLifecycle()
     val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
+    var libraryPart by remember { mutableStateOf("activity") }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "activity" to "Activité",
+                "local" to "Fichiers locaux",
+                "services" to "Services & intégrations",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = libraryPart == id,
+                    onClick = { libraryPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("library_settings_part_$id"),
+                )
+            }
+        }
+
+        if (libraryPart == "activity") {
         SettingsSectionTitle("Activité & statistiques")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -327,7 +384,9 @@ internal fun LibrarySettingsContent(
                 onClick = onOpenGenres,
             )
         }
+        }
 
+        if (libraryPart == "local") {
         SettingsSectionTitle("Fusion locale & en ligne")
         SettingsGlassCard {
             SettingsSwitchRow(
@@ -359,7 +418,9 @@ internal fun LibrarySettingsContent(
                 onCheckedChange = viewModel::setResumePrompt,
             )
         }
+        }
 
+        if (libraryPart == "services") {
         SettingsSectionTitle("Métadonnées, suivi & extensions")
         SettingsGlassCard {
             SettingsSwitchRow(
@@ -409,6 +470,7 @@ internal fun LibrarySettingsContent(
                     )
                 }
             }
+        }
         }
         Spacer(Modifier.height(12.dp))
     }
