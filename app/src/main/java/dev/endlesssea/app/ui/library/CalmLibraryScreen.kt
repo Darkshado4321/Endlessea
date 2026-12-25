@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
@@ -395,6 +396,8 @@ fun LibraryScreen(
                 ?.coerceIn(2, 6) ?: 3,
         )
     }
+    var wallVisibleCount by remember { mutableIntStateOf(30) }
+    LaunchedEffect(query, tab, triFilters, sortTick) { wallVisibleCount = 30 }
     var libraryFeedback by remember { mutableStateOf<String?>(null) }
     // Les statistiques, filtres avancés, actions en masse, mur d'affiches
     // et file de lecture formaient un second écran complet avant la grille.
@@ -1213,7 +1216,7 @@ fun LibraryScreen(
                         .padding(bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp),
                 ) {
                     dev.endlesssea.app.ui.surfaces.JustifiedPosterWall(
-                        items = visibleCards,
+                        items = visibleCards.take(wallVisibleCount),
                         onOpen = { item ->
                             if (selection.active) {
                                 selection = selection.toggle(item.id)
@@ -1228,6 +1231,22 @@ fun LibraryScreen(
                         },
                         columns = wallColumns,
                     )
+                    if (wallVisibleCount < visibleCards.size) {
+                        TextButton(
+                            onClick = {
+                                wallVisibleCount =
+                                    (wallVisibleCount + 30).coerceAtMost(visibleCards.size)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("library_wall_show_more"),
+                        ) {
+                            Text(
+                                t("Afficher la suite") +
+                                    " (${visibleCards.size - wallVisibleCount})",
+                            )
+                        }
+                    }
                 }
             } else             if (visibleCards.isNotEmpty() && effectiveLayoutVariant == "folders") {
                 val folderGroups = when (grouping) {
@@ -1396,18 +1415,15 @@ fun LibraryScreen(
                                         modifier = Modifier.padding(top = 8.dp)
                                             .testTag("library_shelf_${shelf.id}"),
                                     )
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(
-                                            rememberScrollState(),
-                                        ),
+                                    val shelfItems = shelf.itemIds.mapNotNull { byId[it] }
+                                    LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        shelf.itemIds.mapNotNull { byId[it] }
-                                            .forEach { item ->
-                                                Box(Modifier.width(112.dp)) {
-                                                    renderCard(item)
-                                                }
+                                        items(shelfItems, key = { "${shelf.id}:${it.id}" }) { item ->
+                                            Box(Modifier.width(112.dp)) {
+                                                renderCard(item)
                                             }
+                                        }
                                     }
                                 }
                             }
