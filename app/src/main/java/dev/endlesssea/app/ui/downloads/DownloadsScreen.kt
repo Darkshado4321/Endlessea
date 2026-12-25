@@ -278,6 +278,12 @@ fun DownloadsScreen(
     )
     val qualities = state.rows.map { qualityOf(it) }.filter { it.isNotBlank() && it != "?" }.distinct()
         .sortedByDescending { it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+    var visibleLanguages by remember(languages.size) { mutableStateOf(minOf(8, languages.size)) }
+    var visibleServers by remember(servers.size) { mutableStateOf(minOf(8, servers.size)) }
+    var visibleQualities by remember(qualities.size) { mutableStateOf(minOf(8, qualities.size)) }
+    val orderedLanguages = languages.sortedByDescending { it == languageFilter }
+    val orderedServers = servers.sortedByDescending { it == serverFilter }
+    val orderedQualities = qualities.sortedByDescending { it == qualityFilter }
 
     val strictWifiActive = wifiOnly && !allowMobileData
 
@@ -406,11 +412,22 @@ fun DownloadsScreen(
                         Text(t("Langue"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             EsChipAction(label = t("Toutes"), selected = languageFilter == null, onClick = { languageFilter = null })
-                            languages.forEach { lang ->
+                            orderedLanguages.take(visibleLanguages).forEach { lang ->
                                 EsChipAction(
                                     label = lang,
                                     selected = languageFilter == lang,
                                     onClick = { languageFilter = if (languageFilter == lang) null else lang },
+                                )
+                            }
+                            if (visibleLanguages < orderedLanguages.size) {
+                                EsButton(
+                                    label = t("Afficher la suite") +
+                                        " (${orderedLanguages.size - visibleLanguages})",
+                                    onClick = {
+                                        visibleLanguages = (visibleLanguages + 8)
+                                            .coerceAtMost(orderedLanguages.size)
+                                    },
+                                    role = EsButtonRole.Ghost,
                                 )
                             }
                         }
@@ -420,12 +437,23 @@ fun DownloadsScreen(
                         Text(t("Serveur"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             EsChipAction(label = t("Tous"), selected = serverFilter == null, onClick = { serverFilter = null })
-                            servers.forEach { server ->
+                            orderedServers.take(visibleServers).forEach { server ->
                                 EsChipAction(
                                     label = server,
                                     selected = serverFilter == server,
                                     onClick = { serverFilter = if (serverFilter == server) null else server },
                                     modifier = Modifier.widthIn(max = 160.dp),
+                                )
+                            }
+                            if (visibleServers < orderedServers.size) {
+                                EsButton(
+                                    label = t("Afficher la suite") +
+                                        " (${orderedServers.size - visibleServers})",
+                                    onClick = {
+                                        visibleServers = (visibleServers + 8)
+                                            .coerceAtMost(orderedServers.size)
+                                    },
+                                    role = EsButtonRole.Ghost,
                                 )
                             }
                         }
@@ -435,11 +463,22 @@ fun DownloadsScreen(
                         Text(t("Qualité"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             EsChipAction(label = t("Toutes"), selected = qualityFilter == null, onClick = { qualityFilter = null })
-                            qualities.forEach { q ->
+                            orderedQualities.take(visibleQualities).forEach { q ->
                                 EsChipAction(
                                     label = q,
                                     selected = qualityFilter == q,
                                     onClick = { qualityFilter = if (qualityFilter == q) null else q },
+                                )
+                            }
+                            if (visibleQualities < orderedQualities.size) {
+                                EsButton(
+                                    label = t("Afficher la suite") +
+                                        " (${orderedQualities.size - visibleQualities})",
+                                    onClick = {
+                                        visibleQualities = (visibleQualities + 8)
+                                            .coerceAtMost(orderedQualities.size)
+                                    },
+                                    role = EsButtonRole.Ghost,
                                 )
                             }
                         }
