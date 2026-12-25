@@ -678,13 +678,16 @@ private fun DetailsScreenContent(
                             val histoires = dev.endlesssea.app.refplus.SuitesManquees
                                 .propositions(titres, suites = false)
                             val propositions = suites + histoires
+                            var visiblePropositions by remember(propositions.size) {
+                                mutableStateOf(minOf(8, propositions.size))
+                            }
                             if (propositions.isNotEmpty()) {
                                 dev.endlesssea.app.ui.surfaces.SurfacesCard(
                                     title = "Suites et histoires manquées",
                                     subtitle = "Vous avez terminé ce titre : voici ce qui le prolonge et que vous n'avez pas encore.",
                                     testTag = "details_missing_sequels",
                                 ) {
-                                    propositions.forEach { proposition ->
+                                    propositions.take(visiblePropositions).forEach { proposition ->
                                         Row(
                                             Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -710,6 +713,20 @@ private fun DetailsScreenContent(
                                                     .EsButtonRole.Secondary,
                                             )
                                         }
+                                    }
+                                    if (visiblePropositions < propositions.size) {
+                                        dev.endlesssea.app.ui.components.EsButton(
+                                            label = t("Afficher la suite") +
+                                                " (${propositions.size - visiblePropositions})",
+                                            onClick = {
+                                                visiblePropositions = (visiblePropositions + 8)
+                                                    .coerceAtMost(propositions.size)
+                                            },
+                                            role = dev.endlesssea.app.ui.components
+                                                .EsButtonRole.Ghost,
+                                            modifier = Modifier.fillMaxWidth()
+                                                .testTag("details_missing_sequels_show_more"),
+                                        )
                                     }
                                 }
                             }
