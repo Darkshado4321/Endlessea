@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
@@ -569,6 +570,9 @@ fun SearchScreen(
             var newKeyword by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf("")
             }
+            var visibleBlockedCount by androidx.compose.runtime.remember(blockedKeywords.size) {
+                androidx.compose.runtime.mutableStateOf(minOf(8, blockedKeywords.size))
+            }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showBlacklistDialog = false },
                 confirmButton = {
@@ -584,7 +588,12 @@ fun SearchScreen(
                 },
                 title = { Text(t("Mots-clés bloqués")) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp))
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             t("Les titres contenant un mot bloqué sont masqués des résultats. Liste locale, rien n'est envoyé."),
                             style = MaterialTheme.typography.bodySmall,
@@ -608,12 +617,28 @@ fun SearchScreen(
                                 modifier = Modifier.testTag("search_blacklist_add"),
                             ) { Text(t("Bloquer")) }
                         }
-                        blockedKeywords.forEach { keyword ->
+                        blockedKeywords.take(visibleBlockedCount).forEach { keyword ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(keyword, modifier = Modifier.weight(1f), maxLines = 1)
                                 IconButton(onClick = { viewModel.removeBlockedKeyword(keyword) }) {
                                     Icon(Icons.Filled.Close, contentDescription = t("Retirer"))
                                 }
+                            }
+                        }
+                        if (visibleBlockedCount < blockedKeywords.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleBlockedCount =
+                                        (visibleBlockedCount + 8).coerceAtMost(blockedKeywords.size)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("search_blacklist_show_more"),
+                            ) {
+                                Text(
+                                    t("Afficher la suite") +
+                                        " (${blockedKeywords.size - visibleBlockedCount})",
+                                )
                             }
                         }
                     }
@@ -623,6 +648,12 @@ fun SearchScreen(
 
         // §es-133 : même titre sur d'autres sources existantes (appui long).
         state.alternativesFor?.let { targetTitle ->
+            var visibleAlternatives by androidx.compose.runtime.remember(
+                targetTitle,
+                state.alternatives.size,
+            ) {
+                androidx.compose.runtime.mutableStateOf(minOf(8, state.alternatives.size))
+            }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = viewModel::dismissAlternatives,
                 confirmButton = {
@@ -651,8 +682,9 @@ fun SearchScreen(
                                 t("Aucune autre source ne propose ce titre."),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            else -> state.alternatives.forEach { alt ->
-                                Row(
+                            else -> {
+                                state.alternatives.take(visibleAlternatives).forEach { alt ->
+                                    Row(
                                     modifier = Modifier.fillMaxWidth()
                                         .clickable {
                                             viewModel.dismissAlternatives()
@@ -688,6 +720,24 @@ fun SearchScreen(
                                     )
                                 }
                             }
+                            if (visibleAlternatives < state.alternatives.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleAlternatives =
+                                            (visibleAlternatives + 8)
+                                                .coerceAtMost(state.alternatives.size)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("search_alternatives_show_more"),
+                                ) {
+                                    Text(
+                                        t("Afficher la suite") +
+                                            " (${state.alternatives.size - visibleAlternatives})",
+                                    )
+                                }
+                            }
+                            }
                         }
                     }
                 },
@@ -705,14 +755,16 @@ fun SearchScreen(
                 },
                 title = { Text(t("Sources interrogées")) },
                 text = {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp))
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp)),
                     ) {
-                        if (sources.isEmpty()) Text(t("Aucune extension activée."))
-                        sources.forEach { (id, name) ->
+                        if (sources.isEmpty()) {
+                            item { Text(t("Aucune extension activée.")) }
+                        }
+                        itemsIndexed(sources, key = { _, source -> source.first }) { _, source ->
+                            val (id, name) = source
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -734,14 +786,26 @@ fun SearchScreen(
 
         // §es-071/076 : échec ou pause visibles par source, reprise manuelle.
         val pausedSources = state.perSource.values.filter { it.paused }
-        if (state.perExtensionErrors.isNotEmpty() || pausedSources.isNotEmpty()) {
+        val sourceIssueCount = state.perExtensionErrors.size + pausedSources.size
+        var visibleSourceIssues by androidx.compose.runtime.remember(
+            sourceIssueCount,
+            state.perExtensionErrors.keys.firstOrNull(),
+            pausedSources.firstOrNull()?.sourcePkg,
+        ) {
+            androidx.compose.runtime.mutableStateOf(minOf(3, sourceIssueCount))
+        }
+        val visibleErrors = state.perExtensionErrors.entries.take(visibleSourceIssues)
+        val visiblePaused = pausedSources.take(
+            (visibleSourceIssues - visibleErrors.size).coerceAtLeast(0),
+        )
+        if (sourceIssueCount > 0) {
             // §14-I : bandeaux fins réessayables, état par source (pas de
             // carte verre empilée). L'en-tête de groupe porte aussi l'état.
             Column(
                 Modifier.padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
             ) {
-                state.perExtensionErrors.forEach { (pkg, msg) ->
+                visibleErrors.forEach { (pkg, msg) ->
                     val name = state.perSource[pkg]?.sourceName
                         ?: sourceItems.firstOrNull { it.id == pkg }?.name ?: pkg
                     EsErrorBanner(
@@ -751,7 +815,7 @@ fun SearchScreen(
                         actionTestTag = "search_retry_$pkg",
                     )
                 }
-                pausedSources.forEach { paused ->
+                visiblePaused.forEach { paused ->
                     EsErrorBanner(
                         message = "${paused.sourceName} : " +
                             t("en pause après des échecs répétés"),
@@ -760,6 +824,22 @@ fun SearchScreen(
                         onAction = { viewModel.retrySource(paused.sourcePkg) },
                         actionTestTag = "search_retry_${paused.sourcePkg}",
                     )
+                }
+                if (visibleSourceIssues < sourceIssueCount) {
+                    TextButton(
+                        onClick = {
+                            visibleSourceIssues =
+                                (visibleSourceIssues + 3).coerceAtMost(sourceIssueCount)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_source_issues_show_more"),
+                    ) {
+                        Text(
+                            t("Afficher la suite") +
+                                " (${sourceIssueCount - visibleSourceIssues})",
+                        )
+                    }
                 }
             }
         }
