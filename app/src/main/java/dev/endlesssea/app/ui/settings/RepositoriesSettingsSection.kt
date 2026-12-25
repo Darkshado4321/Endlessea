@@ -79,6 +79,15 @@ internal fun RepositoriesSettingsContent(
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
+    var visibleRepositories by remember(state.repos.size) {
+        mutableStateOf(minOf(8, state.repos.size))
+    }
+    var visibleInstalledSources by remember(state.installedSources.size) {
+        mutableStateOf(minOf(10, state.installedSources.size))
+    }
+    var visibleExtensionSettings by remember(state.extWithSettings.size) {
+        mutableStateOf(minOf(8, state.extWithSettings.size))
+    }
     val highlightedSetting = LocalSettingsHighlight.current
     var sourcesPart by remember {
         mutableStateOf(sourcesSettingsPartForHighlight(highlightedSetting))
@@ -208,7 +217,7 @@ internal fun RepositoriesSettingsContent(
                     }
                 }
             } else {
-                state.repos.forEach { repo ->
+                state.repos.take(visibleRepositories).forEach { repo ->
                     SettingsDivider()
                     RepoSourceRow(
                         repo = repo,
@@ -221,6 +230,19 @@ internal fun RepositoriesSettingsContent(
                             Toast.makeText(context, "URL copiée", Toast.LENGTH_SHORT).show()
                         },
                         onDelete = { deleteCandidate = repo },
+                    )
+                }
+                if (visibleRepositories < state.repos.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.repos.size - visibleRepositories})",
+                        subtitle = t("Charger les dépôts suivants"),
+                        tag = "settings_repositories_show_more",
+                        onClick = {
+                            visibleRepositories =
+                                (visibleRepositories + 8).coerceAtMost(state.repos.size)
+                        },
                     )
                 }
             }
@@ -286,7 +308,8 @@ internal fun RepositoriesSettingsContent(
                     onCheckedChange = viewModel::setHideNsfwCatalog,
                 )
                 SettingsDivider()
-                state.installedSources.forEachIndexed { index, (pkg, name) ->
+                state.installedSources.take(visibleInstalledSources)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsSwitchRow(
                         title = name,
@@ -294,6 +317,20 @@ internal fun RepositoriesSettingsContent(
                         checked = pkg !in hiddenSources,
                         tag = "settings_source_visible_$pkg",
                         onCheckedChange = { visible -> viewModel.setSourceHidden(pkg, !visible) },
+                    )
+                }
+                if (visibleInstalledSources < state.installedSources.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.installedSources.size - visibleInstalledSources})",
+                        subtitle = t("Charger les sources suivantes"),
+                        tag = "settings_visible_sources_show_more",
+                        onClick = {
+                            visibleInstalledSources =
+                                (visibleInstalledSources + 10)
+                                    .coerceAtMost(state.installedSources.size)
+                        },
                     )
                 }
                 if (hiddenSources.isNotEmpty()) {
@@ -311,13 +348,28 @@ internal fun RepositoriesSettingsContent(
         if (state.extWithSettings.isNotEmpty()) {
             SettingsSectionTitle("Réglages propres aux extensions")
             SettingsGlassCard {
-                state.extWithSettings.forEachIndexed { index, (pkg, name) ->
+                state.extWithSettings.take(visibleExtensionSettings)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsActionRow(
                         title = name,
                         subtitle = pkg,
                         tag = "settings_ext_config_$pkg",
                         onClick = { viewModel.openExtSettings(pkg, name) },
+                    )
+                }
+                if (visibleExtensionSettings < state.extWithSettings.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.extWithSettings.size - visibleExtensionSettings})",
+                        subtitle = t("Charger les réglages d'extensions suivants"),
+                        tag = "settings_extension_configs_show_more",
+                        onClick = {
+                            visibleExtensionSettings =
+                                (visibleExtensionSettings + 8)
+                                    .coerceAtMost(state.extWithSettings.size)
+                        },
                     )
                 }
             }
