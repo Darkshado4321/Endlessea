@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -68,8 +70,32 @@ internal fun RepositoriesSettingsContent(
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
+    var sourcesPart by remember { mutableStateOf("extensions") }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "extensions" to "Extensions",
+                "repos" to "Dépôts",
+                "behavior" to "Comportement",
+                "visibility" to "Visibilité",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = sourcesPart == id,
+                    onClick = { sourcesPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("sources_settings_part_$id"),
+                )
+            }
+        }
+
+        if (sourcesPart == "extensions") {
         SettingsSectionTitle("Vos extensions")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -105,7 +131,9 @@ internal fun RepositoriesSettingsContent(
                 }
             }
         }
+        }
 
+        if (sourcesPart == "repos") {
         SettingsSectionTitle("Dépôts (${state.repos.size})")
         SettingsGlassCard {
             Row(
@@ -182,7 +210,9 @@ internal fun RepositoriesSettingsContent(
                 }
             }
         }
+        }
 
+        if (sourcesPart == "behavior") {
         SettingsSectionTitle("Comportement des sources")
         SettingsGlassCard {
             SettingsSwitchRow(
@@ -224,7 +254,9 @@ internal fun RepositoriesSettingsContent(
                 onCheckedChange = viewModel::setAskServerBeforePlay,
             )
         }
+        }
 
+        if (sourcesPart == "visibility") {
         // §filtre-catalogue : choisir quelles extensions apparaissent.
         // Decoche = masquee du catalogue, mais toujours installee : ses
         // extracteurs continuent de servir les autres sources.
@@ -274,6 +306,7 @@ internal fun RepositoriesSettingsContent(
                     )
                 }
             }
+        }
         }
         Spacer(Modifier.height(12.dp))
     }
