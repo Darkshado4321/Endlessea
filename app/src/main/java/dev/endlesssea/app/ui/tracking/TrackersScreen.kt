@@ -471,10 +471,13 @@ fun TrackersScreen(
                         }
 
                         val followed = viewModel.linksFor(id)
+                        var visibleFollowed by remember(id, followed.size) {
+                            mutableStateOf(minOf(12, followed.size))
+                        }
                         if (followed.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             Text(t("Fiches suivies") + " (${followed.size})", style = MaterialTheme.typography.titleSmall)
-                            followed.take(12).forEach { link ->
+                            followed.take(visibleFollowed).forEach { link ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -493,6 +496,18 @@ fun TrackersScreen(
                                     TextButton(onClick = { viewModel.unlink(link.mediaId) }) {
                                         Text(t("Retirer"), color = MaterialTheme.colorScheme.error)
                                     }
+                                }
+                            }
+                            if (visibleFollowed < followed.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleFollowed =
+                                            (visibleFollowed + 12).coerceAtMost(followed.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("tracker_followed_show_more_$id"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${followed.size - visibleFollowed})")
                                 }
                             }
                         }
