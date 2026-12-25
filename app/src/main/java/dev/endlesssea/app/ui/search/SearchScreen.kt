@@ -173,6 +173,9 @@ fun SearchScreen(
         val excluded by viewModel.searchExcluded.collectAsStateWithLifecycle()
         val resultsOnly by viewModel.resultsOnly.collectAsStateWithLifecycle()
         val sourceItems by viewModel.sourceItems.collectAsStateWithLifecycle()
+        var visibleFilterSources by androidx.compose.runtime.remember(sourceItems.size) {
+            androidx.compose.runtime.mutableStateOf(minOf(8, sourceItems.size))
+        }
         var showSourcePicker by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(false)
         }
@@ -413,13 +416,28 @@ fun SearchScreen(
                             onClick = { viewModel.setSourceFilter("ALL") },
                             modifier = Modifier.testTag("search_source_chip_ALL"),
                         )
-                        sourceItems.filter { it.id !in excluded }.forEach { src ->
+                        val selectableSources = sourceItems
+                            .filter { it.id !in excluded }
+                            .sortedByDescending { it.id == state.sourceFilter }
+                        selectableSources.take(visibleFilterSources).forEach { src ->
                             EsChoiceChip(
                                 label = src.name,
                                 selected = state.sourceFilter == src.id,
                                 onClick = { viewModel.setSourceFilter(src.id) },
                                 modifier = Modifier.testTag("search_source_chip_${src.id}"),
                             )
+                        }
+                        if (visibleFilterSources < selectableSources.size) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    visibleFilterSources = (visibleFilterSources + 8)
+                                        .coerceAtMost(selectableSources.size)
+                                },
+                                modifier = Modifier.testTag("search_filter_sources_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${selectableSources.size - visibleFilterSources})")
+                            }
                         }
                     }
                 }
