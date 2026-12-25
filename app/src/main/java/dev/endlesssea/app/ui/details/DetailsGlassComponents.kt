@@ -627,6 +627,15 @@ internal fun DetailsExtrasTabContent(
     /** Axes fiche : style d'infos, personnages, similaires. */
     axes: DetailsVariant.DetailsAxes = DetailsVariant.axes("ambiance"),
 ) {
+    val allCharacters = details?.characters.orEmpty()
+    var visibleCharacterCount by remember(
+        allCharacters.size,
+        allCharacters.firstOrNull()?.name,
+        axes.castStyle,
+    ) { mutableStateOf(minOf(12, allCharacters.size)) }
+    var visibleDeviceFileCount by remember(deviceFiles.size, deviceFiles.firstOrNull()?.label) {
+        mutableStateOf(minOf(8, deviceFiles.size))
+    }
     CompositionLocalProvider(LocalDetailsInfoStyle provides axes.infoStyle) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -665,7 +674,7 @@ internal fun DetailsExtrasTabContent(
             }
                 }
                 "characters" -> {
-            val characters = details?.characters.orEmpty()
+            val characters = allCharacters
             if (characters.isNotEmpty()) {
                 FrostedDetailCard(Modifier.fillMaxWidth()) {
                     Text("${t("Personnages")} (${characters.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
@@ -674,7 +683,7 @@ internal fun DetailsExtrasTabContent(
                         "list" -> Column(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            characters.forEach { credit ->
+                            characters.take(visibleCharacterCount).forEach { credit ->
                                 FrostedCharacterTile(
                                     credit, onClick = { onOpenCharacter(credit) },
                                     modifier = Modifier.fillMaxWidth(),
@@ -684,7 +693,7 @@ internal fun DetailsExtrasTabContent(
                         "grid" -> Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            characters.chunked(2).forEach { pair ->
+                            characters.take(visibleCharacterCount).chunked(2).forEach { pair ->
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -710,6 +719,20 @@ internal fun DetailsExtrasTabContent(
                             }
                         }
                     }
+                    if (axes.castStyle in setOf("list", "grid") &&
+                        visibleCharacterCount < characters.size
+                    ) {
+                        TextButton(
+                            onClick = {
+                                visibleCharacterCount =
+                                    (visibleCharacterCount + 12).coerceAtMost(characters.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("details_characters_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") + " (${characters.size - visibleCharacterCount})")
+                        }
+                    }
                 }
             }
                 }
@@ -719,7 +742,7 @@ internal fun DetailsExtrasTabContent(
                     Text(t("Sur l'appareil"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DetailsGlassPalette.SoftText)
                     Spacer(Modifier.height(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        deviceFiles.forEach { file ->
+                        deviceFiles.take(visibleDeviceFileCount).forEach { file ->
                             @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -749,6 +772,18 @@ internal fun DetailsExtrasTabContent(
                                         Icon(Icons.Filled.PlayArrow, t("Lire"), tint = DetailsGlassPalette.SkyAccent)
                                     }
                                 }
+                            }
+                        }
+                        if (visibleDeviceFileCount < deviceFiles.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleDeviceFileCount =
+                                        (visibleDeviceFileCount + 8).coerceAtMost(deviceFiles.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("details_device_files_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") + " (${deviceFiles.size - visibleDeviceFileCount})")
                             }
                         }
                     }
@@ -827,6 +862,9 @@ private fun SimilarTitles(
     style: String,
     onOpenSimilar: (DetailsRelatedTitle) -> Unit,
 ) {
+    var visibleSimilarCount by remember(similar.size, similar.firstOrNull()?.title, style) {
+        mutableStateOf(minOf(12, similar.size))
+    }
     fun metaOf(item: DetailsRelatedTitle): String = listOfNotNull(
         t(item.relation),
         item.year?.toString(),
@@ -874,9 +912,25 @@ private fun SimilarTitles(
         }
     }
 
+    @Composable
+    fun ShowMoreSimilar() {
+        if (visibleSimilarCount < similar.size) {
+            TextButton(
+                onClick = {
+                    visibleSimilarCount =
+                        (visibleSimilarCount + 12).coerceAtMost(similar.size)
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("details_similar_show_more"),
+            ) {
+                Text(t("Afficher la suite") + " (${similar.size - visibleSimilarCount})")
+            }
+        }
+    }
+
     when (style) {
         "list" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            similar.forEach { item ->
+            similar.take(visibleSimilarCount).forEach { item ->
                 Surface(
                     onClick = { onOpenSimilar(item) },
                     shape = RoundedCornerShape(14.dp),
@@ -900,9 +954,10 @@ private fun SimilarTitles(
                     }
                 }
             }
+            ShowMoreSimilar()
         }
         "grid" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            similar.chunked(3).forEach { row ->
+            similar.take(visibleSimilarCount).chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { item ->
                         Column(
@@ -938,6 +993,7 @@ private fun SimilarTitles(
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            ShowMoreSimilar()
         }
         "card_row" -> LazyRow(
             modifier = Modifier.esFocusRestorer(),

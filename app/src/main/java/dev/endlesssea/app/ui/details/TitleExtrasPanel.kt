@@ -64,6 +64,15 @@ fun TitleExtrasPanel(
 ) {
     if (!extras.loading && !extras.hasContent && extras.error == null) return
     var article by remember { mutableStateOf<NewsArticle?>(null) }
+    var visibleOpenings by remember(extras.openings.size) {
+        mutableStateOf(minOf(6, extras.openings.size))
+    }
+    var visibleEndings by remember(extras.endings.size) {
+        mutableStateOf(minOf(6, extras.endings.size))
+    }
+    var visibleNews by remember(extras.news.size) {
+        mutableStateOf(minOf(4, extras.news.size))
+    }
     article?.let { chosen ->
         InAppWebSheet(chosen.title, chosen.url, chosen.summary) { article = null }
     }
@@ -112,15 +121,41 @@ fun TitleExtrasPanel(
         }
         if (extras.openings.isNotEmpty()) {
             Text(t("Opening"), style = MaterialTheme.typography.titleSmall)
-            extras.openings.forEach { song -> ThemeCard(song, onPlay, onDownload) }
+            extras.openings.take(visibleOpenings).forEach { song ->
+                ThemeCard(song, onPlay, onDownload)
+            }
+            if (visibleOpenings < extras.openings.size) {
+                TextButton(
+                    onClick = {
+                        visibleOpenings =
+                            (visibleOpenings + 6).coerceAtMost(extras.openings.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.openings.size - visibleOpenings})")
+                }
+            }
         }
         if (extras.endings.isNotEmpty()) {
             Text(t("Ending"), style = MaterialTheme.typography.titleSmall)
-            extras.endings.forEach { song -> ThemeCard(song, onPlay, onDownload) }
+            extras.endings.take(visibleEndings).forEach { song ->
+                ThemeCard(song, onPlay, onDownload)
+            }
+            if (visibleEndings < extras.endings.size) {
+                TextButton(
+                    onClick = {
+                        visibleEndings =
+                            (visibleEndings + 6).coerceAtMost(extras.endings.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.endings.size - visibleEndings})")
+                }
+            }
         }
         if (extras.news.isNotEmpty()) {
             Text(t("Actualités"), style = MaterialTheme.typography.titleSmall)
-            extras.news.take(4).forEach { item ->
+            extras.news.take(visibleNews).forEach { item ->
                 GlassCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp)) {
                     Column {
                         Text(dev.endlesssea.app.i18n.t(item.title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -129,6 +164,16 @@ fun TitleExtrasPanel(
                         }
                         TextButton(onClick = { article = item }) { Text(t("Lire ici")) }
                     }
+                }
+            }
+            if (visibleNews < extras.news.size) {
+                TextButton(
+                    onClick = {
+                        visibleNews = (visibleNews + 4).coerceAtMost(extras.news.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.news.size - visibleNews})")
                 }
             }
         }
