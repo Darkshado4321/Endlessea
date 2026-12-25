@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -54,6 +57,7 @@ fun LocalAnalyticsScreen(
     viewModel: LocalAnalyticsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var analyticsPart by remember { mutableStateOf("storage") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassCard(
@@ -109,6 +113,25 @@ fun LocalAnalyticsScreen(
             }
 
             Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "storage" to "Stockage",
+                    "history" to "Téléchargements",
+                    "forecast" to "Prévisions",
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = analyticsPart == id,
+                        onClick = { analyticsPart = id },
+                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag("analytics_part_$id"),
+                    )
+                }
+            }
+
+            if (analyticsPart == "storage") {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -161,7 +184,9 @@ fun LocalAnalyticsScreen(
                     )
                 }
             }
+            }
 
+            if (analyticsPart == "history") {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
@@ -263,7 +288,9 @@ fun LocalAnalyticsScreen(
                     }
                 }
             }
+            }
 
+            if (analyticsPart == "forecast") {
             // §chantier H : prévision de stockage honnête + santé des
             // téléchargements expliquée, opt-in (défaut off), à partir des
             // buckets et compteurs locaux réels ; aperçu étiqueté séparé.
@@ -309,6 +336,7 @@ fun LocalAnalyticsScreen(
                         )
                     }
                 }
+            }
             }
 
             Spacer(Modifier.height(16.dp))
