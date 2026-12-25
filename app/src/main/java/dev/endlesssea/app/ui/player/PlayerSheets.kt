@@ -965,6 +965,9 @@ private fun HudToolsAndSleepTab(
     val danmakuOpacity by extra.danmakuOpacity.collectAsState()
     val danmakuList by viewModel.danmakuComments.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
+    var visibleAdvancedBookmarks by remember(bookmarks.size) {
+        mutableStateOf(minOf(8, bookmarks.size))
+    }
     val abLoop by viewModel.abLoop.collectAsState()
     val mirrorH by viewModel.mirrorHorizontal.collectAsState()
     val flipV by viewModel.flipVertical.collectAsState()
@@ -1134,7 +1137,7 @@ private fun HudToolsAndSleepTab(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) { Text("Marquer") }
         }
-        bookmarks.forEach { (pos, lbl) ->
+        bookmarks.take(visibleAdvancedBookmarks).forEach { (pos, lbl) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { viewModel.engine.seekTo(pos) }, modifier = Modifier.weight(1f)) {
                     Text("${fmtTime(pos)} · $lbl")
@@ -1142,6 +1145,19 @@ private fun HudToolsAndSleepTab(
                 TextButton(onClick = { viewModel.removeBookmark(pos) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                     Text("Supprimer")
                 }
+            }
+        }
+        if (visibleAdvancedBookmarks < bookmarks.size) {
+            TextButton(
+                onClick = {
+                    visibleAdvancedBookmarks = (visibleAdvancedBookmarks + 8)
+                        .coerceAtMost(bookmarks.size)
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("player_advanced_bookmarks_show_more"),
+            ) {
+                Text(t("Afficher la suite") +
+                    " (${bookmarks.size - visibleAdvancedBookmarks})")
             }
         }
 
