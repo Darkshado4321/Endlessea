@@ -155,9 +155,6 @@ fun ExtensionsScreen(
     val selectedLangs by viewModel.languages.collectAsStateWithLifecycle()
     val showNsfw by viewModel.showNsfw.collectAsStateWithLifecycle()
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
-    val analyticsSummary by viewModel.analyticsSummary.collectAsStateWithLifecycle()
-    val contributedExtractors by viewModel.contributedExtractors.collectAsStateWithLifecycle()
-    val extractorTestResult by viewModel.extractorTestResult.collectAsStateWithLifecycle()
     val healthReports by viewModel.healthReports.collectAsStateWithLifecycle()
     val healthChecking by viewModel.healthChecking.collectAsStateWithLifecycle()
     val priorityOrder by viewModel.sourcePriority.collectAsStateWithLifecycle()
@@ -1518,6 +1515,7 @@ fun ExtensionsScreen(
         )
     }
     if (analyticsOpen) {
+        val analyticsSummary by viewModel.analyticsSummary.collectAsStateWithLifecycle()
         val copiedMsg = t("Rapport anonymisé copié")
         ExtensionAnalyticsDialog(
             summary = analyticsSummary,
@@ -1532,6 +1530,8 @@ fun ExtensionsScreen(
         )
     }
     if (extractorsOpen) {
+        val contributedExtractors by viewModel.contributedExtractors.collectAsStateWithLifecycle()
+        val extractorTestResult by viewModel.extractorTestResult.collectAsStateWithLifecycle()
         val sharePackSubject = t("Pack d'extracteurs partagés Endless Sea (.js)")
         val shareResultSubject = t("Flux résolus Endless Sea")
         SharedExtractorsDialog(
