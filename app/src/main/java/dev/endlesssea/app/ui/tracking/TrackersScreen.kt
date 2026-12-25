@@ -63,6 +63,10 @@ fun TrackersScreen(
     val defaultService by viewModel.defaultService.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pendingCount = state.links.count { it.pendingSync }
+    var visibleConflicts by remember(
+        state.conflicts.size,
+        state.conflicts.firstOrNull()?.mediaId,
+    ) { mutableStateOf(minOf(3, state.conflicts.size)) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -128,7 +132,7 @@ fun TrackersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        state.conflicts.forEach { conflict ->
+                        state.conflicts.take(visibleConflicts).forEach { conflict ->
                             Column(
                                 Modifier.fillMaxWidth()
                                     .testTag("tracker_conflict_${conflict.mediaId}"),
@@ -160,6 +164,22 @@ fun TrackersScreen(
                                         },
                                     ) { Text(t("Garder le distant")) }
                                 }
+                            }
+                        }
+                        if (visibleConflicts < state.conflicts.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleConflicts =
+                                        (visibleConflicts + 3).coerceAtMost(state.conflicts.size)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("tracker_conflicts_show_more"),
+                            ) {
+                                Text(
+                                    t("Afficher la suite") +
+                                        " (${state.conflicts.size - visibleConflicts})",
+                                )
                             }
                         }
                     }
