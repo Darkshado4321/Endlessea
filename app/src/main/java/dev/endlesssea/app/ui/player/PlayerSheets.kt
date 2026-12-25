@@ -1499,6 +1499,15 @@ internal fun PlayerQualityDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    var visibleLinkCount by remember(
+        state.links.size,
+        state.links.firstOrNull()?.url,
+        state.currentLinkIndex,
+    ) {
+        mutableStateOf(
+            maxOf(8, state.currentLinkIndex + 1).coerceAtMost(state.links.size),
+        )
+    }
     // §tranche14-O : téléchargement (dont extérieur) depuis le lecteur,
     // avec le lien courant complet (en-têtes, type, qualité).
     var downloadLink by remember { mutableStateOf<dev.endlesssea.extensions.api.model.VideoLink?>(null) }
@@ -1569,7 +1578,7 @@ internal fun PlayerQualityDialog(
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
-                state.links.forEachIndexed { i, link ->
+                state.links.take(visibleLinkCount).forEachIndexed { i, link ->
                     val active = i == state.currentLinkIndex
                     Row(
                         Modifier
@@ -1677,6 +1686,21 @@ internal fun PlayerQualityDialog(
                         }
                     }
                 }
+                if (visibleLinkCount < state.links.size) {
+                    TextButton(
+                        onClick = {
+                            visibleLinkCount =
+                                (visibleLinkCount + 8).coerceAtMost(state.links.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("player_quality_show_more"),
+                    ) {
+                        Text(
+                            dev.endlesssea.app.i18n.t("Afficher la suite") +
+                                " (${state.links.size - visibleLinkCount})",
+                        )
+                    }
+                }
             }
         },
     )
@@ -1693,6 +1717,13 @@ internal fun PlayerChaptersSheet(
     onAddBookmark: (() -> Unit)? = null,
     onRemoveBookmark: ((Long) -> Unit)? = null,
 ) {
+    val currentChapterIndex = chapters.indexOfLast { it.startMs <= positionMs }
+    var visibleChapterCount by remember(chapters.size, currentChapterIndex) {
+        mutableStateOf(maxOf(20, currentChapterIndex + 1).coerceAtMost(chapters.size))
+    }
+    var visibleBookmarkCount by remember(bookmarks.size, bookmarks.firstOrNull()?.first) {
+        mutableStateOf(minOf(12, bookmarks.size))
+    }
     val max13cOnMenus by dev.endlesssea.app.max13c.Max13cPrefs.materialOnMenus.collectAsState()
     val max13cSheetColors = dev.endlesssea.app.max13c.materialSheetColors(
         dev.endlesssea.app.max13c.LocalPlayerMaterial.current,
@@ -1717,9 +1748,8 @@ internal fun PlayerChaptersSheet(
             if (chapters.isEmpty()) {
                 Text("Aucun chapitre détecté pour cette vidéo.", style = MaterialTheme.typography.bodySmall)
             } else {
-                val currentIndex = chapters.indexOfLast { it.startMs <= positionMs }
-                chapters.forEachIndexed { index, chap ->
-                    val isCurrent = index == currentIndex
+                chapters.take(visibleChapterCount).forEachIndexed { index, chap ->
+                    val isCurrent = index == currentChapterIndex
                     Surface(
                         onClick = { onSeek(chap.startMs); onDismiss() },
                         shape = RoundedCornerShape(10.dp),
@@ -1746,6 +1776,18 @@ internal fun PlayerChaptersSheet(
                         }
                     }
                 }
+                if (visibleChapterCount < chapters.size) {
+                    TextButton(
+                        onClick = {
+                            visibleChapterCount =
+                                (visibleChapterCount + 20).coerceAtMost(chapters.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("player_chapters_show_more"),
+                    ) {
+                        Text("Afficher la suite (${chapters.size - visibleChapterCount})")
+                    }
+                }
             }
             HorizontalDivider()
             Row(
@@ -1765,7 +1807,7 @@ internal fun PlayerChaptersSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                bookmarks.sortedBy { it.first }.forEach { (pos, label) ->
+                bookmarks.sortedBy { it.first }.take(visibleBookmarkCount).forEach { (pos, label) ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1791,6 +1833,18 @@ internal fun PlayerChaptersSheet(
                                 Text("Retirer")
                             }
                         }
+                    }
+                }
+                if (visibleBookmarkCount < bookmarks.size) {
+                    TextButton(
+                        onClick = {
+                            visibleBookmarkCount =
+                                (visibleBookmarkCount + 12).coerceAtMost(bookmarks.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("player_bookmarks_show_more"),
+                    ) {
+                        Text("Afficher la suite (${bookmarks.size - visibleBookmarkCount})")
                     }
                 }
             }
