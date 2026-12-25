@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,11 @@ internal fun DetailsTrackerSheet(
     var seasonNumber by remember { mutableStateOf("1") }
     var seasonLang by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf<TrackerSearchHit?>(null) }
+    var visibleTrackerHits by remember(
+        search.service,
+        search.hits.size,
+        search.hits.firstOrNull()?.remoteId,
+    ) { mutableStateOf(minOf(8, search.hits.size)) }
 
     val seasonMeta = state.details?.seasons.orEmpty().associateBy { it.number }
     val matchCatalog = buildEpisodeCatalog(state.episodes, seasonMeta.mapValues { it.value.name })
@@ -307,7 +313,7 @@ internal fun DetailsTrackerSheet(
                                 if (search.loading) {
                                     Text(t("Recherche…"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                search.hits.forEach { hit ->
+                                search.hits.take(visibleTrackerHits).forEach { hit ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable { selectedMatch = hit }.padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -326,6 +332,22 @@ internal fun DetailsTrackerSheet(
                                         IconButton(onClick = { seasonNumber = (matchSeason ?: 1).toString(); seasonLang = ""; seasonTarget = hit }) {
                                             Icon(Icons.Filled.BookmarkAdd, t("Suivre cette saison"))
                                         }
+                                    }
+                                }
+                                if (visibleTrackerHits < search.hits.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleTrackerHits =
+                                                (visibleTrackerHits + 8)
+                                                    .coerceAtMost(search.hits.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("details_tracker_hits_show_more"),
+                                    ) {
+                                        Text(
+                                            t("Afficher la suite") +
+                                                " (${search.hits.size - visibleTrackerHits})",
+                                        )
                                     }
                                 }
                             }
