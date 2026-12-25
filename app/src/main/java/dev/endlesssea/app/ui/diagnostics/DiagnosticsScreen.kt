@@ -124,6 +124,15 @@ fun DiagnosticsScreen(
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var visibleHealthReports by remember(healthReports.size) {
+        mutableIntStateOf(minOf(8, healthReports.size))
+    }
+    var visiblePerfMetrics by remember(perfMetrics.size) {
+        mutableIntStateOf(minOf(8, perfMetrics.size))
+    }
+    var visibleUnknownHosts by remember(unknownHosts.size) {
+        mutableIntStateOf(minOf(12, unknownHosts.size))
+    }
 
     fun fullReport(): String {
         val base = EsLog.exportReport(
@@ -364,7 +373,7 @@ fun DiagnosticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            reportsList.forEach { rep ->
+                            reportsList.take(visibleHealthReports).forEach { rep ->
                                 val color = when (rep.status) {
                                     dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> MaterialTheme.colorScheme.primary
                                     dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> MaterialTheme.colorScheme.tertiary
@@ -376,6 +385,18 @@ fun DiagnosticsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = color,
                                 )
+                            }
+                            if (visibleHealthReports < reportsList.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleHealthReports =
+                                            (visibleHealthReports + 8).coerceAtMost(reportsList.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_health_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${reportsList.size - visibleHealthReports})")
+                                }
                             }
                         }
                     }
@@ -392,12 +413,25 @@ fun DiagnosticsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            perfMetrics.values.sortedBy { it.name }.forEach { stat ->
+                            val sortedMetrics = perfMetrics.values.sortedBy { it.name }
+                            sortedMetrics.take(visiblePerfMetrics).forEach { stat ->
                                 Text(
                                     "• ${stat.name} : moy. ${stat.avgMs} ms · max ${stat.maxMs} ms (${stat.count} mesures, ${stat.slowCount} lente(s))",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (stat.slowCount > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            if (visiblePerfMetrics < sortedMetrics.size) {
+                                TextButton(
+                                    onClick = {
+                                        visiblePerfMetrics =
+                                            (visiblePerfMetrics + 8).coerceAtMost(sortedMetrics.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_metrics_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${sortedMetrics.size - visiblePerfMetrics})")
+                                }
                             }
                         }
                     }
@@ -419,7 +453,7 @@ fun DiagnosticsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            unknownHosts.take(12).forEach { usage ->
+                            unknownHosts.take(visibleUnknownHosts).forEach { usage ->
                                 val echecs = usage.attempts - usage.successes
                                 Text(
                                     "• ${usage.host} : ${usage.attempts} fois · ${usage.successes} lu(s)" +
@@ -432,6 +466,18 @@ fun DiagnosticsScreen(
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
+                            }
+                            if (visibleUnknownHosts < unknownHosts.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleUnknownHosts =
+                                            (visibleUnknownHosts + 12).coerceAtMost(unknownHosts.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_unknown_hosts_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${unknownHosts.size - visibleUnknownHosts})")
+                                }
                             }
                         }
                     }
