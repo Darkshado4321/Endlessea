@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.statistics
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,7 @@ fun StatisticsScreen(
     viewModel: StatisticsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var statsPart by remember { mutableStateOf("summary") }
 
     Column(Modifier.fillMaxSize()) {
         GlassCard(
@@ -86,6 +88,25 @@ fun StatisticsScreen(
                     }
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "summary" to "Résumé",
+                    "trends" to "Tendances",
+                    "details" to "Détails",
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = statsPart == id,
+                        onClick = { statsPart = id },
+                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag("statistics_part_$id"),
+                    )
+                }
+            }
+
+            if (statsPart == "summary") {
             // §stats-header : résumé global
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -139,6 +160,9 @@ fun StatisticsScreen(
                     }
                 }
             }
+            }
+
+            if (statsPart == "trends") {
             YearReviewCard(state, viewModel)
             // §chantier H : regards inédits transverses, opt-in (défaut off),
             // calculés des données locales réelles du profil actif ; aperçu
@@ -197,6 +221,9 @@ fun StatisticsScreen(
                     )
                 }
             }
+            }
+
+            if (statsPart == "details") {
             DataUsageCard(viewModel)
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -280,6 +307,7 @@ fun StatisticsScreen(
                         }
                     }
                 }
+            }
             }
             Spacer(Modifier.height(16.dp))
         }
