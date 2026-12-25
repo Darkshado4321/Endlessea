@@ -1265,11 +1265,14 @@ internal fun PosterWallCarousel(
     heightOverride: Int?,
 ) {
     val tileHeight = (heightOverride ?: 150).coerceIn(100, 300)
+    var visibleCount by remember(items.size, items.firstOrNull()?.id) {
+        mutableStateOf(minOf(9, items.size))
+    }
     Column(
         Modifier.padding(horizontal = 16.dp).testTag("home_carousel_poster_wall"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items.chunked(3).forEach { row ->
+        items.take(visibleCount).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { item ->
                     Box(
@@ -1317,6 +1320,17 @@ internal fun PosterWallCarousel(
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (visibleCount < items.size) {
+            Button(
+                onClick = { visibleCount = (visibleCount + 9).coerceAtMost(items.size) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_poster_wall_show_more"),
+            ) {
+                Text(t("Afficher la suite") + " (${items.size - visibleCount})")
             }
         }
     }
