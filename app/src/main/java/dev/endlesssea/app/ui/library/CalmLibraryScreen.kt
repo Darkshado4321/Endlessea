@@ -112,6 +112,15 @@ fun LibraryScreen(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
+    var visibleFilterCategories by remember(categories.size) {
+        mutableIntStateOf(minOf(10, categories.size))
+    }
+    var visibleManagedDirectories by remember(directories.size) {
+        mutableIntStateOf(minOf(8, directories.size))
+    }
+    var visibleManagedCategories by remember(categories.size) {
+        mutableIntStateOf(minOf(10, categories.size))
+    }
     var newCategory by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<SearchItemUi?>(null) }
     // §p6 : profils, sync, tris/vues par catégorie, verrous, migration.
@@ -1642,21 +1651,51 @@ fun LibraryScreen(
                 listOf("Tout sur l'appareil" to "ALL","Téléchargements" to "DOWNLOADS","Mes dossiers" to "LOCAL").forEach { (label,id) ->
                     TextButton(onClick={origin=id;folderCategory=null;showFilters=false}) {Text((if(origin==id&&folderCategory==null) "✓ " else "")+label)}
                 }
-                categories.forEach { name -> TextButton(onClick={folderCategory=name;origin="LOCAL";showFilters=false}) {Text(dev.endlesssea.app.i18n.t(name))} }
+                categories.take(visibleFilterCategories).forEach { name ->
+                    TextButton(onClick={folderCategory=name;origin="LOCAL";showFilters=false}) {
+                        Text(dev.endlesssea.app.i18n.t(name))
+                    }
+                }
+                if (visibleFilterCategories < categories.size) {
+                    TextButton(
+                        onClick = {
+                            visibleFilterCategories =
+                                (visibleFilterCategories + 10).coerceAtMost(categories.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("library_filter_categories_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") + " (${categories.size - visibleFilterCategories})")
+                    }
+                }
             }
     }
     if(manage) ModalBottomSheet(onDismissRequest={manage=false}) {
         Column(Modifier.padding(20.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Text(dev.endlesssea.app.i18n.t("Organiser ma bibliothèque"),style=MaterialTheme.typography.titleLarge)
             TextButton(onClick={manage=false;tab=2;picker.launch(null)}) {Text(dev.endlesssea.app.i18n.t("Ajouter un dossier vidéo"))}
-            directories.forEach { uri -> Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(dev.endlesssea.app.local.LocalNames.pretty(uri),Modifier.weight(1f),maxLines=2)
-                TextButton(onClick={viewModel.removeLocalDir(uri)}) {Text(dev.endlesssea.app.i18n.t("Retirer"))}
-            } }
+            directories.take(visibleManagedDirectories).forEach { uri ->
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(dev.endlesssea.app.local.LocalNames.pretty(uri),Modifier.weight(1f),maxLines=2)
+                    TextButton(onClick={viewModel.removeLocalDir(uri)}) {Text(dev.endlesssea.app.i18n.t("Retirer"))}
+                }
+            }
+            if (visibleManagedDirectories < directories.size) {
+                TextButton(
+                    onClick = {
+                        visibleManagedDirectories =
+                            (visibleManagedDirectories + 8).coerceAtMost(directories.size)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("library_directories_show_more"),
+                ) {
+                    Text(t("Afficher la suite") + " (${directories.size - visibleManagedDirectories})")
+                }
+            }
             Text(dev.endlesssea.app.i18n.t("Retirer un dossier ne supprime aucun fichier."),style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(newCategory,{newCategory=it},label={Text(dev.endlesssea.app.i18n.t("Nouvelle catégorie"))},modifier=Modifier.padding(top=16.dp))
             TextButton(enabled=newCategory.isNotBlank(),onClick={viewModel.addCategory(newCategory.trim());newCategory=""}) {Text(dev.endlesssea.app.i18n.t("Créer"))}
-            categories.forEach { name -> Row(verticalAlignment=Alignment.CenterVertically) {
+            categories.take(visibleManagedCategories).forEach { name -> Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(dev.endlesssea.app.i18n.t(name),Modifier.weight(1f))
                 // §es-221 : verrou de catégorie (toujours / nuit 22h-7h / aucun),
                 // déverrouillage par le code PIN du profil.
@@ -1685,6 +1724,18 @@ fun LibraryScreen(
                 }
                 TextButton(onClick={viewModel.removeCategory(name)}) {Text(dev.endlesssea.app.i18n.t("Retirer la catégorie"))}
             } }
+            if (visibleManagedCategories < categories.size) {
+                TextButton(
+                    onClick = {
+                        visibleManagedCategories =
+                            (visibleManagedCategories + 10).coerceAtMost(categories.size)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("library_managed_categories_show_more"),
+                ) {
+                    Text(t("Afficher la suite") + " (${categories.size - visibleManagedCategories})")
+                }
+            }
         }
     }
     editing?.let { item ->
