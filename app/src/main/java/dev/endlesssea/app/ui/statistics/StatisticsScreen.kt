@@ -521,8 +521,11 @@ private fun YearReviewCard(state: StatisticsState, viewModel: StatisticsViewMode
                 fontWeight = FontWeight.Bold,
             )
             if (state.availableYears.size > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.availableYears.take(6).forEach { year ->
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.availableYears.forEach { year ->
                         FilterChip(
                             selected = year == review.year,
                             onClick = { viewModel.setReviewYear(year) },
