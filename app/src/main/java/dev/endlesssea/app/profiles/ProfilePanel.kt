@@ -115,7 +115,7 @@ fun ProfilePanel(
     var privacyOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        scope.launch { repository.ensureSeeded() }
+        repository.ensureSeeded()
     }
 
     fun switchTo(profile: ProfileEntity) {

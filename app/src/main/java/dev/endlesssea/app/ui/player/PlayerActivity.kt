@@ -580,13 +580,6 @@ fun PlayerScreen(
     val danmakuOn by extra.danmakuEnabled.collectAsState()
     val danmakuOpacity by extra.danmakuOpacity.collectAsState()
     val ambientOn by extra.ambientEnabled.collectAsState()
-    val ambientStyle by extra.ambientStyle.collectAsState()
-    val ambientProfile by extra.ambientProfile.collectAsState()
-    val ambientBattery by extra.ambientBatterySaver.collectAsState()
-    val ambientInt by extra.ambientIntensity.collectAsState()
-    val ambientSat by extra.ambientSaturation.collectAsState()
-    val ambientSpread by extra.ambientSpread.collectAsState()
-    val ambientBlur by extra.ambientBlur.collectAsState()
     val a4kMode by extra.anime4kMode.collectAsState()
     val flowOn by extra.flowEnabled.collectAsState()
     val flowFps by extra.flowTargetFps.collectAsState()
@@ -1021,17 +1014,8 @@ fun PlayerScreen(
                 ),
         ) {
             if (ambientOn) {
-                AmbientBackdropOverlay(
-                    config = AmbientConfig(
-                        enabled = true,
-                        style = AmbientStyle.of(ambientStyle),
-                        profile = AmbientProfile.of(ambientProfile),
-                        batterySaver = ambientBattery,
-                        intensity = ambientInt,
-                        saturationBoost = ambientSat,
-                        spread = ambientSpread,
-                        blurStrength = ambientBlur,
-                    ),
+                ActiveAmbientBackdrop(
+                    viewModel = viewModel,
                     isPlaying = isPlaying,
                     positionMs = state.positionMs,
                 )
@@ -2126,6 +2110,36 @@ fun PlayerScreen(
             )
         }
     }
+}
+
+@Composable
+private fun ActiveAmbientBackdrop(
+    viewModel: PlayerViewModel,
+    isPlaying: Boolean,
+    positionMs: Long,
+) {
+    val extra = viewModel.extra
+    val style by extra.ambientStyle.collectAsState()
+    val profile by extra.ambientProfile.collectAsState()
+    val batterySaver by extra.ambientBatterySaver.collectAsState()
+    val intensity by extra.ambientIntensity.collectAsState()
+    val saturation by extra.ambientSaturation.collectAsState()
+    val spread by extra.ambientSpread.collectAsState()
+    val blur by extra.ambientBlur.collectAsState()
+    AmbientBackdropOverlay(
+        config = AmbientConfig(
+            enabled = true,
+            style = AmbientStyle.of(style),
+            profile = AmbientProfile.of(profile),
+            batterySaver = batterySaver,
+            intensity = intensity,
+            saturationBoost = saturation,
+            spread = spread,
+            blurStrength = blur,
+        ),
+        isPlaying = isPlaying,
+        positionMs = positionMs,
+    )
 }
 
 @Composable
