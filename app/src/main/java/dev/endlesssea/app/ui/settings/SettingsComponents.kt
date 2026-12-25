@@ -562,14 +562,15 @@ internal fun ExtensionSettingsDialog(
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    entry.options.forEach { opt ->
-                                        FilterChip(
-                                            selected = entry.value == opt,
-                                            onClick = { onSave(editing.pkg, entry.key, opt) },
-                                            label = { Text(opt, maxLines = 1, softWrap = false) },
-                                        )
-                                    }
+                                ProgressiveSettingOptions(
+                                    entry.options,
+                                    preferred = setOf(entry.value),
+                                ) { opt ->
+                                    FilterChip(
+                                        selected = entry.value == opt,
+                                        onClick = { onSave(editing.pkg, entry.key, opt) },
+                                        label = { Text(opt, maxLines = 1, softWrap = false) },
+                                    )
                                 }
                             }
                         }
@@ -630,25 +631,26 @@ internal fun ExtensionSettingsDialog(
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    entry.options.forEach { opt ->
-                                        FilterChip(
-                                            selected = opt in selected,
-                                            onClick = {
-                                                val next = if (opt in selected) {
-                                                    selected - opt
-                                                } else {
-                                                    selected + opt
-                                                }
-                                                onSave(
-                                                    editing.pkg, entry.key,
-                                                    entry.options.filter { it in next }
-                                                        .joinToString(","),
-                                                )
-                                            },
-                                            label = { Text(opt, maxLines = 1, softWrap = false) },
-                                        )
-                                    }
+                                ProgressiveSettingOptions(
+                                    entry.options,
+                                    preferred = selected,
+                                ) { opt ->
+                                    FilterChip(
+                                        selected = opt in selected,
+                                        onClick = {
+                                            val next = if (opt in selected) {
+                                                selected - opt
+                                            } else {
+                                                selected + opt
+                                            }
+                                            onSave(
+                                                editing.pkg, entry.key,
+                                                entry.options.filter { it in next }
+                                                    .joinToString(","),
+                                            )
+                                        },
+                                        label = { Text(opt, maxLines = 1, softWrap = false) },
+                                    )
                                 }
                             }
                         }
@@ -707,6 +709,36 @@ internal fun ExtensionSettingsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun ProgressiveSettingOptions(
+    options: List<String>,
+    preferred: Set<String>,
+    content: @Composable (String) -> Unit,
+) {
+    var visibleCount by remember(options) { mutableStateOf(minOf(12, options.size)) }
+    val orderedOptions = remember(options, preferred) {
+        options.sortedByDescending { it in preferred }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            orderedOptions.take(visibleCount).forEach(content)
+        }
+        if (visibleCount < orderedOptions.size) {
+            TextButton(
+                onClick = {
+                    visibleCount = (visibleCount + 12).coerceAtMost(orderedOptions.size)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(t("Afficher la suite") + " (${orderedOptions.size - visibleCount})")
+            }
+        }
+    }
 }
 
 /**

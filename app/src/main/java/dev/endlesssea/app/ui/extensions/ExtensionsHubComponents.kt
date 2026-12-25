@@ -439,6 +439,36 @@ internal fun StoreChip(
 }
 
 @Composable
+private fun ProgressiveStoreOptions(
+    options: List<String>,
+    preferred: Set<String>,
+    content: @Composable (String) -> Unit,
+) {
+    var visibleCount by remember(options) { mutableStateOf(minOf(12, options.size)) }
+    val orderedOptions = remember(options, preferred) {
+        options.sortedByDescending { it in preferred }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            orderedOptions.take(visibleCount).forEach(content)
+        }
+        if (visibleCount < orderedOptions.size) {
+            TextButton(
+                onClick = {
+                    visibleCount = (visibleCount + 12).coerceAtMost(orderedOptions.size)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(t("Afficher la suite") + " (${orderedOptions.size - visibleCount})")
+            }
+        }
+    }
+}
+
+@Composable
 internal fun EmptyStore(onAdd: () -> Unit) {
     EsTonalCard(
         cornerRadius = 22.dp,
@@ -659,14 +689,12 @@ internal fun ExtensionSettingsDialog(
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                androidx.compose.foundation.layout.FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    entry.options.forEach { opt ->
-                                        StoreChip(opt, current == opt) {
-                                            viewModel.saveExtSetting(editing.pkg, entry.key, opt)
-                                        }
+                                ProgressiveStoreOptions(
+                                    options = entry.options,
+                                    preferred = setOf(current),
+                                ) { opt ->
+                                    StoreChip(opt, current == opt) {
+                                        viewModel.saveExtSetting(editing.pkg, entry.key, opt)
                                     }
                                 }
                             }
@@ -742,23 +770,21 @@ internal fun ExtensionSettingsDialog(
                                     )
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                androidx.compose.foundation.layout.FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    entry.options.forEach { opt ->
-                                        StoreChip(opt, opt in selected) {
-                                            val next = if (opt in selected) {
-                                                selected - opt
-                                            } else {
-                                                selected + opt
-                                            }
-                                            viewModel.saveExtSetting(
-                                                editing.pkg, entry.key,
-                                                entry.options.filter { it in next }
-                                                    .joinToString(","),
-                                            )
+                                ProgressiveStoreOptions(
+                                    options = entry.options,
+                                    preferred = selected,
+                                ) { opt ->
+                                    StoreChip(opt, opt in selected) {
+                                        val next = if (opt in selected) {
+                                            selected - opt
+                                        } else {
+                                            selected + opt
                                         }
+                                        viewModel.saveExtSetting(
+                                            editing.pkg, entry.key,
+                                            entry.options.filter { it in next }
+                                                .joinToString(","),
+                                        )
                                     }
                                 }
                             }
