@@ -81,6 +81,7 @@ fun ExploreScreen(
     }
     val libraryKeys by viewModel.libraryKeys.collectAsStateWithLifecycle()
     val visible = state.rows.filter { source == "ALL" || it.pkg == source }
+    var visibleCategoryCount by rememberSaveable(source) { mutableIntStateOf(6) }
     val selected = visible.firstOrNull { "${it.pkg}:${it.category}" == category }
     val isPrograms = category == EXPLORE_PROGRAMS_KEY
     val isNews = category == EXPLORE_NEWS_KEY
@@ -357,7 +358,7 @@ fun ExploreScreen(
                                 onClick = { suggested = true; category = null },
                             )
                         }
-                        visible.forEach { row ->
+                        visible.take(visibleCategoryCount).forEach { row ->
                             EsChoiceChip(
                                 label = row.title.substringAfter(" — "),
                                 selected = !suggested &&
@@ -365,6 +366,16 @@ fun ExploreScreen(
                                 onClick = {
                                     suggested = false
                                     category = "${row.pkg}:${row.category}"
+                                },
+                            )
+                        }
+                        if (visibleCategoryCount < visible.size) {
+                            EsChoiceChip(
+                                label = t("Plus") + " (${visible.size - visibleCategoryCount})",
+                                selected = false,
+                                onClick = {
+                                    visibleCategoryCount =
+                                        (visibleCategoryCount + 6).coerceAtMost(visible.size)
                                 },
                             )
                         }

@@ -345,6 +345,9 @@ fun MediaRow(
     var quickItem by remember { mutableStateOf<SearchItemUi?>(null) }
     val style = normalizeRowStyle(rowStyle)
     val shown = if (maxItems > 0) items.take(maxItems) else items
+    var visibleDenseItems by remember(shown.size, shown.firstOrNull()?.id, style) {
+        mutableStateOf(minOf(6, shown.size))
+    }
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
@@ -505,13 +508,27 @@ fun MediaRow(
                 Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
             ) {
-                shown.forEach { item ->
+                shown.take(visibleDenseItems).forEach { item ->
                     RowListItem(
                         item = item,
                         onClick = { onMediaClick(item.id) },
                         withPoster = style == "dense_list",
                         compact = compact,
                     )
+                }
+                if (visibleDenseItems < shown.size) {
+                    TextButton(
+                        onClick = {
+                            visibleDenseItems =
+                                (visibleDenseItems + 6).coerceAtMost(shown.size)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_media_row_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") + " (${shown.size - visibleDenseItems})")
+                    }
                 }
             }
             "editorial_row" -> EditorialRow(shown, onMediaClick, compact)
