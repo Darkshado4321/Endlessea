@@ -49,6 +49,9 @@ internal fun CategoryPickerDialog(
 ) {
     var selected by remember { mutableStateOf(initiallySelected) }
     var editing by remember { mutableStateOf(false) }
+    var visibleCategories by remember(categories.size) {
+        mutableStateOf(minOf(10, categories.size))
+    }
     var newName by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -69,7 +72,8 @@ internal fun CategoryPickerDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                categories.forEach { name ->
+                val orderedCategories = categories.sortedByDescending { it in selected }
+                orderedCategories.take(visibleCategories).forEach { name ->
                     val checked = name in selected
                     Row(
                         Modifier
@@ -88,6 +92,19 @@ internal fun CategoryPickerDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (visibleCategories < orderedCategories.size) {
+                    TextButton(
+                        onClick = {
+                            visibleCategories = (visibleCategories + 10)
+                                .coerceAtMost(orderedCategories.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("category_picker_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedCategories.size - visibleCategories})")
                     }
                 }
                 if (editing) {
