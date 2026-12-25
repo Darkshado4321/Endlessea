@@ -31,6 +31,10 @@ internal fun LocalFolderLibrary(
     var query by rememberSaveable(categoryName) { mutableStateOf("") }
     var removeDir by remember { mutableStateOf<String?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var visibleDirectories by remember(dirs.size) { mutableIntStateOf(minOf(8, dirs.size)) }
+    var visibleCategories by remember(categories.size) {
+        mutableIntStateOf(minOf(10, categories.size))
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri,
@@ -51,9 +55,18 @@ internal fun LocalFolderLibrary(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(onClick = { picker.launch(null) }, label = { Text(dev.endlesssea.app.i18n.t("Ajouter un dossier")) })
             AssistChip(onClick = { viewModel.scanLocal() }, label = { Text(dev.endlesssea.app.i18n.t("Actualiser")) })
-            dirs.forEach { dir ->
+            dirs.take(visibleDirectories).forEach { dir ->
                 InputChip(selected = false, onClick = { removeDir = dir },
                     label = { Text(dev.endlesssea.app.i18n.t("Retirer : ") + dev.endlesssea.app.local.LocalNames.pretty(dir)) })
+            }
+            if (visibleDirectories < dirs.size) {
+                AssistChip(
+                    onClick = {
+                        visibleDirectories =
+                            (visibleDirectories + 8).coerceAtMost(dirs.size)
+                    },
+                    label = { Text("Afficher la suite (${dirs.size - visibleDirectories})") },
+                )
             }
         }
         Text("${cards.size} titre(s) · Ouvrez une affiche pour retrouver ses épisodes et modifier sa fiche.",
@@ -90,11 +103,22 @@ internal fun LocalFolderLibrary(
                     TextButton(onClick = { selectedFolder = null; onFolder(folder) }) { Text(dev.endlesssea.app.i18n.t("Modifier la fiche et l'affiche")) }
                     Text(dev.endlesssea.app.i18n.t("Catégories"), style = MaterialTheme.typography.titleSmall)
                     if (categories.isEmpty()) Text(dev.endlesssea.app.i18n.t("Créez une catégorie avec « + Catégorie » dans Dossiers."))
-                    categories.forEach { category ->
+                    categories.take(visibleCategories).forEach { category ->
                         val members = remember(categoryTick, category) { viewModel.categoryItems(category).toSet() }
                         val included = "folder:$folder" in members || files.any { it.parentUri == folder && it.uri in members }
                         TextButton(onClick = { viewModel.setFolderCategory(category, folder, !included) }) {
                             Text((if (included) "✓ " else "+ ") + category)
+                        }
+                    }
+                    if (visibleCategories < categories.size) {
+                        TextButton(
+                            onClick = {
+                                visibleCategories =
+                                    (visibleCategories + 10).coerceAtMost(categories.size)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Afficher la suite (${categories.size - visibleCategories})")
                         }
                     }
                 }
