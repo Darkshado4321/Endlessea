@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.diagnostics
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -603,6 +605,50 @@ internal fun buildDeviceDiagnosticsSummary(context: Context): String = buildStri
     appendLine("Android : ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · Patch ${Build.VERSION.SECURITY_PATCH}")
     appendLine("ABIs : ${Build.SUPPORTED_ABIS.joinToString(", ")}")
     appendLine("App : ${context.packageName} v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    // Un OOM, un ANR ou un arrêt système ne passe pas par le gestionnaire
+    // d'exceptions et laissait donc « 0 entrée » dans le rapport. Android 11+
+    // conserve la vraie raison de sortie du processus : on l'exporte sans
+    // pile ni donnée utilisateur.
+    if (Build.VERSION.SDK_INT >= 30) {
+        val exits = runCatching {
+            context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, 0, 3)
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        if (exits.isNotEmpty()) {
+            appendLine("Sorties précédentes du processus :")
+            exits.forEach { exit ->
+                val whenText = SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss", Locale.FRANCE,
+                ).format(Date(exit.timestamp))
+                appendLine(
+                    "- $whenText · ${applicationExitReasonLabel(exit.reason)}" +
+                        " · importance ${exit.importance}" +
+                        if (exit.pss > 0L || exit.rss > 0L) {
+                            " · PSS ${exit.pss / 1024} Mio · RSS ${exit.rss / 1024} Mio"
+                        } else {
+                            ""
+                        },
+                )
+            }
+        }
+    }
+}
+
+internal fun applicationExitReasonLabel(reason: Int): String = when (reason) {
+    ApplicationExitInfo.REASON_ANR -> "ANR (interface bloquée)"
+    ApplicationExitInfo.REASON_CRASH -> "plantage Java/Kotlin"
+    ApplicationExitInfo.REASON_CRASH_NATIVE -> "plantage natif"
+    ApplicationExitInfo.REASON_LOW_MEMORY -> "mémoire insuffisante"
+    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "ressources excessives"
+    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "échec d'initialisation"
+    ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "changement d'autorisation"
+    ApplicationExitInfo.REASON_USER_REQUESTED -> "arrêt demandé par l'utilisateur"
+    ApplicationExitInfo.REASON_USER_STOPPED -> "application arrêtée"
+    ApplicationExitInfo.REASON_SIGNALED -> "processus arrêté par signal"
+    ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dépendance système arrêtée"
+    ApplicationExitInfo.REASON_OTHER -> "autre raison système"
+    else -> "raison système $reason"
 }
 
 internal fun buildInstallDiagnostics(context: Context): String = runCatching {
