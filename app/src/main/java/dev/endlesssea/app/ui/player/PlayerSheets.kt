@@ -2016,6 +2016,10 @@ internal fun PlayerCastDialog(
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefresh() }
+    var visibleCastDevices by remember(devices.size) {
+        mutableStateOf(minOf(8, devices.size))
+    }
+    val orderedCastDevices = devices.sortedByDescending { it.isSelected }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -2071,7 +2075,7 @@ internal fun PlayerCastDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        devices.forEach { device ->
+                        orderedCastDevices.take(visibleCastDevices).forEach { device ->
                             Surface(
                                 onClick = { onSelectDevice(device.id) },
                                 shape = RoundedCornerShape(12.dp),
@@ -2090,6 +2094,19 @@ internal fun PlayerCastDialog(
                                     }
                                     if (device.isSelected) Icon(Icons.Filled.Check, contentDescription = "Sélectionné")
                                 }
+                            }
+                        }
+                        if (visibleCastDevices < orderedCastDevices.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleCastDevices = (visibleCastDevices + 8)
+                                        .coerceAtMost(orderedCastDevices.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("player_cast_devices_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${orderedCastDevices.size - visibleCastDevices})")
                             }
                         }
                     }
