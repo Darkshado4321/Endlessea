@@ -926,6 +926,9 @@ internal fun ContinueWatchingRow(
     onSnooze: ((ContinueItemUi) -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
+    var visibleRows by remember(items.size, items.firstOrNull()?.id) {
+        mutableStateOf(minOf(5, items.size))
+    }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -957,7 +960,7 @@ internal fun ContinueWatchingRow(
                 Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(gap.dp),
             ) {
-                items.forEach { item ->
+                items.take(visibleRows).forEach { item ->
                     ContinueWatchingEntry(
                         item = item,
                         variantId = cardStyle,
@@ -967,6 +970,17 @@ internal fun ContinueWatchingRow(
                         onRequestDelete = { pendingDelete = item },
                         onSnooze = onSnooze?.let { snooze -> { snooze(item) } },
                     )
+                }
+                if (visibleRows < items.size) {
+                    Button(
+                        onClick = { visibleRows = (visibleRows + 5).coerceAtMost(items.size) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_continue_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") + " (${items.size - visibleRows})")
+                    }
                 }
             }
         } else {
