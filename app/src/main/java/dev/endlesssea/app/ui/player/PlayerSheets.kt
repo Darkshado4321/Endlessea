@@ -726,6 +726,9 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
     val lyricsLoading by viewModel.lyricsLoading.collectAsState()
     var lyricsQuery by remember(state.title) { mutableStateOf(state.title) }
     var lyricsArtist by remember { mutableStateOf("") }
+    var visibleLyricsCount by remember(lyricsResults.size, lyricsResults.firstOrNull()?.title) {
+        mutableStateOf(minOf(8, lyricsResults.size))
+    }
 
     val autoEqScope = rememberCoroutineScope()
     val autoEqPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -885,7 +888,7 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
         ) {
             Text(if (lyricsLoading) "Recherche LRCLIB…" else "Rechercher paroles")
         }
-        lyricsResults.forEach { trk ->
+        lyricsResults.take(visibleLyricsCount).forEach { trk ->
             val sel = selectedLyrics === trk
             Surface(
                 onClick = { viewModel.selectLyricsTrack(if (sel) null else trk) },
@@ -901,6 +904,18 @@ private fun AudioEqualizerAndLyricsTab(viewModel: PlayerViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+        if (visibleLyricsCount < lyricsResults.size) {
+            TextButton(
+                onClick = {
+                    visibleLyricsCount =
+                        (visibleLyricsCount + 8).coerceAtMost(lyricsResults.size)
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("player_lyrics_show_more"),
+            ) {
+                Text("Afficher la suite (${lyricsResults.size - visibleLyricsCount})")
             }
         }
         HorizontalDivider()
