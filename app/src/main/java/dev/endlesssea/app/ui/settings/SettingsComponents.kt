@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -506,14 +508,22 @@ internal fun ExtensionSettingsDialog(
     onDismiss: () -> Unit,
     onReset: (pkg: String) -> Unit = {},
 ) {
+    var visibleSettingsCount by remember(editing.pkg, editing.entries.size) {
+        mutableStateOf(minOf(8, editing.entries.size))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(t("Fermer")) } },
         title = { Text("${t("Réglages")} — ${editing.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp))
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 var lastCategory = ""
-                editing.entries.forEach { entry ->
+                editing.entries.take(visibleSettingsCount).forEach { entry ->
                     if (entry.category.isNotBlank() && entry.category != lastCategory) {
                         lastCategory = entry.category
                         Text(
@@ -664,6 +674,18 @@ internal fun ExtensionSettingsDialog(
                                 ) { Text(t("Enregistrer")) }
                             }
                         }
+                    }
+                }
+                if (visibleSettingsCount < editing.entries.size) {
+                    TextButton(
+                        onClick = {
+                            visibleSettingsCount =
+                                (visibleSettingsCount + 8).coerceAtMost(editing.entries.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("settings_extension_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") + " (${editing.entries.size - visibleSettingsCount})")
                     }
                 }
                 if (editing.entries.any { it.type == ExtensionSetting.Type.PASSWORD }) {
