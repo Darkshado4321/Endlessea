@@ -330,6 +330,9 @@ internal fun DetailsInfoTabContent(
     axes: DetailsVariant.DetailsAxes = DetailsVariant.axes("ambiance"),
 ) {
     val details = state.details
+    var visibleGenreCount by remember(details?.id, details?.genres?.size) {
+        mutableStateOf(minOf(12, details?.genres?.size ?: 0))
+    }
     val totalEpisodes = maxOf(details?.episodeCount ?: 0, state.episodes.size)
     val progress = if (totalEpisodes > 0) (watchedCount.toFloat() / totalEpisodes).coerceIn(0f, 1f) else 0f
 
@@ -511,7 +514,7 @@ internal fun DetailsInfoTabContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        details?.genres.orEmpty().forEach { genre ->
+                        details?.genres.orEmpty().take(visibleGenreCount).forEach { genre ->
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = DetailsGlassPalette.SkyAccent.copy(alpha = 0.16f),
@@ -525,6 +528,20 @@ internal fun DetailsInfoTabContent(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
+                        }
+                    }
+                    val genreCount = details?.genres?.size ?: 0
+                    if (visibleGenreCount < genreCount) {
+                        TextButton(
+                            onClick = {
+                                visibleGenreCount = (visibleGenreCount + 12)
+                                    .coerceAtMost(genreCount)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("details_genres_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${genreCount - visibleGenreCount})")
                         }
                     }
                 }
