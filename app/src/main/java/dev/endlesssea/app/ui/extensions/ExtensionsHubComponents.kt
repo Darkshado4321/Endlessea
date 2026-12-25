@@ -537,6 +537,9 @@ internal fun ExtensionSettingsDialog(
 ) {
     val scroll = rememberScrollState()
     var dirty by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var visibleSettingsCount by remember(editing.pkg, editing.entries.size) {
+        mutableStateOf(minOf(8, editing.entries.size))
+    }
     val hasPending = dirty.any { (key, value) ->
         editing.entries.firstOrNull { it.key == key }?.value != value
     }
@@ -603,7 +606,7 @@ internal fun ExtensionSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 var lastCategory = ""
-                editing.entries.forEach { entry ->
+                editing.entries.take(visibleSettingsCount).forEach { entry ->
                     if (entry.category.isNotBlank() && entry.category != lastCategory) {
                         lastCategory = entry.category
                         Text(
@@ -781,6 +784,23 @@ internal fun ExtensionSettingsDialog(
                                 },
                             )
                         }
+                    }
+                }
+                if (visibleSettingsCount < editing.entries.size) {
+                    TextButton(
+                        onClick = {
+                            visibleSettingsCount =
+                                (visibleSettingsCount + 8).coerceAtMost(editing.entries.size)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("ext_settings_show_more"),
+                    ) {
+                        Text(
+                            t("Afficher la suite") +
+                                " (${editing.entries.size - visibleSettingsCount})",
+                        )
                     }
                 }
                 OutlinedButton(
@@ -1130,6 +1150,9 @@ internal fun SharedExtractorsDialog(
     onDismiss: () -> Unit,
 ) {
     var testUrl by remember { mutableStateOf("") }
+    var visibleExtractorCount by remember(extractors.size, extractors.firstOrNull()?.extractorName) {
+        mutableStateOf(minOf(6, extractors.size))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -1208,7 +1231,7 @@ internal fun SharedExtractorsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    extractors.forEach { info ->
+                    extractors.take(visibleExtractorCount).forEach { info ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = RoundedCornerShape(12.dp),
@@ -1260,6 +1283,22 @@ internal fun SharedExtractorsDialog(
                                     )
                                 }
                             }
+                        }
+                    }
+                    if (visibleExtractorCount < extractors.size) {
+                        TextButton(
+                            onClick = {
+                                visibleExtractorCount =
+                                    (visibleExtractorCount + 6).coerceAtMost(extractors.size)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shared_extractors_show_more"),
+                        ) {
+                            Text(
+                                t("Afficher la suite") +
+                                    " (${extractors.size - visibleExtractorCount})",
+                            )
                         }
                     }
                 }
