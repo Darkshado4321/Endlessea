@@ -223,13 +223,14 @@ fun WatchQueueCard(
     modifier: Modifier = Modifier,
 ) {
     if (queue.entries.isEmpty()) return
+    var visibleQueueEntries by remember { mutableStateOf(8) }
     SurfacesCard(
         title = "Ma file à suivre",
         subtitle = "${queue.entries.size} titre(s) en file, gardés sur cet appareil.",
         modifier = modifier,
         testTag = "surfaces_queue",
     ) {
-        queue.entries.forEachIndexed { index, entry ->
+        queue.entries.take(visibleQueueEntries).forEachIndexed { index, entry ->
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -280,6 +281,18 @@ fun WatchQueueCard(
                     onClick = { onChange(queue.removeAt(index)) },
                 )
             }
+        }
+        if (visibleQueueEntries < queue.entries.size) {
+            EsButton(
+                label = t("Afficher la suite") +
+                    " (${queue.entries.size - visibleQueueEntries})",
+                onClick = {
+                    visibleQueueEntries =
+                        (visibleQueueEntries + 8).coerceAtMost(queue.entries.size)
+                },
+                role = EsButtonRole.Ghost,
+                modifier = Modifier.fillMaxWidth().testTag("surfaces_queue_show_more"),
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EsToggleButton(
