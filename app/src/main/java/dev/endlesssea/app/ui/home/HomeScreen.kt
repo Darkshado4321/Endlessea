@@ -1094,6 +1094,9 @@ fun HomeScreen(
                         dev.endlesssea.app.ui.surfaces.SurfacesStore
                             .customSections(plusContext)
                     }
+                    var visibleCustomSections by remember(customSections.size) {
+                        mutableStateOf(minOf(6, customSections.size))
+                    }
                     dev.endlesssea.app.ui.surfaces.SurfacesCard(
                         title = "Rangées personnalisées",
                         subtitle = if (customSections.isEmpty()) {
@@ -1105,7 +1108,7 @@ fun HomeScreen(
                         },
                         testTag = "home_custom_sections_manager",
                     ) {
-                        customSections.forEach { section ->
+                        customSections.take(visibleCustomSections).forEach { section ->
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1149,6 +1152,19 @@ fun HomeScreen(
                                     },
                                 ) { Text(t("Supprimer")) }
                             }
+                        }
+                        if (visibleCustomSections < customSections.size) {
+                            dev.endlesssea.app.ui.components.EsButton(
+                                label = t("Afficher la suite") +
+                                    " (${customSections.size - visibleCustomSections})",
+                                onClick = {
+                                    visibleCustomSections = (visibleCustomSections + 6)
+                                        .coerceAtMost(customSections.size)
+                                },
+                                role = dev.endlesssea.app.ui.components.EsButtonRole.Ghost,
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("home_custom_sections_show_more"),
+                            )
                         }
                         dev.endlesssea.app.ui.components.EsButton(
                             label = t("Nouvelle rangée personnalisée"),
