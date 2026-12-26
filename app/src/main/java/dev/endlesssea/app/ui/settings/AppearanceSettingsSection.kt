@@ -1002,6 +1002,15 @@ private fun BackgroundAndLiquidCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val orderedGlassVariants = dev.endlesssea.app.di.AppPrefs
+                .GLASS_VARIANT_LABELS.entries.sortedByDescending {
+                    it.key == state.glassVariant
+                }
+            var visibleGlassVariants by remember(
+                state.glassVariant, orderedGlassVariants.size,
+            ) {
+                mutableStateOf(minOf(10, orderedGlassVariants.size))
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1012,13 +1021,25 @@ private fun BackgroundAndLiquidCard(
                     modifier = Modifier.testTag("glass_variant_auto"),
                     label = { Text(t("Auto"), maxLines = 1, softWrap = false) },
                 )
-                dev.endlesssea.app.di.AppPrefs.GLASS_VARIANT_LABELS.forEach { (id, label) ->
+                orderedGlassVariants.take(visibleGlassVariants).forEach { (id, label) ->
                     FilterChip(
                         selected = state.glassVariant == id,
                         onClick = { viewModel.setGlassVariant(id) },
                         modifier = Modifier.testTag("glass_variant_$id"),
                         label = { Text(t(label), maxLines = 1, softWrap = false) },
                     )
+                }
+                if (visibleGlassVariants < orderedGlassVariants.size) {
+                    TextButton(
+                        onClick = {
+                            visibleGlassVariants = (visibleGlassVariants + 10)
+                                .coerceAtMost(orderedGlassVariants.size)
+                        },
+                        modifier = Modifier.testTag("glass_variants_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedGlassVariants.size - visibleGlassVariants})")
+                    }
                 }
             }
             SettingsSwitchRow(
