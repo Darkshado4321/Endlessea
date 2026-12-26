@@ -1480,6 +1480,10 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
     val axisOrder = StyleFamilies.all.map { it.familyId }
         .filter { it in preset.choices } +
         preset.choices.keys.filter { StyleFamilies.byId(it) == null }.sorted()
+    val orderedAxisIds = axisOrder.sortedByDescending { it == selectedAxisId }
+    var visiblePresetAxes by remember(preset.id, selectedAxisId, orderedAxisIds.size) {
+        mutableStateOf(minOf(8, orderedAxisIds.size))
+    }
 
     SettingsSectionTitle("Galerie de presets d'interface")
     SettingsGlassCard {
@@ -1553,6 +1557,9 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
             // ce qui va changer (actuel → preset), ce qui est déjà
             // conforme, ce que le preset conserve.
             val summary = uiPresetChangeSummary(resolved.choices, preset)
+            var visiblePresetChanges by remember(preset.id, summary.changed.size) {
+                mutableStateOf(minOf(8, summary.changed.size))
+            }
             Column(
                 Modifier.testTag("preset_gallery_change_summary"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1563,7 +1570,7 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    summary.changed.forEach { change ->
+                    summary.changed.take(visiblePresetChanges).forEach { change ->
                         val fam = StyleFamilies.byId(change.familyId)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1578,6 +1585,19 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                                 modifier = Modifier.weight(1f),
                             )
                             WorkshopAxisBadge(change)
+                        }
+                    }
+                    if (visiblePresetChanges < summary.changed.size) {
+                        TextButton(
+                            onClick = {
+                                visiblePresetChanges = (visiblePresetChanges + 8)
+                                    .coerceAtMost(summary.changed.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("preset_changes_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${summary.changed.size - visiblePresetChanges})")
                         }
                     }
                 } else {
@@ -1755,7 +1775,7 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                axisOrder.forEach { familyId ->
+                orderedAxisIds.take(visiblePresetAxes).forEach { familyId ->
                     val variant = preset.choices[familyId] ?: return@forEach
                     val variantLabel = StyleFamilies.byId(familyId)
                         ?.definition(variant)?.label ?: variant
@@ -1779,6 +1799,18 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                             )
                         },
                     )
+                }
+                if (visiblePresetAxes < orderedAxisIds.size) {
+                    TextButton(
+                        onClick = {
+                            visiblePresetAxes = (visiblePresetAxes + 8)
+                                .coerceAtMost(orderedAxisIds.size)
+                        },
+                        modifier = Modifier.testTag("preset_gallery_axes_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedAxisIds.size - visiblePresetAxes})")
+                    }
                 }
             }
         }
