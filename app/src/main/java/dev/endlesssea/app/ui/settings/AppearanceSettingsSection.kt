@@ -557,11 +557,17 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
 
             SettingsDivider()
             Text(t("Ambiance complète"), style = MaterialTheme.typography.titleSmall)
+            val orderedPalettes = AppPalettes.all.sortedByDescending {
+                it.id == themeConfig.paletteId
+            }
+            var visiblePalettes by remember(themeConfig.paletteId, orderedPalettes.size) {
+                mutableStateOf(minOf(8, orderedPalettes.size))
+            }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AppPalettes.all.forEach { pal ->
+                orderedPalettes.take(visiblePalettes).forEach { pal ->
                     val selected = themeConfig.paletteId == pal.id
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -587,6 +593,18 @@ private fun ThemeAndPaletteCard(viewModel: SettingsViewModel, state: SettingsUiS
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                    }
+                }
+                if (visiblePalettes < orderedPalettes.size) {
+                    TextButton(
+                        onClick = {
+                            visiblePalettes = (visiblePalettes + 8)
+                                .coerceAtMost(orderedPalettes.size)
+                        },
+                        modifier = Modifier.testTag("palettes_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedPalettes.size - visiblePalettes})")
                     }
                 }
             }
