@@ -483,6 +483,12 @@ fun TitleNotesCard(
     val mine = TitleNotes.forTitle(allNotes, mediaId)
     val shown = if (query.isBlank()) mine else TitleNotes.search(mine, query)
     val trashed = allNotes.filter { it.titleId == mediaId && it.trashedAtMs != null }
+    var visibleNotes by remember(mediaId, query, shown.size) {
+        mutableStateOf(minOf(8, shown.size))
+    }
+    var visibleTrashedNotes by remember(mediaId, trashed.size) {
+        mutableStateOf(minOf(8, trashed.size))
+    }
     val trashEntries = trashed.map {
         TrashEntry(
             id = it.id, kind = TrashKind.LIBRARY_ENTRY, label = it.text.take(60),
@@ -513,7 +519,7 @@ fun TitleNotesCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        shown.forEach { note ->
+        shown.take(visibleNotes).forEach { note ->
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -561,6 +567,16 @@ fun TitleNotesCard(
                     },
                 )
             }
+        }
+        if (visibleNotes < shown.size) {
+            EsButton(
+                label = t("Afficher la suite") + " (${shown.size - visibleNotes})",
+                onClick = {
+                    visibleNotes = (visibleNotes + 8).coerceAtMost(shown.size)
+                },
+                role = EsButtonRole.Ghost,
+                modifier = Modifier.fillMaxWidth().testTag("surfaces_notes_show_more"),
+            )
         }
         OutlinedTextField(
             value = draft,
@@ -656,7 +672,7 @@ fun TitleNotesCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                trashed.forEach { note ->
+                trashed.take(visibleTrashedNotes).forEach { note ->
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -697,6 +713,19 @@ fun TitleNotesCard(
                             role = EsButtonRole.Secondary,
                         )
                     }
+                }
+                if (visibleTrashedNotes < trashed.size) {
+                    EsButton(
+                        label = t("Afficher la suite") +
+                            " (${trashed.size - visibleTrashedNotes})",
+                        onClick = {
+                            visibleTrashedNotes = (visibleTrashedNotes + 8)
+                                .coerceAtMost(trashed.size)
+                        },
+                        role = EsButtonRole.Ghost,
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("surfaces_trashed_notes_show_more"),
+                    )
                 }
             }
         }
@@ -977,6 +1006,10 @@ fun LibraryFiltersBar(
 ) {
     var saveOpen by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
+    var visibleSavedFilters by remember(saved.size) {
+        mutableStateOf(minOf(8, saved.size))
+    }
+    val orderedSavedFilters = saved.sortedByDescending { it.filters == filters }
     SurfacesCard(
         title = "Filtres précis",
         subtitle = "Touchez une puce : seulement, sauf, puis indifférent. Compteurs réels de la liste affichée.",
@@ -1022,7 +1055,7 @@ fun LibraryFiltersBar(
         }
         if (saved.isNotEmpty()) {
             Text(t("Filtres enregistrés"), style = MaterialTheme.typography.labelLarge)
-            saved.forEach { entry ->
+            orderedSavedFilters.take(visibleSavedFilters).forEach { entry ->
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1040,6 +1073,19 @@ fun LibraryFiltersBar(
                         onClick = { onDeleteSaved(entry.label) },
                     )
                 }
+            }
+            if (visibleSavedFilters < orderedSavedFilters.size) {
+                EsButton(
+                    label = t("Afficher la suite") +
+                        " (${orderedSavedFilters.size - visibleSavedFilters})",
+                    onClick = {
+                        visibleSavedFilters = (visibleSavedFilters + 8)
+                            .coerceAtMost(orderedSavedFilters.size)
+                    },
+                    role = EsButtonRole.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("surfaces_saved_filters_show_more"),
+                )
             }
         }
     }
