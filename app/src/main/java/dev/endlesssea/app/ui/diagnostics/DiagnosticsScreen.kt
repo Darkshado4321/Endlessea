@@ -188,6 +188,10 @@ fun DiagnosticsScreen(
     val categories = remember(entries) {
         (listOf("Crash", "Extension", "SourceHealth", "Performance", "Player", "Download", "Network", "Update") + entries.map { it.category }).distinct()
     }
+    var visibleLogCategories by remember(categories.size) {
+        mutableIntStateOf(minOf(10, categories.size))
+    }
+    val orderedLogCategories = categories.sortedByDescending { it == selectedCategory }
     val filteredEntries = remember(entries, selectedCategory, searchQuery) {
         entries.filter { entry ->
             (selectedCategory == null || entry.category.equals(selectedCategory, ignoreCase = true)) &&
@@ -581,12 +585,23 @@ fun DiagnosticsScreen(
                             onClick = { selectedCategory = null },
                             label = { Text(t("Tous (${entries.size})")) },
                         )
-                        categories.forEach { cat ->
+                        orderedLogCategories.take(visibleLogCategories).forEach { cat ->
                             FilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
                                 label = { Text(cat) },
                             )
+                        }
+                        if (visibleLogCategories < orderedLogCategories.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleLogCategories = (visibleLogCategories + 10)
+                                        .coerceAtMost(orderedLogCategories.size)
+                                },
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${orderedLogCategories.size - visibleLogCategories})")
+                            }
                         }
                     }
                 }
