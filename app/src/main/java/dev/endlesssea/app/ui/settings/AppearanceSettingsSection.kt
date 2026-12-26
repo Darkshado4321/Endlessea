@@ -1432,6 +1432,10 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
         ?: UiPresets.byId(UiPresets.DEFAULT_ID)
         ?: UiPresets.all.first()
     val deviations = UiConfigResolver.deviationsFrom(resolved, preset)
+    val orderedPresets = UiPresets.all.sortedByDescending { it.id == preset.id }
+    var visibleUiPresets by remember(preset.id, orderedPresets.size) {
+        mutableStateOf(minOf(10, orderedPresets.size))
+    }
     // Axes lus dynamiquement : ordre du registre, familles du preset
     // inconnues du registre reléguées en fin (libellé = identifiant).
     val axisOrder = StyleFamilies.all.map { it.familyId }
@@ -1465,7 +1469,7 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                UiPresets.all.forEach { candidate ->
+                orderedPresets.take(visibleUiPresets).forEach { candidate ->
                     FilterChip(
                         selected = candidate.id == preset.id,
                         onClick = { selectedId = candidate.id },
@@ -1474,6 +1478,18 @@ private fun PresetGalleryCard(viewModel: SettingsViewModel, state: SettingsUiSta
                         ),
                         label = { Text(t(candidate.name), maxLines = 1, softWrap = false) },
                     )
+                }
+                if (visibleUiPresets < orderedPresets.size) {
+                    TextButton(
+                        onClick = {
+                            visibleUiPresets = (visibleUiPresets + 10)
+                                .coerceAtMost(orderedPresets.size)
+                        },
+                        modifier = Modifier.testTag("preset_gallery_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedPresets.size - visibleUiPresets})")
+                    }
                 }
             }
             Text(
