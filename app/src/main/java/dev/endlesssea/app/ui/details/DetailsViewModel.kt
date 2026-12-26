@@ -1227,7 +1227,7 @@ class DetailsViewModel @Inject constructor(
     fun importTrackerMetadata(service: String, remoteId: String,
         fields: Set<String> = MetadataField.ALL) = safeLaunch {
         try {
-            EsLog.i("MetadataImport", service, "Debut", "media=$mediaId remote=$remoteId fields=${fields.sorted()}")
+            logMetadataImportEvent(service, "Debut", mediaId, remoteId, fields)
             val hasAccount = trackers.accounts.first().any { it.service == service &&
                 it.enabled && it.userName.isNotBlank() }
             val metadata = if (hasAccount) {
@@ -1294,7 +1294,7 @@ class DetailsViewModel @Inject constructor(
             else refreshTitleExtras()
             fillMissingEpisodeCatalog(display, _uiState.value.episodes)
             restartAutoTrackerSearch(display.title)
-            EsLog.i("MetadataImport", service, "Succes", "media=$mediaId remote=$remoteId")
+            logMetadataImportEvent(service, "Succes", mediaId, remoteId)
             _uiState.value = _uiState.value.copy(message = "Métadonnées importées. La recherche tracker automatique reprend avec le nouveau titre.")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {

@@ -15,6 +15,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 
+internal fun logMetadataImportEvent(
+    service: String, message: String, mediaId: String, remoteId: String, fields: Set<String>? = null,
+) = EsLog.i(
+    "MetadataImport", service, message,
+    "media=$mediaId remote=$remoteId" + (fields?.let { " fields=${it.sorted()}" } ?: ""),
+)
+
 internal fun logMetadataImportFailure(
     service: String, mediaId: String, remoteId: String, fields: Set<String>, error: Throwable,
 ) = EsLog.e(
