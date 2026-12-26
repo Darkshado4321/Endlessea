@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.core.util.FileNames
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.data.db.DownloadTaskEntity
 import dev.endlesssea.data.db.EpisodeDao
 import dev.endlesssea.data.db.EpisodeEntity
@@ -1231,6 +1232,7 @@ class DetailsViewModel @Inject constructor(
         fields: Set<String> = MetadataField.ALL,
     ) = safeLaunch {
         try {
+            EsLog.i("MetadataImport", service, "Debut", "media=$mediaId remote=$remoteId fields=${fields.sorted()}")
             val hasAccount = trackers.accounts.first().any {
                 it.service == service && it.enabled && it.userName.isNotBlank()
             }
@@ -1240,8 +1242,13 @@ class DetailsViewModel @Inject constructor(
                 remoteId.toIntOrNull()?.let { dev.endlesssea.app.tracking.MetadataEnricher.detailsAniList(http, it) }
             } else null
             if (metadata == null) error("Métadonnées non fournies par ce service")
-            val old = mediaDao.byId(mediaId) ?: error("Fiche absente du cache")
-            val ids = org.json.JSONObject(old.externalIdsJson)
+            // Une fiche peut etre visible avant la fin de sa mise en cache. Ne
+            // pas rendre l'import dependant de cette course : reconstruire la
+            // ligne depuis l'etat affiche et la persister avec l'import.
+            val old = mediaDao.byId(mediaId)
+                ?: _uiState.value.details?.toEntity(mediaId, extensionId)
+                ?: error("Fiche indisponible")
+            val ids = mutableExternalIds(old.externalIdsJson)
             val wantTitle = MetadataField.TITLE in fields
             val wantCover = MetadataField.COVER in fields
             val title = if (!wantTitle) old.customTitle else {
@@ -1298,9 +1305,22 @@ class DetailsViewModel @Inject constructor(
             else refreshTitleExtras()
             fillMissingEpisodeCatalog(display, _uiState.value.episodes)
             restartAutoTrackerSearch(display.title)
+            EsLog.i("MetadataImport", service, "Succes", "media=$mediaId remote=$remoteId")
             _uiState.value = _uiState.value.copy(message = "Métadonnées importées. La recherche tracker automatique reprend avec le nouveau titre.")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { _uiState.value = _uiState.value.copy(message = "Import impossible : ${e.message}") }
+        catch (e: Exception) {
+            EsLog.e(
+                category = "MetadataImport",
+                component = service,
+                message = e.message ?: e.javaClass.simpleName,
+                details = "media=$mediaId remote=$remoteId fields=${fields.sorted()}\n" +
+                    e.stackTraceToString().take(500),
+            )
+            _uiState.value = _uiState.value.copy(
+                message = "Import impossible (${service.lowercase()}): " +
+                    (e.message ?: "erreur inconnue"),
+            )
+        }
     }
 
     fun setEpisodeMatching(enabled: Boolean, season: Int?) = safeLaunch {

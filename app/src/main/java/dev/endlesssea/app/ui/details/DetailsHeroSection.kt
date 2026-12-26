@@ -414,6 +414,13 @@ internal fun DetailsHeroHeader(
                     maxLines = 3,
                     dialogTitle = t("Titre complet"),
                 )
+                state.details?.year?.let { year ->
+                    Text(
+                        year.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DetailsGlassPalette.MutedText,
+                    )
+                }
                 if (axes.headerMeta != "none" && !studioSubtitle.isNullOrBlank()) {
                     Text(
                         text = studioSubtitle,
@@ -458,7 +465,6 @@ internal fun HeaderMeta(
         }
         details?.status?.takeIf { it.name != "UNKNOWN" }
             ?.let { add("• ${t(mediaStatusLabel(it.name))}") }
-        details?.year?.let { add(it.toString()) }
         if (axes.headerMeta == "rich") {
             details?.rating?.let { add("★ %.1f".format(it)) }
             details?.durationMin?.let { add("$it min") }
@@ -553,18 +559,30 @@ private fun HeaderTitle(
     large: Boolean = false,
     color: Color = DetailsGlassPalette.SoftText,
 ) {
-    Text(
-        state.details?.title ?: t("Chargement de la fiche…"),
-        style = if (large) {
-            MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black)
-        } else {
-            MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-        },
-        color = color,
-        textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-    )
+    Column(
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            state.details?.title ?: t("Chargement de la fiche…"),
+            style = if (large) {
+                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black)
+            } else {
+                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+            },
+            color = color,
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        state.details?.year?.let { year ->
+            Text(
+                year.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = DetailsGlassPalette.MutedText,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1180,7 +1198,6 @@ private fun DetailsVariantHeader(
             val kicker = listOfNotNull(
                 details?.type?.name?.lowercase()
                     ?.replaceFirstChar { it.uppercase() },
-                details?.year?.toString(),
                 details?.studios?.firstOrNull(),
             ).joinToString(" · ")
             if (kicker.isNotBlank() && axes.headerMeta != "none") {
@@ -1225,6 +1242,10 @@ private fun DetailsVariantHeader(
                     color = DetailsGlassPalette.SoftText,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+                details?.year?.let { year ->
+                    Text(year.toString(), style = MaterialTheme.typography.labelMedium,
+                        color = DetailsGlassPalette.MutedText)
+                }
                 HeaderMeta(state, isLocal, axes)
                 HeaderStudio(state, axes)
             }
@@ -1375,6 +1396,10 @@ private fun DetailsVariantHeader(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+            details?.year?.let { year ->
+                Text(year.toString(), style = MaterialTheme.typography.labelLarge,
+                    color = DetailsGlassPalette.MutedText)
+            }
             HeaderMeta(state, isLocal, axes, centered = centered)
             HeaderStudio(state, axes)
         }

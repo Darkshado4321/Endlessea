@@ -817,10 +817,17 @@ class SearchViewModel @Inject constructor(
             val candidates = coroutineScope {
                 extensions.map { (_, ext) ->
                     async(kotlinx.coroutines.Dispatchers.IO) {
-                        val page = runCatching {
-                            searchPage(ext, item.title, 1, FilterSet())
-                        }.getOrNull() ?: return@async emptyList()
-                        page.items.map { hit ->
+                        // Certains catalogues indexent uniquement le titre
+                        // japonais/anglais. On tente au plus deux variantes
+                        // distinctes pour garder la recherche rapide.
+                        val queries = (listOf(item.title) + item.altTitles)
+                            .filter { it.isNotBlank() }.distinct().take(3)
+                        val hits = queries.flatMap { candidateTitle ->
+                            runCatching {
+                                searchPage(ext, candidateTitle, 1, FilterSet()).items
+                            }.getOrDefault(emptyList())
+                        }.distinctBy { it.url }
+                        hits.map { hit ->
                             SourceAlternatives.Candidate(
                                 sourcePkg = ext.info.id,
                                 sourceName = ext.info.name,
@@ -1125,6 +1132,7 @@ class SearchViewModel @Inject constructor(
                 SearchItemUi(
                     id = "${ext.info.id}:${details.url.ifBlank { raw }}",
                     title = details.title.ifBlank { host },
+                    altTitles = details.altTitles,
                     posterUrl = details.posterUrl,
                     subtitle = details.type.name,
                     rating = null,
@@ -1145,6 +1153,7 @@ class SearchViewModel @Inject constructor(
             // id composite « <pkg id>:<url> » — l'écran Détails rappelle cette extension
             id = "$pkg:${item.url}",
             title = item.title,
+            altTitles = item.altTitles,
             posterUrl = item.posterUrl,
             subtitle = item.type.name,
             rating = item.rating,

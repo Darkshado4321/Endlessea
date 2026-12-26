@@ -104,6 +104,8 @@ data class SearchItemUi(
     val genres: List<String> = emptyList(),
     val year: Int? = null,
     val type: dev.endlesssea.extensions.api.model.MediaType? = null,
+    /** Titres source alternatifs, utilises pour retrouver la meme oeuvre. */
+    val altTitles: List<String> = emptyList(),
     /**
      * Progression de lecture, 0f..1f, ou null quand elle est inconnue.
      *

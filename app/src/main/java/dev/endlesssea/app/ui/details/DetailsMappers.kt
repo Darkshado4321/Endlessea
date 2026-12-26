@@ -13,6 +13,15 @@ import dev.endlesssea.extensions.api.model.VideoLink
 import org.json.JSONArray
 import org.json.JSONObject
 
+
+/**
+ * Decode les identifiants historiques sans faire echouer un import si une
+ * ancienne version (ou une extension) a stocke une valeur vide/malformee.
+ */
+internal fun mutableExternalIds(raw: String?): JSONObject = runCatching {
+    raw?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+}.getOrElse { JSONObject() }
+
 internal fun extensionForStream(link: VideoLink): String = when (link.streamType) {
     StreamType.HLS -> ".ts"
     StreamType.DIRECT_FILE ->

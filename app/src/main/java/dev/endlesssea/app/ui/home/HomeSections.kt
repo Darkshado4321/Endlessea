@@ -943,9 +943,6 @@ internal fun ContinueWatchingRow(
     onSnooze: ((ContinueItemUi) -> Unit)? = null,
 ) {
     var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
-    var visibleRows by remember(items.size, items.firstOrNull()?.id) {
-        mutableStateOf(minOf(5, items.size))
-    }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -972,54 +969,28 @@ internal fun ContinueWatchingRow(
         val spec = dev.endlesssea.app.ui.components.HistoryCardSpec.forVariant(cardStyle)
         val gap by UiTuning.cardGap.collectAsStateWithLifecycle()
         val cardScale by UiTuning.cardScale.collectAsStateWithLifecycle()
-        if (spec.isRowLayout(home = true)) {
-            Column(
-                Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(gap.dp),
-            ) {
-                items.take(visibleRows).forEach { item ->
-                    ContinueWatchingEntry(
-                        item = item,
-                        variantId = cardStyle,
-                        cardWidthDp = null,
-                        onOpenDetails = { onOpenDetails(item) },
-                        onPlay = { onContinue(item) },
-                        onRequestDelete = { pendingDelete = item },
-                        onSnooze = onSnooze?.let { snooze -> { snooze(item) } },
-                    )
-                }
-                if (visibleRows < items.size) {
-                    Button(
-                        onClick = { visibleRows = (visibleRows + 5).coerceAtMost(items.size) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_continue_show_more"),
-                    ) {
-                        Text(t("Afficher la suite") + " (${items.size - visibleRows})")
-                    }
-                }
-            }
-        } else {
-            val itemKeys = dev.endlesssea.app.ui.components.rememberStableLazyKeys(
-                items.map { it.id }, prefix = "continue",
-            )
-            LazyRow(
-                modifier = Modifier.esFocusRestorer(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(gap.dp),
-            ) {
-                itemsIndexed(items, key = { index, _ -> itemKeys[index] }) { _, item ->
-                    ContinueWatchingEntry(
-                        item = item,
-                        variantId = cardStyle,
-                        cardWidthDp = (185f * cardScale).toInt(),
-                        onOpenDetails = { onOpenDetails(item) },
-                        onPlay = { onContinue(item) },
-                        onRequestDelete = { pendingDelete = item },
-                        onSnooze = onSnooze?.let { snooze -> { snooze(item) } },
-                    )
-                }
+        // L'accueil reste un carrousel, meme si l'utilisateur a choisi une
+        // variante en ligne pour l'ecran Historique. Une liste verticale ici
+        // pousse tout le reste de l'accueil hors champ.
+        val homeVariant = if (spec.isRowLayout(home = true)) "bootiful" else cardStyle
+        val itemKeys = dev.endlesssea.app.ui.components.rememberStableLazyKeys(
+            items.map { it.id }, prefix = "continue",
+        )
+        LazyRow(
+            modifier = Modifier.esFocusRestorer(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap.dp),
+        ) {
+            itemsIndexed(items, key = { index, _ -> itemKeys[index] }) { _, item ->
+                ContinueWatchingEntry(
+                    item = item,
+                    variantId = homeVariant,
+                    cardWidthDp = (185f * cardScale).toInt(),
+                    onOpenDetails = { onOpenDetails(item) },
+                    onPlay = { onContinue(item) },
+                    onRequestDelete = { pendingDelete = item },
+                    onSnooze = onSnooze?.let { snooze -> { snooze(item) } },
+                )
             }
         }
     }
