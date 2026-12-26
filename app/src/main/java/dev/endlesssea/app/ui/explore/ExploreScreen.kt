@@ -1,6 +1,10 @@
 package dev.endlesssea.app.ui.explore
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.EsBeautyLogic
 import dev.endlesssea.app.ui.components.EsChoiceChip
@@ -27,6 +31,13 @@ internal fun FilterDialog(
     )
     val years = (1950..java.time.Year.now().value).reversed().toList()
     val types = listOf("Anime", "Film", "Série", "OVA", "ONA")
+    val yearsByDecade = EsBeautyLogic.yearsByDecade(years)
+    var visibleDecades by remember(selectedYear, yearsByDecade.size) {
+        val selectedIndex = yearsByDecade.indexOfFirst { (_, decadeYears) ->
+            selectedYear in decadeYears
+        }
+        mutableStateOf(minOf(yearsByDecade.size, maxOf(3, selectedIndex + 1)))
+    }
     val active = EsBeautyLogic.activeFilterCount(
         selectedGenre != null, selectedYear != null, selectedType != null,
     )
@@ -57,7 +68,7 @@ internal fun FilterDialog(
                 )
             }
         }
-        EsBeautyLogic.yearsByDecade(years).forEach { (decade, decadeYears) ->
+        yearsByDecade.take(visibleDecades).forEach { (decade, decadeYears) ->
             EsFilterGroup(t("Année") + " · ${decade}s") {
                 decadeYears.forEach { year ->
                     EsChoiceChip(
@@ -68,6 +79,19 @@ internal fun FilterDialog(
                         },
                     )
                 }
+            }
+        }
+        if (visibleDecades < yearsByDecade.size) {
+            EsFilterGroup(t("Autres années")) {
+                EsChoiceChip(
+                    label = t("Afficher la suite") +
+                        " (${yearsByDecade.size - visibleDecades} décennies)",
+                    selected = false,
+                    onClick = {
+                        visibleDecades = (visibleDecades + 3)
+                            .coerceAtMost(yearsByDecade.size)
+                    },
+                )
             }
         }
     }
