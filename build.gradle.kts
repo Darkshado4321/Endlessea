@@ -18,5 +18,8 @@ plugins {
 subprojects {
     tasks.withType<Test>().configureEach {
         maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+        // Robolectric utilise sinon repo1.maven.org directement au runtime,
+        // endpoint régulièrement limité (HTTP 429) sur les runners GitHub.
+        systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     }
 }
