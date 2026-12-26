@@ -494,6 +494,10 @@ private fun YearReviewCard(state: StatisticsState, viewModel: StatisticsViewMode
     val review = state.yearReview ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
+    var visibleReviewYears by remember(state.availableYears, review.year) {
+        val selectedIndex = state.availableYears.indexOf(review.year)
+        mutableStateOf(minOf(state.availableYears.size, maxOf(8, selectedIndex + 1)))
+    }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
@@ -525,12 +529,23 @@ private fun YearReviewCard(state: StatisticsState, viewModel: StatisticsViewMode
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    state.availableYears.forEach { year ->
+                    state.availableYears.take(visibleReviewYears).forEach { year ->
                         FilterChip(
                             selected = year == review.year,
                             onClick = { viewModel.setReviewYear(year) },
                             label = { Text(year.toString()) },
                         )
+                    }
+                    if (visibleReviewYears < state.availableYears.size) {
+                        TextButton(
+                            onClick = {
+                                visibleReviewYears = (visibleReviewYears + 8)
+                                    .coerceAtMost(state.availableYears.size)
+                            },
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${state.availableYears.size - visibleReviewYears})")
+                        }
                     }
                 }
             }
