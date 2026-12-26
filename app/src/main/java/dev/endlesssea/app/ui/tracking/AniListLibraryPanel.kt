@@ -72,6 +72,10 @@ internal fun AniListLibraryPanel(
     var matching by remember(state.account, state.service) { mutableStateOf(false) }
     var targetQuery by remember(state.account, state.service) { mutableStateOf("") }
     var target by remember(state.account, state.service) { mutableStateOf<SearchItemUi?>(null) }
+    val selectedLinks = state.linked[selected?.id].orEmpty()
+    var visibleSelectedLinks by remember(selected?.id, selectedLinks.size) {
+        mutableStateOf(minOf(4, selectedLinks.size))
+    }
 
     if (state.account == null) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -206,9 +210,21 @@ internal fun AniListLibraryPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        state.linked[entry.id].orEmpty().forEach { id ->
+                        selectedLinks.take(visibleSelectedLinks).forEach { id ->
                             TextButton(onClick = { selected = null; onMediaClick(id) }) {
                                 Text(t("Ouvrir la fiche associée"))
+                            }
+                        }
+                        if (visibleSelectedLinks < selectedLinks.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleSelectedLinks = (visibleSelectedLinks + 4)
+                                        .coerceAtMost(selectedLinks.size)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${selectedLinks.size - visibleSelectedLinks})")
                             }
                         }
                         TextButton(onClick = { matching = true; targetQuery = entry.title }) {
