@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.core.util.FileNames
-import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.data.db.DownloadTaskEntity
 import dev.endlesssea.data.db.EpisodeDao
 import dev.endlesssea.data.db.EpisodeEntity
@@ -1218,7 +1217,6 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    /** Explicit metadata import is independent from choosing a progress tracker. */
     /**
      * §import-selectif : importe seulement les champs coches par l'utilisateur.
      *
@@ -1226,37 +1224,28 @@ class DetailsViewModel @Inject constructor(
      * synopsis. `fields` contient les cles de [MetadataField]; par defaut
      * tout est repris, comme avant.
      */
-    fun importTrackerMetadata(
-        service: String,
-        remoteId: String,
-        fields: Set<String> = MetadataField.ALL,
-    ) = safeLaunch {
+    fun importTrackerMetadata(service: String, remoteId: String,
+        fields: Set<String> = MetadataField.ALL) = safeLaunch {
         try {
             EsLog.i("MetadataImport", service, "Debut", "media=$mediaId remote=$remoteId fields=${fields.sorted()}")
-            val hasAccount = trackers.accounts.first().any {
-                it.service == service && it.enabled && it.userName.isNotBlank()
-            }
+            val hasAccount = trackers.accounts.first().any { it.service == service &&
+                it.enabled && it.userName.isNotBlank() }
             val metadata = if (hasAccount) {
                 trackers.metadata(service, remoteId)
-            } else if (service == "ANILIST") {
-                remoteId.toIntOrNull()?.let { dev.endlesssea.app.tracking.MetadataEnricher.detailsAniList(http, it) }
+            } else if (service == "ANILIST") remoteId.toIntOrNull()?.let {
+                dev.endlesssea.app.tracking.MetadataEnricher.detailsAniList(http, it)
             } else null
             if (metadata == null) error("Métadonnées non fournies par ce service")
-            // Une fiche peut etre visible avant la fin de sa mise en cache. Ne
-            // pas rendre l'import dependant de cette course : reconstruire la
-            // ligne depuis l'etat affiche et la persister avec l'import.
-            val old = mediaDao.byId(mediaId)
-                ?: _uiState.value.details?.toEntity(mediaId, extensionId)
-                ?: error("Fiche indisponible")
+            // Repli sur l'etat affiche si la mise en cache n'est pas encore terminee.
+            val old = mediaDao.byId(mediaId) ?: _uiState.value.details
+                ?.toEntity(mediaId, extensionId) ?: error("Fiche indisponible")
             val ids = mutableExternalIds(old.externalIdsJson)
             val wantTitle = MetadataField.TITLE in fields
             val wantCover = MetadataField.COVER in fields
-            val title = if (!wantTitle) old.customTitle else {
-                old.customTitle?.takeUnless { it == ids.optString("metadata_import_title") } ?: metadata.title ?: old.customTitle
-            }
-            val cover = if (!wantCover) old.customCoverUri else {
-                old.customCoverUri?.takeUnless { it == ids.optString("metadata_import_cover") } ?: metadata.posterUrl ?: old.customCoverUri
-            }
+            val title = if (!wantTitle) old.customTitle else old.customTitle
+                ?.takeUnless { it == ids.optString("metadata_import_title") } ?: metadata.title ?: old.customTitle
+            val cover = if (!wantCover) old.customCoverUri else old.customCoverUri
+                ?.takeUnless { it == ids.optString("metadata_import_cover") } ?: metadata.posterUrl ?: old.customCoverUri
             val manual = ids.optBoolean("local_manual_meta")
             ids.put("metadata_provider",service).put("metadata_remote_id",remoteId)
             if (wantTitle) ids.put("metadata_import_title", metadata.title)
@@ -1309,20 +1298,11 @@ class DetailsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(message = "Métadonnées importées. La recherche tracker automatique reprend avec le nouveau titre.")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) {
-            EsLog.e(
-                category = "MetadataImport",
-                component = service,
-                message = e.message ?: e.javaClass.simpleName,
-                details = "media=$mediaId remote=$remoteId fields=${fields.sorted()}\n" +
-                    e.stackTraceToString().take(500),
-            )
-            _uiState.value = _uiState.value.copy(
-                message = "Import impossible (${service.lowercase()}): " +
-                    (e.message ?: "erreur inconnue"),
-            )
+            logMetadataImportFailure(service, mediaId, remoteId, fields, e)
+            _uiState.value = _uiState.value.copy(message = "Import impossible (${service.lowercase()}): " +
+                (e.message ?: "erreur inconnue"))
         }
     }
-
     fun setEpisodeMatching(enabled: Boolean, season: Int?) = safeLaunch {
         trackers.setEpisodeMatching(mediaId, enabled, season)
         refreshTracker()

@@ -845,7 +845,6 @@ fun HomeScreen(
                     }
                 }
             }
-        }
 
         rowOptionsFor?.let { row ->
             val rowKey = HomeSectionPrefs.keyOf(row)

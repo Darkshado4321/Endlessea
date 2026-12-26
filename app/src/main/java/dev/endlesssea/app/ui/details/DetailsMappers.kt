@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.details
 
 import dev.endlesssea.core.util.FileNames
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.data.db.EpisodeEntity
 import dev.endlesssea.data.db.MediaEntity
 import dev.endlesssea.extensions.api.model.AudioLang
@@ -13,6 +14,15 @@ import dev.endlesssea.extensions.api.model.VideoLink
 import org.json.JSONArray
 import org.json.JSONObject
 
+
+internal fun logMetadataImportFailure(
+    service: String, mediaId: String, remoteId: String, fields: Set<String>, error: Throwable,
+) = EsLog.e(
+    category = "MetadataImport", component = service,
+    message = error.message ?: error.javaClass.simpleName,
+    details = "media=$mediaId remote=$remoteId fields=${fields.sorted()}\n" +
+        error.stackTraceToString().take(500),
+)
 
 /**
  * Decode les identifiants historiques sans faire echouer un import si une
