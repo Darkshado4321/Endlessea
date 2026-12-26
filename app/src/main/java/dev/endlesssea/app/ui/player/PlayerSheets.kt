@@ -1308,6 +1308,12 @@ internal fun ButtonCustomizerDialog(
     val hidden by viewModel.extra.hiddenPlayerButtons.collectAsState()
     val rawOrder by viewModel.playerToolOrder.collectAsState()
     val orderedTools = remember(rawOrder) { dev.endlesssea.app.ui.player.themes.PlayerToolOrder.parse(rawOrder) }
+    var visiblePlayerButtons by remember(ALL_PLAYER_BUTTONS.size) {
+        mutableIntStateOf(minOf(10, ALL_PLAYER_BUTTONS.size))
+    }
+    var visibleOrderedTools by remember(orderedTools.size) {
+        mutableIntStateOf(minOf(10, orderedTools.size))
+    }
     var tab by remember { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1377,7 +1383,7 @@ internal fun ButtonCustomizerDialog(
                     }
                     Spacer(Modifier.height(6.dp))
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        ALL_PLAYER_BUTTONS.forEach { (id, label) ->
+                        ALL_PLAYER_BUTTONS.take(visiblePlayerButtons).forEach { (id, label) ->
                             val visible = id !in hidden
                             Row(
                                 Modifier
@@ -1391,10 +1397,23 @@ internal fun ButtonCustomizerDialog(
                                 Switch(checked = visible, onCheckedChange = { viewModel.extra.togglePlayerButtonVisible(id) })
                             }
                         }
+                        if (visiblePlayerButtons < ALL_PLAYER_BUTTONS.size) {
+                            TextButton(
+                                onClick = {
+                                    visiblePlayerButtons = (visiblePlayerButtons + 10)
+                                        .coerceAtMost(ALL_PLAYER_BUTTONS.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("player_buttons_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${ALL_PLAYER_BUTTONS.size - visiblePlayerButtons})")
+                            }
+                        }
                     }
                 } else {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        orderedTools.forEachIndexed { idx, id ->
+                        orderedTools.take(visibleOrderedTools).forEachIndexed { idx, id ->
                             val label = dev.endlesssea.app.ui.player.themes.PlayerToolOrder.LABELS[id] ?: id
                             Row(
                                 Modifier
@@ -1424,6 +1443,19 @@ internal fun ButtonCustomizerDialog(
                                 ) {
                                     Text("↓")
                                 }
+                            }
+                        }
+                        if (visibleOrderedTools < orderedTools.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleOrderedTools = (visibleOrderedTools + 10)
+                                        .coerceAtMost(orderedTools.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("player_tools_order_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${orderedTools.size - visibleOrderedTools})")
                             }
                         }
                     }
