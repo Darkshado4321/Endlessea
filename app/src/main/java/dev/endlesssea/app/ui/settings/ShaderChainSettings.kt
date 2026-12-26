@@ -224,6 +224,10 @@ private fun UserShadersSection(
     val store = remember(context) { ShaderChainLoader.store(context) }
     var imported by remember { mutableStateOf(store.list()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var visibleImportedShaders by remember(imported.size) {
+        mutableStateOf(minOf(8, imported.size))
+    }
+    val orderedImportedShaders = imported.sortedByDescending { it.id in selected }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -299,7 +303,7 @@ private fun UserShadersSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    for (entry in imported) {
+    for (entry in orderedImportedShaders.take(visibleImportedShaders)) {
         val on = entry.id in selected
         Row(
             Modifier
@@ -354,6 +358,19 @@ private fun UserShadersSection(
                 },
                 modifier = Modifier.testTag("shader_delete_${entry.fileName}"),
             ) { Text(t("Supprimer")) }
+        }
+    }
+    if (visibleImportedShaders < orderedImportedShaders.size) {
+        TextButton(
+            onClick = {
+                visibleImportedShaders = (visibleImportedShaders + 8)
+                    .coerceAtMost(orderedImportedShaders.size)
+            },
+            modifier = Modifier.fillMaxWidth()
+                .testTag("shader_imported_show_more"),
+        ) {
+            Text(t("Afficher la suite") +
+                " (${orderedImportedShaders.size - visibleImportedShaders})")
         }
     }
     val activeUser = imported.filter { it.id in selected && it.usable }
