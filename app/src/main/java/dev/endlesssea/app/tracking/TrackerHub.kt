@@ -25,6 +25,8 @@ data class NewsArticle(
     val url: String,
     val summary: String,
     val published: String?,
+    /** Miniature éditoriale quand la source en fournit une. */
+    val imageUrl: String? = null,
 )
 
 data class ThemeVideo(val label: String, val url: String)
@@ -138,6 +140,19 @@ fun markLibrarySlots(week: List<AiringSlot>, libraryIds: Set<String>, libraryTit
     }
 }
 
+private fun rssImageUrl(block: String): String? {
+    val candidates = listOf(
+        Regex("""(?is)<media:content[^>]+url=[\"']([^\"']+)[\"']"""),
+        Regex("""(?is)<media:thumbnail[^>]+url=[\"']([^\"']+)[\"']"""),
+        Regex("""(?is)<enclosure[^>]+url=[\"']([^\"']+)[\"'][^>]*type=[\"']image/[^\"']+[\"']"""),
+        Regex("""(?is)<img[^>]+src=[\"']([^\"']+)[\"']"""),
+    )
+    return candidates.asSequence()
+        .mapNotNull { it.find(block)?.groupValues?.getOrNull(1) }
+        .map { it.replace("&amp;", "&").trim() }
+        .firstOrNull { it.startsWith("https://") }
+}
+
 fun parseAnnRss(xml: String): List<NewsArticle> {
     val items = Regex("(?s)<item>(.*?)</item>").findAll(xml)
     return items.mapNotNull { match ->
@@ -150,6 +165,7 @@ fun parseAnnRss(xml: String): List<NewsArticle> {
             url = url,
             summary = rssText(block, "description").replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().take(280),
             published = rssText(block, "pubDate").takeIf { it.isNotBlank() },
+            imageUrl = rssImageUrl(block),
         )
     }.take(24).toList()
 }
@@ -166,6 +182,10 @@ fun parseJikanNews(body: String): List<NewsArticle> = runCatching {
             url = url,
             summary = row.optString("excerpt").replace(Regex("\\s+"), " ").trim().take(280),
             published = row.optString("date").takeIf { it.isNotBlank() },
+            imageUrl = row.optJSONObject("images")
+                ?.optJSONObject("jpg")
+                ?.optString("image_url")
+                ?.takeIf { it.startsWith("https://") },
         )
     }.take(8)
 }.getOrDefault(emptyList())

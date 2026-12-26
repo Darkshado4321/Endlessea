@@ -54,9 +54,10 @@ fun HomeTopBar(
     onOpenMenu: () -> Unit,
     /** Densité compacte (variantes d'accueil compact/minimal). */
     compact: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     GlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
         cornerRadius = 24.dp,

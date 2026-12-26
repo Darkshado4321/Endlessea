@@ -93,12 +93,21 @@ internal fun HomeHeroCarousel(
     onAdd: (String) -> Unit,
     /** Params bruts de la famille `carousel` (document UI). */
     params: Map<String, String> = emptyMap(),
+    /** Grand héros plein écran, avec la barre d'accueil superposée. */
+    immersive: Boolean = false,
 ) {
     val render = carouselRenderParams(variant, params)
     val bounded = items.take(render.maxItems.coerceAtLeast(0))
     if (bounded.isEmpty() || render.variant == "none") return
     val scroll = autoScroll && render.autoScroll
-    val pagerHeight = (render.heroHeightDp * heroScale).toInt()
+    val configuredHeight = (render.heroHeightDp * heroScale).toInt()
+    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val pagerHeight = if (immersive && render.fullBleed) {
+        maxOf(configuredHeight, screenHeight - 88)
+    } else {
+        configuredHeight
+    }
+    val heroMaxHeight = if (immersive) 1_000 else 640
     // Hauteur explicite seulement : sinon chaque rangée garde sa
     // géométrie propre (défaut = rendu actuel).
     val rowHeight = if ("hero_height" in params) render.heroHeightDp else null
@@ -112,7 +121,7 @@ internal fun HomeHeroCarousel(
         )
         "cinematic" -> CinematicCarousel(
             items = bounded, autoScroll = scroll,
-            heightDp = pagerHeight.coerceIn(240, 640),
+            heightDp = pagerHeight.coerceIn(240, heroMaxHeight),
             onClick = onClick, onPlay = onPlay, onAdd = onAdd, render = render,
         )
         "landscape" -> LandscapeCarousel(
@@ -130,7 +139,7 @@ internal fun HomeHeroCarousel(
         )
         "spotlight", "panorama", "ambient", "hero_tv" -> PagerHeroCarousel(
             items = bounded, autoScroll = scroll,
-            heightDp = pagerHeight.coerceIn(160, 640),
+            heightDp = pagerHeight.coerceIn(160, heroMaxHeight),
             onClick = onClick, onPlay = onPlay, onAdd = onAdd, render = render,
         )
         "shelf" -> ShelfCarousel(bounded, onClick, onAdd, render, rowHeight)

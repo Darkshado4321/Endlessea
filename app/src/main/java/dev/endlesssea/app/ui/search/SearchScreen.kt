@@ -257,12 +257,18 @@ fun SearchScreen(
                 )
             }
         }
+        val catalogFiltersActive = state.discoveryFilter.run {
+            format.isNotBlank() || status.isNotBlank() || season.isNotBlank() ||
+                year != null || includeGenres.isNotEmpty() || excludeGenres.isNotEmpty() ||
+                minScorePercent > 0 || sort != "POPULARITY_DESC"
+        }
         val activeFilterCount = EsBeautyLogic.activeFilterCount(
             state.selTypes.size,
             state.selLangs.size,
             if (state.sourceFilter != "ALL") 1 else 0,
             excluded.size,
             blockedKeywords.size,
+            if (catalogFiltersActive) 1 else 0,
         )
         // §14-I : en-tête unique titré (avant : aucun titre, carte verre
         // fixe ~190 dp, 3 rangées de chips). Champ + une rangée de
@@ -381,6 +387,7 @@ fun SearchScreen(
                     viewModel.setSourceFilter("ALL")
                     viewModel.clearLangs()
                     state.selTypes.forEach { viewModel.toggleType(it) }
+                    viewModel.resetDiscoveryFilter()
                 },
             ) {
                 EsFilterGroup(t("Type")) {
@@ -407,6 +414,39 @@ fun SearchScreen(
                                 onClick = { viewModel.toggleLang(key) },
                             )
                         }
+                }
+                EsFilterGroup(t("Filtres du catalogue")) {
+                    androidx.compose.material3.AssistChip(
+                        onClick = {
+                            showFilterSheet = false
+                            showDiscoveryDialog = true
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .testTag("search_catalog_filters_chip"),
+                        label = {
+                            Text(
+                                if (catalogFiltersActive) {
+                                    t("Genre, année, statut… actifs")
+                                } else {
+                                    t("Genre, année, statut…")
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                    )
+                    Text(
+                        t("Ces critères sont envoyés aux sources compatibles pour utiliser leurs filtres de site."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (sourceItems.isNotEmpty()) {
                     EsFilterGroup(t("Source")) {

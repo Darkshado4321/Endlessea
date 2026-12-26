@@ -34,10 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
@@ -436,43 +438,37 @@ private fun DetailsScreenContent(
                         var personalToolsExpanded by rememberSaveable(mediaId) {
                             mutableStateOf(false)
                         }
-                        dev.endlesssea.app.ui.surfaces.SurfacesCard(
-                            title = "Votre espace",
-                            subtitle = buildString {
-                                append(
-                                    if (watchedIds.size == 1) {
-                                        "1 épisode vu"
-                                    } else {
-                                        "${watchedIds.size} épisodes vus"
-                                    },
-                                )
-                                if (noteCount > 0) {
-                                    append(if (noteCount == 1) " · 1 note" else " · $noteCount notes")
-                                }
-                                if (queued) append(" · dans votre file")
-                                if (collectionNames.isNotEmpty()) {
-                                    append(
-                                        if (collectionNames.size == 1) {
-                                            " · 1 collection"
-                                        } else {
-                                            " · ${collectionNames.size} collections"
-                                        },
-                                    )
-                                }
-                            },
-                            testTag = "details_personal_tools_summary",
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .testTag("details_personal_tools_summary"),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(
-                                onClick = { personalToolsExpanded = !personalToolsExpanded },
-                            ) {
+                            if (personalToolsExpanded) {
                                 Text(
-                                    t(
+                                    t("Votre espace"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = { personalToolsExpanded = !personalToolsExpanded },
+                                modifier = Modifier.testTag("details_personal_tools_toggle"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Tune,
+                                    contentDescription = t(
                                         if (personalToolsExpanded) {
-                                            "Masquer les outils"
+                                            "Masquer votre espace"
                                         } else {
-                                            "Afficher les outils"
+                                            "Ouvrir votre espace"
                                         },
                                     ),
+                                    tint = if (personalToolsExpanded) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 )
                             }
                         }

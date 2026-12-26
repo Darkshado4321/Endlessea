@@ -464,15 +464,27 @@ private fun NewsList(articles: List<NewsArticle>, ready: Boolean, onSearch: (Str
     }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(articles, key = { it.url }) { article ->
-            EsTonalCard(Modifier.fillMaxWidth().clickable { onOpen(article) }, cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
-                Column {
-                    Text(dev.endlesssea.app.i18n.t(article.title), fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (article.summary.isNotBlank()) {
-                        Text(article.summary, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EsTonalCard(Modifier.fillMaxWidth().clickable { onOpen(article) }, cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    article.imageUrl?.let { imageUrl ->
+                        dev.endlesssea.app.SafeAsyncImage(
+                            url = imageUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop,
+                            targetWidthDp = 92f,
+                            targetHeightDp = 92f,
+                        )
                     }
-                    Row {
-                        TextButton(onClick = { onOpen(article) }) { Text(dev.endlesssea.app.i18n.t("Lire ici")) }
-                        TextButton(onClick = { onSearch(article.title) }) { Text(dev.endlesssea.app.i18n.t("Chercher")) }
+                    Column(Modifier.weight(1f)) {
+                        Text(dev.endlesssea.app.i18n.t(article.title), fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (article.summary.isNotBlank()) {
+                            Text(article.summary, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row {
+                            TextButton(onClick = { onOpen(article) }) { Text(dev.endlesssea.app.i18n.t("Lire ici")) }
+                            TextButton(onClick = { onSearch(article.title) }) { Text(dev.endlesssea.app.i18n.t("Chercher")) }
+                        }
                     }
                 }
             }

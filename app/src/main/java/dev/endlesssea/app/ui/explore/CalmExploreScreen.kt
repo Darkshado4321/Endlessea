@@ -140,13 +140,16 @@ fun ExploreScreen(
         if (beautyVariant == "dense") EsHeaderMode.FIXED_COMPACT
         else EsHeaderMode.COLLAPSING,
     )
-    val effectiveVariant = when (beautyVariant) {
+    val configuredVariant = when (beautyVariant) {
         "liste" -> "list"
         "rangees" -> "rows_by_source"
         "dense" -> "dense_grid"
         "contenu", "sources", "genres", "calme", "vitrine" -> exploreVariant
         else -> exploreVariant
     }
+    // Les suggestions suivent toujours la même grille que les catalogues :
+    // jamais une rangée spéciale ni une liste qui change de géométrie.
+    val effectiveVariant = if (suggested) "grid" else configuredVariant
     val cardResolution = rememberEsCardResolution()
     val seeAllRow = selected ?: rows.singleOrNull()?.takeIf { isPrograms || isNews }
     val menu = LocalSectionMenu.current
@@ -346,10 +349,11 @@ fun ExploreScreen(
                         onOpenFilters = { filters = true },
                         filtersTestTag = "explore_filters_button",
                     ) {
-                        EsChoiceChip(
-                            label = if (singleExtensionMode) "Tout" else "À découvrir",
-                            selected = !suggested && category == null,
+                        EsHeaderIconButton(
+                            icon = Icons.Default.Explore,
+                            description = t(if (singleExtensionMode) "Tout afficher" else "À découvrir"),
                             onClick = { suggested = false; category = null },
+                            testTag = "explore_discover_button",
                         )
                         if (!singleExtensionMode) {
                             EsChoiceChip(

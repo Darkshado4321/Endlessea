@@ -769,19 +769,37 @@ fun LibraryScreen(
             // §tranche15-C : panneau surfaces (filtres précis, sélection,
             // mur justifié, file, favori du jour, bilan de collection).
             if (tab != 3 && baseVisibleCards.isNotEmpty()) {
-                dev.endlesssea.app.ui.surfaces.SurfacesCard(
-                    title = "Outils de la bibliothèque",
-                    subtitle = if (visibleCards.size == 1) {
-                        "1 titre affiché"
-                    } else {
-                        "${visibleCards.size} titres affichés"
-                    },
-                    testTag = "library_tools_summary",
+                Row(
+                    Modifier.fillMaxWidth().testTag("library_tools_summary"),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
+                    if (libraryToolsExpanded) {
+                        Text(
+                            t("Outils de la bibliothèque"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
                         onClick = { libraryToolsExpanded = !libraryToolsExpanded },
+                        modifier = Modifier.testTag("library_tools_toggle"),
                     ) {
-                        Text(t(if (libraryToolsExpanded) "Masquer" else "Gérer"))
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = t(
+                                if (libraryToolsExpanded) {
+                                    "Masquer les outils de la bibliothèque"
+                                } else {
+                                    "Ouvrir les outils de la bibliothèque"
+                                },
+                            ),
+                            tint = if (libraryToolsExpanded) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
                     }
                 }
                 if (libraryToolsExpanded) Column(

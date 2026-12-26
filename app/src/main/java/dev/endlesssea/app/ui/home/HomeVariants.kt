@@ -88,6 +88,10 @@ data class CarouselRenderParams(
 /** Délai d'auto-scroll du hero, redémarré après chaque swipe/page. */
 const val CAROUSEL_AUTO_SCROLL_MS: Long = 5_000L
 
+/** Les grands héros occupent le haut de l'écran derrière la barre d'accueil. */
+fun carouselIsImmersive(variant: String?): Boolean =
+    CarouselVariants.normalize(variant) in setOf("cinematic", "spotlight", "hero_tv", "ambient")
+
 /**
  * §restes-t2 — l'auto-scroll ne tourne que route active (lifecycle
  * RESUMED : onglet courant, application au premier plan), hors

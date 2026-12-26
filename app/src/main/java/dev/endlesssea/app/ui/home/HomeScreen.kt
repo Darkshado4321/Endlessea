@@ -327,46 +327,77 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(homeParams.sectionSpacingDp.dp),
         ) {
-            item(key = "home_top_bar") {
-                HomeTopBar(
-                    activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
-                    extensionCount = state.sources.size,
-                    onOpenSearch = onSearch,
-                    onOpenMenu = { providerSheetOpen = true },
-                    compact = homeParams.compactTopBar,
-                )
-            }
+            val immersiveHero = heroItems.isNotEmpty() &&
+                carouselIsImmersive(heroCarousel)
+            if (immersiveHero) {
+                item(key = "home_immersive_hero") {
+                    // Les grands carrousels deviennent un vrai hero : image
+                    // plein écran en haut, barre d'accueil superposée plutôt
+                    // qu'une grosse carte repoussée sous la barre.
+                    Box(Modifier.fillMaxWidth()) {
+                        HomeHeroCarousel(
+                            variant = heroCarousel,
+                            items = heroItems,
+                            autoScroll = state.bannerAutoScroll && animationsOn,
+                            heroScale = homeParams.heroScale,
+                            onClick = onMediaClick,
+                            onPlay = onMediaClick,
+                            onAdd = { viewModel.onAddToLibrary(it) },
+                            params = carouselParams,
+                            immersive = true,
+                        )
+                        HomeTopBar(
+                            activeExtensionName = state.sources
+                                .firstOrNull { it.first == state.sourceFilter }?.second,
+                            extensionCount = state.sources.size,
+                            onOpenSearch = onSearch,
+                            onOpenMenu = { providerSheetOpen = true },
+                            compact = homeParams.compactTopBar,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            } else {
+                item(key = "home_top_bar") {
+                    HomeTopBar(
+                        activeExtensionName = state.sources
+                            .firstOrNull { it.first == state.sourceFilter }?.second,
+                        extensionCount = state.sources.size,
+                        onOpenSearch = onSearch,
+                        onOpenMenu = { providerSheetOpen = true },
+                        compact = homeParams.compactTopBar,
+                    )
+                }
 
-            item(key = "home_hero") {
-                key(state.sourceFilter) {
-                    when {
-                        // §tranche2 : 8 variantes de carrousel, `none`/board =
-                        // pas de hero mais rangées conservées ci-dessous.
-                        heroCarousel != "none" && heroItems.isNotEmpty() ->
-                            HomeHeroCarousel(
-                                variant = heroCarousel,
-                                items = heroItems,
-                                autoScroll = state.bannerAutoScroll && animationsOn,
-                                heroScale = homeParams.heroScale,
-                                onClick = onMediaClick,
-                                onPlay = onMediaClick,
-                                onAdd = { viewModel.onAddToLibrary(it) },
-                                params = carouselParams,
-                            )
-                        state.loading && visibleRows.isEmpty() ->
-                            Box(
-                                Modifier.fillMaxWidth().height(300.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { CatalogLoadingSkeleton() }
-                        visibleRows.isEmpty() && state.continueWatching.isEmpty() ->
-                            EmptyHome(
-                                onBrowseExtensions = sectionMenu.extensions,
-                                extensionCount = state.extensionCount,
-                                availability = state.networkAvailability,
-                                onOpenDownloads = onOpenDownloads,
-                                onRetry = { viewModel.loadRemote(force = true) },
-                            )
-                        else -> Unit
+                item(key = "home_hero") {
+                    key(state.sourceFilter) {
+                        when {
+                            heroCarousel != "none" && heroItems.isNotEmpty() ->
+                                HomeHeroCarousel(
+                                    variant = heroCarousel,
+                                    items = heroItems,
+                                    autoScroll = state.bannerAutoScroll && animationsOn,
+                                    heroScale = homeParams.heroScale,
+                                    onClick = onMediaClick,
+                                    onPlay = onMediaClick,
+                                    onAdd = { viewModel.onAddToLibrary(it) },
+                                    params = carouselParams,
+                                )
+                            state.loading && visibleRows.isEmpty() ->
+                                Box(
+                                    Modifier.fillMaxWidth().height(300.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) { CatalogLoadingSkeleton() }
+                            visibleRows.isEmpty() && state.continueWatching.isEmpty() ->
+                                EmptyHome(
+                                    onBrowseExtensions = sectionMenu.extensions,
+                                    extensionCount = state.extensionCount,
+                                    availability = state.networkAvailability,
+                                    onOpenDownloads = onOpenDownloads,
+                                    onRetry = { viewModel.loadRemote(force = true) },
+                                )
+                            else -> Unit
+                        }
                     }
                 }
             }
@@ -482,9 +513,6 @@ fun HomeScreen(
                 }
             }
             item(key = "home_surfaces_queue_inbox") {
-                val queue = remember(surfacesRefresh) {
-                    dev.endlesssea.app.ui.surfaces.SurfacesStore.queue(plusContext)
-                }
                 val inboxItems = remember(state.nextUp, surfacesRefresh) {
                     val stored = dev.endlesssea.app.ui.surfaces.SurfacesStore.inbox(plusContext)
                     val storedById = stored.associateBy { it.id }
@@ -504,15 +532,6 @@ fun HomeScreen(
                     generated
                 }
                 Column {
-                    dev.endlesssea.app.ui.surfaces.WatchQueueCard(
-                        queue = queue,
-                        onOpen = onMediaClick,
-                        onChange = { next ->
-                            dev.endlesssea.app.ui.surfaces.SurfacesStore
-                                .saveQueue(plusContext, next)
-                            surfacesRefresh += 1
-                        },
-                    )
                     dev.endlesssea.app.ui.surfaces.InboxCard(
                         items = inboxItems,
                         onOpen = onMediaClick,

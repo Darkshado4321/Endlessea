@@ -525,11 +525,41 @@ class SearchViewModel @Inject constructor(
 
     private fun rebuildFilters() {
         val st = _uiState.value
+        val discovery = st.discoveryFilter
+        val selectedTypes = st.selTypes.mapNotNull {
+            runCatching { dev.endlesssea.extensions.api.model.MediaType.valueOf(it) }.getOrNull()
+        }.toMutableSet()
+        when (discovery.format) {
+            "TV" -> selectedTypes += dev.endlesssea.extensions.api.model.MediaType.ANIME
+            "MOVIE" -> selectedTypes += dev.endlesssea.extensions.api.model.MediaType.MOVIE
+            "OVA" -> selectedTypes += dev.endlesssea.extensions.api.model.MediaType.OVA
+            "ONA" -> selectedTypes += dev.endlesssea.extensions.api.model.MediaType.ONA
+            "SPECIAL" -> selectedTypes += dev.endlesssea.extensions.api.model.MediaType.SPECIAL
+        }
+        val mediaStatus = when (discovery.status) {
+            "RELEASING" -> dev.endlesssea.extensions.api.model.MediaStatus.ONGOING
+            "FINISHED" -> dev.endlesssea.extensions.api.model.MediaStatus.COMPLETED
+            "NOT_YET_RELEASED" -> dev.endlesssea.extensions.api.model.MediaStatus.UPCOMING
+            else -> null
+        }
         filtersFlow.value = FilterSet(
-            types = st.selTypes.mapNotNull {
-                runCatching { dev.endlesssea.extensions.api.model.MediaType.valueOf(it) }.getOrNull()
-            }.toSet(),
+            genres = discovery.includeGenres.sorted(),
+            years = discovery.year?.let { it..it },
+            types = selectedTypes,
             languages = st.selLangs,
+            status = mediaStatus,
+            // Les extensions qui savent reproduire les filtres de leur site
+            // peuvent lire ces clés ; les autres ignorent proprement `extra`.
+            extra = buildMap {
+                if (discovery.excludeGenres.isNotEmpty()) {
+                    put("exclude_genres", discovery.excludeGenres.sorted().joinToString(","))
+                }
+                if (discovery.season.isNotBlank()) put("season", discovery.season)
+                if (discovery.minScorePercent > 0) {
+                    put("min_score_percent", discovery.minScorePercent.toString())
+                }
+                if (discovery.sort.isNotBlank()) put("sort", discovery.sort)
+            },
         )
         if (st.query.isNotBlank()) _uiState.value = st.copy(loading = true)
     }
@@ -854,6 +884,18 @@ class SearchViewModel @Inject constructor(
     fun updateDiscoveryFilter(transform: (dev.endlesssea.app.search.AdvancedDiscoveryFilter) -> dev.endlesssea.app.search.AdvancedDiscoveryFilter) {
         val next = transform(_uiState.value.discoveryFilter)
         _uiState.value = _uiState.value.copy(discoveryFilter = next)
+        // Genre, année, format et statut sont aussi transmis aux extensions :
+        // une source peut ainsi appliquer les vrais filtres de son site.
+        rebuildFilters()
+    }
+
+    fun resetDiscoveryFilter() {
+        _uiState.value = _uiState.value.copy(
+            discoveryFilter = dev.endlesssea.app.search.AdvancedDiscoveryFilter(),
+            discoveryResults = emptyList(),
+            discoveryMessage = null,
+        )
+        rebuildFilters()
     }
 
     fun discoverCatalog(filter: dev.endlesssea.app.search.AdvancedDiscoveryFilter = _uiState.value.discoveryFilter) {

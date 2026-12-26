@@ -157,12 +157,25 @@ fun TitleExtrasPanel(
             Text(t("Actualités"), style = MaterialTheme.typography.titleSmall)
             extras.news.take(visibleNews).forEach { item ->
                 GlassCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp)) {
-                    Column {
-                        Text(dev.endlesssea.app.i18n.t(item.title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (item.summary.isNotBlank()) {
-                            Text(item.summary, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item.imageUrl?.let { imageUrl ->
+                            dev.endlesssea.app.SafeAsyncImage(
+                                url = imageUrl,
+                                contentDescription = null,
+                                modifier = Modifier.width(76.dp).height(92.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop,
+                                targetWidthDp = 76f,
+                                targetHeightDp = 92f,
+                            )
                         }
-                        TextButton(onClick = { article = item }) { Text(t("Lire ici")) }
+                        Column(Modifier.weight(1f)) {
+                            Text(dev.endlesssea.app.i18n.t(item.title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (item.summary.isNotBlank()) {
+                                Text(item.summary, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { article = item }) { Text(t("Lire ici")) }
+                        }
                     }
                 }
             }

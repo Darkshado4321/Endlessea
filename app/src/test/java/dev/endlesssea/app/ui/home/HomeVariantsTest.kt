@@ -24,6 +24,17 @@ class HomeVariantsTest {
     }
 
     @Test
+    fun `only large full bleed carousels are immersive`() {
+        assertThat(carouselIsImmersive("cinematic")).isTrue()
+        assertThat(carouselIsImmersive("spotlight")).isTrue()
+        assertThat(carouselIsImmersive("hero_tv")).isTrue()
+        assertThat(carouselIsImmersive("ambient")).isTrue()
+        assertThat(carouselIsImmersive("classic")).isFalse()
+        assertThat(carouselIsImmersive("panorama")).isFalse()
+        assertThat(carouselIsImmersive("minimal")).isFalse()
+    }
+
+    @Test
     fun `carousel config wins only for new variants legacy otherwise`() {
         // Défauts de migration : le legacy fait foi, aucun changement.
         assertThat(CarouselVariants.effective("classic", "portrait")).isEqualTo("portrait")

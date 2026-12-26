@@ -111,6 +111,7 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
 
     var settingsQuery by remember { mutableStateOf("") }
+    var showSettingsHelpers by remember { mutableStateOf(false) }
     var openCategoryFull by remember { mutableStateOf<String?>(null) }
     var lookPart by remember { mutableStateOf("look") }
     var playPart by remember { mutableStateOf("lecture") }
@@ -348,6 +349,28 @@ fun SettingsScreen(
                 }
             }
         } else {
+            item(key = "settings_helpers_toggle") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = { showSettingsHelpers = !showSettingsHelpers },
+                        modifier = Modifier.testTag("settings_helpers_toggle"),
+                    ) {
+                        Text(
+                            t(
+                                if (showSettingsHelpers) {
+                                    "Masquer les raccourcis"
+                                } else {
+                                    "Raccourcis et préréglages"
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            if (showSettingsHelpers) {
             item(key = "settings_shortcuts") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SettingsSectionTitle(t("Fréquent"))
@@ -425,6 +448,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
             item(key = "settings_mode") {
                 Column(
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -457,7 +481,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            if (!essentialMode) {
+            if (!essentialMode && showSettingsHelpers) {
                 item(key = "settings_quick_presets") {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SettingsSectionTitle(t("Préréglages rapides du lecteur"))
@@ -497,6 +521,22 @@ fun SettingsScreen(
             essentialOnly = essentialMode,
             query = query,
         )
+        if (query.isEmpty()) {
+            item(key = "settings_classified_entries") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        t("Entrées classées"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        t("Choisissez une entrée ; chaque écran garde ensuite ses propres sous-sections."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         groups.forEach { (group, cats) ->
             item(key = "settings_group_$group") {
                 Column(

@@ -737,7 +737,11 @@ object AppModule {
                                 "dash", "mpd" -> dev.endlesssea.extensions.api.model.StreamType.DASH
                                 else -> dev.endlesssea.extensions.api.model.StreamType.DIRECT_FILE
                             },
-                            server = "Détection automatique",
+                            server = runCatching {
+                                android.net.Uri.parse(sniffed.url).host
+                                    ?.removePrefix("www.")
+                                    ?.takeIf { it.isNotBlank() }
+                            }.getOrNull() ?: "Serveur détecté",
                             headers = headers + sniffed.headers,
                         ),
                     )
