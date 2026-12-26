@@ -357,6 +357,10 @@ fun ExtensionsScreen(
         }
         source.map { it.lowercase() }.distinct().sorted()
     }
+    var visibleFilterLanguages by remember(langs.size) {
+        mutableStateOf(minOf(10, langs.size))
+    }
+    val orderedFilterLanguages = langs.sortedByDescending { it == lang }
     val pagedInstalled = remember(shownInstalled, visibleLimit) { shownInstalled.take(visibleLimit) }
     val pagedCatalog = remember(catalog, visibleLimit) { catalog.take(visibleLimit) }
     val selectedRepo = state.repos.firstOrNull { it.url == catalogRepoUrl }
@@ -1470,12 +1474,24 @@ fun ExtensionsScreen(
                         selected = lang == null,
                         onClick = { lang = null },
                     )
-                    langs.forEach { code ->
+                    orderedFilterLanguages.take(visibleFilterLanguages).forEach { code ->
                         EsChoiceChip(
                             label = code.uppercase(),
                             selected = lang == code,
                             onClick = { lang = code },
                         )
+                    }
+                    if (visibleFilterLanguages < orderedFilterLanguages.size) {
+                        TextButton(
+                            onClick = {
+                                visibleFilterLanguages = (visibleFilterLanguages + 10)
+                                    .coerceAtMost(orderedFilterLanguages.size)
+                            },
+                            modifier = Modifier.testTag("ext_filter_languages_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${orderedFilterLanguages.size - visibleFilterLanguages})")
+                        }
                     }
                 }
             }
@@ -1601,6 +1617,10 @@ private fun ExtensionsToolbar(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var formatMenuOpen by remember { mutableStateOf(false) }
     var langMenuOpen by remember { mutableStateOf(false) }
+    var visibleToolbarLanguages by remember(langs.size) {
+        mutableStateOf(minOf(10, langs.size))
+    }
+    val orderedToolbarLanguages = langs.sortedByDescending { it == lang }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1666,13 +1686,26 @@ private fun ExtensionsToolbar(
                         } else null,
                         onClick = { onLang(null); langMenuOpen = false },
                     )
-                    langs.forEach { code ->
+                    orderedToolbarLanguages.take(visibleToolbarLanguages).forEach { code ->
                         DropdownMenuItem(
                             text = { Text(code.uppercase()) },
                             trailingIcon = if (lang == code) {
                                 { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }
                             } else null,
                             onClick = { onLang(code); langMenuOpen = false },
+                        )
+                    }
+                    if (visibleToolbarLanguages < orderedToolbarLanguages.size) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(t("Afficher la suite") +
+                                    " (${orderedToolbarLanguages.size - visibleToolbarLanguages})")
+                            },
+                            onClick = {
+                                visibleToolbarLanguages = (visibleToolbarLanguages + 10)
+                                    .coerceAtMost(orderedToolbarLanguages.size)
+                            },
+                            modifier = Modifier.testTag("ext_toolbar_languages_show_more"),
                         )
                     }
                 }
