@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.details.OpenKind
 import dev.endlesssea.app.ui.details.openKind
 import dev.endlesssea.app.ui.details.viewExternal

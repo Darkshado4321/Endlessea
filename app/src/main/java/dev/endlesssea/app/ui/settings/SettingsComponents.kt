@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.settings
 
 import androidx.compose.animation.animateColorAsState
@@ -726,7 +728,9 @@ private fun ProgressiveSettingOptions(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            orderedOptions.take(visibleCount).forEach(content)
+            for (option in orderedOptions.take(visibleCount)) {
+                content(option)
+            }
         }
         if (visibleCount < orderedOptions.size) {
             TextButton(

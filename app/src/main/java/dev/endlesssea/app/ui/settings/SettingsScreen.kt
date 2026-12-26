@@ -229,6 +229,13 @@ fun SettingsScreen(
     // plafonnée en Medium, inchangé en Compact.
     val formFactor = LocalEsFormFactor.current
     val twoPaneSettings = formFactor.twoPane
+    val normalizedSettingsQuery = settingsQuery.trim()
+    val settingsSearchHits = remember(normalizedSettingsQuery) {
+        SettingsSearchIndex.search(normalizedSettingsQuery)
+    }
+    var visibleSettingsHits by remember(normalizedSettingsQuery, settingsSearchHits.size) {
+        mutableStateOf(minOf(10, settingsSearchHits.size))
+    }
 
     fun LazyListScope.settingsHome() {
         item(key = "settings_header") {
@@ -267,12 +274,9 @@ fun SettingsScreen(
             )
         }
 
-        val query = settingsQuery.trim()
+        val query = normalizedSettingsQuery
         if (query.isNotEmpty()) {
-            val hits = SettingsSearchIndex.search(query)
-            var visibleSettingsHits by remember(query, hits.size) {
-                mutableStateOf(minOf(10, hits.size))
-            }
+            val hits = settingsSearchHits
             if (hits.isEmpty()) {
                 item(key = "settings_search_empty") {
                     Column(

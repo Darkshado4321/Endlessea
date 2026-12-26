@@ -453,7 +453,9 @@ private fun ProgressiveStoreOptions(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            orderedOptions.take(visibleCount).forEach(content)
+            for (option in orderedOptions.take(visibleCount)) {
+                content(option)
+            }
         }
         if (visibleCount < orderedOptions.size) {
             TextButton(

@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -439,10 +440,10 @@ private fun DetailsScreenContent(
                             title = "Votre espace",
                             subtitle = buildString {
                                 append(
-                                    if (watchedCount == 1) {
+                                    if (watchedIds.size == 1) {
                                         "1 épisode vu"
                                     } else {
-                                        "$watchedCount épisodes vus"
+                                        "${watchedIds.size} épisodes vus"
                                     },
                                 )
                                 if (noteCount > 0) {
