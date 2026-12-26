@@ -137,6 +137,16 @@ internal fun UiProfileTransferCard() {
     var candidate by remember { mutableStateOf<UiImportPreview?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var lastReport by remember { mutableStateOf<UiProfileImportReport?>(null) }
+    val lastReportLines = lastReport?.let(::formatUiProfileImportReport).orEmpty()
+    var visibleLastReportLines by remember(lastReport) {
+        mutableStateOf(minOf(12, lastReportLines.size))
+    }
+    val previewReportLines = candidate?.let { preview ->
+        formatUiProfileImportReport(port.toDisplayReport(preview))
+    }.orEmpty()
+    var visiblePreviewReportLines by remember(candidate) {
+        mutableStateOf(minOf(12, previewReportLines.size))
+    }
 
     val maxKio = UiProfileTransfer.MAX_BYTES / 1024
 
@@ -248,12 +258,25 @@ internal fun UiProfileTransferCard() {
                         t("Rapport du dernier import"),
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    formatUiProfileImportReport(report).forEach { line ->
+                    lastReportLines.take(visibleLastReportLines).forEach { line ->
                         Text(
                             t(line),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (visibleLastReportLines < lastReportLines.size) {
+                        TextButton(
+                            onClick = {
+                                visibleLastReportLines = (visibleLastReportLines + 12)
+                                    .coerceAtMost(lastReportLines.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("ui_profile_report_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${lastReportLines.size - visibleLastReportLines})")
+                        }
                     }
                 }
             }
@@ -297,12 +320,25 @@ internal fun UiProfileTransferCard() {
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    formatUiProfileImportReport(port.toDisplayReport(pending)).forEach { line ->
+                    previewReportLines.take(visiblePreviewReportLines).forEach { line ->
                         Text(
                             t(line),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (visiblePreviewReportLines < previewReportLines.size) {
+                        TextButton(
+                            onClick = {
+                                visiblePreviewReportLines = (visiblePreviewReportLines + 12)
+                                    .coerceAtMost(previewReportLines.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("ui_profile_preview_report_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${previewReportLines.size - visiblePreviewReportLines})")
+                        }
                     }
                 }
             },
