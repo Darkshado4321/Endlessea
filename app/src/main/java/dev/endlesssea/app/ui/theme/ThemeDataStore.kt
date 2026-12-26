@@ -69,16 +69,23 @@ class ThemeDataStore internal constructor(
                     if (e is IOException) emit(emptyPreferences()) else throw e
                 }
                 .collect { prefs ->
-                    if (pendingLocalWrites.get() == 0) {
+                    val hasPendingLocalWrite = pendingLocalWrites.get() != 0
+                    if (!hasPendingLocalWrite) {
                         _themeConfig.value = prefs.toThemeConfig()
                     }
                     _customThemesJson.value = prefs[KEY_CUSTOM_THEMES_JSON] ?: "[]"
-                    // Valeur absente ou hors domaine : on garde la
-                    // préférence courante (repli sûr, jamais clair/système).
-                    _preferredDarkMode.value = normalizePreferredDarkMode(
-                        prefs[KEY_PREFERRED_DARK_MODE],
-                        fallback = _preferredDarkMode.value,
-                    )
+                    // Une émission antérieure ne doit pas écraser la valeur
+                    // optimiste d'un setter pendant que son edit est encore
+                    // sérialisé. Les changements externes, eux, sont repris
+                    // dès qu'aucune écriture locale n'est en attente.
+                    if (!hasPendingLocalWrite) {
+                        // Valeur absente ou hors domaine : on garde la
+                        // préférence courante (repli sûr, jamais clair/système).
+                        _preferredDarkMode.value = normalizePreferredDarkMode(
+                            prefs[KEY_PREFERRED_DARK_MODE],
+                            fallback = _preferredDarkMode.value,
+                        )
+                    }
                 }
         }
     }

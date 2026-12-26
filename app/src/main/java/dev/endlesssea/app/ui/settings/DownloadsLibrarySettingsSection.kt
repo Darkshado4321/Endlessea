@@ -37,8 +37,8 @@ internal fun downloadsSettingsPartForHighlight(tag: String?): String = when {
 
 internal fun librarySettingsPartForHighlight(tag: String?): String = when {
     tag == null -> "activity"
-    "history" in tag || "stats" in tag || "genre" in tag -> "activity"
     "merge_local" in tag || "local_history" in tag || "hidden_files" in tag || "resume" in tag -> "local"
+    "history" in tag || "stats" in tag || "genre" in tag -> "activity"
     "profile" in tag -> "profiles"
     else -> "services"
 }
