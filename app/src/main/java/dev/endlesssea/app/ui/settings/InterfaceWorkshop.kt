@@ -100,6 +100,10 @@ internal fun InterfaceWorkshopCard(
     var frame by remember { mutableStateOf(WORKSHOP_PREVIEW_FRAMES.first()) }
 
     val family = families.firstOrNull { it.familyId == selectedFamilyId } ?: families.firstOrNull()
+    val orderedFamilies = families.sortedByDescending { it.familyId == family?.familyId }
+    var visibleFamilies by remember(family?.familyId, orderedFamilies.size) {
+        mutableStateOf(minOf(8, orderedFamilies.size))
+    }
     val currentVariant = family?.let { resolved[it.familyId] }
     val previewVariant = candidate
         ?.takeIf { it.first == family?.familyId }
@@ -150,7 +154,7 @@ internal fun InterfaceWorkshopCard(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                families.forEach { fam ->
+                orderedFamilies.take(visibleFamilies).forEach { fam ->
                     FilterChip(
                         selected = fam.familyId == family?.familyId,
                         onClick = { selectedFamilyId = fam.familyId },
@@ -163,6 +167,18 @@ internal fun InterfaceWorkshopCard(
                             )
                         },
                     )
+                }
+                if (visibleFamilies < orderedFamilies.size) {
+                    TextButton(
+                        onClick = {
+                            visibleFamilies = (visibleFamilies + 8)
+                                .coerceAtMost(orderedFamilies.size)
+                        },
+                        modifier = Modifier.testTag("workshop_families_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedFamilies.size - visibleFamilies})")
+                    }
                 }
             }
 
