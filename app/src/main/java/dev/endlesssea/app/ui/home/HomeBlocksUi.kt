@@ -215,6 +215,9 @@ internal fun HomeBlocksEditorSection(
     var searchQuery by remember { mutableStateOf("") }
     var ruleKind by remember { mutableStateOf("genre") }
     var ruleValue by remember { mutableStateOf("") }
+    var visibleCollections by remember(collections.size) {
+        mutableStateOf(minOf(6, collections.size))
+    }
 
     Spacer(Modifier.height(14.dp))
     Text(t("Blocs de l'accueil"), style = MaterialTheme.typography.titleMedium,
@@ -277,7 +280,7 @@ internal fun HomeBlocksEditorSection(
     Text(t("Collections"), style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold)
     val blocksContext = androidx.compose.ui.platform.LocalContext.current
-    collections.forEach { collection ->
+    collections.take(visibleCollections).forEach { collection ->
         Column(Modifier.fillMaxWidth()) {
             // §tranche15-C : couverture mosaïque + bilan réel de la collection.
             dev.endlesssea.app.ui.surfaces.CollectionCoverMosaic(collection.items)
@@ -347,6 +350,19 @@ internal fun HomeBlocksEditorSection(
         }
         Spacer(Modifier.height(10.dp))
     }
+    if (visibleCollections < collections.size) {
+        TextButton(
+            onClick = {
+                visibleCollections = (visibleCollections + 6)
+                    .coerceAtMost(collections.size)
+            },
+            modifier = Modifier.fillMaxWidth()
+                .testTag("home_collections_show_more"),
+        ) {
+            Text(t("Afficher la suite") +
+                " (${collections.size - visibleCollections})")
+        }
+    }
     if (collections.size < HomeCollections.MAX_COLLECTIONS &&
         (favoritesCount > 0 || recentCount > 0)
     ) {
@@ -387,6 +403,10 @@ internal fun HomeBlocksEditorSection(
     // §restes-t2 : collection vivante — règle locale réévaluée sur la
     // bibliothèque (catégorie/genre/statut), valeurs réelles seulement.
     val ruleValues = availableRuleValues[ruleKind].orEmpty()
+    var visibleRuleValues by remember(ruleKind, ruleValues.size) {
+        mutableStateOf(minOf(10, ruleValues.size))
+    }
+    val orderedRuleValues = ruleValues.sortedByDescending { it == ruleValue }
     if (collections.size < HomeCollections.MAX_COLLECTIONS &&
         availableRuleValues.values.any { it.isNotEmpty() }
     ) {
@@ -433,13 +453,25 @@ internal fun HomeBlocksEditorSection(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ruleValues.forEach { value ->
+                orderedRuleValues.take(visibleRuleValues).forEach { value ->
                     FilterChip(
                         selected = ruleValue == value,
                         onClick = { ruleValue = value },
                         modifier = Modifier.testTag("home_rule_value_$value"),
                         label = { Text(value, maxLines = 1, softWrap = false) },
                     )
+                }
+                if (visibleRuleValues < orderedRuleValues.size) {
+                    TextButton(
+                        onClick = {
+                            visibleRuleValues = (visibleRuleValues + 10)
+                                .coerceAtMost(orderedRuleValues.size)
+                        },
+                        modifier = Modifier.testTag("home_rule_values_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedRuleValues.size - visibleRuleValues})")
+                    }
                 }
             }
             // §tranche15-C : aperçu expliqué avant création (collection
