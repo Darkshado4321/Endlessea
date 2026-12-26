@@ -1321,9 +1321,13 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
 @Composable
 private fun SectionSkinsCard(viewModel: SettingsViewModel) {
     val chosen by viewModel.sectionSkins.collectAsStateWithLifecycle()
+    val skinSections = dev.endlesssea.app.ui.skins.SectionSkins.sections
+    var visibleSkinSections by remember(skinSections.size) {
+        mutableStateOf(minOf(6, skinSections.size))
+    }
     SettingsGlassCard {
         SettingsSectionTitle("Présentation par section")
-        dev.endlesssea.app.ui.skins.SectionSkins.sections.forEachIndexed { idx, section ->
+        skinSections.take(visibleSkinSections).forEachIndexed { idx, section ->
             if (idx > 0) SettingsDivider()
             val current = section.normalize(chosen[section.id])
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -1360,6 +1364,19 @@ private fun SectionSkinsCard(viewModel: SettingsViewModel) {
                     )
                 }
             }
+        }
+        if (visibleSkinSections < skinSections.size) {
+            SettingsDivider()
+            SettingsActionRow(
+                title = t("Afficher la suite") +
+                    " (${skinSections.size - visibleSkinSections})",
+                subtitle = t("Charger les présentations suivantes"),
+                tag = "section_skins_show_more",
+                onClick = {
+                    visibleSkinSections = (visibleSkinSections + 6)
+                        .coerceAtMost(skinSections.size)
+                },
+            )
         }
     }
 }
