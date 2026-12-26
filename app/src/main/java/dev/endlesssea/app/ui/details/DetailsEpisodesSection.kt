@@ -1210,6 +1210,9 @@ private fun DownloadLinkRow(
     var showMethodChoice by remember(link.url) { mutableStateOf(false) }
     var rowState by remember(link.url) { mutableStateOf(EsButtonState.Normal) }
     var rowMessage by remember(link.url) { mutableStateOf<String?>(null) }
+    var visibleHttpSubtitles by remember(link.url, link.subtitles.size) {
+        mutableStateOf(minOf(8, link.subtitles.size))
+    }
 
     fun externalRequest() = ExternalDownloadRequest(
         title = episodeTitle,
@@ -1398,13 +1401,24 @@ private fun DownloadLinkRow(
                     .padding(bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                httpSubs.forEachIndexed { idx, sub ->
+                httpSubs.take(visibleHttpSubtitles).forEachIndexed { idx, sub ->
                     val labelText = sub.label.ifBlank { sub.lang.ifBlank { "ST ${idx + 1}" } }
                     EsChipAction(
                         label = "${t("Sous-titre")} · $labelText",
                         icon = Icons.Filled.Subtitles,
                         onClick = { onDownloadSubtitle(sub) },
                         modifier = Modifier.testTag("episode_sub_download_btn_$idx"),
+                    )
+                }
+                if (visibleHttpSubtitles < httpSubs.size) {
+                    EsChipAction(
+                        label = t("Afficher la suite") +
+                            " (${httpSubs.size - visibleHttpSubtitles})",
+                        onClick = {
+                            visibleHttpSubtitles = (visibleHttpSubtitles + 8)
+                                .coerceAtMost(httpSubs.size)
+                        },
+                        modifier = Modifier.testTag("episode_subtitles_show_more"),
                     )
                 }
             }
