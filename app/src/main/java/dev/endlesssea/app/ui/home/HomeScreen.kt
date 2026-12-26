@@ -937,6 +937,12 @@ fun HomeScreen(
             val visibleRows = HomeSectionPrefs.apply(allRows, sectionPrefs)
             val visibleKeys = visibleRows.map(HomeSectionPrefs::keyOf)
             val hiddenRows = allRows.filter { sectionPrefs[HomeSectionPrefs.keyOf(it)]?.enabled == false }
+            var visibleManagedRows by remember(allRows.size) {
+                mutableStateOf(minOf(8, visibleRows.size))
+            }
+            var visibleHiddenRows by remember(hiddenRows.size) {
+                mutableStateOf(minOf(8, hiddenRows.size))
+            }
 
             ModalBottomSheet(onDismissRequest = { sectionEditorOpen = false }) {
                 Column(
@@ -964,7 +970,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     dev.endlesssea.app.ui.components.ReorderableColumn(
-                        items = visibleRows,
+                        items = visibleRows.take(visibleManagedRows),
                         key = { HomeSectionPrefs.keyOf(it) },
                         onMove = { from, to ->
                             visibleKeys.getOrNull(from)?.let { movedKey ->
@@ -1036,6 +1042,19 @@ fun HomeScreen(
                         }
                         }
                     }
+                    if (visibleManagedRows < visibleRows.size) {
+                        TextButton(
+                            onClick = {
+                                visibleManagedRows = (visibleManagedRows + 8)
+                                    .coerceAtMost(visibleRows.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("home_managed_rows_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${visibleRows.size - visibleManagedRows})")
+                        }
+                    }
                     if (visibleRows.isEmpty()) {
                         Text(
                             t("Aucune section disponible."),
@@ -1043,7 +1062,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    hiddenRows.forEach { row ->
+                    hiddenRows.take(visibleHiddenRows).forEach { row ->
                         val key = HomeSectionPrefs.keyOf(row)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -1056,6 +1075,19 @@ fun HomeScreen(
                             TextButton(onClick = { viewModel.showSection(key) }) {
                                 Text(t("Réafficher"), maxLines = 1)
                             }
+                        }
+                    }
+                    if (visibleHiddenRows < hiddenRows.size) {
+                        TextButton(
+                            onClick = {
+                                visibleHiddenRows = (visibleHiddenRows + 8)
+                                    .coerceAtMost(hiddenRows.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("home_hidden_rows_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${hiddenRows.size - visibleHiddenRows})")
                         }
                     }
                     val customSections = remember(surfacesRefresh) {
