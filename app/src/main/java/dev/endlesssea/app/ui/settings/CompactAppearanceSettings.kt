@@ -32,20 +32,39 @@ import dev.endlesssea.app.ui.config.UiPresets
 @Composable
 internal fun CompactAppearanceSettings(
     viewModel: SettingsViewModel,
+    state: SettingsUiState,
     part: String,
+    onPickBgImage: () -> Unit,
 ) {
+    var advanced by remember(part) { mutableStateOf(false) }
+    if (advanced && part != "language") {
+        TextButton(
+            onClick = { advanced = false },
+            modifier = Modifier.padding(horizontal = 8.dp).testTag("appearance_back_to_simple"),
+        ) { Text(t("Retour aux réglages simples")) }
+        AppearanceSettingsContent(
+            viewModel = viewModel,
+            state = state,
+            lookPart = part,
+            onSelectPart = {},
+            onPickBgImage = onPickBgImage,
+            showTabs = false,
+        )
+        return
+    }
+
     when (part) {
         "language" -> SettingsGlassCard {
             val language by viewModel.uiLanguage.collectAsStateWithLifecycle()
             LanguageSettingsRow(selected = language, onSelect = viewModel::setUiLanguage)
         }
-        "layout" -> CompactInterfacePresets(viewModel)
-        else -> CompactThemeSettings(viewModel)
+        "layout" -> CompactInterfacePresets(viewModel, onAdvanced = { advanced = true })
+        else -> CompactThemeSettings(viewModel, onAdvanced = { advanced = true })
     }
 }
 
 @Composable
-private fun CompactThemeSettings(viewModel: SettingsViewModel) {
+private fun CompactThemeSettings(viewModel: SettingsViewModel, onAdvanced: () -> Unit) {
     val config by viewModel.themeConfig.collectAsStateWithLifecycle()
     val language by viewModel.uiLanguage.collectAsStateWithLifecycle()
     SettingsSectionTitle("Apparence")
@@ -91,11 +110,21 @@ private fun CompactThemeSettings(viewModel: SettingsViewModel) {
         )
         SettingsDivider()
         LanguageSettingsRow(selected = language, onSelect = viewModel::setUiLanguage)
+        SettingsDivider()
+        SettingsActionRow(
+            title = "Personnaliser en détail",
+            subtitle = "Couleurs, fonds, matériaux, texte, effets et logo",
+            tag = "appearance_open_advanced",
+            onClick = onAdvanced,
+        )
     }
 }
 
 @Composable
-private fun CompactInterfacePresets(viewModel: SettingsViewModel) {
+private fun CompactInterfacePresets(
+    viewModel: SettingsViewModel,
+    onAdvanced: () -> Unit,
+) {
     val context = LocalContext.current
     val repository = remember(context) {
         EntryPointAccessors.fromApplication(
@@ -159,5 +188,12 @@ private fun CompactInterfacePresets(viewModel: SettingsViewModel) {
                 }
             }
         }
+        SettingsDivider()
+        SettingsActionRow(
+            title = "Personnaliser en détail",
+            subtitle = "Cartes, navigation, accueil, fiche, lecteur et import/export",
+            tag = "interface_open_advanced",
+            onClick = onAdvanced,
+        )
     }
 }

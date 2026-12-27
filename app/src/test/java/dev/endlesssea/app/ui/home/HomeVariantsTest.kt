@@ -35,6 +35,13 @@ class HomeVariantsTest {
     }
 
     @Test
+    fun `immersive hero keeps the first content row visible`() {
+        assertThat(responsiveHeroMaxHeight(640)).isEqualTo(358)
+        assertThat(responsiveHeroMaxHeight(800)).isEqualTo(448)
+        assertThat(responsiveHeroMaxHeight(1_200)).isEqualTo(500)
+    }
+
+    @Test
     fun `carousel config wins only for new variants legacy otherwise`() {
         // Défauts de migration : le legacy fait foi, aucun changement.
         assertThat(CarouselVariants.effective("classic", "portrait")).isEqualTo("portrait")

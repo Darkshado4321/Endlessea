@@ -446,10 +446,16 @@ fun SettingsScreen(
         }
         when (cat.id) {
             "look" -> item(key = "settings_cat_look") {
-                CompactAppearanceSettings(viewModel, lookPart)
+                CompactAppearanceSettings(
+                    viewModel, state, lookPart,
+                    onPickBgImage = { bgImagePicker.launch("image/*") },
+                )
             }
             "interface" -> item(key = "settings_cat_interface") {
-                CompactAppearanceSettings(viewModel, "layout")
+                CompactAppearanceSettings(
+                    viewModel, state, "layout",
+                    onPickBgImage = { bgImagePicker.launch("image/*") },
+                )
             }
             "playback" -> item(key = "settings_cat_playback") {
                 PlayerSettingsContent(

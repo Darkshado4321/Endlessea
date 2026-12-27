@@ -102,12 +102,10 @@ internal fun HomeHeroCarousel(
     val scroll = autoScroll && render.autoScroll
     val configuredHeight = (render.heroHeightDp * heroScale).toInt()
     val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val pagerHeight = if (immersive && render.fullBleed) {
-        maxOf(configuredHeight, screenHeight - 88)
-    } else {
-        configuredHeight
-    }
-    val heroMaxHeight = if (immersive) 1_000 else 640
+    // Full bleed controls edge treatment, not height. Presets previously
+    // expanded some heroes to nearly the whole screen, hiding the first rows.
+    val pagerHeight = configuredHeight
+    val heroMaxHeight = if (immersive) responsiveHeroMaxHeight(screenHeight) else 560
     // Hauteur explicite seulement : sinon chaque rangée garde sa
     // géométrie propre (défaut = rendu actuel).
     val rowHeight = if ("hero_height" in params) render.heroHeightDp else null

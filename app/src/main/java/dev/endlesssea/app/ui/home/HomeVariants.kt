@@ -93,6 +93,14 @@ fun carouselIsImmersive(variant: String?): Boolean =
     CarouselVariants.normalize(variant) in setOf("cinematic", "spotlight", "hero_tv", "ambient")
 
 /**
+ * A preset may make the hero visually immersive, but it must never turn it
+ * into an almost full-screen wall. The cap is responsive and leaves at least
+ * 44% of a phone screen for the first real content row.
+ */
+fun responsiveHeroMaxHeight(screenHeightDp: Int): Int =
+    (screenHeightDp.coerceAtLeast(480) * 56 / 100).coerceIn(320, 500)
+
+/**
  * §restes-t2 — l'auto-scroll ne tourne que route active (lifecycle
  * RESUMED : onglet courant, application au premier plan), hors
  * interaction, avec au moins deux pages. Logique pure testée ; le rendu
