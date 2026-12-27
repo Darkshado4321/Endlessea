@@ -22,7 +22,7 @@ class SettingsCatalogTest {
     fun simpleModeOnlyFiltersTheSameList() {
         val groups = SettingsCatalog.groupedVisible(essentialOnly = true, query = "")
         assertEquals(
-            setOf("playback", "downloads", "look", "sources", "data"),
+            setOf("playback", "downloads", "look", "interface", "sources", "data"),
             ids(groups).toSet(),
         )
         // Aucune catégorie fusionnée/renommée : mêmes ids, mêmes titres.
@@ -36,8 +36,8 @@ class SettingsCatalogTest {
         val groups = SettingsCatalog.groupedVisible(essentialOnly = true, query = "bibliothèque")
         assertEquals(listOf("library"), ids(groups))
 
-        val atelier = SettingsCatalog.groupedVisible(essentialOnly = true, query = "atelier apercu")
-        assertEquals(listOf("interface"), ids(atelier))
+        val restore = SettingsCatalog.groupedVisible(essentialOnly = true, query = "restaurer preset")
+        assertEquals(listOf("interface"), ids(restore))
     }
 
     @Test
