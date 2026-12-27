@@ -177,7 +177,18 @@ data class MediaDetails(
     var rating: Double? = null
     /** Nombre de votes associé à [rating]. */
     var ratingCount: Int? = null
+    /** Relations/recommandations fournies par le site source, prioritaires sur les enrichisseurs. */
+    var related: List<RelatedMediaRef> = emptyList()
 }
+
+/** Relation vers une fiche du même site. Champ additif pour préserver la compatibilité API v1. */
+data class RelatedMediaRef(
+    val title: String,
+    val url: String? = null,
+    val relationType: String = "RELATED",
+    val posterUrl: String? = null,
+    val year: Int? = null,
+)
 
 /** Personnage + voix du doublage (ex. AniList/fragment anime). */
 data class CharacterCredit(

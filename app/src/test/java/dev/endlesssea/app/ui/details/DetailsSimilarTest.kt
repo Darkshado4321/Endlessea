@@ -93,4 +93,27 @@ class DetailsSimilarTest {
         assertThat(merged.map { it.title }).contains("Local Seul")
         assertThat(merged.count { it.title == "Reco Anime" }).isEqualTo(1)
     }
+
+    @Test
+    fun `site relations have priority over AniList and local matches`() {
+        val refs = listOf(
+            dev.endlesssea.extensions.api.model.RelatedMediaRef(
+                title = "Suite source", url = "https://site/catalogue/suite",
+                relationType = "SEQUEL",
+            ),
+        )
+        val source = DetailsSimilar.sourceRelated(refs, "source.pkg")
+        val anilist = listOf(
+            DetailsRelatedTitle("Suite source", "Suite", "SEQUEL", anilistId = 4),
+            DetailsRelatedTitle("Complément AniList", "Recommandé", "RECOMMENDATION"),
+        )
+        val local = listOf(DetailsRelatedTitle("Local", "1 genre commun", "LOCAL"))
+
+        val merged = DetailsSimilar.merge(source, anilist, local)
+
+        assertThat(merged.map { it.title })
+            .containsExactly("Suite source", "Complément AniList", "Local").inOrder()
+        assertThat(merged.first().sourceMediaId)
+            .isEqualTo("source.pkg:https://site/catalogue/suite")
+    }
 }

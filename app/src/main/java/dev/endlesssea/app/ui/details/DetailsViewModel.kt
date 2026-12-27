@@ -352,7 +352,7 @@ class DetailsViewModel @Inject constructor(
                 copy.rating = details.rating
                 copy.ratingCount = details.ratingCount
                 copy.trailerUrl = details.trailerUrl
-                copy.characters = details.characters
+                copy.characters = details.characters; copy.related = details.related
             }
             applyStoredExtras(displayed)
             val elapsedMs = dev.endlesssea.core.diag.PerformanceTracker.record(
@@ -1285,7 +1285,7 @@ class DetailsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(details = (_uiState.value.details ?: display).copy(
                 title = display.title, posterUrl = display.posterUrl, bannerUrl = display.bannerUrl,
                 synopsis = display.synopsis, genres = display.genres, year = display.year).also {
-                if (!trailer.isNullOrBlank()) it.trailerUrl = trailer
+                if (!trailer.isNullOrBlank()) it.trailerUrl = trailer; it.related = (_uiState.value.details ?: display).related
             })
             _trackerSearch.value = TrackerSearchState()
             trackerTick.value += 1

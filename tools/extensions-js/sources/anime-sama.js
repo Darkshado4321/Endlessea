@@ -617,6 +617,37 @@ async function loadPanelSeason(B, slug, title, seasonNumber, totalPanels, panel,
   return { number: seasonNumber, name: panel.name, episodes: episodes };
 }
 
+function extractSiteRelated(doc, baseUrl, currentSlug) {
+  const selectors = [
+    "#related a[href*='/catalogue/']",
+    "#similaires a[href*='/catalogue/']",
+    ".related a[href*='/catalogue/']",
+    ".recommendations a[href*='/catalogue/']",
+    "[class*='recommend'] a[href*='/catalogue/']",
+    "[class*='similar'] a[href*='/catalogue/']",
+  ].join(",");
+  const seen = new Set();
+  const out = [];
+  for (const link of doc.select(selectors)) {
+    const href = (link.attr("href") || "").trim();
+    const slug = slugOf(href);
+    if (!slug || slug === currentSlug || seen.has(slug)) continue;
+    const image = link.first("img");
+    const title = ((image?.attr("alt") || link.attr("title") || link.text || "") + "")
+      .replace(/\s+/g, " ").trim();
+    if (!title) continue;
+    seen.add(slug);
+    out.push({
+      title: title,
+      url: href.startsWith("http") ? href : baseUrl + "/catalogue/" + slug,
+      posterUrl: firstHttp(image?.attr("src") || image?.attr("data-src")),
+      relationType: "RELATED",
+    });
+    if (out.length >= 16) break;
+  }
+  return out;
+}
+
 async function load(url) {
   const B = base();
   const slug = slugOf(url) || String(url).replace(/\/+$/, "").split("/").pop();
@@ -677,6 +708,9 @@ async function load(url) {
   if (ytFromPage) trailerUrl = "https://www.youtube.com/watch?v=" + ytFromPage[1];
   else if (rawTrailer) trailerUrl = rawTrailer;
 
+  // Relations du site avant tout enrichissement public : elles décrivent
+  // son propre catalogue et restent ouvrables directement dans la source.
+  const related = extractSiteRelated(d, B, slug);
   const panels = extractActivePanels(body);
   const acc = { langs: new Set(), servers: new Map() };
 
@@ -746,6 +780,7 @@ async function load(url) {
     rating: anilist?.rating ?? null,
     ratingCount: anilist?.popularity ?? null,
     characters: anilist?.characters || [],
+    related: related,
   };
 }
 

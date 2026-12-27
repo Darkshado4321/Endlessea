@@ -354,13 +354,17 @@ internal fun WorkshopDetailsPreview14(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        "2026",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                    )
                     when (axes.headerMeta) {
                         "chips" -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            PreviewChip("2026")
                             PreviewChip("24 épisodes")
                             PreviewChip("★ 8,4")
                         }
-                        "line" -> PreviewNote("2026 · Animation · 24 épisodes (fictif)")
+                        "line" -> PreviewNote("Animation · 24 épisodes (fictif)")
                         "rich" -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             PreviewNote("★ 8,4 · En cours · Studio fictif")
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

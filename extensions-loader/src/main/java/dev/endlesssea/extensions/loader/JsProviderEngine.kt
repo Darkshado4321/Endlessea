@@ -23,6 +23,7 @@ import dev.endlesssea.extensions.api.model.MediaStatus
 import dev.endlesssea.extensions.api.model.MediaType
 import dev.endlesssea.extensions.api.model.PagedResult
 import dev.endlesssea.extensions.api.model.Quality
+import dev.endlesssea.extensions.api.model.RelatedMediaRef
 import dev.endlesssea.extensions.api.model.Season
 import dev.endlesssea.extensions.api.model.SearchItem
 import dev.endlesssea.extensions.api.model.ServerRef
@@ -287,6 +288,27 @@ class JsProviderEngine(
         result.rating = obj["rating"]?.jsonPrimitive?.doubleOrNull
             ?.takeIf { it.isFinite() && it in 0.0..10.0 }
         result.ratingCount = obj["ratingCount"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0)
+        // Le site est la source prioritaire : les scripts peuvent exposer
+        // `related` (relations) et `recommendations`, sans obligation.
+        result.related = listOf("related", "recommendations").flatMap { key ->
+            obj[key]?.let { value -> runCatching {
+                value.jsonArray.mapNotNull { entry ->
+                    val row = entry.jsonObject
+                    val relatedTitle = HtmlEntities.decode(
+                        row["title"]?.jsonPrimitive?.contentOrNull,
+                    )?.trim()?.take(160)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    RelatedMediaRef(
+                        title = relatedTitle,
+                        url = row["url"]?.jsonPrimitive?.contentOrNull?.take(4096),
+                        relationType = row["relationType"]?.jsonPrimitive?.contentOrNull
+                            ?.uppercase()?.take(40) ?: if (key == "recommendations") "RECOMMENDATION" else "RELATED",
+                        posterUrl = row["posterUrl"]?.jsonPrimitive?.contentOrNull
+                            ?.takeIf { EngineGuards.isHttpUrl(it) },
+                        year = row["year"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1900..2100 },
+                    )
+                }
+            }.getOrDefault(emptyList()) } ?: emptyList()
+        }.distinctBy { it.title.lowercase() }.take(24)
         result.trailerUrl = obj["trailerUrl"]?.jsonPrimitive?.contentOrNull
             ?.takeIf { EngineGuards.isHttpUrl(it) }
         obj["characters"]?.let { cEl ->

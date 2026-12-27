@@ -171,8 +171,13 @@ private fun DetailsScreenContent(
     val filler by viewModel.insights.filler.collectAsStateWithLifecycle()
     val relatedTitles by viewModel.insights.related.collectAsStateWithLifecycle()
     val localSimilar by viewModel.localSimilar.collectAsStateWithLifecycle()
-    val similarTitles = remember(relatedTitles, localSimilar) {
-        DetailsSimilar.merge(relatedTitles, localSimilar)
+    val sourceRelated = remember(state.details?.related, state.details?.id) {
+        DetailsSimilar.sourceRelated(
+            state.details?.related.orEmpty(), viewModel.extensionPackage(),
+        )
+    }
+    val similarTitles = remember(sourceRelated, relatedTitles, localSimilar) {
+        DetailsSimilar.merge(sourceRelated, relatedTitles, localSimilar)
     }
     val extras by viewModel.titleExtras.collectAsStateWithLifecycle()
     // §max13-A : bilan de progression opt-in (paramètres de la fiche).
@@ -771,12 +776,9 @@ private fun DetailsScreenContent(
                         blocks = extraBlocks,
                         similar = similarTitles,
                         onOpenSimilar = { item ->
-                            val localId = item.localMediaId
-                            if (localId != null) {
-                                onOpenMedia(localId)
-                            } else {
-                                onSearchRelated(item.title)
-                            }
+                            val directId = item.sourceMediaId ?: item.localMediaId
+                            if (directId != null) onOpenMedia(directId)
+                            else onSearchRelated(item.title)
                         },
                         axes = axes,
                     )

@@ -33,6 +33,8 @@ data class DetailsRelatedTitle(
     val anilistId: Int? = null,
     /** Vrai si le titre est déjà présent localement (id de fiche connu). */
     val localMediaId: String? = null,
+    /** Fiche fournie par l'extension/site courant, ouvrable directement. */
+    val sourceMediaId: String? = null,
 )
 
 /** Candidat local pour les similaires par genres. */
@@ -63,6 +65,7 @@ object DetailsSimilar {
         "SUMMARY" -> "Résumé"
         "CHARACTER" -> "Même personnage"
         "RECOMMENDATION" -> "Recommandé"
+        "RELATED" -> "Sur ce site"
         "OTHER" -> "Lié"
         else -> raw.lowercase().replace('_', ' ')
             .replaceFirstChar { it.titlecase() }
@@ -210,6 +213,24 @@ object DetailsSimilar {
             }
     }
 
+    /** Convertit les relations du site en fiches prioritaires. */
+    fun sourceRelated(
+        refs: List<dev.endlesssea.extensions.api.model.RelatedMediaRef>,
+        extensionId: String,
+    ): List<DetailsRelatedTitle> = refs.mapNotNull { ref ->
+        ref.title.trim().takeIf { it.isNotBlank() }?.let { title ->
+            DetailsRelatedTitle(
+                title = title,
+                relation = relationLabel(ref.relationType),
+                relationType = "SOURCE_${ref.relationType}",
+                posterUrl = ref.posterUrl,
+                year = ref.year,
+                sourceMediaId = ref.url?.takeIf { it.isNotBlank() }
+                    ?.let { "$extensionId:$it" },
+            )
+        }
+    }.distinctBy { it.title.lowercase() }.take(MAX_RELATED)
+
     /**
      * Fusion affichage : relations/recommandations d'abord, similaires
      * locaux ensuite sans doublon de titre, bornée.
@@ -217,9 +238,16 @@ object DetailsSimilar {
     fun merge(
         related: List<DetailsRelatedTitle>,
         local: List<DetailsRelatedTitle>,
+    ): List<DetailsRelatedTitle> = merge(emptyList(), related, local)
+
+    /** Site d'abord, AniList en complément, puis similaires locaux. */
+    fun merge(
+        source: List<DetailsRelatedTitle>,
+        related: List<DetailsRelatedTitle>,
+        local: List<DetailsRelatedTitle>,
     ): List<DetailsRelatedTitle> {
-        val seen = related.map { it.title.lowercase() }.toMutableSet()
-        return (related + local.filter { seen.add(it.title.lowercase()) })
+        val seen = mutableSetOf<String>()
+        return (source + related + local).filter { seen.add(it.title.trim().lowercase()) }
             .take(MAX_RELATED)
     }
 }
