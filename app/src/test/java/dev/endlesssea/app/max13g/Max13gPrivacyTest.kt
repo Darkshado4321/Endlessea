@@ -101,7 +101,8 @@ class Max13gPrivacyTest {
         val code = RecoveryCode.generate(SecureRandom(byteArrayOf(1, 2, 3)))
         assertTrue(RecoveryCode.isValid(code))
         assertTrue(RecoveryCode.isValid(code.lowercase().replace("-", " ")))
-        assertFalse(RecoveryCode.isValid(code.dropLast(1) + "A"))
+        val replacement = if (code.last() == 'A') 'B' else 'A'
+        assertFalse(RecoveryCode.isValid(code.dropLast(1) + replacement))
         assertNotEquals(code, RecoveryCode.generate())
     }
 

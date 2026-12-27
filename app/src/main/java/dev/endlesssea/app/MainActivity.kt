@@ -247,8 +247,8 @@ class MainActivity : ComponentActivity() {
                 // réellement les surfaces ; « auto » garde l'accent lié.
                 val tuningAmoled = themeMode == AppPrefs.THEME_AMOLED
                 val tint: Long? = if (tuningAmoled) null else
-                    dev.endlesssea.app.di.AppPrefPalettes.resolveGlassTint(
-                        glassVariant, accentGlassLink, effectiveAccentArgb,
+                    dev.endlesssea.app.di.AppPrefPalettes.resolveGlassTint(glassVariant,
+                        accentGlassLink, effectiveAccentArgb,
                     )
                 dev.endlesssea.app.ui.components.UiTuning.update(
                     glassOverlay, glassScrim, cardStyle,
