@@ -118,7 +118,9 @@ class PreferredDarkModeTest {
     }
 
     private companion object {
-        const val TIMEOUT_MS = 10_000L
+        // CI virtualisée : la première écriture DataStore peut dépasser 10 s
+        // lorsque Robolectric et les 1 400 tests partagent le même disque.
+        const val TIMEOUT_MS = 30_000L
         const val POLL_MS = 25L
     }
 }
