@@ -546,23 +546,9 @@ private fun ProfileGradientBackground(accentArgb: Long?, modifier: Modifier) {
 /** AMOLED : noir pur, lueur d'accent à peine perceptible en bas. */
 @Composable
 private fun AmoledBackground(accentArgb: Long?, modifier: Modifier) {
-    val primary = accentColor(accentArgb)
-    Box(
-        modifier.fillMaxSize().drawWithCache {
-            val glow = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0f to primary.copy(alpha = 0.07f),
-                    1f to primary.copy(alpha = 0f),
-                ),
-                center = Offset(size.width * 0.5f, size.height * 1.05f),
-                radius = maxOf(size.width, size.height) * 0.75f,
-            )
-            onDrawBehind {
-                drawRect(Color.Black)
-                drawRect(glow)
-            }
-        },
-    )
+    // AMOLED is a hard rendering contract: no tint, halo, bloom or glass wash.
+    // Accent remains available to controls through MaterialTheme, never the canvas.
+    Box(modifier.fillMaxSize().background(Color.Black))
 }
 
 /**

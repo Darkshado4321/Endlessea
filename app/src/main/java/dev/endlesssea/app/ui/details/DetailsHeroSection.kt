@@ -1149,7 +1149,10 @@ private fun DetailsVariantHeader(
                         }
                     }
                 }
-                details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
+                details?.synopsis
+                    ?.let(dev.endlesssea.core.text.DisplayText::plain)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { synopsis ->
                     Text(
                         synopsis,
                         style = MaterialTheme.typography.bodyMedium,
@@ -1279,7 +1282,10 @@ private fun DetailsVariantHeader(
                 HeaderTitle(state, large = true)
                 HeaderMeta(state, isLocal, axes)
                 HeaderStudio(state, axes)
-                details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
+                details?.synopsis
+                    ?.let(dev.endlesssea.core.text.DisplayText::plain)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { synopsis ->
                     Text(
                         synopsis,
                         style = MaterialTheme.typography.bodyLarge,

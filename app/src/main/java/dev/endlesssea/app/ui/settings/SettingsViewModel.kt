@@ -769,7 +769,13 @@ class SettingsViewModel @Inject constructor(
     fun resetInterfaceSettings() {
         viewModelScope.launch {
             runCatching { themeManager.resetTheme() }
-            uiConfigRepository.applyPreset("endless_sea")
+            // Remove visual assets and banner-following explicitly: a default
+            // preset must not inherit the illustrated background of the last preset.
+            prefs.setBgImage(null)
+            prefs.setGlassBgFollowBanner(false)
+            prefs.setBgDim(35)
+            prefs.setBgBlur(0)
+            uiConfigRepository.restoreDefaultInterface()
             _uiState.value = _uiState.value.copy(
                 message = "Interface réinitialisée. Bibliothèque, comptes et lecture conservés.",
             )

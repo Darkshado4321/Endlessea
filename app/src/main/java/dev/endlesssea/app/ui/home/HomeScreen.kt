@@ -779,26 +779,6 @@ fun HomeScreen(
                             }
                         }
                     HomeBlockKind.ROWS -> {
-                        // « Ma liste » repose sur toute la bibliotheque du
-                        // profil, pas uniquement sur les favoris. Elle reste
-                        // donc synchronisee avec l'ecran Bibliotheque.
-                        val myListItems = state.libraryPool.map { it.item }
-                            .distinctBy { it.id }
-                        if (myListItems.isNotEmpty()) {
-                            item(key = "row-local-my-list") {
-                                MediaRow(
-                                    title = t("Ma liste"),
-                                    items = myListItems,
-                                    onMediaClick = onMediaClick,
-                                    compact = homeParams.compactRows,
-                                    cardStyle = homeCardStyle,
-                                    cardSpec = homeCardSpec,
-                                    rowStyle = homeParams.rowStyle,
-                                    maxItems = homeRowMaxItems,
-                                    showCount = homeShowRowCount,
-                                )
-                            }
-                        }
                         visibleRows.forEach { row ->
                         item(key = "row-${row.sourcePkg}-${row.category}") {
                             MediaRow(

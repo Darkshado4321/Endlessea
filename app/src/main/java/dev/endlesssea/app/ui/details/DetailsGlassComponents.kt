@@ -449,7 +449,10 @@ internal fun DetailsInfoTabContent(
                     ShimmerTextLines(lines = 4, modifier = Modifier.fillMaxWidth())
                 }
             }
-            details?.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
+            details?.synopsis
+                ?.let(dev.endlesssea.core.text.DisplayText::plain)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { synopsis ->
                 var expanded by remember { mutableStateOf(false) }
                 // §traduction : beaucoup d'extensions ne publient leur synopsis
                 // qu'en anglais. On le bascule vers la langue choisie dans

@@ -104,9 +104,10 @@ internal object SettingsCatalog {
             id = "interface",
             group = GROUP_LOOK,
             title = "Interface & disposition",
-            description = "Atelier d'interface avec aperçus, cartes et navigation",
-            keywords = "interface atelier apercu preview barre navigation cartes verre animation disposition preset",
+            description = "Presets, disposition et restauration de l'interface",
+            keywords = "interface preset barre navigation cartes disposition restaurer défaut",
             icon = Icons.Filled.Dashboard,
+            essential = true,
             defaultSubPart = "layout",
         ),
         SettingsCategoryMeta(

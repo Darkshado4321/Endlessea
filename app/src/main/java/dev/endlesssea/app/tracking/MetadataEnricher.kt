@@ -374,12 +374,7 @@ object MetadataEnricher {
         // qui etait ici ne connaissait que trois entites (les accents
         // restaient bruts) et traitait &amp ; en premier, ce qui decodait
         // deux fois « &amp;lt ; ».
-        return dev.endlesssea.core.text.HtmlEntities.decodeRequired(
-            text
-                .replace(Regex("(?i)<br\\s*/?>"), "\n")
-                .replace(Regex("<[^>]+>"), ""),
-        )
-            .trim()
+        return dev.endlesssea.core.text.DisplayText.plain(text)
             .takeIf { it.isNotBlank() }
     }
 }

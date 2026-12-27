@@ -111,7 +111,6 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
 
     var settingsQuery by remember { mutableStateOf("") }
-    var showSettingsHelpers by remember { mutableStateOf(false) }
     var openCategoryFull by remember { mutableStateOf<String?>(null) }
     var lookPart by remember { mutableStateOf("look") }
     var playPart by remember { mutableStateOf("lecture") }
@@ -222,7 +221,7 @@ fun SettingsScreen(
         "library" -> "${state.genres.size} genres"
         // §chantier-C : dérivé du registre, jamais codé en dur.
         "trackers" -> "${dev.endlesssea.app.tracking.TrackerRegistry.LABELS.size} services"
-        "interface" -> t("Aperçu")
+        "interface" -> t("Presets")
         else -> null
     }
 
@@ -322,7 +321,6 @@ fun SettingsScreen(
                             if (idx > 0) SettingsDivider()
                             val notes = buildList {
                                 add(SettingsCatalog.breadcrumb(hit.doorId))
-                                if (hit.hasPreview) add(t("avec aperçu"))
                                 if (hit.sensitive) add(t("secret — ne pas partager"))
                             }.joinToString(" · ")
                             SettingsActionRow(
@@ -348,195 +346,13 @@ fun SettingsScreen(
                     }
                 }
             }
-        } else {
-            item(key = "settings_helpers_toggle") {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(
-                        onClick = { showSettingsHelpers = !showSettingsHelpers },
-                        modifier = Modifier.testTag("settings_helpers_toggle"),
-                    ) {
-                        Text(
-                            t(
-                                if (showSettingsHelpers) {
-                                    "Masquer les raccourcis"
-                                } else {
-                                    "Raccourcis et préréglages"
-                                },
-                            ),
-                        )
-                    }
-                }
-            }
-            if (showSettingsHelpers) {
-            item(key = "settings_shortcuts") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SettingsSectionTitle(t("Fréquent"))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AssistChip(
-                            onClick = { navigateToTarget("interface", "layout", "workshop_card") },
-                            leadingIcon = { Icon(Icons.Filled.Visibility, contentDescription = null) },
-                            label = { Text(t("Atelier & aperçus")) },
-                            modifier = Modifier.testTag("settings_shortcut_workshop"),
-                        )
-                        AssistChip(
-                            onClick = onOpenExtensions,
-                            leadingIcon = { Icon(Icons.Filled.Extension, contentDescription = null) },
-                            label = { Text(t("Extensions")) },
-                            modifier = Modifier.testTag("settings_shortcut_extensions"),
-                        )
-                        AssistChip(
-                            onClick = { navigateToTarget("playback", "langues") },
-                            leadingIcon = { Icon(Icons.Filled.PlayCircle, contentDescription = null) },
-                            label = { Text(t("Audio & sous-titres")) },
-                            modifier = Modifier.testTag("settings_shortcut_subtitles"),
-                        )
-                        AssistChip(
-                            onClick = { navigateToTarget("data", "data", "settings_export_backup_row") },
-                            leadingIcon = { Icon(Icons.Filled.Save, contentDescription = null) },
-                            label = { Text(t("Sauvegarde")) },
-                            modifier = Modifier.testTag("settings_shortcut_backup"),
-                        )
-                    }
-                }
-            }
-            // §13-E : buts en mots simples + reprise où l'on était.
-            item(key = "settings_guided") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SettingsSectionTitle(t("Je veux…"))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GuidedTasks.all.forEach { task ->
-                            AssistChip(
-                                onClick = { navigateToTarget(task.doorId, task.subPart, task.rowTag) },
-                                label = { Text(t(task.label), maxLines = 1, softWrap = false) },
-                                modifier = Modifier.testTag("settings_guided_" + task.id),
-                            )
-                        }
-                    }
-                    val recentCats = recentIds.mapNotNull { SettingsCatalog.category(it) }
-                    if (recentCats.isNotEmpty()) {
-                        SettingsSectionTitle(t("Récemment ouvert"))
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            recentCats.forEach { cat ->
-                                AssistChip(
-                                    onClick = { navigateToTarget(cat.id, cat.defaultSubPart) },
-                                    label = { Text(t(cat.title), maxLines = 1, softWrap = false) },
-                                    modifier = Modifier.testTag("settings_recent_" + cat.id),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            }
-            item(key = "settings_mode") {
-                Column(
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth().testTag("settings_mode_toggle"),
-                    ) {
-                        SegmentedButton(
-                            selected = essentialMode,
-                            onClick = { viewModel.setSettingsEssentialMode(true) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            modifier = Modifier.testTag("settings_mode_essential"),
-                        ) { Text(t("Simple"), maxLines = 1) }
-                        SegmentedButton(
-                            selected = !essentialMode,
-                            onClick = { viewModel.setSettingsEssentialMode(false) },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            modifier = Modifier.testTag("settings_mode_advanced"),
-                        ) { Text(t("Complet"), maxLines = 1) }
-                    }
-                    Text(
-                        if (essentialMode) {
-                            t("Simple : seulement les catégories du quotidien. La recherche trouve quand même tout.")
-                        } else {
-                            t("Complet : toutes les catégories, y compris les réglages avancés du lecteur.")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (!essentialMode && showSettingsHelpers) {
-                item(key = "settings_quick_presets") {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SettingsSectionTitle(t("Préréglages rapides du lecteur"))
-                        Text(
-                            t("Modifie plusieurs réglages du lecteur d'un coup. Réversible en changeant chaque réglage ensuite."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AssistChip(
-                                onClick = { viewModel.applyQuickPreset("balanced") },
-                                label = { Text(t("Équilibré")) },
-                            )
-                            AssistChip(
-                                onClick = { viewModel.applyQuickPreset("eco") },
-                                label = { Text(t("Économie")) },
-                            )
-                            AssistChip(
-                                onClick = { viewModel.applyQuickPreset("cinema") },
-                                label = { Text(t("Qualité max")) },
-                            )
-                        }
-                    }
-                }
-            }
         }
-
         // Catégories : toujours la même liste (SettingsCatalog). En recherche,
         // seules les catégories correspondantes restent, sous les résultats.
         val groups = SettingsCatalog.groupedVisible(
             essentialOnly = essentialMode,
             query = query,
         )
-        if (query.isEmpty()) {
-            item(key = "settings_classified_entries") {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(
-                        t("Entrées classées"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        t("Choisissez une entrée ; chaque écran garde ensuite ses propres sous-sections."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
         groups.forEach { (group, cats) ->
             item(key = "settings_group_$group") {
                 Column(
@@ -559,41 +375,19 @@ fun SettingsScreen(
                 }
             }
         }
-        if (query.isEmpty() && essentialMode) {
-            val hidden = SettingsCatalog.categories.count { !it.essential }
-            item(key = "settings_show_all") {
-                Column(
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        t("$hidden catégories sont masquées en mode Simple (bibliothèque, interface, comptes, à propos)."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(
-                        onClick = { viewModel.setSettingsEssentialMode(false) },
-                        modifier = Modifier.testTag("settings_show_all_categories"),
-                    ) { Text(t("Tout afficher")) }
-                }
-            }
-        }
         if (query.isEmpty()) {
-            item(key = "settings_secrets_note") {
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            val hidden = SettingsCatalog.categories.count { !it.essential }
+            item(key = "settings_category_scope") {
+                TextButton(
+                    onClick = { viewModel.setSettingsEssentialMode(!essentialMode) },
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                        .testTag("settings_show_all_categories"),
                 ) {
-                    Icon(
-                        Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Text(
-                        t("Clés API, code de verrouillage et mots de passe restent sur cet appareil : ne les partagez jamais, même en capture d'écran."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        t(
+                            if (essentialMode) "Afficher toutes les catégories ($hidden)"
+                            else "Afficher seulement l'essentiel",
+                        ),
                     )
                 }
             }
@@ -652,19 +446,10 @@ fun SettingsScreen(
         }
         when (cat.id) {
             "look" -> item(key = "settings_cat_look") {
-                AppearanceSettingsContent(viewModel, state, lookPart, { lookPart = it }, {
-                    bgImagePicker.launch("image/*")
-                })
+                CompactAppearanceSettings(viewModel, lookPart)
             }
             "interface" -> item(key = "settings_cat_interface") {
-                AppearanceSettingsContent(
-                    viewModel,
-                    state,
-                    lookPart = "layout",
-                    onSelectPart = {},
-                    onPickBgImage = { bgImagePicker.launch("image/*") },
-                    showTabs = false,
-                )
+                CompactAppearanceSettings(viewModel, "layout")
             }
             "playback" -> item(key = "settings_cat_playback") {
                 PlayerSettingsContent(

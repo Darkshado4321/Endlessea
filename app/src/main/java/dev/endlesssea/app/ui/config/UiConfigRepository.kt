@@ -109,6 +109,21 @@ class UiConfigRepository @Inject constructor(
         update(UiConfigResolver.applyPreset(_document.value, preset))
     }
 
+    /**
+     * Restores a clean built-in interface rather than layering the default
+     * preset over stale preset parameters or per-section backgrounds.
+     */
+    fun restoreDefaultInterface() {
+        val preset = UiPresets.byId(UiPresets.DEFAULT_ID) ?: return
+        update(
+            UiProfileDocument(
+                basePresetId = preset.id,
+                choices = preset.choices,
+                params = preset.params,
+            ),
+        )
+    }
+
     /** Applique un seul axe d'un preset, miroir legacy inclus. */
     fun applyAxis(presetId: String, familyId: String) {
         val preset = UiPresets.byId(presetId) ?: return
