@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -317,6 +318,7 @@ private fun DetailsScreenContent(
 
     var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
     var categoryPickerOpen by remember { mutableStateOf(false) }
+    var personalToolsExpanded by rememberSaveable(mediaId) { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val detailsSkin by viewModel.detailsSkin.collectAsStateWithLifecycle()
@@ -440,41 +442,23 @@ private fun DetailsScreenContent(
                         // file à suivre, sub/dub, preuve couleur, notes…). Cela
                         // surchargeait fortement l'écran principal. Ils restent
                         // tous disponibles, mais derrière un résumé unique.
-                        var personalToolsExpanded by rememberSaveable(mediaId) {
-                            mutableStateOf(false)
-                        }
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .testTag("details_personal_tools_summary"),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (personalToolsExpanded) {
+                        if (personalToolsExpanded) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
                                     t("Votre espace"),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                            IconButton(
-                                onClick = { personalToolsExpanded = !personalToolsExpanded },
-                                modifier = Modifier.testTag("details_personal_tools_toggle"),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Tune,
-                                    contentDescription = t(
-                                        if (personalToolsExpanded) {
-                                            "Masquer votre espace"
-                                        } else {
-                                            "Ouvrir votre espace"
-                                        },
-                                    ),
-                                    tint = if (personalToolsExpanded) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
+                                IconButton(
+                                    onClick = { personalToolsExpanded = false },
+                                    modifier = Modifier.testTag("details_personal_tools_close"),
+                                ) {
+                                    Icon(Icons.Filled.Close, t("Fermer votre espace"))
+                                }
                             }
                         }
                         if (personalToolsExpanded) {
@@ -797,6 +781,7 @@ private fun DetailsScreenContent(
                         onOpenTracking = { showTracking = true },
                         onTogglePrivate = { viewModel.setPrivatePlayback(!privateOn) },
                         onOpenParams = { showParams = true },
+                        onOpenPersonalSpace = { personalToolsExpanded = true },
                         onShare = { shareDraft = shareDraftText(state.details?.title ?: "EndlessSea", mediaId, state.details?.url) },
                         onOpenBrowser = { url -> openExternal(context, url) },
                     )

@@ -220,7 +220,7 @@ internal fun ExploreHubContent(
             item(key = "explore_discovery") {
                 Column {
                     EsSectionHeader(
-                        title = t("À découvrir"),
+                        title = t("Sélection des catalogues"),
                         subtitle = t("Depuis vos catalogues"),
                         actionLabel = t("Catalogues"),
                         onAction = onOpenDiscoveryCatalogs,

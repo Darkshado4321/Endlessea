@@ -351,7 +351,7 @@ fun ExploreScreen(
                     ) {
                         EsHeaderIconButton(
                             icon = Icons.Default.Explore,
-                            description = t(if (singleExtensionMode) "Tout afficher" else "À découvrir"),
+                            description = t(if (singleExtensionMode) "Tout afficher" else "Tous les catalogues"),
                             onClick = { suggested = false; category = null },
                             testTag = "explore_discover_button",
                         )
@@ -473,7 +473,7 @@ fun ExploreScreen(
                                 suggested -> t("Selon votre activité")
                                 isPrograms -> t("Programmes & plannings")
                                 isNews -> t("Actualités")
-                                else -> selected?.title?.substringAfter(" — ") ?: t("À découvrir")
+                                else -> selected?.title?.substringAfter(" — ") ?: t("Catalogues")
                             },
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,

@@ -35,12 +35,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
@@ -255,9 +258,11 @@ internal fun DetailsFloatingTopBar(
     onOpenTracking: () -> Unit,
     onTogglePrivate: () -> Unit,
     onOpenParams: () -> Unit,
+    onOpenPersonalSpace: () -> Unit,
     onShare: () -> Unit,
     onOpenBrowser: (String) -> Unit,
 ) {
+    var moreOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -291,38 +296,53 @@ internal fun DetailsFloatingTopBar(
                         Icon(Icons.Filled.Share, t("Partager la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                     }
                 }
-                IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp).testTag("details_params_button")) {
-                    Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
-                }
-                IconButton(onClick = onOpenTracking, modifier = Modifier.size(48.dp).testTag("details_tracker_button")) {
-                    Icon(
-                        // Le suivi portait Bookmark, exactement comme le bouton
-                        // « Ma liste » juste en dessous : deux fonctions
-                        // differentes, le meme dessin, dans le meme ecran. Sync
-                        // est deja l'icone des trackers dans l'ecran Trackers et
-                        // dans le catalogue des reglages — on s'aligne dessus.
-                        // Sync (deux fleches circulaires) est un dessin dense :
-                        // a 19 dp, au milieu de glyphes simples comme Share ou
-                        // Tune, il devient une tache illisible. SyncAlt dit la
-                        // meme chose avec deux fleches droites, donc moins de
-                        // traits et un contour reconnaissable a cette taille.
-                        Icons.Filled.SyncAlt,
-                        t("Suivi"),
-                        tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                IconButton(onClick = onTogglePrivate, modifier = Modifier.size(48.dp).testTag("details_private_button")) {
-                    Icon(
-                        if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        t(if (privateOn) "Lecture privée activée" else "Lecture privée"),
-                        tint = if (privateOn) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                    IconButton(onClick = { onOpenBrowser(url) }, modifier = Modifier.size(48.dp).testTag("details_browser_button")) {
-                        Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
+                Box {
+                    IconButton(
+                        onClick = { moreOpen = true },
+                        modifier = Modifier.size(48.dp).testTag("details_more_button"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, t("Plus d’actions"),
+                            tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(
+                        expanded = moreOpen,
+                        onDismissRequest = { moreOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(t("Votre espace")) },
+                            leadingIcon = { Icon(Icons.Filled.Bookmark, null) },
+                            onClick = { moreOpen = false; onOpenPersonalSpace() },
+                            modifier = Modifier.testTag("details_personal_tools_menu_button"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(t("Paramètres de la fiche")) },
+                            leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                            onClick = { moreOpen = false; onOpenParams() },
+                            modifier = Modifier.testTag("details_params_button"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(t("Suivi")) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.SyncAlt, null,
+                                    tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText)
+                            },
+                            onClick = { moreOpen = false; onOpenTracking() },
+                            modifier = Modifier.testTag("details_tracker_button"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(t(if (privateOn) "Désactiver la lecture privée" else "Lecture privée")) },
+                            leadingIcon = { Icon(if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null) },
+                            onClick = { moreOpen = false; onTogglePrivate() },
+                            modifier = Modifier.testTag("details_private_button"),
+                        )
+                        detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
+                            DropdownMenuItem(
+                                text = { Text(t("Ouvrir dans le navigateur")) },
+                                leadingIcon = { Icon(Icons.Filled.Public, null) },
+                                onClick = { moreOpen = false; onOpenBrowser(url) },
+                                modifier = Modifier.testTag("details_browser_button"),
+                            )
+                        }
                     }
                 }
             }

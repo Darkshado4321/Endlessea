@@ -585,6 +585,15 @@ fun LibraryScreen(
                             onClick = { headerMenuOpen = false; manage = true },
                             modifier = Modifier.testTag("library_manage_button"),
                         )
+                        DropdownMenuItem(
+                            text = { Text(t("Outils avancés de la bibliothèque")) },
+                            leadingIcon = { Icon(Icons.Default.Tune, null) },
+                            onClick = {
+                                headerMenuOpen = false
+                                libraryToolsExpanded = true
+                            },
+                            modifier = Modifier.testTag("library_tools_menu_button"),
+                        )
                     }
                 }
             },
@@ -769,39 +778,6 @@ fun LibraryScreen(
             // §tranche15-C : panneau surfaces (filtres précis, sélection,
             // mur justifié, file, favori du jour, bilan de collection).
             if (tab != 3 && baseVisibleCards.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().testTag("library_tools_summary"),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (libraryToolsExpanded) {
-                        Text(
-                            t("Outils de la bibliothèque"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { libraryToolsExpanded = !libraryToolsExpanded },
-                        modifier = Modifier.testTag("library_tools_toggle"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Tune,
-                            contentDescription = t(
-                                if (libraryToolsExpanded) {
-                                    "Masquer les outils de la bibliothèque"
-                                } else {
-                                    "Ouvrir les outils de la bibliothèque"
-                                },
-                            ),
-                            tint = if (libraryToolsExpanded) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
                 if (libraryToolsExpanded) Column(
                     Modifier.fillMaxWidth()
                         .heightIn(max = 520.dp)
