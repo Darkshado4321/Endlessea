@@ -172,11 +172,6 @@ internal fun ExploreHubContent(
                     )
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text(t("Catalogues")) },
-                            leadingIcon = { Icon(Icons.Default.Explore, null) },
-                            onClick = { menuOpen = false; onOpenDiscoveryCatalogs() },
-                        )
-                        DropdownMenuItem(
                             text = { Text(t("Extensions")) },
                             leadingIcon = { Icon(Icons.Default.Extension, null) },
                             onClick = { menuOpen = false; onOpenExtensions() },
@@ -373,13 +368,6 @@ internal fun ExploreHubContent(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
                 ) {
-                    ExploreShortcutTile(
-                        icon = Icons.Default.Explore,
-                        label = t("Catalogues"),
-                        tag = "explore_tile_catalogs",
-                        onClick = onOpenDiscoveryCatalogs,
-                        modifier = Modifier.weight(1f),
-                    )
                     ExploreShortcutTile(
                         icon = Icons.Default.AutoAwesome,
                         label = t("Suggestions"),

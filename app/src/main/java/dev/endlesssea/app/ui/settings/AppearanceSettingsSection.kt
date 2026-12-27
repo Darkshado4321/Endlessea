@@ -147,12 +147,6 @@ internal fun AppearanceSettingsContent(
                         },
                     )
                 }
-                OutlinedButton(
-                    onClick = { resetInterfaceConfirm = true },
-                    modifier = Modifier.fillMaxWidth().testTag("reset_interface_settings"),
-                ) {
-                    Text(t("Réinitialiser les paramètres d’interface"))
-                }
                 // Cette page contenait auparavant tous les ateliers, aperçus et
                 // éditeurs dans un seul item Compose. Sur les appareils à mémoire
                 // modeste, ouvrir « Interface » composait plusieurs centaines de
@@ -166,21 +160,25 @@ internal fun AppearanceSettingsContent(
                 )
                 when (interfaceTool) {
                     "presets" -> PresetGalleryCard(viewModel, state)
-                    "workshop" -> InterfaceWorkshopCard(
-                        bgImageUri = state.bgImageUri,
-                        bgDim = state.bgDim,
-                    )
                     "cards" -> {
                         UiSettingsSection(viewModel, state, "layout")
                         ExperienceSettings(viewModel, "layout")
                     }
-                    "skins" -> SectionSkinsCard(viewModel)
                     "navigation" -> StartTabAndBarOrderCard(viewModel, state)
                     "transfer" -> {
                         UiProfileTransferCard()
                         AppearanceCodeCard(viewModel, state)
                     }
-                    else -> InterfaceToolOverview(onSelect = { interfaceTool = it })
+                    else -> {
+                        InterfaceToolOverview(onSelect = { interfaceTool = it })
+                        OutlinedButton(
+                            onClick = { resetInterfaceConfirm = true },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("reset_interface_settings"),
+                        ) {
+                            Text(t("Réinitialiser les paramètres d’interface"))
+                        }
+                    }
                 }
             }
             else -> {
@@ -191,10 +189,7 @@ internal fun AppearanceSettingsContent(
                 var lookTool by remember { mutableStateOf("overview") }
                 LookToolPicker(selected = lookTool, onSelect = { lookTool = it })
                 when (lookTool) {
-                    "theme" -> {
-                        InterfaceStyleCard(viewModel)
-                        ThemeAndPaletteCard(viewModel, state)
-                    }
+                    "theme" -> ThemeAndPaletteCard(viewModel, state)
                     "background" -> {
                         PlusAppearanceCard(viewModel)
                         BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
@@ -229,21 +224,17 @@ private val LOOK_TOOLS = listOf(
 
 @Composable
 private fun LookToolPicker(selected: String, onSelect: (String) -> Unit) {
+    if (selected == "overview") return
     Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LOOK_TOOLS.forEach { (id, label) ->
-            FilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = { Text(t(label), maxLines = 1, softWrap = false) },
-                modifier = Modifier.testTag("look_tool_$id"),
-            )
-        }
+        TextButton(onClick = { onSelect("overview") }) { Text(t("← Retour")) }
+        Text(
+            t(LOOK_TOOLS.firstOrNull { it.first == selected }?.second ?: "Apparence"),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -287,30 +278,24 @@ private fun LookToolOverview(onSelect: (String) -> Unit) {
 private val INTERFACE_TOOLS = listOf(
     "overview" to "Vue d'ensemble",
     "presets" to "Styles complets",
-    "workshop" to "Atelier détaillé",
     "cards" to "Cartes et animations",
-    "skins" to "Habillage des écrans",
     "navigation" to "Navigation",
     "transfer" to "Importer et partager",
 )
 
 @Composable
 private fun InterfaceToolPicker(selected: String, onSelect: (String) -> Unit) {
+    if (selected == "overview") return
     Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        INTERFACE_TOOLS.forEach { (id, label) ->
-            FilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = { Text(t(label), maxLines = 1, softWrap = false) },
-                modifier = Modifier.testTag("interface_tool_$id"),
-            )
-        }
+        TextButton(onClick = { onSelect("overview") }) { Text(t("← Retour")) }
+        Text(
+            t(INTERFACE_TOOLS.firstOrNull { it.first == selected }?.second ?: "Interface"),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -324,7 +309,7 @@ private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                t("Choisissez ce que vous voulez modifier. Un seul atelier est chargé à la fois pour garder l'application fluide."),
+                t("Choisissez une seule section à modifier. Les réglages avancés restent masqués tant que vous ne les ouvrez pas."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -360,45 +345,6 @@ private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
                     tag = "interface_overview_$id",
                     onClick = { onSelect(id) },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
-    val interfaceStyle by viewModel.interfaceStyle.collectAsStateWithLifecycle()
-    SettingsSectionTitle("Style d'interface")
-    SettingsGlassCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Préréglage d'interface global"), style = MaterialTheme.typography.titleSmall)
-            Text(
-                t(
-                    when (interfaceStyle) {
-                        "epure_m3" -> "Épuré M3 : cartes Material Design 3 nettes sans effet verre ni halos."
-                        "minimal" -> "Minimal : surfaces plates, bordures légères et densité calme."
-                        else -> "Endless Sea : verre dépoli adaptatif, dégradés doux et barre flottante."
-                    },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "endless_sea" to "Endless Sea",
-                    "epure_m3" to "Épuré M3",
-                    "minimal" to "Minimal",
-                ).forEach { (id, label) ->
-                    FilterChip(
-                        selected = interfaceStyle == id,
-                        onClick = { viewModel.setInterfaceStyle(id) },
-                        modifier = Modifier.testTag("interface_style_$id"),
-                        label = { Text(t(label), maxLines = 1, softWrap = false) },
-                    )
-                }
             }
         }
     }

@@ -35,8 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.SyncAlt
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -455,9 +453,6 @@ private fun DetailsScreenContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = { showTracking = true }) {
-                                        Icon(Icons.Filled.SyncAlt, t("Suivi"))
-                                    }
                                     IconButton(onClick = {
                                         viewModel.setPrivatePlayback(!privateOn)
                                     }) {
@@ -466,9 +461,6 @@ private fun DetailsScreenContent(
                                             else Icons.Filled.Visibility,
                                             t("Lecture privée"),
                                         )
-                                    }
-                                    IconButton(onClick = { showParams = true }) {
-                                        Icon(Icons.Filled.Tune, t("Paramètres de la fiche"))
                                     }
                                     state.details?.url?.takeIf { it.startsWith("http") }
                                         ?.let { url ->
@@ -794,6 +786,7 @@ private fun DetailsScreenContent(
                     DetailsFloatingTopBar(
                         isLocal = viewModel.isLocal,
                         mediaId = mediaId,
+                        hasTrackerLink = linked != null,
                         onBack = onBack,
                         onShare = {
                             shareDraft = shareDraftText(
@@ -802,6 +795,8 @@ private fun DetailsScreenContent(
                                 state.details?.url,
                             )
                         },
+                        onOpenTracking = { showTracking = true },
+                        onOpenParams = { showParams = true },
                     )
                 }
 

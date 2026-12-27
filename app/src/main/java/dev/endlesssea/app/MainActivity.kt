@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(
                 glassOverlay, glassScrim, cardStyle, preferredAudioLang, posterShape, seasonPosterShape, localPosterShape, playConfirm, showNsfw, hiddenSources, hideNsfwCatalog,
                 captchaAutoOpen, captchaMutedHosts,
-                glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
+                themeMode, glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
                 carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
@@ -245,14 +245,17 @@ class MainActivity : ComponentActivity() {
             ) {
                 // §chantier-C : la variante de verre nommée teinte
                 // réellement les surfaces ; « auto » garde l'accent lié.
-                val tint: Long? = dev.endlesssea.app.di.AppPrefPalettes
-                    .resolveGlassTint(glassVariant, accentGlassLink, effectiveAccentArgb)
+                val tuningAmoled = themeMode == AppPrefs.THEME_AMOLED
+                val tint: Long? = if (tuningAmoled) null else
+                    dev.endlesssea.app.di.AppPrefPalettes.resolveGlassTint(
+                        glassVariant, accentGlassLink, effectiveAccentArgb,
+                    )
                 dev.endlesssea.app.ui.components.UiTuning.update(
                     glassOverlay, glassScrim, cardStyle,
-                    tintArgb = tint, liquid = liquidGlass,
+                    tintArgb = tint, liquid = if (tuningAmoled) 0 else liquidGlass,
                 )
                 dev.endlesssea.app.ui.components.UiTuning.updateInterfaceStyle(interfaceStyle)
-                dev.endlesssea.app.ui.components.UiTuning.updateBloom(bloom)
+                dev.endlesssea.app.ui.components.UiTuning.updateBloom(bloom && !tuningAmoled)
                 dev.endlesssea.app.ui.components.UiTuning.updateStyles(
                     glow = glowMult, radius = radiusMult, blur = blurMult,
                     roundness = cardRoundness, cardAnimation = cardAnim,
@@ -577,8 +580,10 @@ class MainActivity : ComponentActivity() {
                         hasBanner = !currentBanner.isNullOrBlank(),
                         showLiquid = showLiquid,
                     )
-                val bgVariant = dev.endlesssea.app.ui.components.EsBackgroundLogic
+                val configuredBgVariant = dev.endlesssea.app.ui.components.EsBackgroundLogic
                     .effective(resolvedUiConfig.choices["background"], bgLegacyDerived)
+                // AMOLED gagne sur les images, halos, meshes et matériaux.
+                val bgVariant = if (amoled) "amoled" else configuredBgVariant
                 val hasBackground = bgVariant != "plain"
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                     if (hasBackground) {
@@ -598,7 +603,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     // §theme : texture « film grain » par-dessus tout
-                    if (grain) {
+                    if (grain && !amoled) {
                         dev.endlesssea.app.ui.components.GrainOverlay()
                     }
                 // (le Box de fond englobe le Scaffold, comme en 2.0.29)

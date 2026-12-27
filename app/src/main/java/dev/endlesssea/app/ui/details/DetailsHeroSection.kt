@@ -251,13 +251,14 @@ fun DetailsHeroBackdrop(
 internal fun DetailsFloatingTopBar(
     isLocal: Boolean,
     mediaId: String,
+    hasTrackerLink: Boolean,
     onBack: () -> Unit,
     onShare: () -> Unit,
+    onOpenTracking: () -> Unit,
+    onOpenParams: () -> Unit,
 ) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
+        Modifier.fillMaxWidth().statusBarsPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -271,30 +272,48 @@ internal fun DetailsFloatingTopBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    t("Retour"),
-                    tint = DetailsGlassPalette.SoftText,
-                    modifier = Modifier.size(20.dp),
+                    Icons.AutoMirrored.Filled.ArrowBack, t("Retour"),
+                    tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp),
                 )
             }
         }
         Spacer(Modifier.weight(1f))
-        if (!isLocal && mediaId.isNotBlank()) {
-            Surface(
-                onClick = onShare,
-                shape = CircleShape,
-                color = DetailsGlassPalette.PillBg,
-                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-                modifier = Modifier.size(48.dp).minimumInteractiveComponentSize()
-                    .testTag("details_share_button"),
+        // Petite barre d'actions visible, sans menu trois-points.
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = DetailsGlassPalette.PillBg,
+            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                if (!isLocal && mediaId.isNotBlank()) {
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.size(44.dp).testTag("details_share_button"),
+                    ) {
+                        Icon(Icons.Filled.Share, t("Partager la fiche"),
+                            tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
+                    }
+                }
+                IconButton(
+                    onClick = onOpenTracking,
+                    modifier = Modifier.size(44.dp).testTag("details_tracker_button"),
+                ) {
                     Icon(
-                        Icons.Filled.Share,
-                        t("Partager la fiche"),
-                        tint = DetailsGlassPalette.SoftText,
+                        Icons.Filled.SyncAlt, t("Suivi"),
+                        tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent
+                        else DetailsGlassPalette.SoftText,
                         modifier = Modifier.size(19.dp),
                     )
+                }
+                IconButton(
+                    onClick = onOpenParams,
+                    modifier = Modifier.size(44.dp).testTag("details_params_button"),
+                ) {
+                    Icon(Icons.Filled.Tune, t("Paramètres de la fiche"),
+                        tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                 }
             }
         }

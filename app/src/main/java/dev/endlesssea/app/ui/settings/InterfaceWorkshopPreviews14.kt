@@ -450,28 +450,25 @@ internal fun WorkshopDetailsPreview14(
 
     @Composable
     fun Tabs() {
-        when (axes.tabStyle) {
-            "top", "overview_episodes" -> Row(
+        val floating = axes.tabStyle == "floating"
+        Box(
+            Modifier.fillMaxWidth(),
+            contentAlignment = if (floating) Alignment.Center else Alignment.CenterStart,
+        ) {
+            Row(
+                Modifier
+                    .then(
+                        if (floating) Modifier.clip(RoundedCornerShape(50))
+                            .background(scheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                        else Modifier
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PreviewChip("Aperçu", selected = true)
                 PreviewChip("Épisodes")
-                if (axes.tabStyle == "top") PreviewChip("Extras")
+                PreviewChip("Votre espace")
             }
-            "floating" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(50))
-                        .background(scheme.surfaceVariant)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(t("Infos"), color = scheme.primary, fontWeight = FontWeight.Bold)
-                    Text(t("Épisodes"), color = scheme.onSurfaceVariant)
-                    Text(t("Extras"), color = scheme.onSurfaceVariant)
-                }
-            }
-            "episodes_first" -> PreviewNote("Épisodes juste après les actions, infos ensuite")
-            else -> PreviewNote("Un seul défilement, sans onglets")
         }
     }
 
