@@ -126,6 +126,33 @@ internal fun AppearanceSettingsContent(
                 }
             }
             "layout" -> {
+                var resetInterfaceConfirm by remember { mutableStateOf(false) }
+                if (resetInterfaceConfirm) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { resetInterfaceConfirm = false },
+                        title = { Text(t("Réinitialiser l’interface ?")) },
+                        text = {
+                            Text(t("Les thèmes, variantes, cartes et la navigation reviendront aux valeurs par défaut. Vos comptes et votre bibliothèque seront conservés."))
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                resetInterfaceConfirm = false
+                                viewModel.resetInterfaceSettings()
+                            }) { Text(t("Réinitialiser")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { resetInterfaceConfirm = false }) {
+                                Text(t("Annuler"))
+                            }
+                        },
+                    )
+                }
+                OutlinedButton(
+                    onClick = { resetInterfaceConfirm = true },
+                    modifier = Modifier.fillMaxWidth().testTag("reset_interface_settings"),
+                ) {
+                    Text(t("Réinitialiser les paramètres d’interface"))
+                }
                 // Cette page contenait auparavant tous les ateliers, aperçus et
                 // éditeurs dans un seul item Compose. Sur les appareils à mémoire
                 // modeste, ouvrir « Interface » composait plusieurs centaines de

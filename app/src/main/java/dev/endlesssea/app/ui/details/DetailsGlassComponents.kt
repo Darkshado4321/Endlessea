@@ -38,10 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -193,6 +195,10 @@ internal fun DetailsBottomFloatingTabs(
             1, t(if (overviewLabels) "Épisodes" else "Regarder"),
             Pair(Icons.Filled.PlayArrow, Icons.Outlined.PlayArrow),
         ),
+        Triple(
+            2, t("Votre espace"),
+            Pair(Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
+        ),
     )
     Surface(
         modifier = modifier
@@ -266,6 +272,7 @@ internal fun DetailsTopTabs(
     val labels = listOf(
         t(if (overviewLabels) "Aperçu" else "Info"),
         t(if (overviewLabels) "Épisodes" else "Regarder"),
+        t("Votre espace"),
     )
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)

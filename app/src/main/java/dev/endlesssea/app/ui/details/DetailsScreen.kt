@@ -33,9 +33,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -318,7 +321,6 @@ private fun DetailsScreenContent(
 
     var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
     var categoryPickerOpen by remember { mutableStateOf(false) }
-    var personalToolsExpanded by rememberSaveable(mediaId) { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val detailsSkin by viewModel.detailsSkin.collectAsStateWithLifecycle()
@@ -334,8 +336,7 @@ private fun DetailsScreenContent(
             "two_pane", "side_panel" -> maxWidth >= 600.dp
             else -> maxWidth >= 840.dp
         }
-        val singleScroll = !twoPaneTablet &&
-            axes.tabStyle in setOf("none", "episodes_first")
+        // Info, Épisodes et Votre espace restent des destinations distinctes.
         val infoBlocks = DetailsVariant.orderedBlocks(
             DetailsVariant.INFO_BLOCKS, detailsParams["block_order"], detailsParams["block_hidden"],
         ).let { blocks ->
@@ -387,8 +388,8 @@ private fun DetailsScreenContent(
             onRefresh = { refreshing = true; viewModel.load(keepVisible = true).invokeOnCompletion { refreshing = false } },
             modifier = Modifier.fillMaxSize(),
         ) {
-            fun LazyListScope.emitInfoItems() {
-                item {
+            fun LazyListScope.emitInfoItems(personalOnly: Boolean = false) {
+                if (!personalOnly) item {
                     DetailsInfoTabContent(
                         state = state,
                         watchedCount = watchedIds.size,
@@ -442,7 +443,7 @@ private fun DetailsScreenContent(
                         // file à suivre, sub/dub, preuve couleur, notes…). Cela
                         // surchargeait fortement l'écran principal. Ils restent
                         // tous disponibles, mais derrière un résumé unique.
-                        if (personalToolsExpanded) {
+                        if (personalOnly) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -453,15 +454,34 @@ private fun DetailsScreenContent(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                IconButton(
-                                    onClick = { personalToolsExpanded = false },
-                                    modifier = Modifier.testTag("details_personal_tools_close"),
-                                ) {
-                                    Icon(Icons.Filled.Close, t("Fermer votre espace"))
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    IconButton(onClick = { showTracking = true }) {
+                                        Icon(Icons.Filled.SyncAlt, t("Suivi"))
+                                    }
+                                    IconButton(onClick = {
+                                        viewModel.setPrivatePlayback(!privateOn)
+                                    }) {
+                                        Icon(
+                                            if (privateOn) Icons.Filled.VisibilityOff
+                                            else Icons.Filled.Visibility,
+                                            t("Lecture privée"),
+                                        )
+                                    }
+                                    IconButton(onClick = { showParams = true }) {
+                                        Icon(Icons.Filled.Tune, t("Paramètres de la fiche"))
+                                    }
+                                    state.details?.url?.takeIf { it.startsWith("http") }
+                                        ?.let { url ->
+                                            IconButton(onClick = {
+                                                openExternal(context, url)
+                                            }) {
+                                                Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"))
+                                            }
+                                        }
                                 }
                             }
                         }
-                        if (personalToolsExpanded) {
+                        if (personalOnly) {
                         dev.endlesssea.app.ui.surfaces.TitleThreadCard(
                             thread = dev.endlesssea.app.ui.surfaces.SurfacesLogic.titleThread(
                                 watchedCount = watchedIds.size,
@@ -738,7 +758,7 @@ private fun DetailsScreenContent(
                         }
                     }
                 }
-                item {
+                if (!personalOnly) item {
                     DetailsExtrasTabContent(
                         details = state.details,
                         extras = extras,
@@ -774,16 +794,14 @@ private fun DetailsScreenContent(
                     DetailsFloatingTopBar(
                         isLocal = viewModel.isLocal,
                         mediaId = mediaId,
-                        detailsUrl = state.details?.url,
-                        hasTrackerLink = linked != null,
-                        privateOn = privateOn,
                         onBack = onBack,
-                        onOpenTracking = { showTracking = true },
-                        onTogglePrivate = { viewModel.setPrivatePlayback(!privateOn) },
-                        onOpenParams = { showParams = true },
-                        onOpenPersonalSpace = { personalToolsExpanded = true },
-                        onShare = { shareDraft = shareDraftText(state.details?.title ?: "EndlessSea", mediaId, state.details?.url) },
-                        onOpenBrowser = { url -> openExternal(context, url) },
+                        onShare = {
+                            shareDraft = shareDraftText(
+                                state.details?.title ?: "EndlessSea",
+                                mediaId,
+                                state.details?.url,
+                            )
+                        },
                     )
                 }
 
@@ -872,9 +890,7 @@ private fun DetailsScreenContent(
                             }
                         }
                     }
-                    if (!twoPaneTablet && axes.tabStyle in
-                        setOf("top", "overview_episodes")
-                    ) {
+                    if (!twoPaneTablet && axes.tabStyle != "floating") {
                         item(key = "details_top_tabs") {
                             DetailsTopTabs(
                                 selectedTab = selectedDetailTab,
@@ -919,7 +935,7 @@ private fun DetailsScreenContent(
                         }
                     }
                     if (includeInfo &&
-                        (twoPaneTablet || singleScroll || selectedDetailTab == 0)
+                        (twoPaneTablet || selectedDetailTab == 0)
                     ) {
                         emitInfoItems()
                     }
@@ -1221,17 +1237,11 @@ private fun DetailsScreenContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    emitHeroAndInfoItems(
-                        includeInfo = axes.tabStyle != "episodes_first",
-                    )
+                    emitHeroAndInfoItems()
                     if (state.details != null || !state.loading) {
-                        when {
-                            axes.tabStyle == "episodes_first" -> {
-                                emitEpisodesItems()
-                                emitInfoItems()
-                            }
-                            singleScroll -> emitEpisodesItems()
-                            selectedDetailTab == 1 -> emitEpisodesItems()
+                        when (selectedDetailTab) {
+                            1 -> emitEpisodesItems()
+                            2 -> emitInfoItems(personalOnly = true)
                         }
                         state.error?.let { err ->
                             item { Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }

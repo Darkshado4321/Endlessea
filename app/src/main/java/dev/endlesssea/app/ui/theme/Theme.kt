@@ -404,7 +404,21 @@ internal fun resolveEndlessSeaColorScheme(
         )
     }
 
-    return enforceAccessibilityContrast(lifted, config.contrastLevel)
+    // Le mode AMOLED est une contrainte finale. Un thème importé, la couleur
+    // d'une affiche ou un matériau ne doit jamais réintroduire des panneaux
+    // colorés autour du centre noir.
+    val amoledComplete = if (!amoled) lifted else lifted.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceVariant = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color.Black,
+        surfaceContainer = Color.Black,
+        surfaceContainerHigh = Color.Black,
+        surfaceContainerHighest = Color.Black,
+        outlineVariant = Color(0xFF292929),
+    )
+    return enforceAccessibilityContrast(amoledComplete, config.contrastLevel)
 }
 
 private fun applyAccentWithContrast(

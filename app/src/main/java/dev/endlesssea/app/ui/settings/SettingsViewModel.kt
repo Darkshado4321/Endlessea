@@ -109,6 +109,7 @@ class SettingsViewModel @Inject constructor(
     private val prefs: AppPrefs,
     private val themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore,
     private val themeManager: dev.endlesssea.app.ui.theme.ThemeManager,
+    private val uiConfigRepository: dev.endlesssea.app.ui.config.UiConfigRepository,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     private val batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler,
     private val genreDao: GenreDao,
@@ -764,6 +765,17 @@ class SettingsViewModel @Inject constructor(
             android.os.Process.killProcess(android.os.Process.myPid())
         }
     }
+    /** Réinitialise seulement l'apparence et la composition de l'interface. */
+    fun resetInterfaceSettings() {
+        viewModelScope.launch {
+            runCatching { themeManager.resetTheme() }
+            uiConfigRepository.applyPreset("endless_sea")
+            _uiState.value = _uiState.value.copy(
+                message = "Interface réinitialisée. Bibliothèque, comptes et lecture conservés.",
+            )
+        }
+    }
+
     fun setPlayerOrientation(v: String) { prefs.setPlayerOrientation(v) }
 
     // §barre-progression / §mégaskip

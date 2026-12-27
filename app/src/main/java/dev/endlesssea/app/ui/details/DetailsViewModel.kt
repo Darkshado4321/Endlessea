@@ -1225,16 +1225,16 @@ class DetailsViewModel @Inject constructor(
      * tout est repris, comme avant.
      */
     fun importTrackerMetadata(service: String, remoteId: String,
-        fields: Set<String> = MetadataField.ALL) = safeLaunch {
-        try {
+        fields: Set<String> = MetadataField.ALL) = safeLaunch { try {
             logMetadataImportEvent(service, "Debut", mediaId, remoteId, fields)
             val hasAccount = trackers.accounts.first().any { it.service == service &&
                 it.enabled && it.userName.isNotBlank() }
-            val metadata = if (hasAccount) {
-                trackers.metadata(service, remoteId)
-            } else if (service == "ANILIST") remoteId.toIntOrNull()?.let {
-                dev.endlesssea.app.tracking.MetadataEnricher.detailsAniList(http, it)
-            } else null
+            // Un jeton AniList expiré ne bloque pas ses métadonnées publiques.
+            val accountMetadata = if (hasAccount)
+                runCatching { trackers.metadata(service, remoteId) }.getOrNull() else null
+            val metadata = accountMetadata ?: if (service == "ANILIST") remoteId
+                .toIntOrNull()?.let { dev.endlesssea.app.tracking.MetadataEnricher.detailsAniList(http, it) }
+                else null
             if (metadata == null) error("Métadonnées non fournies par ce service")
             // Repli sur l'etat affiche si la mise en cache n'est pas encore terminee.
             val old = mediaDao.byId(mediaId) ?: _uiState.value.details
@@ -1246,15 +1246,15 @@ class DetailsViewModel @Inject constructor(
                 ?.takeUnless { it == ids.optString("metadata_import_title") } ?: metadata.title ?: old.customTitle
             val cover = if (!wantCover) old.customCoverUri else old.customCoverUri
                 ?.takeUnless { it == ids.optString("metadata_import_cover") } ?: metadata.posterUrl ?: old.customCoverUri
-            val manual = ids.optBoolean("local_manual_meta")
             ids.put("metadata_provider",service).put("metadata_remote_id",remoteId)
             if (wantTitle) ids.put("metadata_import_title", metadata.title)
             if (wantCover) ids.put("metadata_import_cover", metadata.posterUrl)
             val imported = old.copy(customTitle = title, customCoverUri = cover,
-                synopsis = if (manual || MetadataField.SYNOPSIS !in fields) old.synopsis else metadata.synopsis ?: old.synopsis,
+                // La sélection explicite gagne ; titre/affiche manuels restent prioritaires.
+                synopsis = if (MetadataField.SYNOPSIS !in fields) old.synopsis else metadata.synopsis ?: old.synopsis,
                 bannerUrl = if (MetadataField.BANNER in fields) metadata.bannerUrl ?: old.bannerUrl else old.bannerUrl,
                 year = if (MetadataField.YEAR in fields) metadata.year ?: old.year else old.year,
-                genresJson = if (manual || MetadataField.GENRES !in fields || metadata.genres.isEmpty()) old.genresJson else org.json.JSONArray(metadata.genres).toString(),
+                genresJson = if (MetadataField.GENRES !in fields || metadata.genres.isEmpty()) old.genresJson else org.json.JSONArray(metadata.genres).toString(),
                 externalIdsJson = ids.toString())
             mediaDao.upsertAll(listOf(imported))
             val anilistId = remoteId.toIntOrNull()?.takeIf { service == "ANILIST" }

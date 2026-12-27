@@ -316,30 +316,6 @@ fun ExploreScreen(
                                 testTag = "explore_refresh_button",
                             )
                         }
-                        // Navigation = tuiles, jamais chips de filtre (D-19).
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
-                        ) {
-                            EsNavTile(
-                                icon = Icons.Default.CalendarMonth,
-                                label = "Programme",
-                                subtitle = "Sorties à venir",
-                                onClick = { onOpenAgenda("programme") },
-                                compact = true,
-                                modifier = Modifier.weight(1f),
-                                testTag = "explore_tile_programme",
-                            )
-                            EsNavTile(
-                                icon = Icons.Default.Newspaper,
-                                label = "Actualités",
-                                subtitle = "Nouvelles des sources",
-                                onClick = { onOpenAgenda("news") },
-                                compact = true,
-                                modifier = Modifier.weight(1f),
-                                testTag = "explore_tile_news",
-                            )
-                        }
                     }
                     // Une seule rangée de filtres + feuille Filtres.
                     EsFilterBar(
@@ -396,6 +372,34 @@ fun ExploreScreen(
                                 description = t("Paramètres de l'extension"),
                                 onClick = onOpenSettings,
                                 testTag = "explore_settings_button",
+                            )
+                        }
+                    }
+                    // Les catalogues restent dans Explorer, juste sous le
+                    // sélecteur de sources. Les raccourcis éditoriaux viennent après.
+                    if (!singleExtensionMode) {
+                        // Navigation = tuiles, jamais chips de filtre (D-19).
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                        ) {
+                            EsNavTile(
+                                icon = Icons.Default.CalendarMonth,
+                                label = "Programme",
+                                subtitle = "Sorties à venir",
+                                onClick = { onOpenAgenda("programme") },
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                                testTag = "explore_tile_programme",
+                            )
+                            EsNavTile(
+                                icon = Icons.Default.Newspaper,
+                                label = "Actualités",
+                                subtitle = "Nouvelles des sources",
+                                onClick = { onOpenAgenda("news") },
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                                testTag = "explore_tile_news",
                             )
                         }
                     }

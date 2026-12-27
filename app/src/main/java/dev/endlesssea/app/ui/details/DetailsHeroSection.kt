@@ -251,18 +251,9 @@ fun DetailsHeroBackdrop(
 internal fun DetailsFloatingTopBar(
     isLocal: Boolean,
     mediaId: String,
-    detailsUrl: String?,
-    hasTrackerLink: Boolean,
-    privateOn: Boolean,
     onBack: () -> Unit,
-    onOpenTracking: () -> Unit,
-    onTogglePrivate: () -> Unit,
-    onOpenParams: () -> Unit,
-    onOpenPersonalSpace: () -> Unit,
     onShare: () -> Unit,
-    onOpenBrowser: (String) -> Unit,
 ) {
-    var moreOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -275,75 +266,35 @@ internal fun DetailsFloatingTopBar(
             shape = CircleShape,
             color = DetailsGlassPalette.PillBg,
             border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize().testTag("details_back_button"),
+            modifier = Modifier.size(48.dp).minimumInteractiveComponentSize()
+                .testTag("details_back_button"),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, t("Retour"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    t("Retour"),
+                    tint = DetailsGlassPalette.SoftText,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
         Spacer(Modifier.weight(1f))
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = DetailsGlassPalette.PillBg,
-            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (!isLocal && mediaId.isNotBlank()) {
+            Surface(
+                onClick = onShare,
+                shape = CircleShape,
+                color = DetailsGlassPalette.PillBg,
+                border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                modifier = Modifier.size(48.dp).minimumInteractiveComponentSize()
+                    .testTag("details_share_button"),
             ) {
-                if (!isLocal && mediaId.isNotBlank()) {
-                    IconButton(onClick = onShare, modifier = Modifier.size(48.dp).testTag("details_share_button")) {
-                        Icon(Icons.Filled.Share, t("Partager la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
-                    }
-                }
-                Box {
-                    IconButton(
-                        onClick = { moreOpen = true },
-                        modifier = Modifier.size(48.dp).testTag("details_more_button"),
-                    ) {
-                        Icon(Icons.Filled.MoreVert, t("Plus d’actions"),
-                            tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(20.dp))
-                    }
-                    DropdownMenu(
-                        expanded = moreOpen,
-                        onDismissRequest = { moreOpen = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(t("Votre espace")) },
-                            leadingIcon = { Icon(Icons.Filled.Bookmark, null) },
-                            onClick = { moreOpen = false; onOpenPersonalSpace() },
-                            modifier = Modifier.testTag("details_personal_tools_menu_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Paramètres de la fiche")) },
-                            leadingIcon = { Icon(Icons.Filled.Tune, null) },
-                            onClick = { moreOpen = false; onOpenParams() },
-                            modifier = Modifier.testTag("details_params_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Suivi")) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.SyncAlt, null,
-                                    tint = if (hasTrackerLink) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText)
-                            },
-                            onClick = { moreOpen = false; onOpenTracking() },
-                            modifier = Modifier.testTag("details_tracker_button"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t(if (privateOn) "Désactiver la lecture privée" else "Lecture privée")) },
-                            leadingIcon = { Icon(if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null) },
-                            onClick = { moreOpen = false; onTogglePrivate() },
-                            modifier = Modifier.testTag("details_private_button"),
-                        )
-                        detailsUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                            DropdownMenuItem(
-                                text = { Text(t("Ouvrir dans le navigateur")) },
-                                leadingIcon = { Icon(Icons.Filled.Public, null) },
-                                onClick = { moreOpen = false; onOpenBrowser(url) },
-                                modifier = Modifier.testTag("details_browser_button"),
-                            )
-                        }
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Share,
+                        t("Partager la fiche"),
+                        tint = DetailsGlassPalette.SoftText,
+                        modifier = Modifier.size(19.dp),
+                    )
                 }
             }
         }

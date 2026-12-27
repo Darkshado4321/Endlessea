@@ -183,7 +183,7 @@ internal fun DetailsTrackerSheet(
                 t("Suivi & Trackers"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = DetailsGlassPalette.SoftText,
             )
 
             if (state.inLibrary) {

@@ -43,12 +43,16 @@ object AppPalettes {
 fun ColorScheme.withPalette(palette: AppPalette, dark: Boolean, amoled: Boolean): ColorScheme {
     val bg = if (amoled) Color.Black else Color(if (dark) palette.darkBg else palette.lightBg)
     val surfaceColor = if (amoled) Color.Black else Color(if (dark) palette.darkSurface else palette.lightSurface)
-    val variant = if (amoled) Color(0xFF0E1016) else Color(if (dark) palette.darkVariant else palette.lightVariant)
+    // En AMOLED, aucune surface ne reprend la teinte « verre » du thème :
+    // le fond, les cartes, les barres et les conteneurs restent noirs comme
+    // dans les lecteurs vidéo AMOLED classiques. La hiérarchie est portée
+    // par les contours et le contenu, pas par des aplats bleuâtres.
+    val variant = if (amoled) Color.Black else Color(if (dark) palette.darkVariant else palette.lightVariant)
     val containerLowest = if (amoled) Color.Black else bg
-    val containerLow = if (amoled) Color(0xFF06070A) else surfaceColor
-    val containerMid = if (amoled) Color(0xFF0A0C10) else Color(if (dark) 0x33FFFFFF else 0x10000000).copy(alpha = if (dark) 0.04f else 0.025f).compositeOver(surfaceColor)
-    val containerHigh = variant
-    val containerHighest = if (amoled) Color(0xFF141822) else (if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)).compositeOver(variant)
+    val containerLow = if (amoled) Color.Black else surfaceColor
+    val containerMid = if (amoled) Color.Black else Color(if (dark) 0x33FFFFFF else 0x10000000).copy(alpha = if (dark) 0.04f else 0.025f).compositeOver(surfaceColor)
+    val containerHigh = if (amoled) Color.Black else variant
+    val containerHighest = if (amoled) Color.Black else (if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)).compositeOver(variant)
 
     val onText = if (dark) Color(0xFFF1F4FA) else Color(0xFF11151C)
     val onVariantText = if (dark) Color(0xFFC2C9DA) else Color(0xFF3E4652)

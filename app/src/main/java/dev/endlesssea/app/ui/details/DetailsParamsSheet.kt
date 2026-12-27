@@ -89,7 +89,7 @@ internal fun DetailsParamsSheet(
                 t("Paramètres de la fiche"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = DetailsGlassPalette.SoftText,
                 modifier = Modifier.testTag("details_params_sheet_title"),
             )
 
