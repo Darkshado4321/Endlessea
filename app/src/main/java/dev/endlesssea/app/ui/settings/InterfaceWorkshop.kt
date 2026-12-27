@@ -783,53 +783,94 @@ private fun WorkshopFakePosterRow(modifier: Modifier = Modifier) {
 @Composable
 private fun WorkshopSurfacePreview(variantId: String) {
     val scheme = MaterialTheme.colorScheme
-    val dense = variantId.contains("dense") || variantId.contains("compact")
-    val glass = variantId.contains("glass")
-    val amoled = variantId.contains("amoled")
+    val dense = variantId == "compact"
+    val amoled = variantId == "amoled"
+    val glass = variantId == "glass" || variantId == "endless_sea"
+    val expressive = variantId == "m3_expressive"
+    val minimal = variantId == "minimal"
     val radius = when {
-        variantId.contains("expressive") -> 24.dp
-        variantId.contains("minimal") -> 6.dp
-        variantId.contains("epure") -> 10.dp
+        expressive -> 28.dp
+        minimal -> 2.dp
+        variantId == "epure_m3" -> 12.dp
         else -> 18.dp
     }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
-            .background(if (amoled) Color.Black else scheme.surface)
+    val outer = when {
+        amoled -> Color.Black
+        variantId == "endless_sea" -> scheme.primaryContainer.copy(alpha = 0.55f)
+        glass -> scheme.surface.copy(alpha = 0.58f)
+        else -> scheme.surface
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(radius))
+            .background(outer)
+            .then(if (glass) Modifier.border(1.dp, scheme.primary.copy(alpha = 0.38f), RoundedCornerShape(radius)) else Modifier)
             .padding(if (dense) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (dense) 5.dp else 10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (expressive) {
+                Box(Modifier.size(28.dp).clip(RoundedCornerShape(10.dp, 20.dp, 10.dp, 20.dp)).background(scheme.tertiary))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
-                t("Titre fictif d'aperçu"),
-                style = MaterialTheme.typography.titleSmall,
+                when {
+                    amoled -> t("Bibliothèque AMOLED")
+                    expressive -> t("Collection expressive")
+                    minimal -> t("Collection minimale")
+                    dense -> t("Collection compacte")
+                    variantId == "epure_m3" -> t("Collection Material")
+                    else -> t("Collection Endless Sea")
+                },
+                style = if (expressive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                 color = if (amoled) Color.White else scheme.onSurface,
+                fontWeight = FontWeight.Bold,
             )
-            repeat(2) { i ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(radius))
+        }
+        repeat(2) { i ->
+            if (minimal) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("0${i + 1}", color = scheme.primary, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.width(10.dp))
+                    Text(t("Titre fictif") + " ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant))
+            } else {
+                val shape = if (expressive && i == 0) {
+                    RoundedCornerShape(topStart = 26.dp, topEnd = 8.dp, bottomEnd = 26.dp, bottomStart = 8.dp)
+                } else RoundedCornerShape(radius)
+                Row(
+                    Modifier.fillMaxWidth().clip(shape)
                         .background(
                             when {
-                                amoled -> Color(0xFF111111)
-                                glass -> scheme.primary.copy(alpha = 0.14f)
+                                amoled -> Color(0xFF101010)
+                                glass -> scheme.primary.copy(alpha = 0.13f + i * 0.05f)
+                                expressive -> if (i == 0) scheme.tertiaryContainer else scheme.secondaryContainer
                                 else -> scheme.surfaceVariant
                             },
-                        )
-                        .padding(if (dense) 8.dp else 12.dp),
+                        ).padding(horizontal = if (dense) 8.dp else 12.dp, vertical = if (dense) 6.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        t("Ligne fictive") + " ${i + 1}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (amoled) Color.White else scheme.onSurfaceVariant,
-                    )
+                    if (!dense) {
+                        Box(Modifier.size(if (expressive) 32.dp else 24.dp).clip(if (expressive) shape else CircleShape)
+                            .background(if (amoled) Color.DarkGray else scheme.primary.copy(alpha = 0.42f)))
+                        Spacer(Modifier.width(9.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(t("Titre fictif") + " ${i + 1}", style = MaterialTheme.typography.bodySmall,
+                            color = if (amoled) Color.White else scheme.onSurface)
+                        if (!dense) Text(if (glass) t("Verre adaptatif") else t("Surface Material"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (amoled) Color.LightGray else scheme.onSurfaceVariant)
+                    }
+                    if (expressive) Text("→", color = scheme.onTertiaryContainer)
                 }
             }
         }
     }
 }
-
 @Composable
 private fun WorkshopBackgroundPreview(variantId: String) {
     val scheme = MaterialTheme.colorScheme
