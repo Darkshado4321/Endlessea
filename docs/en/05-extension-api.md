@@ -78,6 +78,17 @@ data class MediaDetails(
     val servers: List<ServerRef> = emptyList(),      // known servers if listed on the page
     val languages: List<AudioLang> = emptyList(),    // VF/VOSTFR/MULTI…
     val externalIds: Map<String, String> = emptyMap()// "anilist", "tmdb", "mal", "imdb"
+) {
+    // Additive API-v1 fields, outside the constructor for binary compatibility.
+    var related: List<RelatedMediaRef> = emptyList()
+}
+
+data class RelatedMediaRef(
+    val title: String,
+    val url: String? = null,                  // direct URL in this same source
+    val relationType: String = "RELATED",     // SEQUEL, PREQUEL, SPIN_OFF…
+    val posterUrl: String? = null,
+    val year: Int? = null,
 )
 
 data class VideoLink(
