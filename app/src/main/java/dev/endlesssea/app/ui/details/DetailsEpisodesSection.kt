@@ -359,20 +359,27 @@ internal fun EpisodesHeaderBlock(
                 Box {
                     Surface(
                         onClick = { seasonMenu = true },
-                        shape = RoundedCornerShape(18.dp),
-                        color = DetailsGlassPalette.CardBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Transparent,
+                        border = null,
                         modifier = Modifier.minimumInteractiveComponentSize(),
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (effectiveSeason == null) t("Toutes saisons") else "${t("Saison")} $effectiveSeason",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (effectiveSeason == null) {
+                                    t("Toutes saisons")
+                                } else {
+                                    val meta = seasonMeta[effectiveSeason]
+                                    seasonDisplayTitle(effectiveSeason, meta?.name, meta?.arcName)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DetailsGlassPalette.SoftText,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(Icons.Default.KeyboardArrowDown, null, tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(18.dp))
@@ -387,8 +394,15 @@ internal fun EpisodesHeaderBlock(
                             onClick = { seasonMenu = false; onSelectSeason(null) },
                         )
                         seasons.take(visibleSeasonCount).forEach { num ->
+                            val meta = seasonMeta[num]
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("${t("Saison")} $num") },
+                                text = {
+                                    Text(
+                                        seasonDisplayTitle(num, meta?.name, meta?.arcName),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 onClick = { seasonMenu = false; onSelectSeason(num) },
                             )
                         }
@@ -422,9 +436,9 @@ internal fun EpisodesHeaderBlock(
             Spacer(Modifier.weight(1f))
             Text(
                 text = "$shownCount ${t(if (shownCount > 1) "épisodes" else "épisode")}",
-                style = MaterialTheme.typography.labelLarge,
-                color = DetailsGlassPalette.SkyAccent,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium,
+                color = DetailsGlassPalette.MutedText,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable(onClick = onOpenSeasonList),
             )
         }

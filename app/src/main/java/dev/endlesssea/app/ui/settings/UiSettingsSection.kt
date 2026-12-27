@@ -383,7 +383,9 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         )
         "carousel" -> ChoiceDialog(
             title = "Carrousel d'accueil",
-            preview = { CarouselPreview(carouselStyle) },
+            // Les miniatures schématiques ne représentaient pas les nombreux
+            // carrousels réels. Les descriptions restent, sans faux aperçu.
+            preview = null,
             options = CAROUSEL_OPTIONS,
             selected = carouselStyle,
             onSelect = viewModel::setCarouselStyle,
@@ -687,37 +689,6 @@ private fun HistoryPreview(style: String) {
             ) {
                 Box(Modifier.fillMaxWidth(0.45f).height(4.dp).background(accent))
             }
-        }
-    }
-}
-
-@Composable
-private fun CarouselPreview(style: String) {
-    val accent = MaterialTheme.colorScheme.primary
-    if (style == "portrait") {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            repeat(3) {
-                Box(
-                    Modifier
-                        .size(width = 54.dp, height = 78.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = if (it == 1) 0.45f else 0.2f)),
-                )
-            }
-        }
-    } else {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(78.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accent.copy(alpha = 0.3f)),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(dev.endlesssea.app.i18n.t("Titre à la une"), Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

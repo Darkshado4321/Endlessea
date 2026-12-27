@@ -159,7 +159,6 @@ internal fun AppearanceSettingsContent(
                     onSelect = { interfaceTool = it },
                 )
                 when (interfaceTool) {
-                    "presets" -> PresetGalleryCard(viewModel, state)
                     "cards" -> {
                         UiSettingsSection(viewModel, state, "layout")
                         ExperienceSettings(viewModel, "layout")
@@ -277,7 +276,6 @@ private fun LookToolOverview(onSelect: (String) -> Unit) {
 
 private val INTERFACE_TOOLS = listOf(
     "overview" to "Vue d'ensemble",
-    "presets" to "Styles complets",
     "cards" to "Cartes et animations",
     "navigation" to "Navigation",
     "transfer" to "Importer et partager",
@@ -334,8 +332,6 @@ private fun InterfaceToolOverview(onSelect: (String) -> Unit) {
                     title = t(label),
                     subtitle = t(
                         when (id) {
-                            "presets" -> "Choisir une base visuelle complète sans perdre vos réglages personnels."
-                            "workshop" -> "Mélanger les styles axe par axe avec un aperçu avant application."
                             "cards" -> "Régler cartes, carrousels, historique, tailles et mouvements."
                             "skins" -> "Changer l'apparence de l'accueil, des fiches et des autres écrans."
                             "navigation" -> "Choisir la barre, les onglets, leur ordre et l'écran de départ."

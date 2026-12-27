@@ -203,15 +203,15 @@ internal fun DetailsBottomFloatingTabs(
     Surface(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp)
-            .shadow(14.dp, RoundedCornerShape(32.dp)),
-        shape = RoundedCornerShape(32.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .shadow(8.dp, RoundedCornerShape(28.dp)),
+        shape = RoundedCornerShape(28.dp),
         color = DetailsGlassPalette.FloatingBarBg,
         border = BorderStroke(1.dp, DetailsGlassPalette.SoftText.copy(alpha = 0.16f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { (idx, label, icons) ->
@@ -228,7 +228,7 @@ internal fun DetailsBottomFloatingTabs(
                         .minimumInteractiveComponentSize()
                         .testTag("details_tab_$idx")
                         .clickable { onSelectTab(idx) }
-                        .padding(horizontal = if (selected) 18.dp else 16.dp, vertical = 10.dp)
+                        .padding(horizontal = if (selected) 14.dp else 12.dp, vertical = 8.dp)
                         .animateContentSize(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -237,7 +237,7 @@ internal fun DetailsBottomFloatingTabs(
                         imageVector = if (selected) icons.first else icons.second,
                         contentDescription = label,
                         tint = fgColor,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                     if (selected) {
                         Spacer(Modifier.width(8.dp))

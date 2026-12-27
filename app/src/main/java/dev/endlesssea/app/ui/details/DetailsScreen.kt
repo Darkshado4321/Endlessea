@@ -1226,7 +1226,7 @@ private fun DetailsScreenContent(
                     contentPadding = PaddingValues(
                         bottom = when {
                             episodeSelectionMode -> 176.dp
-                            axes.tabStyle == "floating" -> 168.dp
+                            axes.tabStyle == "floating" -> 144.dp
                             else -> 48.dp
                         },
                     ),
