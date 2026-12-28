@@ -48,7 +48,16 @@ build_one() {
 
 echo "Assemblage des sources en script :"
 if [ $# -gt 0 ]; then
-  for n in "$@"; do build_one "sources/$n.js"; done
+  for n in "$@"; do
+    if [ -f "sources/$n.js" ]; then
+      build_one "sources/$n.js"
+    elif [ -f "$n.js" ]; then
+      build_one "$n.js"
+    else
+      echo "  ✗ $n : source introuvable" >&2
+      exit 1
+    fi
+  done
 else
   for f in sources/*.js; do build_one "$f"; done
 fi
