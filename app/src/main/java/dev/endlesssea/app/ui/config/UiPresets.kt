@@ -40,14 +40,14 @@ object UiPresets {
     val all: List<UiPreset> = listOf(
         UiPreset(
             id = DEFAULT_ID,
-            name = "Endless Sea Liquide",
-            description = "L'interface actuelle : verre liquide, pilule flottante, lecteur Essentiel.",
+            name = "Endless Sea",
+            description = "Cinémathèque calme : contenu en avant, navigation discrète et surfaces nettes.",
             choices = mapOf(
-                "surface" to "endless_sea", "navbar" to "reference",
-                "carousel" to "classic", "card" to "portrait",
-                "history" to "bootiful", "details" to "ambiance",
+                "surface" to "minimal", "navbar" to "docked_m3",
+                "carousel" to "cinematic", "card" to "portrait",
+                "history" to "regular", "details" to "bleed",
                 "library" to "shelf", "player" to "cinema",
-                "home" to "standard", "explore" to "grid", "search" to "grouped", "downloads" to "cards",
+                "home" to "standard", "explore" to "rows_by_source", "search" to "grouped", "downloads" to "dense_list",
             ),
         ),
         UiPreset(

@@ -166,8 +166,12 @@ class UiConfigTranche2Test {
             }
         }
         // Le preset par defaut ne tranche pas le fond (image preservee).
-        assertThat(UiPresets.byId(UiPresets.DEFAULT_ID)!!.choices)
-            .doesNotContainKey("background")
+        val defaultChoices = UiPresets.byId(UiPresets.DEFAULT_ID)!!.choices
+        assertThat(defaultChoices).doesNotContainKey("background")
+        // Passe Unslop : chrome calme par défaut, richesse portée par le contenu.
+        assertThat(defaultChoices["surface"]).isEqualTo("minimal")
+        assertThat(defaultChoices["navbar"]).isEqualTo("docked_m3")
+        assertThat(defaultChoices["downloads"]).isEqualTo("dense_list")
     }
 
     @Test
