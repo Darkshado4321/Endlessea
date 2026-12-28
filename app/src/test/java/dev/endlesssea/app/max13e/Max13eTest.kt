@@ -1,6 +1,7 @@
 package dev.endlesssea.app.max13e
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,6 +121,34 @@ class Max13eTest {
         assertEquals(1, bilan.conflicts.size)
         assertTrue(bilan.summary().contains("mise"))
         assertTrue(bilan.problems().any { it.contains("plusieurs dépôts") })
+    }
+
+    @Test
+    fun extensionOriginDistinguishesLocalInstallFromRemovedRepository() {
+        val configured = setOf("https://example.org/repo/")
+
+        assertTrue(ExtensionsInsight.originKnown(null, configured, listedNow = false))
+        assertTrue(
+            ExtensionsInsight.originKnown(
+                "https://example.org/repo?token=old",
+                configured,
+                listedNow = false,
+            ),
+        )
+        assertTrue(
+            ExtensionsInsight.originKnown(
+                "https://removed.example/repo",
+                emptySet(),
+                listedNow = true,
+            ),
+        )
+        assertFalse(
+            ExtensionsInsight.originKnown(
+                "https://removed.example/repo",
+                configured,
+                listedNow = false,
+            ),
+        )
     }
 
     @Test

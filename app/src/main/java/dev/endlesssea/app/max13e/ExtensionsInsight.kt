@@ -70,6 +70,31 @@ data class ExtensionsBilan(
 }
 
 object ExtensionsInsight {
+    /**
+     * Une installation locale n'est pas « orpheline » : elle n'a jamais
+     * promis de suivre un dépôt. Une extension issue d'un dépôt ne devient
+     * orpheline que si son origine a disparu ET qu'aucun catalogue chargé ne
+     * la publie encore. Cette distinction évite de signaler à tort les
+     * paquets installés manuellement.
+     */
+    fun originKnown(
+        originRepoUrl: String?,
+        configuredRepoUrls: Set<String>,
+        listedNow: Boolean,
+    ): Boolean {
+        if (listedNow) return true
+        val origin = normalizeRepoUrl(originRepoUrl) ?: return true
+        return configuredRepoUrls.any { normalizeRepoUrl(it) == origin }
+    }
+
+    private fun normalizeRepoUrl(raw: String?): String? = raw
+        ?.substringBefore('?')
+        ?.substringBefore('#')
+        ?.trim()
+        ?.trimEnd('/')
+        ?.lowercase()
+        ?.takeIf { it.isNotBlank() }
+
     fun bilan(
         installed: List<InstalledFact>,
         catalog: List<CatalogFact>,

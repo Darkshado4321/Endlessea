@@ -599,8 +599,11 @@ fun ExtensionsScreen(
                                         enabled = ext.enabled,
                                         hasUpdate = ext.pkg in updatePkgs,
                                         hasError = !ext.lastError.isNullOrBlank(),
-                                        originKnown = ext.pkg in entryByPkg ||
-                                            state.repos.any { repo -> ext.origin.contains(repo.name) && repo.url in repoUrls },
+                                        originKnown = ExtensionsInsight.originKnown(
+                                            originRepoUrl = ext.sourceUrl,
+                                            configuredRepoUrls = repoUrls,
+                                            listedNow = ext.pkg in entryByPkg,
+                                        ),
                                     )
                                 },
                                 catalog = state.repoEntries.map { row ->
