@@ -378,6 +378,12 @@ class SourceHealthMonitor @Inject constructor(
         return try {
             withTimeout(18_000L) {
                 val ext = registry.instance(pkg)
+                // Les rubriques sont un signal distinct de la recherche : une
+                // source peut répondre à « a » tout en n'exposant qu'un pauvre
+                // catalogue générique. On les compte à chaque diagnostic sans
+                // charger toutes leurs pages.
+                val categories = probeCatching { ext.categories() }.getOrDefault(emptyList())
+                val categoryCount = categories.size
                 val searchAttempt = probeCatching { ext.search("a", 1, FilterSet()) }
                 // §corpus-J/chantier-E : captcha, limite de débit et connexion
                 // requise ne sont pas des pannes — la source répond.
@@ -402,9 +408,8 @@ class SourceHealthMonitor @Inject constructor(
                 val searchOk = searchItems.isNotEmpty()
 
                 val catalogItems = if (!searchOk) {
-                    val cats = probeCatching { ext.categories() }.getOrDefault(emptyList())
-                    if (cats.isNotEmpty()) {
-                        probeCatching { ext.getMainPage(MainPageRequest(cats.first().key, 1)) }
+                    if (categories.isNotEmpty()) {
+                        probeCatching { ext.getMainPage(MainPageRequest(categories.first().key, 1)) }
                             .getOrNull()?.items.orEmpty()
                     } else {
                         emptyList()
@@ -475,6 +480,15 @@ class SourceHealthMonitor @Inject constructor(
                     )
                 }
 
+                val detailScore = listOf(
+                    !loadedDetails.posterUrl.isNullOrBlank(),
+                    !loadedDetails.synopsis.isNullOrBlank(),
+                    loadedDetails.genres.isNotEmpty(),
+                    loadedDetails.year != null,
+                    loadedDetails.seasons.any { it.episodes.isNotEmpty() },
+                ).count { it }
+                val coverageLabel = "$categoryCount catalogue(s) · fiche $detailScore/5"
+
                 if (!doLinks) {
                     val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
                     val carriedLinks = prev?.linksCount ?: 0
@@ -483,10 +497,10 @@ class SourceHealthMonitor @Inject constructor(
                         else -> SourceHealthStatus.HEALTHY
                     }
                     val detail = when {
-                        !searchOk -> "Catalogue OK · recherche vide (liens hebdo)"
-                        elapsed >= 4500L -> "Lent (${elapsed} ms) · fiche OK"
-                        carriedLinks > 0 -> "Recherche & fiche OK ($carriedLinks lien(s) hebdo)"
-                        else -> "Recherche & fiche OK"
+                        !searchOk -> "$coverageLabel · recherche vide (liens hebdo)"
+                        elapsed >= 4500L -> "Lent (${elapsed} ms) · $coverageLabel"
+                        carriedLinks > 0 -> "$coverageLabel · $carriedLinks lien(s) hebdo"
+                        else -> coverageLabel
                     }
                     return@withTimeout SourceHealthReport(
                         pkg = pkg,
@@ -536,7 +550,7 @@ class SourceHealthMonitor @Inject constructor(
                             catalogItems = items.size,
                             searchOk = searchOk,
                             linksCount = 0,
-                            detail = "${if (searchOk) "Recherche OK" else "Catalogue OK"} · liens indisponibles",
+                            detail = "$coverageLabel · liens indisponibles",
                             checkedAtMs = nowMs,
                             lastLinksProbeAtMs = nowMs,
                         )
@@ -556,7 +570,7 @@ class SourceHealthMonitor @Inject constructor(
                             catalogItems = items.size,
                             searchOk = false,
                             linksCount = resolvedLinks.size,
-                            detail = "Catalogue OK · ${resolvedLinks.size} lien(s) · recherche vide",
+                            detail = "$coverageLabel · ${resolvedLinks.size} lien(s) · recherche vide",
                             checkedAtMs = nowMs,
                             lastLinksProbeAtMs = nowMs,
                         )
@@ -576,7 +590,7 @@ class SourceHealthMonitor @Inject constructor(
                             catalogItems = items.size,
                             searchOk = true,
                             linksCount = resolvedLinks.size,
-                            detail = "Lent (${elapsed} ms) · ${resolvedLinks.size} lien(s)",
+                            detail = "Lent (${elapsed} ms) · $coverageLabel · ${resolvedLinks.size} lien(s)",
                             checkedAtMs = nowMs,
                             lastLinksProbeAtMs = nowMs,
                         )
@@ -590,7 +604,7 @@ class SourceHealthMonitor @Inject constructor(
                             catalogItems = items.size,
                             searchOk = true,
                             linksCount = resolvedLinks.size,
-                            detail = "Recherche OK · ${resolvedLinks.size} lien(s) résolu(s)",
+                            detail = "$coverageLabel · ${resolvedLinks.size} lien(s) résolu(s)",
                             checkedAtMs = nowMs,
                             lastLinksProbeAtMs = nowMs,
                         )
