@@ -6,6 +6,7 @@
 package dev.endlesssea.app.ui.search
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,9 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -61,6 +65,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.ui.Alignment
@@ -1569,7 +1574,7 @@ fun SearchScreen(
                         // Appui long porté par la carte elle-même : avant, un
                         // Box cliquable sans libellé doublait chaque arrêt
                         // de focus D-pad/TalkBack autour de la carte.
-                        dev.endlesssea.app.ui.components.CatalogPoster(
+                        SearchResultTile(
                             item = item, onClick = { openResult(item) },
                             onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                             resolution = cardResolution,
@@ -1587,7 +1592,7 @@ fun SearchScreen(
                         key = { index, _ -> resultKeys[index] },
                         span = { _, _ -> GridItemSpan(maxLineSpan) },
                     ) { _, item ->
-                        dev.endlesssea.app.ui.components.CatalogPoster(
+                        SearchResultTile(
                             item = item, onClick = { openResult(item) },
                             onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                             resolution = cardResolution.withStyle("list"),
@@ -1629,7 +1634,7 @@ fun SearchScreen(
                                                 cardResolution.columnWidthDp().dp,
                                             ),
                                         ) {
-                                            dev.endlesssea.app.ui.components.CatalogPoster(
+                                            SearchResultTile(
                                                 item = item,
                                                 onClick = { openResult(item) },
                                                 onLongClick = {
@@ -1698,7 +1703,7 @@ fun SearchScreen(
                                 group.items,
                                 key = { index, _ -> groupKeys[index] },
                             ) { _, item ->
-                                dev.endlesssea.app.ui.components.CatalogPoster(
+                                SearchResultTile(
                                     item = item, onClick = { openResult(item) },
                                     onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                                     resolution = cardResolution,
@@ -1714,6 +1719,83 @@ fun SearchScreen(
                         }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Une facette de site n'est pas une affiche vide : elle reçoit une carte
+ * compacte et typée, tandis qu'un média conserve le rendu de catalogue.
+ */
+@Composable
+private fun SearchResultTile(
+    item: SearchItemUi,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    resolution: dev.endlesssea.app.ui.components.EsCardResolution,
+) {
+    if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) {
+        dev.endlesssea.app.ui.components.CatalogPoster(
+            item = item,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            resolution = resolution,
+        )
+        return
+    }
+    val icon = when (item.resultKind) {
+        dev.endlesssea.extensions.api.model.SearchResultKind.CHANNEL -> Icons.Filled.LiveTv
+        dev.endlesssea.extensions.api.model.SearchResultKind.PERFORMER -> Icons.Filled.Person
+        dev.endlesssea.extensions.api.model.SearchResultKind.STUDIO -> Icons.Filled.Extension
+        else -> Icons.Filled.Tune
+    }
+    EsTonalCard(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).clickable(onClick = onClick),
+        cornerRadius = 12.dp,
+        contentPadding = PaddingValues(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                Icons.Filled.ArrowForward,
+                contentDescription = t("Ouvrir le catalogue"),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

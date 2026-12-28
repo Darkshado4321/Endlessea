@@ -258,6 +258,8 @@ class SearchViewModel @Inject constructor(
     @Volatile private var generation: Int = 0
     @Volatile private var activeQuery: String = ""
     @Volatile private var activeFilters: FilterSet = FilterSet()
+    /** Source autorisée à recevoir l'action opaque d'une facette ouverte. */
+    @Volatile private var activeEntitySource: String? = null
     private val pageJobs = mutableMapOf<String, Job>()
     private var alternativesJob: Job? = null
 
@@ -439,7 +441,13 @@ class SearchViewModel @Inject constructor(
      * ou "ALL" pour interroger toutes les sources activées.
      */
     fun setSourceFilter(id: String) {
-        sourceFilter = id.ifBlank { "ALL" }
+        val requested = id.ifBlank { "ALL" }
+        if (activeEntitySource != null && requested != activeEntitySource) {
+            // Une action `tag:` ne doit jamais fuiter vers une autre extension.
+            activeEntitySource = null
+            queryFlow.value = _uiState.value.query
+        }
+        sourceFilter = requested
         val selected = if (sourceFilter == "ALL") emptySet() else setOf(sourceFilter)
         _uiState.value = _uiState.value.copy(
             sourceFilter = sourceFilter,
@@ -450,6 +458,10 @@ class SearchViewModel @Inject constructor(
 
     /** Sélection multi-sites : toucher plusieurs sources les combine. */
     fun toggleSourceFilter(id: String) {
+        if (activeEntitySource != null) {
+            activeEntitySource = null
+            queryFlow.value = _uiState.value.query
+        }
         if (id == "ALL") {
             setSourceFilter("ALL")
             return
@@ -469,6 +481,8 @@ class SearchViewModel @Inject constructor(
     private var sourceFilter: String = "ALL"
 
     fun onQueryChange(query: String) {
+        // Toute saisie utilisateur quitte la navigation opaque de facette.
+        activeEntitySource = null
         if (query.isBlank()) {
             // Annulation propre : pages en cours et génération invalidées.
             generation++
@@ -500,6 +514,7 @@ class SearchViewModel @Inject constructor(
         // champ visible conserve le libellé humain et l'action n'entre pas
         // dans l'historique de recherche.
         sourceFilter = item.sourcePkg
+        activeEntitySource = item.sourcePkg
         _uiState.value = _uiState.value.copy(
             sourceFilter = item.sourcePkg,
             selectedSources = setOf(item.sourcePkg),

@@ -36,7 +36,8 @@ Méthode adaptée de **unslop** par Damir Sokolovsky
 - exploration regroupée par source;
 - barre flottante à ombre courte, bordure neutre et mouvement sans rebond;
 - espace réservé sous le contenu et les messages afin que la barre ne masque plus la dernière action;
-- variantes orbe et verre débarrassées de leurs dégradés concurrents.
+- variantes orbe et verre débarrassées de leurs dégradés concurrents;
+- résultats chaîne, genre, interprète et studio rendus comme des destinations compactes, plus comme des affiches vides.
 
 Les variantes verre, liquide, aurore et néon restent disponibles comme choix explicites.
 Elles ne sont pas supprimées : la personnalisation existante est conservée et le preset
