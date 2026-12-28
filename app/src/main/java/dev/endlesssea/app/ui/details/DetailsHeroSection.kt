@@ -555,10 +555,12 @@ private fun HeaderTitle(
     ) {
         Text(
             state.details?.title ?: t("Chargement de la fiche…"),
+            // Le titre porte la hiérarchie par sa taille, pas par une graisse
+            // 900 qui concurrence l'affiche et la bannière.
             style = if (large) {
-                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black)
+                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Medium)
             } else {
-                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
             },
             color = color,
             textAlign = if (centered) TextAlign.Center else TextAlign.Start,
