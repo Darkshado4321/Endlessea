@@ -143,6 +143,7 @@ internal object ExtensionsListLogic {
         language: String?,
         query: String,
         sort: ExtensionSort,
+        savedLanguages: Set<String> = emptySet(),
     ): List<InstalledExtensionFacts> {
         val filtered = items.filter { item ->
             val byFilter = when (filter) {
@@ -152,9 +153,13 @@ internal object ExtensionsListLogic {
                 InstalledFilter.UPDATES -> item.hasUpdate
                 InstalledFilter.ERRORS -> item.hasError || item.health == ExtensionHealth.DOWN
             }
+            val bySavedLanguages = savedLanguages.isEmpty() ||
+                item.languages.isEmpty() ||
+                item.languages.any { it.lowercase() in savedLanguages }
             byFilter &&
                 formatMatches(format, item.format) &&
                 languageMatches(item.languages, language) &&
+                bySavedLanguages &&
                 matchesQuery(query, item.name, item.description, item.pkg)
         }
         val byName = compareBy<InstalledExtensionFacts> { normalize(it.name) }

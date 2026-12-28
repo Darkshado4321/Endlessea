@@ -282,7 +282,7 @@ fun ExtensionsScreen(
     }
 
     val shownInstalled = remember(
-        installedList, installedFilter, formatFilter, lang, debouncedQuery,
+        installedList, installedFilter, formatFilter, lang, selectedLangs, debouncedQuery,
         sortMode, updatePkgs, healthReports, priorityIndex,
     ) {
         val facts = installedList.map { ext ->
@@ -301,6 +301,7 @@ fun ExtensionsScreen(
         }
         val ordered = ExtensionsListLogic.filterAndSortInstalled(
             facts, installedFilter, formatFilter, lang, debouncedQuery, sortMode,
+            savedLanguages = selectedLangs,
         )
         val byPkg = installedList.associateBy { it.pkg }
         ordered.mapNotNull { byPkg[it.pkg] }
@@ -358,10 +359,6 @@ fun ExtensionsScreen(
         }
         source.map { it.lowercase() }.distinct().sorted()
     }
-    var visibleFilterLanguages by remember(langs.size) {
-        mutableStateOf(minOf(10, langs.size))
-    }
-    val orderedFilterLanguages = langs.sortedByDescending { it == lang }
     val pagedInstalled = remember(shownInstalled, visibleLimit) { shownInstalled.take(visibleLimit) }
     val pagedCatalog = remember(catalog, visibleLimit) { catalog.take(visibleLimit) }
     val selectedRepo = state.repos.firstOrNull { it.url == catalogRepoUrl }
@@ -1454,7 +1451,7 @@ fun ExtensionsScreen(
     if (showFilterSheet) {
         EsFilterSheet(
             onDismiss = { showFilterSheet = false },
-            onReset = { clearFilters() },
+            onReset = { clearFilters(); viewModel.clearLanguages() },
         ) {
             EsFilterGroup(t("Trier")) {
                 ExtensionSort.entries.forEach { mode ->
@@ -1474,31 +1471,19 @@ fun ExtensionsScreen(
                     )
                 }
             }
-            if (langs.size > 1) {
-                EsFilterGroup(t("Langue")) {
+            if (langs.isNotEmpty()) {
+                EsFilterGroup(t("Langues de sources affichées")) {
                     EsChoiceChip(
-                        label = "Toutes langues",
-                        selected = lang == null,
-                        onClick = { lang = null },
+                        label = t("Toutes langues"),
+                        selected = selectedLangs.isEmpty(),
+                        onClick = viewModel::clearLanguages,
                     )
-                    orderedFilterLanguages.take(visibleFilterLanguages).forEach { code ->
+                    langs.forEach { code ->
                         EsChoiceChip(
                             label = code.uppercase(),
-                            selected = lang == code,
-                            onClick = { lang = code },
+                            selected = code in selectedLangs,
+                            onClick = { viewModel.toggleLanguage(code) },
                         )
-                    }
-                    if (visibleFilterLanguages < orderedFilterLanguages.size) {
-                        TextButton(
-                            onClick = {
-                                visibleFilterLanguages = (visibleFilterLanguages + 10)
-                                    .coerceAtMost(orderedFilterLanguages.size)
-                            },
-                            modifier = Modifier.testTag("ext_filter_languages_show_more"),
-                        ) {
-                            Text(t("Afficher la suite") +
-                                " (${orderedFilterLanguages.size - visibleFilterLanguages})")
-                        }
                     }
                 }
             }

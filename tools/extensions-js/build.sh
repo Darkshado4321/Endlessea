@@ -19,8 +19,9 @@ build_one() {
   local src="$1"
   local name
   name="$(basename "$src" .js)"
-  local manifest
+  local manifest extractors
   manifest="$(grep -m1 '^// @manifest ' "$src" || true)"
+  extractors="$(grep -m1 '^// @extractors ' "$src" || true)"
 
   if [ -z "$manifest" ]; then
     echo "  ✗ $name : pas de ligne '// @manifest {...}'" >&2
@@ -29,10 +30,13 @@ build_one() {
 
   {
     echo "$manifest"
+    if [ -n "$extractors" ]; then echo "$extractors"; fi
     echo "// ---- genere par build.sh, ne pas editer a la main ----"
     cat "$RUNTIME"
     echo ""
-    grep -v '^// @manifest ' "$src"
+    # Les métadonnées sont déjà remontées en tête : les conserver dans la
+    # source créerait deux déclarations susceptibles de diverger.
+    grep -v -E '^// @(manifest|extractors) ' "$src"
     echo ""
     # Pied de page obligatoire : rend les fonctions globales meme si le
     # moteur evalue le script comme un module (sinon repli vide silencieux).

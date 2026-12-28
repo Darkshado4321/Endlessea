@@ -80,6 +80,22 @@ class ExtensionsListLogicTest {
     }
 
     @Test
+    fun savedLanguagesAlsoFilterInstalledSources() {
+        val englishOnly = ExtensionsListLogic.filterAndSortInstalled(
+            sample, InstalledFilter.ALL, PackageFormatFilter.ALL, null, "",
+            ExtensionSort.NAME, savedLanguages = setOf("en"),
+        )
+        assertEquals(listOf("d"), pkgs(englishOnly))
+
+        val undeclaredLanguage = installed("u", "Unknown", langs = emptyList())
+        val withUnknown = ExtensionsListLogic.filterAndSortInstalled(
+            sample + undeclaredLanguage, InstalledFilter.ALL, PackageFormatFilter.ALL, null, "",
+            ExtensionSort.NAME, savedLanguages = setOf("en"),
+        )
+        assertEquals(listOf("d", "u"), pkgs(withUnknown))
+    }
+
+    @Test
     fun healthAndUpdatesSorts() {
         val byHealth = ExtensionsListLogic.filterAndSortInstalled(
             sample, InstalledFilter.ALL, PackageFormatFilter.ALL, null, "",

@@ -68,6 +68,7 @@ Pour Endless Sea, la priorité immédiate reste de résoudre tous les embeds en 
 - Cette fiche rapide est maintenant raccordée à toutes les variantes principales des rangées d'accueil : paysage, classement, mur, liste dense, éditorial, étagère, collections et affiches classiques.
 - La fiche rapide est défilable pour les petites hauteurs et les grandes polices.
 - L'ouverture normale de la carte reste distincte de l'appui long.
+- Le filtre multilingue persistant des extensions est désormais visible et agit à la fois sur le catalogue d'extensions, les extensions installées et les sources chargées dans Explorer. Une extension sans langue déclarée reste visible afin de ne pas masquer une source sur une métadonnée absente.
 
 ## Garde-fous
 

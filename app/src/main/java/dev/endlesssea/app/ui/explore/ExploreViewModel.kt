@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import dev.endlesssea.app.extensions.bySourcePriority
 import javax.inject.Inject
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.drop
 
 data class ExploreRowUi(
     val title: String,
@@ -85,6 +86,11 @@ class ExploreViewModel @Inject constructor(
     init {
         refresh()
         safeLaunch {
+            prefs.extLanguages
+                .drop(1)
+                .collect { refresh() }
+        }
+        safeLaunch {
             prefs.activeProfileId
                 .flatMapLatest { libraryDao.observeAll(it) }
                 .collect { entries ->
@@ -141,7 +147,13 @@ class ExploreViewModel @Inject constructor(
         refreshJob?.cancel()
         refreshJob = safeLaunch {
         if (force) CatalogPageCache.invalidate()
-        val extensions = registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
+        val selectedLanguages = prefs.extLanguages.value.map { it.lowercase() }.toSet()
+        val extensions = registry.enabledCatalogExtensions()
+            .bySourcePriority(prefs.sourcePriority.value)
+            .filter { (_, ext) ->
+                selectedLanguages.isEmpty() || ext.info.languages.isEmpty() ||
+                    ext.info.languages.any { it.lowercase() in selectedLanguages }
+            }
         val extLabels = extensions.map { (_, ext) -> ext.info.id to ext.info.name }
         val extMetas = extensions.map { (_, ext) ->
             ExploreExtensionMeta(
