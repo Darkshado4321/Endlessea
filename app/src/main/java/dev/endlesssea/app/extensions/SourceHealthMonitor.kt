@@ -436,21 +436,26 @@ class SourceHealthMonitor @Inject constructor(
                             lastLinksProbeAtMs = nowMs,
                         )
                     }
-                    EsLog.e(
+                    // Une réponse vide n'est pas une panne : une source de
+                    // niche peut légitimement ne rien rendre pour la requête
+                    // de sonde et sa première rubrique. Seuls timeout,
+                    // exception réseau/parsing ou échec de chargement comptent
+                    // comme panne. Le vide reste visible et neutre, sans
+                    // ouvrir le circuit ni retirer la source des recherches.
+                    EsLog.w(
                         "SourceHealth",
                         pkg,
-                        "Source en panne : recherche et catalogue vides (${elapsed} ms)",
-                        recoverable = false,
+                        "Sonde sans résultat : source joignable (${elapsed} ms)",
                     )
                     return@withTimeout SourceHealthReport(
                         pkg = pkg,
                         name = name,
-                        status = SourceHealthStatus.DOWN,
+                        status = SourceHealthStatus.DEGRADED,
                         latencyMs = elapsed,
                         catalogItems = 0,
                         searchOk = false,
                         linksCount = 0,
-                        detail = "Recherche et catalogue vides",
+                        detail = "Source joignable · aucun résultat de test",
                         checkedAtMs = nowMs,
                         lastLinksProbeAtMs = prevLinksAt,
                     )

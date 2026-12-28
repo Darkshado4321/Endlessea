@@ -76,8 +76,12 @@ C'est la seule manière de tenir la promesse sans casser les sources.
 
 **Déjà fait** : plafond 64, produit tâches × segments borné à 128 connexions,
 paliers mémoire, dispatcher OkHttp élargi à 64 requêtes par hôte.
-**Reste** : la limite par hôte, et la poursuite de la recherche de résolutions
-après le lancement d'un téléchargement (première phrase du §8).
+**Déjà fait également** : limite configurable par hôte **et par source** dans
+`DownloadQueue`/`DownloadManager`, avec adaptation AIMD indépendante par hôte
+(`HostConcurrencyController` : division par deux après échec, +1 après douze
+succès) et réglages centralisés dans `DownloadParallelism`. **Reste** : la
+poursuite de la recherche de résolutions après le lancement d'un téléchargement
+(première phrase du §8).
 
 ---
 
