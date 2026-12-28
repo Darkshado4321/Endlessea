@@ -1745,6 +1745,20 @@ internal fun PlayerQualityDialog(
                             if (trackLabel.isNotBlank()) {
                                 Text(trackLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            // Le moteur de priorité rétrograde déjà temporairement
+                            // les serveurs qui viennent d'échouer. Rendre cette
+                            // décision visible évite qu'un ordre apparemment
+                            // surprenant ressemble à un tri arbitraire.
+                            val recentFailures = dev.endlesssea.app.downloads.SourcePriorityEngine
+                                .healthPenalty(link.server)
+                            if (recentFailures > 0) {
+                                Text(
+                                    "Santé récente : $recentFailures échec${if (recentFailures > 1) "s" else ""} · priorité réduite",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.testTag("player_source_health_$i"),
+                                )
+                            }
                             // Qualité déclarée ≠ qualité rendue en ABR :
                             // HLS/DASH varient selon le réseau.
                             if (abrEnabled && link.streamType.name in setOf("HLS", "DASH")) {
