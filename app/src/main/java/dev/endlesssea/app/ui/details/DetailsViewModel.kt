@@ -1379,7 +1379,7 @@ class DetailsViewModel @Inject constructor(
     fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = updateCustomMetadata(MetadataEditDraft(title = customTitle, coverUri = customCoverUri))
 
     /** Édition locale complète, image importée comprise. */
-    fun updateCustomMetadata(draft: MetadataEditDraft) = safeLaunch {
+    internal fun updateCustomMetadata(draft: MetadataEditDraft) = safeLaunch {
         val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
         val title = draft.title?.trim()?.takeIf(String::isNotBlank); val cover = draft.coverUri?.trim()?.takeIf(String::isNotBlank)
         val synopsis = draft.synopsis?.trim()?.takeIf(String::isNotBlank) ?: old.synopsis

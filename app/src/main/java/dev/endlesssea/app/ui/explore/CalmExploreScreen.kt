@@ -133,7 +133,7 @@ fun ExploreScreen(
             dev.endlesssea.extensions.api.model.MediaType.OVA -> "OVA"
             dev.endlesssea.extensions.api.model.MediaType.ONA -> "ONA"
             dev.endlesssea.extensions.api.model.MediaType.SPECIAL -> "Spécial"
-            else -> item.type.name
+            else -> item.type?.name ?: "Autre"
         }
     }.distinct().sorted()
     val cardKeys = dev.endlesssea.app.ui.components.rememberStableLazyKeys(
