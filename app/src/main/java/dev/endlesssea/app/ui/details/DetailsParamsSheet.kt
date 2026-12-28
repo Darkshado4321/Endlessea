@@ -72,6 +72,13 @@ internal fun DetailsParamsSheet(
     var genresDraft by remember(state.details?.genres) { mutableStateOf(state.details?.genres?.joinToString(", ").orEmpty()) }
     var studiosDraft by remember(state.details?.studios) { mutableStateOf(state.details?.studios?.joinToString(", ").orEmpty()) }
     var statusDraft by remember(state.details?.status) { mutableStateOf(state.details?.status?.name.orEmpty()) }
+    var altTitlesDraft by remember(state.details?.altTitles) { mutableStateOf(state.details?.altTitles?.joinToString(", ").orEmpty()) }
+    var bannerDraft by remember(state.details?.bannerUrl) { mutableStateOf(state.details?.bannerUrl.orEmpty()) }
+    var languagesDraft by remember(state.details?.languages) { mutableStateOf(state.details?.languages?.joinToString(", ") { it.name }.orEmpty()) }
+    var episodeCountDraft by remember(state.details?.episodeCount) { mutableStateOf(state.details?.episodeCount?.toString().orEmpty()) }
+    var durationDraft by remember(state.details?.durationMin) { mutableStateOf(state.details?.durationMin?.toString().orEmpty()) }
+    var ratingDraft by remember(state.details?.rating) { mutableStateOf(state.details?.rating?.toString().orEmpty()) }
+    var externalIdsDraft by remember(state.details?.externalIds) { mutableStateOf(org.json.JSONObject(state.details?.externalIds.orEmpty()).toString()) }
     val context = LocalContext.current
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -203,6 +210,12 @@ internal fun DetailsParamsSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
+                        value = altTitlesDraft,
+                        onValueChange = { altTitlesDraft = it },
+                        label = { Text(t("Noms alternatifs, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
                         value = synopsisDraft,
                         onValueChange = { synopsisDraft = it },
                         label = { Text(t("Résumé")) },
@@ -236,6 +249,43 @@ internal fun DetailsParamsSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
+                        value = languagesDraft,
+                        onValueChange = { languagesDraft = it.uppercase() },
+                        label = { Text(t("Langues (VF, VOSTFR, VO…)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = episodeCountDraft,
+                            onValueChange = { episodeCountDraft = it.filter(Char::isDigit).take(5) },
+                            label = { Text(t("Épisodes")) }, singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = durationDraft,
+                            onValueChange = { durationDraft = it.filter(Char::isDigit).take(4) },
+                            label = { Text(t("Durée (min)")) }, singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = ratingDraft,
+                            onValueChange = { ratingDraft = it.filter { ch -> ch.isDigit() || ch == '.' }.take(4) },
+                            label = { Text(t("Note")) }, singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = externalIdsDraft,
+                        onValueChange = { externalIdsDraft = it },
+                        label = { Text(t("Identifiants externes (JSON)")) },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = bannerDraft,
+                        onValueChange = { bannerDraft = it },
+                        label = { Text(t("URL de la bannière")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
                         value = coverDraft,
                         onValueChange = { coverDraft = it },
                         label = { Text(t("URL / URI de l'affiche")) },
@@ -252,8 +302,14 @@ internal fun DetailsParamsSheet(
                         }
                         Button(onClick = {
                             viewModel.updateCustomMetadata(MetadataEditDraft(
-                                titleDraft, coverDraft, synopsisDraft, yearDraft.toIntOrNull(),
-                                csvMetadata(genresDraft), csvMetadata(studiosDraft), statusDraft,
+                                title = titleDraft, coverUri = coverDraft, synopsis = synopsisDraft,
+                                year = yearDraft.toIntOrNull(), genres = csvMetadata(genresDraft),
+                                studios = csvMetadata(studiosDraft), status = statusDraft,
+                                altTitles = csvMetadata(altTitlesDraft), bannerUrl = bannerDraft,
+                                languages = csvMetadata(languagesDraft),
+                                episodeCount = episodeCountDraft.toIntOrNull(),
+                                durationMin = durationDraft.toIntOrNull(), rating = ratingDraft.toDoubleOrNull(),
+                                externalIds = externalIdsMetadata(externalIdsDraft),
                             ))
                             onDismiss()
                         }) {

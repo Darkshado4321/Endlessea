@@ -36,9 +36,9 @@ class HomeVariantsTest {
 
     @Test
     fun `immersive hero keeps the first content row visible`() {
-        assertThat(responsiveHeroMaxHeight(640)).isEqualTo(320)
-        assertThat(responsiveHeroMaxHeight(800)).isEqualTo(400)
-        assertThat(responsiveHeroMaxHeight(1_200)).isEqualTo(440)
+        assertThat(responsiveHeroMaxHeight(640)).isEqualTo(396)
+        assertThat(responsiveHeroMaxHeight(800)).isEqualTo(496)
+        assertThat(responsiveHeroMaxHeight(1_200)).isEqualTo(520)
     }
 
     @Test

@@ -1378,27 +1378,16 @@ class DetailsViewModel @Inject constructor(
 
     fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = updateCustomMetadata(MetadataEditDraft(title = customTitle, coverUri = customCoverUri))
 
-    /** Édition locale complète, image importée comprise. */
+    /** Édition locale complète, sans écraser les métadonnées non modifiées. */
     internal fun updateCustomMetadata(draft: MetadataEditDraft) = safeLaunch {
         val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
-        val title = draft.title?.trim()?.takeIf(String::isNotBlank); val cover = draft.coverUri?.trim()?.takeIf(String::isNotBlank)
-        val synopsis = draft.synopsis?.trim()?.takeIf(String::isNotBlank) ?: old.synopsis
-        val year = draft.year?.takeIf { it in 1800..2200 } ?: old.year
-        val genres = draft.genres ?: _uiState.value.details?.genres.orEmpty(); val studios = draft.studios ?: _uiState.value.details?.studios.orEmpty()
-        val status = draft.status?.takeIf(String::isNotBlank) ?: old.status; fun json(v: List<String>) = org.json.JSONArray(v).toString()
-        mediaDao.upsertAll(listOf(old.copy(customTitle = title, customCoverUri = cover, synopsis = synopsis, year = year,
-            genresJson = json(genres), studiosJson = json(studios), status = status)))
-        val cur = _uiState.value.details
-        if (cur != null) {
-            val statusValue = runCatching { dev.endlesssea.extensions.api.model.MediaStatus.valueOf(status.orEmpty()) }.getOrDefault(cur.status)
-            val edited = cur.copy(title = title ?: old.title, posterUrl = cover ?: old.posterUrl, synopsis = synopsis,
-                year = year, genres = genres, studios = studios, status = statusValue).also { copy ->
-                copy.trailerUrl = cur.trailerUrl; copy.characters = cur.characters
-                copy.rating = cur.rating; copy.ratingCount = cur.ratingCount
-            }
+        val applied = applyMetadataDraft(old, _uiState.value.details, draft)
+        mediaDao.upsertAll(listOf(applied.entity))
+        applied.details?.let { edited ->
             _uiState.value = _uiState.value.copy(details = edited, message = "Fiche mise à jour")
         }
     }
+
     fun setTrackerProgress(progress: Int) = safeLaunch {
         val sent = trackers.setProgress(mediaId, progress)
         refreshTracker()

@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,7 +57,36 @@ fun HomeTopBar(
     /** Densité compacte (variantes d'accueil compact/minimal). */
     compact: Boolean = false,
     modifier: Modifier = Modifier,
+    overlay: Boolean = false,
 ) {
+    if (overlay) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SectionMenuButton(home = true)
+            Surface(
+                onClick = onOpenMenu,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f),
+                contentColor = androidx.compose.ui.graphics.Color.White,
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(activeExtensionName ?: t("Toutes mes sources"), Modifier.weight(1f), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(20.dp))
+                }
+            }
+            Surface(shape = RoundedCornerShape(18.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f)) {
+                IconButton(onClick = onOpenSearch, modifier = Modifier.size(48.dp).testTag("home_overlay_search")) {
+                    Icon(Icons.Filled.Search, t("Rechercher"), tint = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+        }
+        return
+    }
     GlassCard(
         modifier = modifier
             .fillMaxWidth()

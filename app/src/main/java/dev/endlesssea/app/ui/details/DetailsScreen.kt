@@ -227,7 +227,6 @@ private fun DetailsScreenContent(
     var refreshing by remember { mutableStateOf(false) }
     var extrasOpen by remember { mutableStateOf(false) }
     var inAppExtraPlay by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var shareDraft by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<DeviceFileUi?>(null) }
 
     LaunchedEffect(state.message) {
@@ -270,7 +269,11 @@ private fun DetailsScreenContent(
     val effectiveLang = when {
         seasonLangs.size < 2 -> null
         langChosen -> selectedLang
-        else -> seasonLangs.first().first
+        else -> null
+    }
+    LaunchedEffect(state.episodes, state.deviceFiles, movieNow) {
+        val downloaded = state.deviceFiles.mapNotNull { it.episodeId }.toSet()
+        if (state.episodes.isNotEmpty() && downloaded.isNotEmpty() && state.episodes.all { it.id in downloaded }) offlineOnly = true
     }
     val episodesShown = remember(episodeCatalog, effectiveLang, effectiveSeason, episodeQuery, offlineOnly, state.deviceFiles) {
         val offline = state.deviceFiles.mapNotNull { it.episodeId }.toSet()
@@ -398,6 +401,7 @@ private fun DetailsScreenContent(
                         onOpenExtension = {
                             onOpenExtension(viewModel.extensionPackage())
                         },
+                        onGenreClick = onSearchRelated,
                         blocks = infoBlocks,
                         axes = axes,
                     )
@@ -790,11 +794,12 @@ private fun DetailsScreenContent(
                         hasTrackerLink = linked != null,
                         onBack = onBack,
                         onShare = {
-                            shareDraft = shareDraftText(
-                                state.details?.title ?: "EndlessSea",
-                                mediaId,
-                                state.details?.url,
+                            val title = state.details?.title ?: "EndlessSea"
+                            val shared = sharePlainText(
+                                context, t("Partager la fiche"),
+                                shareDraftText(title, mediaId, state.details?.url),
                             )
+                            if (!shared) Toast.makeText(context, t("Aucune application de partage disponible"), Toast.LENGTH_SHORT).show()
                         },
                         onOpenTracking = { showTracking = true },
                         onOpenParams = { showParams = true },
@@ -1451,31 +1456,6 @@ private fun DetailsScreenContent(
             text = { Text(f.label) },
             confirmButton = { Button(onClick = { viewModel.deleteDeviceFile(f); deleteCandidate = null }) { Text(t("Supprimer")) } },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text(t("Annuler")) } },
-        )
-    }
-    shareDraft?.let { draft ->
-        val copiedLabel = t("Lien copié")
-        val shareChooserTitle = t("Partager")
-        AlertDialog(
-            onDismissRequest = { shareDraft = null },
-            title = { Text(shareChooserTitle) },
-            text = {
-                Column {
-                    Text(draft, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("EndlessSea", draft))
-                        Toast.makeText(context, copiedLabel, Toast.LENGTH_SHORT).show()
-                    }) { Text(t("Copier le lien")) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, draft) }, shareChooserTitle)) }
-                    shareDraft = null
-                }) { Text(t("Envoyer")) }
-            },
-            dismissButton = { TextButton(onClick = { shareDraft = null }) { Text(t("Fermer")) } },
         )
     }
     if (extrasOpen) {

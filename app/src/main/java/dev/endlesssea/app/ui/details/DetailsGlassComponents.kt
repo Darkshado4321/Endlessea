@@ -331,6 +331,7 @@ internal fun DetailsInfoTabContent(
     isLocal: Boolean,
     extras: TitleExtras,
     onOpenExtension: () -> Unit,
+    onGenreClick: (String) -> Unit = {},
     /** Blocs à rendre, dans l'ordre (défaut = ordre actuel). */
     blocks: List<String> = DetailsVariant.INFO_BLOCKS,
     /** Axes fiche : style d'infos et méta d'en-tête (anti-doublon). */
@@ -487,7 +488,7 @@ internal fun DetailsInfoTabContent(
                         }
                     }
                     Text(
-                        text = body,
+                        text = markdownAnnotated(body),
                         style = if (axes.infoStyle == "editorial") {
                             MaterialTheme.typography.bodyLarge
                         } else {
@@ -526,6 +527,7 @@ internal fun DetailsInfoTabContent(
                     ) {
                         details?.genres.orEmpty().take(visibleGenreCount).forEach { genre ->
                             Surface(
+                                onClick = { onGenreClick(genre) },
                                 shape = RoundedCornerShape(20.dp),
                                 color = DetailsGlassPalette.SkyAccent.copy(alpha = 0.16f),
                                 border = BorderStroke(1.dp, DetailsGlassPalette.SkyAccent.copy(alpha = 0.30f)),

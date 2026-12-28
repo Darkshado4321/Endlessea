@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Image
@@ -292,6 +293,12 @@ fun SearchScreen(
             inset = false,
             modifier = Modifier.widthIn(max = 880.dp),
             actions = {
+                EsHeaderIconButton(
+                    icon = Icons.Filled.Extension,
+                    description = t("Extensions"),
+                    onClick = onOpenExtensions,
+                    testTag = "search_extensions_button",
+                )
                 EsHeaderIconButton(
                     icon = Icons.Filled.Image,
                     description = t("Depuis une image"),
@@ -1204,7 +1211,10 @@ fun SearchScreen(
                 cornerRadius = 20.dp,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

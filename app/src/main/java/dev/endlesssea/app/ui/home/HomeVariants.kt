@@ -98,7 +98,7 @@ fun carouselIsImmersive(variant: String?): Boolean =
  * 44% of a phone screen for the first real content row.
  */
 fun responsiveHeroMaxHeight(screenHeightDp: Int): Int =
-    (screenHeightDp.coerceAtLeast(480) * 50 / 100).coerceIn(280, 440)
+    (screenHeightDp.coerceAtLeast(480) * 62 / 100).coerceIn(360, 520)
 
 /**
  * §restes-t2 — l'auto-scroll ne tourne que route active (lifecycle

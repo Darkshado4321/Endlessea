@@ -281,7 +281,7 @@ internal fun EpisodesHeaderBlock(
                     ) {
                         Box(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "${t("En ligne")} $totalCount",
+                                text = t("En ligne"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (!offlineOnly) FontWeight.Bold else FontWeight.Medium,
                                 color = if (!offlineOnly) Color.White else DetailsGlassPalette.MutedText,
@@ -298,7 +298,7 @@ internal fun EpisodesHeaderBlock(
                     ) {
                         Box(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "${t("Téléchargés")} $downloadedCount",
+                                text = t("Téléchargés"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (offlineOnly) FontWeight.Bold else FontWeight.Medium,
                                 color = if (offlineOnly) Color.White else DetailsGlassPalette.MutedText,
@@ -444,8 +444,8 @@ internal fun EpisodesHeaderBlock(
                             Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val languageLabel = seasonLangs.firstOrNull { it.first == effectiveLang }?.second
-                                ?: seasonLangs.first().second
+                            val languageLabel = if (effectiveLang == null && seasonLangs.size > 1) t("Tout")
+                                else seasonLangs.firstOrNull { it.first == effectiveLang }?.second ?: seasonLangs.first().second
                             Text(languageLabel, style = MaterialTheme.typography.labelMedium,
                                 color = DetailsGlassPalette.SoftText, maxLines = 1)
                             if (seasonLangs.size > 1) {
@@ -459,6 +459,12 @@ internal fun EpisodesHeaderBlock(
                         expanded = languageMenu,
                         onDismissRequest = { languageMenu = false },
                     ) {
+                        if (seasonLangs.size > 1) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(t("Tout")) },
+                                onClick = { languageMenu = false; onSelectLang(null) },
+                            )
+                        }
                         seasonLangs.forEach { (id, label) ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label) },
