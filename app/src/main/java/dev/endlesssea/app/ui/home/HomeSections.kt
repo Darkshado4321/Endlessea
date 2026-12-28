@@ -1,7 +1,9 @@
 package dev.endlesssea.app.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -438,22 +440,26 @@ fun MediaRow(
             "landscape_row" -> LandscapeCarousel(
                 items = shown, onClick = onMediaClick, render = render,
                 heightOverride = if (compact) 112 else 148,
+                onLongClick = { quickItem = it },
             )
             "ranked_row" -> EditorialTopCarousel(
                 items = shown, onClick = onMediaClick, onAdd = {},
                 render = carouselRenderParams("editorial_top"),
                 heightOverride = if (compact) 120 else 158,
+                onLongClick = { quickItem = it },
             )
             "grid_row" -> PosterWallCarousel(
                 items = shown, onClick = onMediaClick,
                 render = carouselRenderParams("poster_wall")
                     .copy(showMeta = true, showBadges = true),
                 heightOverride = if (compact) 120 else 170,
+                onLongClick = { quickItem = it },
             )
             "wall_row" -> PosterWallCarousel(
                 items = shown, onClick = onMediaClick,
                 render = carouselRenderParams("poster_wall"),
                 heightOverride = if (compact) 110 else 150,
+                onLongClick = { quickItem = it },
             )
             "dense_list", "text_list" -> Column(
                 Modifier.padding(horizontal = 16.dp),
@@ -465,6 +471,7 @@ fun MediaRow(
                         onClick = { onMediaClick(item.id) },
                         withPoster = style == "dense_list",
                         compact = compact,
+                        onLongClick = { quickItem = item },
                     )
                 }
                 if (visibleDenseItems < shown.size) {
@@ -482,16 +489,20 @@ fun MediaRow(
                     }
                 }
             }
-            "editorial_row" -> EditorialRow(shown, onMediaClick, compact)
+            "editorial_row" -> EditorialRow(
+                shown, onMediaClick, compact, onLongClick = { quickItem = it },
+            )
             "shelf_row" -> ShelfCarousel(
                 items = shown, onClick = onMediaClick, onAdd = {},
                 render = carouselRenderParams("shelf"),
                 heightOverride = if (compact) 132 else 168,
+                onLongClick = { quickItem = it },
             )
             "collection_cards" -> CollectionsCarousel(
                 items = shown, onClick = onMediaClick,
                 render = carouselRenderParams("collections"),
                 heightOverride = if (compact) 180 else 220,
+                onLongClick = { quickItem = it },
             )
             else -> {
                 // Rangée d'affiches historique ; en compact, les cartes
@@ -571,20 +582,22 @@ fun MediaRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowListItem(
     item: SearchItemUi,
     onClick: () -> Unit,
     withPoster: Boolean,
     compact: Boolean,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
         modifier = Modifier.fillMaxWidth()
             .height(if (compact) 56.dp else 72.dp)
-            .esFocusMemoryItem(item.id),
+            .esFocusMemoryItem(item.id)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -636,11 +649,13 @@ private fun RowListItem(
 }
 
 /** Rangée éditoriale : un grand titre en avant, les suivants en affiches. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EditorialRow(
     items: List<SearchItemUi>,
     onMediaClick: (String) -> Unit,
     compact: Boolean,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val lead = items.first()
@@ -654,8 +669,12 @@ private fun EditorialRow(
                 .esCardSemantics(
                     label = esCardAccessibilityLabel(lead, spoiler = false),
                     onClick = { onMediaClick(lead.id) },
+                    onLongClick = { onLongClick?.invoke(lead) },
                 )
-                .clickable { onMediaClick(lead.id) },
+                .combinedClickable(
+                    onClick = { onMediaClick(lead.id) },
+                    onLongClick = { onLongClick?.invoke(lead) },
+                ),
         ) {
             SafeAsyncImage(
                 url = lead.bannerUrl ?: lead.posterUrl,
@@ -707,6 +726,7 @@ private fun EditorialRow(
                         heightDp = if (compact) 138 else 168,
                         render = carouselRenderParams("shelf"),
                         onClick = onMediaClick,
+                        onLongClick = { onLongClick?.invoke(item) },
                     )
                 }
             }

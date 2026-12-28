@@ -766,6 +766,7 @@ internal fun CarouselPosterTile(
             .esCardSemantics(
                 label = esCardAccessibilityLabel(item, spoiler = false),
                 onClick = { onClick(item.id) },
+                onLongClick = onLongClick,
             )
             .combinedClickable(
                 onClick = { onClick(item.id) },
@@ -808,6 +809,7 @@ internal fun CarouselPosterTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CarouselLandscapeTile(
     item: SearchItemUi,
@@ -817,14 +819,16 @@ internal fun CarouselLandscapeTile(
     onClick: (String) -> Unit,
     progress: Boolean = false,
     dateChip: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         Modifier.width(widthDp.dp).esFocusMemoryItem(item.id)
             .esCardSemantics(
                 label = esCardAccessibilityLabel(item, spoiler = false),
                 onClick = { onClick(item.id) },
+                onLongClick = onLongClick,
             )
-            .clickable { onClick(item.id) },
+            .combinedClickable(onClick = { onClick(item.id) }, onLongClick = onLongClick),
     ) {
         Box(
             Modifier.fillMaxWidth().height(heightDp.dp)
@@ -929,6 +933,7 @@ internal fun LandscapeCarousel(
     onAdd: (String) -> Unit = {},
     render: CarouselRenderParams = carouselRenderParams("landscape"),
     heightOverride: Int? = null,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     val height = (heightOverride ?: 148).coerceIn(96, 320)
     val width = (height * 16 / 9).coerceIn(180, 420)
@@ -943,7 +948,7 @@ internal fun LandscapeCarousel(
     ) {
         itemsIndexed(items, key = { index, _ -> itemKeys[index] }) { _, item ->
             Column {
-                CarouselLandscapeTile(item, width, height, render, onClick)
+                CarouselLandscapeTile(item, width, height, render, onClick, onLongClick = { onLongClick?.invoke(item) })
                 RowActionsUnder(item, render, added, markAdded, onClick, onAdd)
             }
         }
@@ -1006,6 +1011,7 @@ internal fun ShelfCarousel(
     onAdd: (String) -> Unit,
     render: CarouselRenderParams,
     heightOverride: Int?,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     val height = (heightOverride ?: 168).coerceIn(110, 300)
     val width = (height * 2 / 3).coerceIn(80, 200)
@@ -1020,7 +1026,10 @@ internal fun ShelfCarousel(
     ) {
         itemsIndexed(items, key = { i, _ -> keys[i] }) { _, item ->
             Column {
-                CarouselPosterTile(item, width, height, render, onClick, showTitle = false)
+                CarouselPosterTile(
+                    item, width, height, render, onClick, showTitle = false,
+                    onLongClick = { onLongClick?.invoke(item) },
+                )
                 // Planche d'étagère sous l'affiche.
                 Box(
                     Modifier.width((width + 12).dp).height(6.dp)
@@ -1048,6 +1057,7 @@ internal fun EditorialTopCarousel(
     onAdd: (String) -> Unit,
     render: CarouselRenderParams,
     heightOverride: Int?,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     val height = (heightOverride ?: 158).coerceIn(100, 300)
     val width = (height * 16 / 9).coerceIn(200, 420)
@@ -1076,7 +1086,7 @@ internal fun EditorialTopCarousel(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    CarouselLandscapeTile(item, width, height, render, onClick)
+                    CarouselLandscapeTile(item, width, height, render, onClick, onLongClick = { onLongClick?.invoke(item) })
                 }
                 RowActionsUnder(item, render, added, markAdded, onClick, onAdd)
             }
@@ -1084,12 +1094,14 @@ internal fun EditorialTopCarousel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CollectionsCarousel(
     items: List<SearchItemUi>,
     onClick: (String) -> Unit,
     render: CarouselRenderParams,
     heightOverride: Int?,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     val groups = items.chunked(4)
     val cardHeight = (heightOverride ?: 220).coerceIn(150, 360)
@@ -1118,8 +1130,12 @@ internal fun CollectionsCarousel(
                                         .esCardSemantics(
                                             label = esCardAccessibilityLabel(item, false),
                                             onClick = { onClick(item.id) },
+                                            onLongClick = { onLongClick?.invoke(item) },
                                         )
-                                        .clickable { onClick(item.id) },
+                                        .combinedClickable(
+                                            onClick = { onClick(item.id) },
+                                            onLongClick = { onLongClick?.invoke(item) },
+                                        ),
                                 ) {
                                     SafeAsyncImage(
                                         url = item.posterUrl ?: item.bannerUrl,
@@ -1266,12 +1282,14 @@ internal fun PinnedSearchesCarousel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PosterWallCarousel(
     items: List<SearchItemUi>,
     onClick: (String) -> Unit,
     render: CarouselRenderParams,
     heightOverride: Int?,
+    onLongClick: ((SearchItemUi) -> Unit)? = null,
 ) {
     val tileHeight = (heightOverride ?: 150).coerceIn(100, 300)
     var visibleCount by remember(items.size, items.firstOrNull()?.id) {
@@ -1291,8 +1309,12 @@ internal fun PosterWallCarousel(
                             .esCardSemantics(
                                 label = esCardAccessibilityLabel(item, false),
                                 onClick = { onClick(item.id) },
+                                onLongClick = { onLongClick?.invoke(item) },
                             )
-                            .clickable { onClick(item.id) },
+                            .combinedClickable(
+                                onClick = { onClick(item.id) },
+                                onLongClick = { onLongClick?.invoke(item) },
+                            ),
                     ) {
                         SafeAsyncImage(
                             url = item.posterUrl ?: item.bannerUrl,

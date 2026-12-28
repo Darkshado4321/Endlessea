@@ -98,6 +98,25 @@ class BuiltInExtractorsTest {
     }
 
     @Test
+    fun animeSamaCurrentHostAliasesAreCovered() {
+        val http = fakeHttp { req -> EsResponse(404, "", emptyMap(), req.url) }
+        val all = BuiltInExtractors.all(http)
+        fun extractor(name: String) = all.single { it.name == name }
+
+        assertThat(extractor("Uqload").matchesUrl("https://uqload.vc/embed-123.html")).isTrue()
+        listOf(
+            "teresapoliticallearn.com", "megankiddifference.com", "derricknationtop.com",
+            "jamespatterncamera.com", "shanelocaldog.com", "susanexpectcare.com",
+            "claireguessthousand.com", "shannoncoldalready.com",
+        ).forEach { host ->
+            assertThat(extractor("Voe").matchesUrl("https://$host/e/123")).isTrue()
+        }
+        listOf("minochinos.com", "dingtezuni.com", "vidhigh-play.com").forEach { host ->
+            assertThat(extractor("Smoothpre").matchesUrl("https://$host/e/123")).isTrue()
+        }
+    }
+
+    @Test
     fun extensionExtractorOverridesBuiltInFallbackOnSameHost(): Unit = runBlocking {
         val http = fakeHttp { req ->
             EsResponse(

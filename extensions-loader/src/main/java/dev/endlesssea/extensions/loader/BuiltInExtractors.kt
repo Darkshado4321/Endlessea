@@ -251,7 +251,7 @@ object BuiltInExtractors {
     internal class UqloadExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
         override val name = "Uqload"
         override val mainUrl = "https://uqload.net"
-        override val hosts = listOf("uqload.net", "uqload.cx", "uqload.ws", "uqload.io", "uqload.to", "uqload.co", "uqload.com")
+        override val hosts = listOf("uqload.net", "uqload.cx", "uqload.ws", "uqload.io", "uqload.to", "uqload.co", "uqload.com", "uqload.vc")
         override val priority = FALLBACK_PRIORITY
         override val requiresReferer = true
 
@@ -344,6 +344,9 @@ object BuiltInExtractors {
             // redirection du registre (§saut-js) qui rattrape les suivants ;
             // ces entrees evitent juste un aller-retour reseau pour ceux-la.
             "jeremyparticipantanything.com", "juliaeachsomeone.com", "allisonargueworker.com",
+            "teresapoliticallearn.com", "megankiddifference.com", "derricknationtop.com",
+            "jamespatterncamera.com", "shanelocaldog.com", "susanexpectcare.com",
+            "claireguessthousand.com", "shannoncoldalready.com",
         )
         override val priority = FALLBACK_PRIORITY
         override val requiresReferer = true

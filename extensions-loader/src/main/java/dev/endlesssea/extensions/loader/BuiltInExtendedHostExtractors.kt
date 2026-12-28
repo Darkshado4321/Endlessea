@@ -171,13 +171,17 @@ internal class VidaraExtractor(private val http: ExtensionHttpClient) : Extracto
 internal class SmoothpreExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
     override val name = "Smoothpre"
     override val mainUrl = "https://smoothpre.com"
-    override val hosts = listOf("smoothpre.com", "movearnpre.com", "premilkyway.com", "earnvids.com", "minochinos.com")
+    override val hosts = listOf(
+        "smoothpre.com", "movearnpre.com", "premilkyway.com", "earnvids.com", "minochinos.com",
+        "dingtezuni.com", "vidhigh-play.com", "callistanise.com", "dintezuvio.com",
+    )
     override val priority = BuiltInExtractors.FALLBACK_PRIORITY
     override val requiresReferer = true
 
     override fun matchesUrl(url: String): Boolean {
         val h = BuiltInExtractors.normalizeHost(url) ?: return false
-        return h.startsWith("smoothpre.") || h.startsWith("movearnpre.") || h.startsWith("premilkyway.") || h.startsWith("earnvids.") || super.matchesUrl(url)
+        return h.startsWith("smoothpre.") || h.startsWith("movearnpre.") ||
+            h.startsWith("premilkyway.") || h.startsWith("earnvids.") || super.matchesUrl(url)
     }
 
     override suspend fun getUrl(
