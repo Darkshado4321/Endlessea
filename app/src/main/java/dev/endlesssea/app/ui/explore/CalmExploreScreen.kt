@@ -122,6 +122,20 @@ fun ExploreScreen(
         ) { dev.endlesssea.core.util.FileNames.normalizedKey(it) }.size
     }
     val cards = filteredRows.flatMap { it.items }.distinctBy { it.id }
+    val extensionGenres = visible.flatMap { it.items }.flatMap { it.genres }
+        .map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+    val extensionYears = visible.flatMap { it.items }.mapNotNull { it.year }.distinct().sortedDescending()
+    val extensionTypes = visible.flatMap { it.items }.map { item ->
+        when (item.type) {
+            dev.endlesssea.extensions.api.model.MediaType.ANIME -> "Anime"
+            dev.endlesssea.extensions.api.model.MediaType.MOVIE -> "Film"
+            dev.endlesssea.extensions.api.model.MediaType.SERIES -> "Série"
+            dev.endlesssea.extensions.api.model.MediaType.OVA -> "OVA"
+            dev.endlesssea.extensions.api.model.MediaType.ONA -> "ONA"
+            dev.endlesssea.extensions.api.model.MediaType.SPECIAL -> "Spécial"
+            else -> item.type.name
+        }
+    }.distinct().sorted()
     val cardKeys = dev.endlesssea.app.ui.components.rememberStableLazyKeys(
         cards.map { it.id }, prefix = "explore",
     )
@@ -174,6 +188,7 @@ fun ExploreScreen(
                     extensionName = extensionLabel ?: source,
                     onBack = leaveCatalog,
                     onOpenSearch = { onSearch("", source) },
+                    onOpenSettings = onOpenSettings,
                 )
             } else {
                 EsScreenHeader(
@@ -340,27 +355,6 @@ fun ExploreScreen(
                                 onClick = { suggested = true; category = null },
                             )
                         }
-                        visible.take(visibleCategoryCount).forEach { row ->
-                            EsChoiceChip(
-                                label = row.title.substringAfter(" — "),
-                                selected = !suggested &&
-                                    category == "${row.pkg}:${row.category}",
-                                onClick = {
-                                    suggested = false
-                                    category = "${row.pkg}:${row.category}"
-                                },
-                            )
-                        }
-                        if (visibleCategoryCount < visible.size) {
-                            EsChoiceChip(
-                                label = t("Plus") + " (${visible.size - visibleCategoryCount})",
-                                selected = false,
-                                onClick = {
-                                    visibleCategoryCount =
-                                        (visibleCategoryCount + 6).coerceAtMost(visible.size)
-                                },
-                            )
-                        }
                         if (singleExtensionMode) {
                             EsHeaderIconButton(
                                 icon = Icons.Default.Refresh,
@@ -374,34 +368,6 @@ fun ExploreScreen(
                                 description = t("Paramètres de l'extension"),
                                 onClick = onOpenSettings,
                                 testTag = "explore_settings_button",
-                            )
-                        }
-                    }
-                    // Les catalogues restent dans Explorer, juste sous le
-                    // sélecteur de sources. Les raccourcis éditoriaux viennent après.
-                    if (!singleExtensionMode) {
-                        // Navigation = tuiles, jamais chips de filtre (D-19).
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
-                        ) {
-                            EsNavTile(
-                                icon = Icons.Default.CalendarMonth,
-                                label = "Programme",
-                                subtitle = "Sorties à venir",
-                                onClick = { onOpenAgenda("programme") },
-                                compact = true,
-                                modifier = Modifier.weight(1f),
-                                testTag = "explore_tile_programme",
-                            )
-                            EsNavTile(
-                                icon = Icons.Default.Newspaper,
-                                label = "Actualités",
-                                subtitle = "Nouvelles des sources",
-                                onClick = { onOpenAgenda("news") },
-                                compact = true,
-                                modifier = Modifier.weight(1f),
-                                testTag = "explore_tile_news",
                             )
                         }
                     }
@@ -612,7 +578,12 @@ fun ExploreScreen(
             }
         }
     }
-    if(filters) FilterDialog({filters=false},genre,year,type,{genre=it},{year=it},{type=it},{genre=null;year=null;type=null})
+    if (filters) FilterDialog(
+        onDismiss = { filters = false }, selectedGenre = genre, selectedYear = year,
+        selectedType = type, onGenreSelected = { genre = it }, onYearSelected = { year = it },
+        onTypeSelected = { type = it }, onReset = { genre = null; year = null; type = null },
+        availableGenres = extensionGenres, availableYears = extensionYears, availableTypes = extensionTypes,
+    )
     if(errors) AlertDialog(onDismissRequest={errors=false},title={Text(dev.endlesssea.app.i18n.t("Sources indisponibles"))},text={LazyColumn(Modifier.heightIn(max=280.dp)) {
         items(state.errors.toList(), key = { it.first }) {(name,error)->
             Column(Modifier.padding(vertical=4.dp)) {

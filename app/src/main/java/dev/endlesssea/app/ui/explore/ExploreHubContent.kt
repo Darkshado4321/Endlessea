@@ -379,6 +379,25 @@ internal fun ExploreHubContent(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                ) {
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Newspaper,
+                        label = t("Actualités"),
+                        tag = "explore_tile_news",
+                        onClick = { onOpenAgenda("news") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Extension,
+                        label = t("Extensions"),
+                        tag = "explore_tile_extensions",
+                        onClick = onOpenExtensions,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         item(key = "explore_source_filter") {

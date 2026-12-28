@@ -101,7 +101,9 @@ class ExtensionRegistry(
                             .getOrNull()
                     }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll().filterNotNull().filter { (_, ext) ->
+                AppEnv.showNsfw || !runCatching { ext.info.nsfw }.getOrDefault(false)
+            }
         }
     }
 

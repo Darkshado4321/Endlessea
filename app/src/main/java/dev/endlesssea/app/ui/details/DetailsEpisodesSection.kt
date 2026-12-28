@@ -705,9 +705,7 @@ internal fun EpisodeRowCard(
                 )
                 val meta = buildList {
                     if (watched) add(t("Vu"))
-                    if (downloaded) add(t("Hors-ligne"))
-                    else if (localVideo) add(t("Local"))
-                    sectionLabel?.let { add(it) } ?: if (isMovie) add(t("Film")) else episode.season?.let { add("Saison $it") }
+                    if (localVideo && !downloaded) add(t("Local"))
                     episode.durationMs?.let { add("${it / 60_000} min") }
                 }.joinToString(" · ")
                 if (meta.isNotBlank()) {

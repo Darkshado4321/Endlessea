@@ -98,7 +98,7 @@ fun carouselIsImmersive(variant: String?): Boolean =
  * 44% of a phone screen for the first real content row.
  */
 fun responsiveHeroMaxHeight(screenHeightDp: Int): Int =
-    (screenHeightDp.coerceAtLeast(480) * 56 / 100).coerceIn(320, 500)
+    (screenHeightDp.coerceAtLeast(480) * 50 / 100).coerceIn(280, 440)
 
 /**
  * §restes-t2 — l'auto-scroll ne tourne que route active (lifecycle
@@ -127,7 +127,7 @@ fun carouselRenderParams(
             showActions = false, showIndicators = false, numbered = false, maxItems = 8,
         )
         "cinematic" -> CarouselRenderParams(
-            "cinematic", heroHeightDp = 430, fullBleed = true, autoScroll = true,
+            "cinematic", heroHeightDp = 360, fullBleed = true, autoScroll = true,
             showActions = true, showIndicators = true, numbered = false, maxItems = 8,
         )
         "landscape" -> CarouselRenderParams(
@@ -149,7 +149,7 @@ fun carouselRenderParams(
         )
         // Projecteur : peu de titres, segments, défilement plus lent.
         "spotlight" -> CarouselRenderParams(
-            "spotlight", heroHeightDp = 380, fullBleed = true, autoScroll = true,
+            "spotlight", heroHeightDp = 340, fullBleed = true, autoScroll = true,
             showActions = true, showIndicators = true, numbered = false, maxItems = 6,
             autoDelayMs = 8_000L, badgeStyle = "genre", showPauseButton = true,
         )
@@ -180,7 +180,7 @@ fun carouselRenderParams(
             indicatorStyle = "dots",
         )
         "hero_tv" -> CarouselRenderParams(
-            "hero_tv", heroHeightDp = 480, fullBleed = true, autoScroll = true,
+            "hero_tv", heroHeightDp = 400, fullBleed = true, autoScroll = true,
             showActions = true, showIndicators = true, numbered = false, maxItems = 8,
             autoDelayMs = 10_000L, titleLines = 3,
         )
@@ -208,12 +208,12 @@ fun carouselRenderParams(
             badgeStyle = "language",
         )
         "ambient" -> CarouselRenderParams(
-            "ambient", heroHeightDp = 420, fullBleed = true, autoScroll = true,
+            "ambient", heroHeightDp = 350, fullBleed = true, autoScroll = true,
             showActions = false, showIndicators = false, numbered = false, maxItems = 8,
             autoDelayMs = 12_000L, showSynopsis = false, titleLines = 1,
         )
         else -> CarouselRenderParams(
-            "classic", heroHeightDp = 310, fullBleed = false, autoScroll = true,
+            "classic", heroHeightDp = 280, fullBleed = false, autoScroll = true,
             showActions = true, showIndicators = true, numbered = false, maxItems = 8,
         )
     }

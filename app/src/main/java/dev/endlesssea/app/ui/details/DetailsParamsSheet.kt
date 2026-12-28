@@ -69,6 +69,9 @@ internal fun DetailsParamsSheet(
     var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
     var synopsisDraft by remember(state.details?.synopsis) { mutableStateOf(state.details?.synopsis.orEmpty()) }
     var yearDraft by remember(state.details?.year) { mutableStateOf(state.details?.year?.toString().orEmpty()) }
+    var genresDraft by remember(state.details?.genres) { mutableStateOf(state.details?.genres?.joinToString(", ").orEmpty()) }
+    var studiosDraft by remember(state.details?.studios) { mutableStateOf(state.details?.studios?.joinToString(", ").orEmpty()) }
+    var statusDraft by remember(state.details?.status) { mutableStateOf(state.details?.status?.name.orEmpty()) }
     val context = LocalContext.current
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -214,6 +217,25 @@ internal fun DetailsParamsSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
+                        value = genresDraft,
+                        onValueChange = { genresDraft = it },
+                        label = { Text(t("Genres, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = studiosDraft,
+                        onValueChange = { studiosDraft = it },
+                        label = { Text(t("Studios, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = statusDraft,
+                        onValueChange = { statusDraft = it.uppercase().take(24) },
+                        label = { Text(t("Statut (ONGOING, COMPLETED, UPCOMING…)")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
                         value = coverDraft,
                         onValueChange = { coverDraft = it },
                         label = { Text(t("URL / URI de l'affiche")) },
@@ -225,11 +247,14 @@ internal fun DetailsParamsSheet(
                         modifier = Modifier.fillMaxWidth().testTag("details_cover_import"),
                     ) { Text(t("Importer une image depuis l’appareil")) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { viewModel.updateCustomMetadata(null, null, null, null); onDismiss() }) {
+                        TextButton(onClick = { viewModel.updateCustomMetadata(MetadataEditDraft()); onDismiss() }) {
                             Text(t("Réinitialiser"))
                         }
                         Button(onClick = {
-                            viewModel.updateCustomMetadata(titleDraft, coverDraft, synopsisDraft, yearDraft.toIntOrNull())
+                            viewModel.updateCustomMetadata(MetadataEditDraft(
+                                titleDraft, coverDraft, synopsisDraft, yearDraft.toIntOrNull(),
+                                csvMetadata(genresDraft), csvMetadata(studiosDraft), statusDraft,
+                            ))
                             onDismiss()
                         }) {
                             Text(t("Appliquer"))

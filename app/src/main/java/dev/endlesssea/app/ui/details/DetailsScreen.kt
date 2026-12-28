@@ -275,7 +275,7 @@ private fun DetailsScreenContent(
     val episodesShown = remember(episodeCatalog, effectiveLang, effectiveSeason, episodeQuery, offlineOnly, state.deviceFiles) {
         val offline = state.deviceFiles.mapNotNull { it.episodeId }.toSet()
         episodeCatalog.filter(effectiveLang, effectiveSeason).filter { ep ->
-            (!offlineOnly || ep.id in offline) &&
+            (if (offlineOnly) ep.id in offline else ep.id !in offline) &&
                 matchesEpisodeSearch(episodeQuery, ep.number.takeIf { it.isFinite() }?.toString()?.toDoubleOrNull(), ep.title)
         }
     }

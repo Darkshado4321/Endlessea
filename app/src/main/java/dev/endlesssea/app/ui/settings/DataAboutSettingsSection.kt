@@ -267,7 +267,7 @@ internal fun DataAndSecuritySettingsContent(
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Afficher les sources et résultats 18+",
+                title = "Afficher tout le contenu 18+",
                 subtitle = "Désactivé, les extensions marquées 18+ et résultats adultes sont masqués.",
                 checked = showNsfw,
                 tag = "settings_data_nsfw_switch",

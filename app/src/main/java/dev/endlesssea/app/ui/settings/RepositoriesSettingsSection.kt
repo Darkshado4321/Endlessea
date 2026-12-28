@@ -261,8 +261,8 @@ internal fun RepositoriesSettingsContent(
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Afficher les sources 18+",
-                subtitle = "Inclut les extensions marquées adultes dans le catalogue des dépôts",
+                title = "Afficher tout le contenu 18+",
+                subtitle = "Désactivé : masque complètement les extensions, catalogues, recherches et extracteurs adultes",
                 checked = showNsfw,
                 tag = "settings_ext_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
@@ -300,14 +300,6 @@ internal fun RepositoriesSettingsContent(
         if (state.installedSources.isNotEmpty()) {
             SettingsSectionTitle("Sources visibles dans le catalogue")
             SettingsGlassCard {
-                SettingsSwitchRow(
-                    title = "Masquer les sources 18+",
-                    subtitle = "Les retire de l'accueil, d'Explorer et de la recherche. Elles restent installées.",
-                    checked = hideNsfwCatalog,
-                    tag = "settings_hide_nsfw_catalog",
-                    onCheckedChange = viewModel::setHideNsfwCatalog,
-                )
-                SettingsDivider()
                 state.installedSources.take(visibleInstalledSources)
                     .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()

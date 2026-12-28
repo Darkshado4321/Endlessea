@@ -113,7 +113,7 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
         }
         if (part == "advanced") {
         Text(dev.endlesssea.app.i18n.t("Contenu adulte"), style = MaterialTheme.typography.titleMedium)
-        SwitchRow("Afficher les sources et résultats 18+", nsfw, viewModel::setShowNsfw)
+        SwitchRow("Afficher tout le contenu 18+", nsfw, viewModel::setShowNsfw)
         Text(
             dev.endlesssea.app.i18n.t("Désactivé, les extensions marquées 18+ et les résultats adultes sont cachés. Chaque personne reste responsable de ce qu'elle ouvre."),
             style = MaterialTheme.typography.bodySmall,

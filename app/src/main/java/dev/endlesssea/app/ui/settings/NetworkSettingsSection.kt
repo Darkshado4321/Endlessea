@@ -121,6 +121,17 @@ internal fun NetworkAndSharesSettingsSection(viewModel: SettingsViewModel) {
         SettingsDivider()
         CaptchaMutedHostsRow(viewModel)
         SettingsDivider()
+        SettingsActionRow(
+            title = "Résoudre le dernier captcha manuellement",
+            subtitle = if (dev.endlesssea.app.CaptchaCoordinator.hasPendingManualChallenge()) {
+                "Ouvre immédiatement la page de vérification du dernier site bloqué"
+            } else {
+                "Disponible dès qu'une source rencontre une vérification anti-robot"
+            },
+            tag = "net_captcha_manual_button",
+            onClick = { dev.endlesssea.app.CaptchaCoordinator.openLastChallengeManually() },
+        )
+        SettingsDivider()
         SettingsSwitchRow(
             title = "Autoriser les torrents sur données mobiles",
             subtitle = if (allowMobile) "Attention : le pair-à-pair peut consommer rapidement votre forfait" else "Bloqué tant que le mode Wi-Fi strict est actif",

@@ -24,13 +24,16 @@ internal fun FilterDialog(
     onYearSelected: (Int?) -> Unit,
     onTypeSelected: (String?) -> Unit,
     onReset: () -> Unit,
+    availableGenres: List<String> = emptyList(),
+    availableYears: List<Int> = emptyList(),
+    availableTypes: List<String> = emptyList(),
 ) {
-    val genres = listOf(
+    val genres = availableGenres.ifEmpty { listOf(
         "Action", "Aventure", "Comédie", "Drame", "Fantastique",
         "Horreur", "Romance", "SF", "Thriller",
-    )
-    val years = (1950..java.time.Year.now().value).reversed().toList()
-    val types = listOf("Anime", "Film", "Série", "OVA", "ONA")
+    ) }
+    val years = availableYears.ifEmpty { (1950..java.time.Year.now().value).reversed().toList() }
+    val types = availableTypes.ifEmpty { listOf("Anime", "Film", "Série", "OVA", "ONA") }
     val yearsByDecade = EsBeautyLogic.yearsByDecade(years)
     var visibleDecades by remember(selectedYear, yearsByDecade.size) {
         val selectedIndex = yearsByDecade.indexOfFirst { (_, decadeYears) ->

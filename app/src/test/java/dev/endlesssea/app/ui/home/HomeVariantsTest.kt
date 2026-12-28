@@ -36,9 +36,9 @@ class HomeVariantsTest {
 
     @Test
     fun `immersive hero keeps the first content row visible`() {
-        assertThat(responsiveHeroMaxHeight(640)).isEqualTo(358)
-        assertThat(responsiveHeroMaxHeight(800)).isEqualTo(448)
-        assertThat(responsiveHeroMaxHeight(1_200)).isEqualTo(500)
+        assertThat(responsiveHeroMaxHeight(640)).isEqualTo(320)
+        assertThat(responsiveHeroMaxHeight(800)).isEqualTo(400)
+        assertThat(responsiveHeroMaxHeight(1_200)).isEqualTo(440)
     }
 
     @Test
@@ -260,7 +260,7 @@ class HomeVariantsTest {
         val classic = carouselRenderParams("classic")
         assertThat(classic.autoScroll).isTrue()
         assertThat(classic.autoDelayMs).isEqualTo(CAROUSEL_AUTO_SCROLL_MS)
-        assertThat(classic.heroHeightDp).isEqualTo(310)
+        assertThat(classic.heroHeightDp).isEqualTo(280)
         assertThat(classic.maxItems).isEqualTo(8)
         // Nouvelles variantes bornées et distinctes.
         assertThat(carouselRenderParams("spotlight").maxItems).isEqualTo(6)

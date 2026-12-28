@@ -334,7 +334,15 @@ fun HomeScreen(
                     // Les grands carrousels deviennent un vrai hero : image
                     // plein écran en haut, barre d'accueil superposée plutôt
                     // qu'une grosse carte repoussée sous la barre.
-                    Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        HomeTopBar(
+                            activeExtensionName = state.sources
+                                .firstOrNull { it.first == state.sourceFilter }?.second,
+                            extensionCount = state.sources.size,
+                            onOpenSearch = onSearch,
+                            onOpenMenu = { providerSheetOpen = true },
+                            compact = homeParams.compactTopBar,
+                        )
                         HomeHeroCarousel(
                             variant = heroCarousel,
                             items = heroItems,
@@ -344,16 +352,7 @@ fun HomeScreen(
                             onPlay = onMediaClick,
                             onAdd = { viewModel.onAddToLibrary(it) },
                             params = carouselParams,
-                            immersive = true,
-                        )
-                        HomeTopBar(
-                            activeExtensionName = state.sources
-                                .firstOrNull { it.first == state.sourceFilter }?.second,
-                            extensionCount = state.sources.size,
-                            onOpenSearch = onSearch,
-                            onOpenMenu = { providerSheetOpen = true },
-                            compact = homeParams.compactTopBar,
-                            modifier = Modifier.align(Alignment.TopCenter),
+                            immersive = false,
                         )
                     }
                 }
