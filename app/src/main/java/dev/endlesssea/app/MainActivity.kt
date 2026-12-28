@@ -695,6 +695,14 @@ class MainActivity : ComponentActivity() {
                             )
                         val useRail = showFloatingBar &&
                             navPlacement == dev.endlesssea.app.navigation.NavPlacement.RAIL
+                        val bottomNavInsetDp = dev.endlesssea.app.navigation.navContentBottomInsetDp(
+                            visible = showFloatingBar,
+                            placement = navPlacement,
+                            usesRail = useRail,
+                            floating = floatingBar,
+                            style = effectiveNavStyle,
+                            barLift = barLift,
+                        )
                         androidx.compose.runtime.CompositionLocalProvider(
                             androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                             dev.endlesssea.app.ui.components.LocalSectionMenu provides dev.endlesssea.app.ui.components.SectionMenuActions(
@@ -770,11 +778,8 @@ class MainActivity : ComponentActivity() {
                                                 },
                                             )
                                             .then(
-                                                if (showFloatingBar && !useRail &&
-                                                    navPlacement == dev.endlesssea.app.navigation.NavPlacement.BOTTOM &&
-                                                    (!floatingBar || effectiveNavStyle == "docked_m3")
-                                                ) {
-                                                    Modifier.padding(bottom = 56.dp)
+                                                if (bottomNavInsetDp > 0) {
+                                                    Modifier.padding(bottom = bottomNavInsetDp.dp)
                                                 } else {
                                                     Modifier
                                                 },
@@ -788,7 +793,8 @@ class MainActivity : ComponentActivity() {
                         }
                         dev.endlesssea.app.ui.components.EsFeedbackHost(
                             controller = rootFeedback,
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .padding(bottom = bottomNavInsetDp.dp),
                         )
                         if (showFloatingBar &&
                             navPlacement == dev.endlesssea.app.navigation.NavPlacement.TOP

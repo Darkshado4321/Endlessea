@@ -71,7 +71,7 @@ fun ExperienceSettings(viewModel: SettingsViewModel, part: String = "layout") {
         val glassOn by viewModel.glassEnabled.collectAsStateWithLifecycle()
         SwitchRow("Barre flottante", floating, viewModel::setFloatingBar)
         SwitchRow("Verre", glassOn, viewModel::setGlassEnabled)
-        SwitchRow("Masquer la barre flottante", hideBar, viewModel::setHideFloatingBar)
+        SwitchRow("Masquer la navigation", hideBar, viewModel::setHideFloatingBar)
         SwitchRow("Barre plus large", barWide, viewModel::setBarWide)
         Text(dev.endlesssea.app.i18n.t("Lettres de la barre"), style = MaterialTheme.typography.bodyLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

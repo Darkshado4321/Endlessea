@@ -49,20 +49,18 @@ import androidx.compose.ui.unit.sp
  * §barre-de-reference — valeurs relevées directement dans les sources, et non
  * estimées à l'œil :
  *  - largeur 85 % de l'écran, centrée, et non pleine largeur ;
- *  - rayon 36, bordure 0,8 dp à 12 % d'opacité, ombre portée floutée sur 24
- *    avec un décalage vertical de 6 ;
+ *  - rayon modéré, bordure discrète et ombre courte : la navigation reste
+ *    lisible sans concurrencer le contenu ;
  *  - fond `surfaceContainer` à 95 % d'opacité, ou 30 % en mode translucide ;
  *  - rangée haute de 52 dp, marge intérieure 10 × 4 ;
  *  - l'onglet actif occupe 2,4 fois la largeur d'un onglet inactif ; la
- *    transition dure 450 ms avec une courbe qui dépasse légèrement sa cible
- *    (0,34 ; 1,56 ; 0,64 ; 1,0), d'où l'effet de rebond ;
+ *    transition reste courte et sans dépassement ;
  *  - icône 20 dp, libellé 12 sp en demi-gras, écart de 8 dp ;
- *  - l'onglet actif prend la couleur primaire pleine, les autres restent sur
- *    `onSurface` à 60 %.
+ *  - l'onglet actif utilise `primaryContainer`, les autres un texte secondaire.
  */
 
-/** Courbe de la référence : dépasse la cible puis revient. */
-private val OvershootEasing: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1.0f)
+/** Courbe calme commune : arrivée nette, sans dépassement décoratif. */
+private val CalmEasing: Easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
 private const val SELECTED_FLEX = 2.4f
 private const val UNSELECTED_FLEX = 1.0f
@@ -408,10 +406,25 @@ fun navBarRenderParams(
         )
     }
 }
+/** Espace réservé au contenu pour qu'une barre basse ne masque jamais la dernière action. */
+fun navContentBottomInsetDp(
+    visible: Boolean,
+    placement: NavPlacement,
+    usesRail: Boolean,
+    floating: Boolean,
+    style: String?,
+    barLift: Int,
+): Int {
+    if (!visible || usesRail || placement != NavPlacement.BOTTOM) return 0
+    if (!floating || normalizeNavBarStyle(style) == "docked_m3") return 56
+    // 52 dp de barre + marges + zone de navigation système courante.
+    return 88 + barLift.coerceIn(0, 64)
+}
+
 private val BAR_HEIGHT = 52.dp
-private val BAR_RADIUS = 36.dp
-private val ITEM_RADIUS = 30.dp
-private const val ANIM_MS = 450
+private val BAR_RADIUS = 20.dp
+private val ITEM_RADIUS = 12.dp
+private const val ANIM_MS = 220
 
 /** Un onglet tel que la barre le consomme. */
 data class PillNavItem(
@@ -474,14 +487,14 @@ fun EsPillNavBar(
                     .width(barWidth)
                     .then(
                         if (floating) {
-                            Modifier.shadow(elevation = 24.dp, shape = shape, clip = false)
+                            Modifier.shadow(elevation = 8.dp, shape = shape, clip = false)
                         } else {
                             Modifier
                         },
                     )
                     .clip(shape)
                     .background(barBackground)
-                    .border(0.8.dp, scheme.onSurface.copy(alpha = 0.12f), shape)
+                    .border(0.8.dp, scheme.onSurface.copy(alpha = 0.08f), shape)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .height(BAR_HEIGHT),
                 verticalAlignment = Alignment.CenterVertically,
@@ -494,7 +507,7 @@ fun EsPillNavBar(
                     val target = innerWidth * (flex / totalFlex)
                     val animatedWidth by animateDpAsState(
                         targetValue = target,
-                        animationSpec = tween(if (motion.enabled) ANIM_MS else 0, easing = OvershootEasing),
+                        animationSpec = tween(if (motion.enabled) ANIM_MS else 0, easing = CalmEasing),
                         label = "largeur_onglet",
                     )
                     PillNavEntry(
@@ -521,13 +534,13 @@ private fun PillNavEntry(
     val scheme = MaterialTheme.colorScheme
     val motion = LocalAppMotion.current
     val interaction = remember { MutableInteractionSource() }
-    val fg = if (selected) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.6f)
+    val fg = if (selected) scheme.onPrimaryContainer else scheme.onSurface.copy(alpha = 0.72f)
     Row(
         modifier
             .height(48.dp)
             .clip(RoundedCornerShape(ITEM_RADIUS))
-            .background(if (selected) scheme.primary else Color.Transparent)
-            .esFocusRing(cornerDp = 28f)
+            .background(if (selected) scheme.primaryContainer else Color.Transparent)
+            .esFocusRing(cornerDp = 12f)
             .esTabSemantics(item.label, selected, item.onClick)
             .clickable(
                 interactionSource = interaction,
@@ -548,16 +561,16 @@ private fun PillNavEntry(
         // gauche plutôt qu'en apparaissant d'un coup.
         AnimatedVisibility(
             visible = showLabel,
-            enter = expandHorizontally(tween(if (motion.enabled) ANIM_MS else 0, easing = OvershootEasing)) +
-                fadeIn(tween(if (motion.enabled) 300 else 0)),
-            exit = shrinkHorizontally(tween(if (motion.enabled) ANIM_MS else 0, easing = OvershootEasing)) +
-                fadeOut(tween(if (motion.enabled) 150 else 0)),
+            enter = expandHorizontally(tween(if (motion.enabled) ANIM_MS else 0, easing = CalmEasing)) +
+                fadeIn(tween(if (motion.enabled) 180 else 0)),
+            exit = shrinkHorizontally(tween(if (motion.enabled) ANIM_MS else 0, easing = CalmEasing)) +
+                fadeOut(tween(if (motion.enabled) 120 else 0)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(8.dp))
                 Text(
                     item.label,
-                    color = scheme.onPrimary,
+                    color = scheme.onPrimaryContainer,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

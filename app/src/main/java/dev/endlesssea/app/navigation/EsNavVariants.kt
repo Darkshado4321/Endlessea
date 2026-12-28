@@ -48,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -152,14 +151,14 @@ internal fun OrbPillNavBar(
         Row(
             Modifier
                 .fillMaxWidth(params.widthFraction)
-                .shadow(if (floating) 10.dp else 0.dp, RoundedCornerShape(32.dp))
-                .clip(RoundedCornerShape(32.dp))
+                .shadow(if (floating) 6.dp else 0.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(
                     scheme.surfaceContainerHigh.copy(
                         alpha = if (translucent && floating) 0.88f else 0.98f,
                     ),
                 )
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(32.dp))
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -178,17 +177,17 @@ internal fun OrbPillNavBar(
                     Box(
                         Modifier.offset(y = if (selected) (-8).dp else 0.dp)
                             .size(if (selected) 48.dp else 40.dp)
-                            .shadow(if (selected) 8.dp else 0.dp, CircleShape)
+                            .shadow(if (selected) 3.dp else 0.dp, CircleShape)
                             .clip(CircleShape)
                             .background(
-                                if (selected) scheme.primary else Color.Transparent,
+                                if (selected) scheme.primaryContainer else Color.Transparent,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             item.icon, contentDescription = item.label,
                             tint = if (selected) {
-                                scheme.onPrimary
+                                scheme.onPrimaryContainer
                             } else {
                                 scheme.onSurface.copy(alpha = 0.75f)
                             },
@@ -200,7 +199,7 @@ internal fun OrbPillNavBar(
                             item.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = scheme.primary,
+                            color = scheme.onSurface,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -211,9 +210,8 @@ internal fun OrbPillNavBar(
 }
 
 /**
- * Liquide verre : pilule translucide à bordure dégradée et reflet supérieur.
- * Pas de blur plein écran permanent : la translucidité + le dégradé donnent
- * l'effet verre sans coût GPU continu.
+ * Verre calme : surface translucide, bordure neutre et sélection lisible.
+ * Aucun dégradé coloré ni blur plein écran permanent.
  */
 @Composable
 internal fun LiquidGlassNavBar(
@@ -229,7 +227,7 @@ internal fun LiquidGlassNavBar(
 ) {
     val params = navBarRenderParams("liquid_glass", labelMode, floating = floating)
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (floating) 30.dp else 0.dp)
+    val shape = RoundedCornerShape(if (floating) 20.dp else 0.dp)
     Row(
         modifier = modifier.fillMaxWidth()
             .padding(
@@ -245,31 +243,14 @@ internal fun LiquidGlassNavBar(
         Box(
             Modifier
                 .fillMaxWidth(params.widthFraction)
-                .shadow(if (floating) 14.dp else 0.dp, shape)
+                .shadow(if (floating) 8.dp else 0.dp, shape)
                 .clip(shape)
                 .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            scheme.surfaceContainerHigh.copy(
-                                alpha = if (translucent) 0.62f else 0.94f,
-                            ),
-                            scheme.surfaceContainer.copy(
-                                alpha = if (translucent) 0.78f else 0.98f,
-                            ),
-                        ),
+                    scheme.surfaceContainerHigh.copy(
+                        alpha = if (translucent) 0.82f else 0.98f,
                     ),
                 )
-                .border(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            scheme.primary.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.12f),
-                        ),
-                    ),
-                    shape,
-                )
+                .border(1.dp, scheme.onSurface.copy(alpha = 0.08f), shape)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Row(
@@ -283,18 +264,7 @@ internal fun LiquidGlassNavBar(
                         Modifier.widthIn(min = if (selected) 72.dp else 52.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(
-                                if (selected) {
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            scheme.primary.copy(alpha = 0.92f),
-                                            scheme.secondary.copy(alpha = 0.85f),
-                                        ),
-                                    )
-                                } else {
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, Color.Transparent),
-                                    )
-                                },
+                                if (selected) scheme.primaryContainer else Color.Transparent,
                             )
                             .esTabSemantics(item.label, selected, item.onClick)
                         .clickable(onClick = item.onClick)
@@ -306,7 +276,7 @@ internal fun LiquidGlassNavBar(
                         Icon(
                             item.icon, contentDescription = item.label,
                             tint = if (selected) {
-                                scheme.onPrimary
+                                scheme.onPrimaryContainer
                             } else {
                                 scheme.onSurface.copy(alpha = 0.85f)
                             },
@@ -318,7 +288,7 @@ internal fun LiquidGlassNavBar(
                                 item.label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) scheme.onPrimary else scheme.onSurface,
+                                color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }

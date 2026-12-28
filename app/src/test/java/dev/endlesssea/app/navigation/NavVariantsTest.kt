@@ -56,6 +56,28 @@ class NavVariantsTest {
     }
 
     @Test
+    fun `bottom navigation always reserves content clearance`() {
+        assertThat(
+            navContentBottomInsetDp(true, NavPlacement.BOTTOM, false, true, "reference", 0),
+        ).isEqualTo(88)
+        assertThat(
+            navContentBottomInsetDp(true, NavPlacement.BOTTOM, false, true, "reference", 20),
+        ).isEqualTo(108)
+        assertThat(
+            navContentBottomInsetDp(true, NavPlacement.BOTTOM, false, false, "reference", 20),
+        ).isEqualTo(56)
+        assertThat(
+            navContentBottomInsetDp(true, NavPlacement.BOTTOM, false, true, "docked_m3", 20),
+        ).isEqualTo(56)
+        assertThat(
+            navContentBottomInsetDp(true, NavPlacement.TOP, false, true, "reference", 20),
+        ).isEqualTo(0)
+        assertThat(
+            navContentBottomInsetDp(false, NavPlacement.BOTTOM, false, true, "reference", 20),
+        ).isEqualTo(0)
+    }
+
+    @Test
     fun `tab validation ignores unknown dedups and falls back home`() {
         val known = listOf("home", "explore", "library", "search")
         assertThat(

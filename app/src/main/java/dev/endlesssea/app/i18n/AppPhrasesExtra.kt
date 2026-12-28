@@ -689,7 +689,7 @@ private fun extraEnglish3(): Map<String, Map<String, String>> = mapOf(
     "Téléchargement impossible" to mapOf("en" to "Download failed"),
     "Verrouiller les commandes" to mapOf("en" to "Lock controls"),
     "Aucun titre correspondant." to mapOf("en" to "No matching title."),
-    "Masquer la barre flottante" to mapOf("en" to "Hide floating bar"),
+    "Masquer la navigation" to mapOf("en" to "Hide navigation"),
     "Masquer le bouton flottant" to mapOf("en" to "Hide floating button"),
     "Remplacer les identifiants" to mapOf("en" to "Replace credentials"),
     "Connexion Simkl interrompue" to mapOf("en" to "Simkl connection interrupted"),
