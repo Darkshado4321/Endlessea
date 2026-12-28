@@ -830,6 +830,7 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                     onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
                     onSeeAll = { pkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(pkg)}/${Uri.encode(category)}") },
                     onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },
+                    onOpenDownloads = { nav.navigate("$branch/downloads") },
                     onSearch = { query, source ->
                         nav.navigate(
                             if (query.isBlank()) "$branch/search/${Uri.encode(source)}"
@@ -948,6 +949,7 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
             onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
             onSeeAll = { sourcePkg, category -> nav.navigate("$branch/seeAll/${Uri.encode(sourcePkg)}/${Uri.encode(category)}") },
             onOpenAgenda = { tab -> nav.navigate("$branch/agenda/$tab") },
+            onOpenDownloads = { nav.navigate("$branch/downloads") },
             onSearch = { query, source ->
                 nav.navigate(
                     if (query.isBlank()) "$branch/search/${Uri.encode(source)}"

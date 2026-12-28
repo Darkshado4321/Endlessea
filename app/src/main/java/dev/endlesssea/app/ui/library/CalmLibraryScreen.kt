@@ -783,6 +783,12 @@ fun LibraryScreen(
                         .heightIn(max = 520.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = { libraryToolsExpanded = false },
+                            modifier = Modifier.testTag("library_tools_collapse"),
+                        ) { Text(t("Masquer les outils avancés")) }
+                    }
                     if (tab == 1) {
                         dev.endlesssea.app.ui.surfaces.FavoritePickCard(
                             favorites = baseVisibleCards,

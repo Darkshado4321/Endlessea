@@ -111,6 +111,7 @@ import dev.endlesssea.app.ui.components.EsSkeletonList
 import dev.endlesssea.app.ui.components.EsSpace
 import dev.endlesssea.app.ui.components.EsTonalCard
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import dev.endlesssea.app.ui.focus.esFocusRestorer
 import dev.endlesssea.extensions.api.manifest.RepoExtensionEntry
 import kotlinx.coroutines.Dispatchers
@@ -388,7 +389,7 @@ fun ExtensionsScreen(
                 modifier = Modifier.fillMaxSize().testTag("extensions_pull_refresh"),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().esFocusRestorer(),
+                    modifier = Modifier.fillMaxSize().imePadding(),
                     contentPadding = PaddingValues(bottom = 112.dp, top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

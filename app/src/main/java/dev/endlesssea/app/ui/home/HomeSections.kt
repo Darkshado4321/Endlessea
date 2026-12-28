@@ -945,7 +945,7 @@ internal fun ContinueWatchingRow(
     var pendingDelete by remember { mutableStateOf<ContinueItemUi?>(null) }
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -978,14 +978,14 @@ internal fun ContinueWatchingRow(
         )
         LazyRow(
             modifier = Modifier.esFocusRestorer(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
             itemsIndexed(items, key = { index, _ -> itemKeys[index] }) { _, item ->
                 ContinueWatchingEntry(
                     item = item,
                     variantId = homeVariant,
-                    cardWidthDp = (185f * cardScale).toInt(),
+                    cardWidthDp = (136f * cardScale).toInt(),
                     onOpenDetails = { onOpenDetails(item) },
                     onPlay = { onContinue(item) },
                     onRequestDelete = { pendingDelete = item },

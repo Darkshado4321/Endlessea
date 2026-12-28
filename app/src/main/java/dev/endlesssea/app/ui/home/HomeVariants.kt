@@ -261,7 +261,7 @@ fun carouselRenderParams(
         showSynopsis = bool("show_synopsis", base.showSynopsis),
         titleLines = params["title_lines"]?.toIntOrNull()?.coerceIn(1, 3)
             ?: base.titleLines,
-        showPauseButton = bool("pause_button", base.showPauseButton),
+        showPauseButton = false,
     )
 }
 

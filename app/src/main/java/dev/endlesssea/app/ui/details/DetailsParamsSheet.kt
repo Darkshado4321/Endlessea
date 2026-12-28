@@ -2,6 +2,8 @@
 
 package dev.endlesssea.app.ui.details
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,12 +59,23 @@ internal fun DetailsParamsSheet(
     onOpenMetadataLookup: () -> Unit,
     onOpenServerOrder: () -> Unit,
     onOpenLocalTool: (String) -> Unit,
+    episodeViewMode: DetailsVariant.EpisodeViewMode,
+    onEpisodeViewModeChange: (DetailsVariant.EpisodeViewMode) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val privateOn by viewModel.privatePlayback.collectAsStateWithLifecycle()
 
     var titleDraft by remember(state.details?.title) { mutableStateOf(state.details?.title.orEmpty()) }
     var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
+    var synopsisDraft by remember(state.details?.synopsis) { mutableStateOf(state.details?.synopsis.orEmpty()) }
+    var yearDraft by remember(state.details?.year) { mutableStateOf(state.details?.year?.toString().orEmpty()) }
+    val context = LocalContext.current
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            coverDraft = uri.toString()
+        }
+    }
     var audioPref by remember { mutableStateOf(viewModel.titleChoice("audioPref").orEmpty()) }
     var qualityPref by remember { mutableStateOf(viewModel.titleChoice("quality").orEmpty()) }
     var skipPref by remember { mutableStateOf(viewModel.titleChoice("skip").orEmpty()) }
@@ -104,6 +118,14 @@ internal fun DetailsParamsSheet(
                         )
                     }
                     Switch(checked = privateOn, onCheckedChange = { viewModel.setPrivatePlayback(it) })
+                }
+            }
+
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(t("Affichage des épisodes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Ce choix reste discret ici, dans les paramètres de la fiche."), style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText)
+                    EpisodeViewModeBar(mode = episodeViewMode, onSelect = onEpisodeViewModeChange)
                 }
             }
 
@@ -169,11 +191,25 @@ internal fun DetailsParamsSheet(
 
             FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(t("Titre & affiche personnalisés"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Modifier les métadonnées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = titleDraft,
                         onValueChange = { titleDraft = it },
                         label = { Text(t("Titre affiché")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = synopsisDraft,
+                        onValueChange = { synopsisDraft = it },
+                        label = { Text(t("Résumé")) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = yearDraft,
+                        onValueChange = { yearDraft = it.filter(Char::isDigit).take(4) },
+                        label = { Text(t("Année")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -184,11 +220,18 @@ internal fun DetailsParamsSheet(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedButton(
+                        onClick = { coverPicker.launch(arrayOf("image/*")) },
+                        modifier = Modifier.fillMaxWidth().testTag("details_cover_import"),
+                    ) { Text(t("Importer une image depuis l’appareil")) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { viewModel.updateCustomDisplay(null, null); onDismiss() }) {
+                        TextButton(onClick = { viewModel.updateCustomMetadata(null, null, null, null); onDismiss() }) {
                             Text(t("Réinitialiser"))
                         }
-                        Button(onClick = { viewModel.updateCustomDisplay(titleDraft, coverDraft); onDismiss() }) {
+                        Button(onClick = {
+                            viewModel.updateCustomMetadata(titleDraft, coverDraft, synopsisDraft, yearDraft.toIntOrNull())
+                            onDismiss()
+                        }) {
                             Text(t("Appliquer"))
                         }
                     }

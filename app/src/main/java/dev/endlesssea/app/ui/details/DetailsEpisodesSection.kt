@@ -168,9 +168,6 @@ internal fun WatchSourceHeaderCard(
                     FrostedTinyChip(audioLangs.firstOrNull() ?: "ALL")
                 }
             }
-            IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Tune, t("Paramètres de la fiche"), tint = DetailsGlassPalette.SkyAccent)
-            }
         }
         Spacer(Modifier.height(10.dp))
         Row(
@@ -434,13 +431,43 @@ internal fun EpisodesHeaderBlock(
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "$shownCount ${t(if (shownCount > 1) "épisodes" else "épisode")}",
-                style = MaterialTheme.typography.labelMedium,
-                color = DetailsGlassPalette.MutedText,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(onClick = onOpenSeasonList),
-            )
+            if (seasonLangs.isNotEmpty()) {
+                var languageMenu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(
+                        onClick = { if (seasonLangs.size > 1) languageMenu = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = DetailsGlassPalette.InnerCardBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val languageLabel = seasonLangs.firstOrNull { it.first == effectiveLang }?.second
+                                ?: seasonLangs.first().second
+                            Text(languageLabel, style = MaterialTheme.typography.labelMedium,
+                                color = DetailsGlassPalette.SoftText, maxLines = 1)
+                            if (seasonLangs.size > 1) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, null,
+                                    tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = languageMenu,
+                        onDismissRequest = { languageMenu = false },
+                    ) {
+                        seasonLangs.forEach { (id, label) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = { languageMenu = false; onSelectLang(id) },
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (selectionMode) {
@@ -469,9 +496,6 @@ internal fun EpisodesHeaderBlock(
         }
         if (shownCount == 0) {
             Text(t("Aucun épisode pour ces filtres."), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = DetailsGlassPalette.MutedText)
-        }
-        if (seasonLangs.size > 1) {
-            DubSectionRow(seasonLangs, effectiveLang, onSelectLang)
         }
     }
 }

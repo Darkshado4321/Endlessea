@@ -1376,11 +1376,27 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = safeLaunch {
+    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) =
+        updateCustomMetadata(customTitle, customCoverUri, null, null)
+
+    /** Édition locale utile de la fiche : texte, année et image importée/content URI. */
+    fun updateCustomMetadata(
+        customTitle: String?,
+        customCoverUri: String?,
+        synopsis: String?,
+        year: Int?,
+    ) = safeLaunch {
         val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
         val nextTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
         val nextCover = customCoverUri?.trim()?.takeIf { it.isNotBlank() }
-        val updated = old.copy(customTitle = nextTitle, customCoverUri = nextCover)
+        val nextSynopsis = synopsis?.trim()?.takeIf { it.isNotBlank() } ?: old.synopsis
+        val nextYear = year?.takeIf { it in 1800..2200 } ?: old.year
+        val updated = old.copy(
+            customTitle = nextTitle,
+            customCoverUri = nextCover,
+            synopsis = nextSynopsis,
+            year = nextYear,
+        )
         mediaDao.upsertAll(listOf(updated))
         val cur = _uiState.value.details
         if (cur != null) {
@@ -1388,6 +1404,8 @@ class DetailsViewModel @Inject constructor(
                 details = cur.copy(
                     title = nextTitle ?: old.title,
                     posterUrl = nextCover ?: old.posterUrl,
+                    synopsis = nextSynopsis,
+                    year = nextYear,
                 ).also { copy ->
                     copy.trailerUrl = cur.trailerUrl
                     copy.characters = cur.characters

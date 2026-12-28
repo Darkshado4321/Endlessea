@@ -1000,17 +1000,6 @@ private fun DetailsScreenContent(
                                 },
                             )
                         }
-                        if (allSerieEpisodes.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            EpisodeViewModeBar(
-                                mode = episodeViewMode,
-                                onSelect = { chosen ->
-                                    episodeViewModeId = chosen.id
-                                    episodeViewPrefs.edit()
-                                        .putString("mode", chosen.id).apply()
-                                },
-                            )
-                        }
                     }
 
                     if (movieEpisodes.isNotEmpty()) {
@@ -1310,6 +1299,11 @@ private fun DetailsScreenContent(
             onOpenMetadataLookup = { showMetadata = true },
             onOpenServerOrder = { serverOrderDialog = true },
             onOpenLocalTool = { mode -> localTool = mode },
+            episodeViewMode = episodeViewMode,
+            onEpisodeViewModeChange = { chosen ->
+                episodeViewModeId = chosen.id
+                episodeViewPrefs.edit().putString("mode", chosen.id).apply()
+            },
         )
     }
     if (showTracking) {

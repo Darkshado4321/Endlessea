@@ -255,7 +255,7 @@ class HomeVariantsTest {
         assertThat(render.showMeta).isFalse()
         assertThat(render.showSynopsis).isFalse()
         assertThat(render.titleLines).isEqualTo(1)
-        assertThat(render.showPauseButton).isTrue()
+        assertThat(render.showPauseButton).isFalse()
         // Sans param : défauts historiques intacts.
         val classic = carouselRenderParams("classic")
         assertThat(classic.autoScroll).isTrue()

@@ -113,7 +113,7 @@ class InterfaceCoherence14MTest {
         assertThat(carousel.maxItems).isEqualTo(5)
         assertThat(carousel.heroHeightDp).isEqualTo(400)
         assertThat(carousel.titleLines).isEqualTo(1)
-        assertThat(carousel.showPauseButton).isTrue()
+        assertThat(carousel.showPauseButton).isFalse()
 
         // Accueil : rangées et espacements effectifs.
         val home = homeRenderParams(

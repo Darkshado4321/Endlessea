@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MoreVert
@@ -100,6 +101,7 @@ internal fun ExploreHubContent(
     onOpenForYou: () -> Unit,
     onOpenExtension: (String) -> Unit,
     onOpenDiscoveryCatalogs: () -> Unit,
+    onOpenDownloads: () -> Unit,
     // §14-I : variante beauté + en-tête effectifs (params explore).
     beautyVariant: String = "contenu",
     headerMode: EsHeaderMode = EsHeaderMode.COLLAPSING,
@@ -337,31 +339,6 @@ internal fun ExploreHubContent(
                 )
             }
         }
-        if (beautyVariant == "genres" && discoveryGenres.isNotEmpty()) {
-            item(key = "explore_genres") {
-                Column(verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp)) {
-                    EsSectionHeader(title = t("Par genre"))
-                    discoveryGenres.chunked(2).forEach { pair ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = EsSpace.LG.dp),
-                            horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
-                        ) {
-                            pair.forEach { genreName ->
-                                EsNavTile(
-                                    icon = Icons.Default.Explore,
-                                    label = genreName,
-                                    onClick = { onOpenGenre(genreName) },
-                                    compact = true,
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "explore_genre_tile",
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
         item(key = "explore_nav_tiles") {
             Column(verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp)) {
                 Row(
@@ -369,12 +346,24 @@ internal fun ExploreHubContent(
                     horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
                 ) {
                     ExploreShortcutTile(
+                        icon = Icons.Default.GridView,
+                        label = t("Catalogue"),
+                        tag = "explore_tile_catalogue",
+                        onClick = onOpenDiscoveryCatalogs,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExploreShortcutTile(
                         icon = Icons.Default.AutoAwesome,
                         label = t("Suggestions"),
                         tag = "explore_tile_suggestions",
                         onClick = onOpenForYou,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                ) {
                     ExploreShortcutTile(
                         icon = Icons.Default.CalendarMonth,
                         label = t("Sorties"),
@@ -382,10 +371,14 @@ internal fun ExploreHubContent(
                         onClick = { onOpenAgenda("programme") },
                         modifier = Modifier.weight(1f),
                     )
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Download,
+                        label = t("Téléchargements"),
+                        tag = "explore_tile_downloads",
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                // Les destinations moins fréquentes (extensions, actualités,
-                // suivi) restent dans le menu de l'en-tête au lieu de former
-                // une deuxième rangée de grosses tuiles.
             }
         }
         item(key = "explore_source_filter") {

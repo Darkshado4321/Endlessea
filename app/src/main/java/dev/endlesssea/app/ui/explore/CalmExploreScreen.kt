@@ -40,6 +40,7 @@ fun ExploreScreen(
     onSearch: (String, String) -> Unit = { _, _ -> },
     onSeeAll: (String, String) -> Unit,
     onOpenAgenda: (String) -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     initialSource: String = "ALL",
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -222,6 +223,7 @@ fun ExploreScreen(
                         }
                     },
                     onOpenDiscoveryCatalogs = { discoveryCatalogMode = true },
+                    onOpenDownloads = onOpenDownloads,
                     beautyVariant = beautyVariant,
                     headerMode = headerMode,
                     showHealth = EsBeautyLogic.boolParam(
