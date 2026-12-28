@@ -95,6 +95,9 @@ enum class StreamType {
 
 enum class SubtitleFormat { SRT, ASS, SSA, VTT, UNKNOWN }
 
+/** Nature d'un résultat renvoyé par la recherche d'un site. */
+enum class SearchResultKind { MEDIA, CHANNEL, GENRE, PERFORMER, STUDIO }
+
 /** A catalog row item (home rows + search results). */
 data class SearchItem(
     val id: String,
@@ -113,6 +116,13 @@ data class SearchItem(
 
     /** Champ additif : genres principaux (filtrage local des résultats). */
     var genres: List<String> = emptyList()
+
+    /** Nature du résultat. Une recherche peut rendre une facette du site
+     * (genre, chaîne, interprète ou studio) plutôt qu'une fiche média. */
+    var resultKind: SearchResultKind = SearchResultKind.MEDIA
+
+    /** Requête opaque à renvoyer à la même extension quand une facette est ouverte. */
+    var actionQuery: String? = null
 
     /**
      * §es-038 : vraie bannière/backdrop paysage quand la source en fournit

@@ -491,6 +491,26 @@ class SearchViewModel @Inject constructor(
         queryFlow.value = query
     }
 
+    /** Ouvre une facette native du site sans tenter de charger une fiche média. */
+    fun openSearchEntity(item: SearchItemUi) {
+        val action = item.actionQuery?.trim().orEmpty()
+        if (action.isBlank() || item.sourcePkg.isBlank()) return
+        // La requête opaque n'est envoyée qu'à l'extension qui l'a produite :
+        // un préfixe `tag:` Beeg n'a aucun sens pour les autres sources. Le
+        // champ visible conserve le libellé humain et l'action n'entre pas
+        // dans l'historique de recherche.
+        sourceFilter = item.sourcePkg
+        _uiState.value = _uiState.value.copy(
+            sourceFilter = item.sourcePkg,
+            selectedSources = setOf(item.sourcePkg),
+            query = item.title,
+            loading = true,
+            localHits = emptyList(),
+            suggestions = emptyList(),
+        )
+        queryFlow.value = action
+    }
+
     fun submitQuery(query: String = _uiState.value.query) {
         val clean = query.trim()
         if (clean.length < 2) return
@@ -1181,11 +1201,19 @@ class SearchViewModel @Inject constructor(
             title = item.title,
             altTitles = item.altTitles,
             posterUrl = item.posterUrl,
-            subtitle = item.type.name,
+            subtitle = when (item.resultKind) {
+                dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA -> item.type.name
+                dev.endlesssea.extensions.api.model.SearchResultKind.CHANNEL -> "Chaîne"
+                dev.endlesssea.extensions.api.model.SearchResultKind.GENRE -> "Genre"
+                dev.endlesssea.extensions.api.model.SearchResultKind.PERFORMER -> "Interprète"
+                dev.endlesssea.extensions.api.model.SearchResultKind.STUDIO -> "Studio"
+            } + item.altTitles.firstOrNull()?.let { " · $it" }.orEmpty(),
             rating = item.rating,
             audioLangs = item.audioLangs.map { l -> l.name },
             sourcePkg = pkg,
             sourceName = srcName,
+            resultKind = item.resultKind,
+            actionQuery = item.actionQuery,
             genres = item.genres,
             year = item.year,
             type = item.type,

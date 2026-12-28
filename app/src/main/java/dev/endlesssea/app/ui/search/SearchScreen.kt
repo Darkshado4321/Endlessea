@@ -102,6 +102,10 @@ data class SearchItemUi(
     /** §recherche-groupée : extension d'origine (pkg + nom affiché). */
     val sourcePkg: String = "",
     val sourceName: String = "",
+    /** Une facette (genre, chaîne, interprète, studio) ouvre un catalogue filtré. */
+    val resultKind: dev.endlesssea.extensions.api.model.SearchResultKind =
+        dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA,
+    val actionQuery: String? = null,
     val genres: List<String> = emptyList(),
     val year: Int? = null,
     val type: dev.endlesssea.extensions.api.model.MediaType? = null,
@@ -154,6 +158,13 @@ fun SearchScreen(
     viewModel: SearchViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val openResult: (SearchItemUi) -> Unit = { item ->
+        if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) {
+            onMediaClick(item.id)
+        } else {
+            viewModel.openSearchEntity(item)
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank()) viewModel.onQueryChange(initialQuery) }
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -1559,8 +1570,8 @@ fun SearchScreen(
                         // Box cliquable sans libellé doublait chaque arrêt
                         // de focus D-pad/TalkBack autour de la carte.
                         dev.endlesssea.app.ui.components.CatalogPoster(
-                            item = item, onClick = { onMediaClick(item.id) },
-                            onLongClick = { viewModel.findAlternatives(item) },
+                            item = item, onClick = { openResult(item) },
+                            onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                             resolution = cardResolution,
                         )
                     }
@@ -1577,8 +1588,8 @@ fun SearchScreen(
                         span = { _, _ -> GridItemSpan(maxLineSpan) },
                     ) { _, item ->
                         dev.endlesssea.app.ui.components.CatalogPoster(
-                            item = item, onClick = { onMediaClick(item.id) },
-                            onLongClick = { viewModel.findAlternatives(item) },
+                            item = item, onClick = { openResult(item) },
+                            onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                             resolution = cardResolution.withStyle("list"),
                         )
                     }
@@ -1620,9 +1631,11 @@ fun SearchScreen(
                                         ) {
                                             dev.endlesssea.app.ui.components.CatalogPoster(
                                                 item = item,
-                                                onClick = { onMediaClick(item.id) },
+                                                onClick = { openResult(item) },
                                                 onLongClick = {
-                                                    viewModel.findAlternatives(item)
+                                                    if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) {
+                                                        viewModel.findAlternatives(item)
+                                                    }
                                                 },
                                                 resolution = cardResolution,
                                             )
@@ -1686,8 +1699,8 @@ fun SearchScreen(
                                 key = { index, _ -> groupKeys[index] },
                             ) { _, item ->
                                 dev.endlesssea.app.ui.components.CatalogPoster(
-                                    item = item, onClick = { onMediaClick(item.id) },
-                                    onLongClick = { viewModel.findAlternatives(item) },
+                                    item = item, onClick = { openResult(item) },
+                                    onLongClick = { if (item.resultKind == dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA) viewModel.findAlternatives(item) },
                                     resolution = cardResolution,
                                 )
                             }

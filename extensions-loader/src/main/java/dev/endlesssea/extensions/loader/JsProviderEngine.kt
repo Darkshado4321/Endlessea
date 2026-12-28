@@ -528,6 +528,18 @@ class JsProviderEngine(
                 item.genres = o["genres"]?.jsonArray
                     ?.mapNotNull { it.jsonPrimitive.contentOrNull?.take(60) }
                     ?.take(12).orEmpty()
+                item.resultKind = o["resultKind"]?.jsonPrimitive?.contentOrNull?.let { kind ->
+                    runCatching {
+                        dev.endlesssea.extensions.api.model.SearchResultKind.valueOf(kind.uppercase())
+                    }.getOrNull()
+                } ?: dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA
+                item.actionQuery = o["actionQuery"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()?.take(512)?.takeIf { it.isNotBlank() }
+                if (item.resultKind != dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA &&
+                    item.actionQuery == null
+                ) {
+                    item.resultKind = dev.endlesssea.extensions.api.model.SearchResultKind.MEDIA
+                }
             }
         }.orEmpty().distinctBy { it.url }
         // Une page vide ne peut pas annoncer une suite : le corpus déduit
