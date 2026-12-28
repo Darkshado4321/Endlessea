@@ -50,9 +50,16 @@ android {
     }
     buildTypes {
         debug {
+            // La CI distribue cette variante : elle est donc optimisée comme
+            // une release, signée avec la clé de mise à jour hors magasin.
             signingConfig = signingConfigs.getByName("debugConfig")
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
         release {
             // Meme clef que le deboguage : distribution hors magasin, la clef

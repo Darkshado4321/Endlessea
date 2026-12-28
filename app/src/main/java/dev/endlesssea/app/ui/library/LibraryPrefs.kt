@@ -27,6 +27,17 @@ class LibraryPrefs(context: Context) {
 
     private fun key(profileId: String, name: String) = "$profileId|$name"
 
+    // ---------------------------------------------------------- titres masqués
+
+    fun hiddenIds(profileId: String): Set<String> =
+        prefs.getStringSet(key(profileId, "hidden_ids"), emptySet()).orEmpty()
+
+    fun setHidden(profileId: String, mediaId: String, hidden: Boolean) {
+        val ids = hiddenIds(profileId).toMutableSet()
+        if (hidden) ids += mediaId else ids -= mediaId
+        prefs.edit().putStringSet(key(profileId, "hidden_ids"), ids).apply()
+    }
+
     // ---------------------------------------------------------- tri / vue
 
     fun sortFor(profileId: String, categoryKey: String): LibraryLayout.Sort? =

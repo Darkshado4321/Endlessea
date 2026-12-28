@@ -224,6 +224,28 @@ object LibraryLayout {
         return grouped
     }
 
+    /**
+     * Fusionne les doublons créés par un renommage ou une autre source.
+     * Année différente = œuvre distincte ; à identité égale, la fiche la plus
+     * riche gagne afin de ne perdre ni affiche, ni progression, ni métadonnées.
+     */
+    fun deduplicate(items: List<SearchItemUi>): List<SearchItemUi> {
+        fun key(item: SearchItemUi): String {
+            val normalized = item.title.lowercase()
+                .replace(Regex("[^\p{L}\p{N}]+"), " ").trim()
+            return "$normalized|${item.year ?: 0}"
+        }
+        fun richness(item: SearchItemUi): Int =
+            (if (!item.posterUrl.isNullOrBlank()) 4 else 0) +
+                (if (!item.subtitle.isNullOrBlank()) 2 else 0) +
+                item.genres.size.coerceAtMost(4) +
+                (if (item.progress != null) 3 else 0) +
+                (if (item.unseenCount != null) 1 else 0)
+        return items.groupBy(::key).values.map { group ->
+            group.maxWithOrNull(compareBy<SearchItemUi>(::richness).thenBy { it.id })!!
+        }
+    }
+
     /** FNV-1a 64 bits sur graine + id : stable, sans dépendance. */
     fun deterministicHash(seed: Long, id: String): Long {
         var hash = -3750763034362895579L // offset basis FNV-1a 64

@@ -134,31 +134,60 @@ fun EpisodeStatusButtons(
     var status by remember(mediaId, episodeId) {
         mutableStateOf(PlusPrefs.episodeStatus(context, mediaId, episodeId))
     }
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .testTag("episode_status_$episodeId"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EpisodePersonalStatus.entries
-            .filter { it != EpisodePersonalStatus.NONE }
-            .forEach { candidate ->
-                EsChipAction(
-                    label = t(candidate.label),
-                    selected = status == candidate,
-                    icon = if (status == candidate) Icons.Filled.Check else null,
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier.testTag("episode_status_$episodeId")) {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(12.dp),
+            color = if (status == EpisodePersonalStatus.NONE) {
+                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.70f)
+            } else MaterialTheme.colorScheme.primaryContainer,
+            contentColor = if (status == EpisodePersonalStatus.NONE) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (status != EpisodePersonalStatus.NONE) {
+                    Icon(Icons.Filled.Check, null, Modifier.size(15.dp))
+                }
+                Text(
+                    t(if (status == EpisodePersonalStatus.NONE) "État" else status.label),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(t("Aucun état")) },
+                onClick = {
+                    expanded = false
+                    status = EpisodePersonalStatus.NONE
+                    PlusPrefs.setEpisodeStatus(context, mediaId, episodeId, status)
+                },
+            )
+            EpisodePersonalStatus.entries.filter { it != EpisodePersonalStatus.NONE }.forEach { candidate ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(t(candidate.label)) },
+                    leadingIcon = if (status == candidate) {
+                        { Icon(Icons.Filled.Check, null) }
+                    } else null,
                     onClick = {
-                        val next = if (status == candidate) {
-                            EpisodePersonalStatus.NONE
-                        } else {
-                            candidate
-                        }
-                        status = next
-                        PlusPrefs.setEpisodeStatus(context, mediaId, episodeId, next)
+                        expanded = false
+                        status = candidate
+                        PlusPrefs.setEpisodeStatus(context, mediaId, episodeId, candidate)
                     },
                 )
             }
+        }
     }
 }
 

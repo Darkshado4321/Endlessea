@@ -418,13 +418,9 @@ internal fun EpisodesHeaderBlock(
                         }
                     }
                 }
-            } else {
+            } else if (hasSeries) {
                 Text(
-                    when {
-                        !hasSeries && hasMovies -> t("Film")
-                        hasMovies -> t("Film & épisodes")
-                        else -> t("Épisodes")
-                    },
+                    t("Épisodes"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -735,11 +731,6 @@ internal fun EpisodeRowCard(
                 Checkbox(checked = selected, onCheckedChange = { onSelectionToggle?.invoke() })
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onEdit != null) {
-                        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Filled.MoreVert, t("Modifier cet épisode"), tint = DetailsGlassPalette.MutedText)
-                        }
-                    }
                     if (loading) {
                         EsLoadingIndicator(Modifier.padding(10.dp).size(22.dp), strokeWidth = 2.dp)
                     } else {

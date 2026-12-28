@@ -134,7 +134,6 @@ internal fun DetailsParamsSheet(
             FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(t("Affichage des épisodes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(t("Ce choix reste discret ici, dans les paramètres de la fiche."), style = MaterialTheme.typography.bodySmall, color = DetailsGlassPalette.MutedText)
                     EpisodeViewModeBar(mode = episodeViewMode, onSelect = onEpisodeViewModeChange)
                 }
             }

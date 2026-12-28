@@ -288,7 +288,7 @@ internal fun DetailsFloatingTopBar(
                 Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!isLocal && mediaId.isNotBlank()) {
+                if (mediaId.isNotBlank()) {
                     IconButton(
                         onClick = onShare,
                         modifier = Modifier.size(44.dp).testTag("details_share_button"),

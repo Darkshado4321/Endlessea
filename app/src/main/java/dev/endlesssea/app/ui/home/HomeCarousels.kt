@@ -135,7 +135,7 @@ internal fun HomeHeroCarousel(
             render = render,
             heightDp = pagerHeight.coerceIn(100, 260),
         )
-        "spotlight", "panorama", "ambient", "hero_tv" -> PagerHeroCarousel(
+        "classic", "spotlight", "panorama", "ambient", "hero_tv" -> PagerHeroCarousel(
             items = bounded, autoScroll = scroll,
             heightDp = pagerHeight.coerceIn(160, heroMaxHeight),
             onClick = onClick, onPlay = onPlay, onAdd = onAdd, render = render,
@@ -381,14 +381,14 @@ internal fun CarouselActions(
         if (render.actionsStyle == "icons") {
             Surface(
                 onClick = { onOpen(item.id) },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(18.dp),
+                color = Color.White,
+                contentColor = Color(0xFF111318),
                 modifier = Modifier.size(height).minimumInteractiveComponentSize()
                     .testTag("home_carousel_open_button"),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Info, t("Voir la fiche"), Modifier.size(20.dp))
+                    Icon(Icons.Filled.PlayArrow, t("Découvrir"), Modifier.size(22.dp))
                 }
             }
             Surface(
@@ -417,13 +417,13 @@ internal fun CarouselActions(
                 modifier = Modifier.height(height).minimumInteractiveComponentSize()
                     .testTag("home_carousel_open_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF111318),
                 ),
             ) {
-                Icon(Icons.Filled.Info, null, Modifier.size(18.dp))
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(t("Voir la fiche"), maxLines = 1, softWrap = false)
+                Text(t("Découvrir"), maxLines = 1, softWrap = false)
             }
             Button(
                 onClick = { onAdd(item.id) },

@@ -42,11 +42,8 @@ import androidx.compose.ui.semantics.semantics
  * - Menu de section avec logo (allégé, voir SectionMenu)
  * - Pilule sélecteur de source active
  *
- * §tranche14-H (doublon D-01, recherche ×4) : plus de loupe ici.
- * L'accès global unique à la recherche est l'orbe isolé de la barre
- * de navigation (ou l'onglet Recherche selon la variante choisie) ;
- * les recherches locales des autres écrans sont des filtres sur place.
- * [onOpenSearch] est conservé pour compatibilité d'appel, sans effet.
+ * La recherche générale reste une action directe de navigation : elle ne
+ * passe ni par les réglages ni par un filtre local à l'écran.
  */
 @Composable
 fun HomeTopBar(
@@ -160,7 +157,17 @@ fun HomeTopBar(
                     )
                 }
             }
-
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+            ) {
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.size(48.dp).testTag("home_search_button"),
+                ) {
+                    Icon(Icons.Filled.Search, t("Rechercher"))
+                }
+            }
         }
     }
 }

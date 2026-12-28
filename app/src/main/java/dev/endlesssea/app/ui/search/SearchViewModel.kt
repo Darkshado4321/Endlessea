@@ -67,8 +67,10 @@ data class SearchUiState(
     val selTypes: Set<String> = emptySet(),
     /** Langues sélectionnées (« vf », « vostfr », « vo »). */
     val selLangs: Set<String> = emptySet(),
-    /** §recherche-source : "ALL" ou l'id de l'extension interrogée seule. */
+    /** Filtre historique : "ALL" ou source unique. */
     val sourceFilter: String = "ALL",
+    /** Sites explicitement sélectionnés ; vide = tous. */
+    val selectedSources: Set<String> = emptySet(),
     /** Retour de sauvegarde de recherche : "saved" | "exists" | "full" | null. */
     val savedSearchFeedback: String? = null,
     /** §es-133 : alternatives du titre visé, null si panneau fermé. */
@@ -438,7 +440,28 @@ class SearchViewModel @Inject constructor(
      */
     fun setSourceFilter(id: String) {
         sourceFilter = id.ifBlank { "ALL" }
-        _uiState.value = _uiState.value.copy(sourceFilter = sourceFilter)
+        val selected = if (sourceFilter == "ALL") emptySet() else setOf(sourceFilter)
+        _uiState.value = _uiState.value.copy(
+            sourceFilter = sourceFilter,
+            selectedSources = selected,
+        )
+        relaunchCurrent()
+    }
+
+    /** Sélection multi-sites : toucher plusieurs sources les combine. */
+    fun toggleSourceFilter(id: String) {
+        if (id == "ALL") {
+            setSourceFilter("ALL")
+            return
+        }
+        val selected = _uiState.value.selectedSources.toMutableSet().apply {
+            if (!add(id)) remove(id)
+        }.toSet()
+        sourceFilter = selected.singleOrNull() ?: "ALL"
+        _uiState.value = _uiState.value.copy(
+            sourceFilter = sourceFilter,
+            selectedSources = selected,
+        )
         relaunchCurrent()
     }
 
@@ -1013,7 +1036,10 @@ class SearchViewModel @Inject constructor(
         )
             // §recherche-sources : on saute les sources désactivées dans l'écran
             .filter { (_, ext) -> ext.info.id !in prefs.searchExcluded.value }
-            .filter { (_, ext) -> sourceFilter == "ALL" || ext.info.id == sourceFilter }
+            .filter { (_, ext) ->
+                val selected = _uiState.value.selectedSources
+                selected.isEmpty() || ext.info.id in selected
+            }
         if (gen == generation) {
             _uiState.value = _uiState.value.copy(searchedSourceCount = extensions.size)
         }

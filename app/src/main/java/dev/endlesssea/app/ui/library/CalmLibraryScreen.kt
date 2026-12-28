@@ -112,6 +112,7 @@ fun LibraryScreen(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showFilters by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
+    var showHidden by rememberSaveable { mutableStateOf(false) }
     var visibleFilterCategories by remember(categories.size) {
         mutableIntStateOf(minOf(10, categories.size))
     }
@@ -132,6 +133,7 @@ fun LibraryScreen(
     var showProfiles by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
     var sortTick by remember { mutableIntStateOf(0) }
+    val hiddenIds = remember(activeProfileId, sortTick) { libraryPrefs.hiddenIds(activeProfileId) }
     var unlockedCategories by remember(activeProfileId) {
         mutableStateOf<Set<String>>(emptySet())
     }
@@ -304,10 +306,12 @@ fun LibraryScreen(
     }
     val cards = remember(
         candidates, query, effectiveSort, effectiveSortDesc,
-        state.lastWatchedById, randomSeed,
+        state.lastWatchedById, randomSeed, showHidden, hiddenIds,
     ) {
         LibraryLayout.sortItems(
-        candidates.distinctBy { it.id }.filter { item ->
+        LibraryLayout.deduplicate(candidates.distinctBy { it.id })
+            .filter { item -> showHidden || item.id !in hiddenIds }
+            .filter { item ->
             // §chantier-L/K : opérateurs locaux (genre:, année:, is:téléchargé…)
             // quand la requête en contient, sinon recherche tolérante existante.
             if (query.contains(':')) {
@@ -1644,6 +1648,12 @@ fun LibraryScreen(
                     }
                 }
             }
+            FilterChip(
+                selected = showHidden,
+                onClick = { showHidden = !showHidden },
+                label = { Text(t("Afficher les titres masqués") + " (${hiddenIds.size})") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("library_show_hidden"),
+            )
             Text(dev.endlesssea.app.i18n.t("Afficher"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             if(tab==0) (listOf("Tous les titres" to "ALL") + LIBRARY_TABS.filter{it.second!="LOCAL"}).forEach { (label,id) ->
                 TextButton(onClick={savedCollection=id;category=id;showFilters=false}) { Text((if(savedCollection==id) "✓ " else "")+label) }
@@ -1805,6 +1815,43 @@ fun LibraryScreen(
                     }
                 }
             }
+            val categoryMemberKey = folder?.let { "folder:$it" } ?: item.id
+            if (categories.isNotEmpty()) {
+                Text(t("Catégories"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                val orderedCategories = categories.sortedByDescending { name ->
+                    categoryMemberKey in viewModel.categoryItems(name)
+                }
+                orderedCategories.take(visibleFolderCategories).forEach { name ->
+                    val included = categoryMemberKey in viewModel.categoryItems(name)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            included,
+                            { checked ->
+                                if (folder != null) viewModel.setFolderCategory(name, folder, checked)
+                                else if (checked != included) viewModel.toggleCategoryItem(name, item.id)
+                            },
+                        )
+                        Text(t(name))
+                    }
+                }
+                if (visibleFolderCategories < orderedCategories.size) {
+                    TextButton(onClick = {
+                        visibleFolderCategories = (visibleFolderCategories + 10)
+                            .coerceAtMost(orderedCategories.size)
+                    }) { Text(t("Afficher la suite") + " (${orderedCategories.size - visibleFolderCategories})") }
+                }
+            }
+            TextButton(
+                onClick = {
+                    libraryPrefs.setHidden(activeProfileId, item.id, item.id !in hiddenIds)
+                    sortTick++
+                    editing = null
+                },
+                modifier = Modifier.testTag("library_hide_item"),
+            ) {
+                Text(t(if (item.id in hiddenIds) "Réafficher" else "Masquer ce titre"))
+            }
+
             // §retrait : l'onglet « Par défaut » n'offrait aucun moyen de
             // retirer une fiche. viewModel.removeFromLibrary existait deja
             // mais n'etait appele que par l'ancien ecran LibraryScreen, qui
@@ -1820,35 +1867,6 @@ fun LibraryScreen(
                         dev.endlesssea.app.i18n.t("Retirer de la bibliothèque"),
                         color = MaterialTheme.colorScheme.error,
                     )
-                }
-            }
-            if (folder != null) {
-                val orderedFolderCategories = categories.sortedByDescending { name ->
-                    "folder:$folder" in viewModel.categoryItems(name)
-                }
-                orderedFolderCategories.take(visibleFolderCategories).forEach { name ->
-                    val members = viewModel.categoryItems(name)
-                    val included = "folder:$folder" in members
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            included,
-                            { viewModel.setFolderCategory(name, folder, it) },
-                        )
-                        Text(dev.endlesssea.app.i18n.t(name))
-                    }
-                }
-                if (visibleFolderCategories < orderedFolderCategories.size) {
-                    TextButton(
-                        onClick = {
-                            visibleFolderCategories = (visibleFolderCategories + 10)
-                                .coerceAtMost(orderedFolderCategories.size)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                            .testTag("library_folder_categories_show_more"),
-                    ) {
-                        Text(t("Afficher la suite") +
-                            " (${orderedFolderCategories.size - visibleFolderCategories})")
-                    }
                 }
             }
         }},confirmButton={TextButton(onClick={editing=null}) {Text(dev.endlesssea.app.i18n.t("Fermer"))}})

@@ -1,10 +1,9 @@
 package dev.endlesssea.app.ui.details
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -447,36 +446,66 @@ private fun DetailsScreenContent(
                         // surchargeait fortement l'écran principal. Ils restent
                         // tous disponibles, mais derrière un résumé unique.
                         if (personalOnly) {
-                            Row(
+                            FrostedDetailCard(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                cornerRadius = 22.dp,
+                                contentPadding = PaddingValues(16.dp),
                             ) {
-                                Text(
-                                    t("Votre espace"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = {
-                                        viewModel.setPrivatePlayback(!privateOn)
-                                    }) {
-                                        Icon(
-                                            if (privateOn) Icons.Filled.VisibilityOff
-                                            else Icons.Filled.Visibility,
-                                            t("Lecture privée"),
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            t("Votre espace"),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DetailsGlassPalette.SoftText,
+                                        )
+                                        Text(
+                                            t("Progression, collections et notes"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DetailsGlassPalette.MutedText,
                                         )
                                     }
-                                    state.details?.url?.takeIf { it.startsWith("http") }
-                                        ?.let { url ->
-                                            IconButton(onClick = {
-                                                openExternal(context, url)
-                                            }) {
-                                                Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"))
-                                            }
+                                    IconButton(onClick = { viewModel.setPrivatePlayback(!privateOn) }) {
+                                        Icon(
+                                            if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            t("Lecture privée"),
+                                            tint = if (privateOn) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+                                        )
+                                    }
+                                    state.details?.url?.takeIf { it.startsWith("http") }?.let { url ->
+                                        IconButton(onClick = { openExternal(context, url) }) {
+                                            Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"))
                                         }
+                                    }
+                                }
+                                androidx.compose.foundation.layout.FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(
+                                        "${watchedIds.size}/${episodeTotal ?: "?"} ${t("vus")}",
+                                        "${noteCount} ${t("notes")}",
+                                        "${collectionNames.size} ${t("collections")}",
+                                        if (queued) t("Dans la file") else t("Hors file"),
+                                    ).forEach { label ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = DetailsGlassPalette.InnerCardBg,
+                                            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                                        ) {
+                                            Text(
+                                                label,
+                                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
+                                    }
                                 }
                             }
+                            Spacer(Modifier.height(10.dp))
                         }
                         if (personalOnly) {
                         dev.endlesssea.app.ui.surfaces.TitleThreadCard(
@@ -513,11 +542,7 @@ private fun DetailsScreenContent(
                         // File « À suivre » depuis la fiche.
                         dev.endlesssea.app.ui.surfaces.SurfacesCard(
                             title = "File à suivre",
-                            subtitle = if (queued) {
-                                "Ce titre est dans votre file."
-                            } else {
-                                "Gardez ce titre pour la prochaine séance."
-                            },
+                            subtitle = if (queued) t("Prêt pour la prochaine séance") else null,
                             testTag = "details_queue_card",
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -852,45 +877,6 @@ private fun DetailsScreenContent(
                             axes = axes,
                         )
                     }
-                    item(key = "details_availability") {
-                        // §tranche14-O : état de disponibilité sur la fiche,
-                        // calculé localement (hors-ligne, bibliothèque, à voir).
-                        val downloadedCount = state.episodes.count {
-                            viewModel.downloadedFor(it.id) != null
-                        }
-                        val unseen = state.episodes.count { it.id !in watchedIds }
-                        androidx.compose.foundation.layout.Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement =
-                                androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        ) {
-                            dev.endlesssea.app.ui.plus.AvailabilityBadge(
-                                state = dev.endlesssea.app.ui.plus.availabilityOf(
-                                    offline = viewModel.isLocal || downloadedCount > 0,
-                                    inLibrary = state.inLibrary,
-                                    progress = if (state.episodes.isEmpty()) {
-                                        null
-                                    } else {
-                                        watchedIds.size.toFloat() /
-                                            state.episodes.size.toFloat()
-                                    },
-                                    unseenCount = unseen.takeIf { state.inLibrary },
-                                    sourceHealthy = null,
-                                ),
-                            )
-                            if (downloadedCount > 0) {
-                                androidx.compose.material3.Text(
-                                    t("$downloadedCount épisode(s) hors-ligne"),
-                                    style = androidx.compose.material3.MaterialTheme
-                                        .typography.bodySmall,
-                                    color = DetailsGlassPalette.MutedText,
-                                )
-                            }
-                        }
-                    }
                     if (!twoPaneTablet && axes.tabStyle != "floating") {
                         item(key = "details_top_tabs") {
                             DetailsTopTabs(
@@ -1009,9 +995,6 @@ private fun DetailsScreenContent(
                     }
 
                     if (movieEpisodes.isNotEmpty()) {
-                        item {
-                            Text(t("Film"), style = MaterialTheme.typography.titleSmall, color = DetailsGlassPalette.SkyAccent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                        }
                         val movieKeys = dev.endlesssea.app.ui.components.EsSurfaceLogic
                             .stableLazyKeys(movieEpisodes.map { it.id }, prefix = "movie")
                         itemsIndexed(

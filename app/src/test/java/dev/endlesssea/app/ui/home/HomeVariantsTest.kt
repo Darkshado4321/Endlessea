@@ -29,7 +29,7 @@ class HomeVariantsTest {
         assertThat(carouselIsImmersive("spotlight")).isTrue()
         assertThat(carouselIsImmersive("hero_tv")).isTrue()
         assertThat(carouselIsImmersive("ambient")).isTrue()
-        assertThat(carouselIsImmersive("classic")).isFalse()
+        assertThat(carouselIsImmersive("classic")).isTrue()
         assertThat(carouselIsImmersive("panorama")).isFalse()
         assertThat(carouselIsImmersive("minimal")).isFalse()
     }

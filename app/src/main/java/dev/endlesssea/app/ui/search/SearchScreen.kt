@@ -228,7 +228,8 @@ fun SearchScreen(
         } else {
             emptyMap()
         }
-        val activeSource = sourceItems.firstOrNull { it.id == state.sourceFilter }
+        val activeSource = state.selectedSources.singleOrNull()
+            ?.let { id -> sourceItems.firstOrNull { it.id == id } }
         // §14-I : socle beauté — params document famille search, lus ici.
         // Défaut calme : en-tête rétractable, page vide éditoriale,
         // une rangée de filtres + feuille, récents au focus.
@@ -269,7 +270,7 @@ fun SearchScreen(
         val activeFilterCount = EsBeautyLogic.activeFilterCount(
             state.selTypes.size,
             state.selLangs.size,
-            if (state.sourceFilter != "ALL") 1 else 0,
+            state.selectedSources.size,
             excluded.size,
             blockedKeywords.size,
             if (catalogFiltersActive) 1 else 0,
@@ -372,8 +373,12 @@ fun SearchScreen(
                 )
                 // Source courante lisible sans ouvrir la feuille.
                 EsChoiceChip(
-                    label = activeSource?.name ?: "Toutes les sources",
-                    selected = state.sourceFilter != "ALL",
+                    label = when {
+                        state.selectedSources.isEmpty() -> "Toutes les sources"
+                        state.selectedSources.size == 1 -> activeSource?.name ?: "1 source"
+                        else -> "${state.selectedSources.size} sources"
+                    },
+                    selected = state.selectedSources.isNotEmpty(),
                     onClick = { showFilterSheet = true },
                     modifier = Modifier.testTag("search_source_current_chip"),
                 )
@@ -452,28 +457,23 @@ fun SearchScreen(
                             )
                         },
                     )
-                    Text(
-                        t("Ces critères sont envoyés aux sources compatibles pour utiliser leurs filtres de site."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 if (sourceItems.isNotEmpty()) {
                     EsFilterGroup(t("Source")) {
                         EsChoiceChip(
                             label = "Toutes",
-                            selected = state.sourceFilter == "ALL",
+                            selected = state.selectedSources.isEmpty(),
                             onClick = { viewModel.setSourceFilter("ALL") },
                             modifier = Modifier.testTag("search_source_chip_ALL"),
                         )
                         val selectableSources = sourceItems
                             .filter { it.id !in excluded }
-                            .sortedByDescending { it.id == state.sourceFilter }
+                            .sortedByDescending { it.id in state.selectedSources }
                         selectableSources.take(visibleFilterSources).forEach { src ->
                             EsChoiceChip(
                                 label = src.name,
-                                selected = state.sourceFilter == src.id,
-                                onClick = { viewModel.setSourceFilter(src.id) },
+                                selected = src.id in state.selectedSources,
+                                onClick = { viewModel.toggleSourceFilter(src.id) },
                                 modifier = Modifier.testTag("search_source_chip_${src.id}"),
                             )
                         }

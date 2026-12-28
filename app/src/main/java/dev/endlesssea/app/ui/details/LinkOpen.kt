@@ -113,17 +113,26 @@ fun downloadPosterImage(context: android.content.Context, title: String, url: St
     }
 
 /** Partage texte robuste depuis une Activity ou un contexte applicatif. */
-fun sharePlainText(context: android.content.Context, title: String, text: String): Boolean = runCatching {
-    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(android.content.Intent.EXTRA_SUBJECT, title)
-        putExtra(android.content.Intent.EXTRA_TITLE, title)
-        putExtra(android.content.Intent.EXTRA_TEXT, text)
-        clipData = android.content.ClipData.newPlainText(title, text)
-        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+fun sharePlainText(context: android.content.Context, title: String, text: String): Boolean {
+    if (text.isBlank()) return false
+    return runCatching {
+        val send = androidx.core.app.ShareCompat.IntentBuilder(context)
+            .setType("text/plain")
+            .setSubject(title)
+            .setText(text)
+            .intent
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        val chooser = android.content.Intent.createChooser(send, title).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+        true
+    }.getOrElse {
+        runCatching {
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(title, text))
+        }
+        false
     }
-    val chooser = android.content.Intent.createChooser(send, title)
-    if (context !is android.app.Activity) chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(chooser)
-    true
-}.getOrDefault(false)
+}
