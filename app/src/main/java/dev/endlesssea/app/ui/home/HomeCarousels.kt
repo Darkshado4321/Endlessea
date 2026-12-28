@@ -362,8 +362,8 @@ internal fun CarouselBadge(item: SearchItemUi, render: CarouselRenderParams, mod
 
 /**
  * Actions hero honnêtes : le bouton principal ouvre la fiche (il le
- * dit, sans icône lecture trompeuse) et « Ma liste » montre son état
- * après ajout. Styles boutons ou icônes, cibles ≥ 48 dp.
+ * dit, et « À voir » bascule réellement l'état de la bibliothèque active.
+ * Les actions restent distinctes et conservent des cibles ≥ 48 dp.
  */
 @Composable
 internal fun CarouselActions(
@@ -399,21 +399,40 @@ internal fun CarouselActions(
             Spacer(Modifier.width(6.dp))
             Text(t("Regarder"), maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
         }
-        Surface(
-            onClick = { onAdd(item.id) },
-            shape = RoundedCornerShape(16.dp),
-            color = if (added) scheme.primaryContainer else scheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            contentColor = if (added) scheme.onPrimaryContainer else scheme.onSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
-            modifier = Modifier.size(height).minimumInteractiveComponentSize()
-                .testTag("home_carousel_add_button"),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    if (added) Icons.Filled.Check else Icons.Filled.Bookmark,
-                    t(if (added) "Dans ma liste" else "Ajouter à ma liste"),
-                    Modifier.size(20.dp),
-                )
+        if (render.actionsStyle == "icons") {
+            Surface(
+                onClick = { onAdd(item.id) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (added) scheme.primaryContainer else scheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                contentColor = if (added) scheme.onPrimaryContainer else scheme.onSurface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
+                modifier = Modifier.size(height).minimumInteractiveComponentSize()
+                    .testTag("home_carousel_add_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (added) Icons.Filled.Check else Icons.Filled.Bookmark,
+                        t(if (added) "Retirer de À voir" else "Ajouter à À voir"),
+                        Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else {
+            Button(
+                onClick = { onAdd(item.id) },
+                modifier = Modifier.height(height).minimumInteractiveComponentSize()
+                    .testTag("home_carousel_add_button"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (added) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                    contentColor = if (added) scheme.onPrimaryContainer else scheme.onSurface,
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Icon(if (added) Icons.Filled.Check else Icons.Filled.Bookmark, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(t(if (added) "Ajouté" else "À voir"), maxLines = 1, softWrap = false)
             }
         }
         Surface(
@@ -432,11 +451,23 @@ internal fun CarouselActions(
     }
 }
 
-/** État local « ajouté » par titre, pour le retour visuel immédiat. */
+/** Titres déjà présents dans « À voir », fournis par la bibliothèque du profil actif. */
+internal val LocalCarouselSavedIds = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
+/** État synchronisé avec Room, avec bascule optimiste immédiate au toucher. */
 @Composable
 internal fun rememberAddedIds(): Pair<Set<String>, (String) -> Unit> {
-    var added by remember { mutableStateOf<Set<String>>(emptySet()) }
-    return added to { id: String -> added = added + id }
+    val persisted = LocalCarouselSavedIds.current
+    var overrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    val visible = remember(persisted, overrides) {
+        persisted.toMutableSet().apply {
+            overrides.forEach { (id, saved) -> if (saved) add(id) else remove(id) }
+        }.toSet()
+    }
+    return visible to { id: String ->
+        val next = id !in visible
+        overrides = overrides + (id to next)
+    }
 }
 
 // ---------------------------------------------------------- pagers hero

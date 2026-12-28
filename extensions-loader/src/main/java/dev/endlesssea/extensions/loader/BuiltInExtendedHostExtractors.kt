@@ -14,8 +14,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLDecoder
 
 /**
- * 17 extracteurs natifs complémentaires. Le socle couvre aussi Vtbe,
- * Streamlare, Streamhub, StreamEmbed/GXPlayer, Gofile et Krakenfiles,
+ * 21 extracteurs natifs complémentaires. Le socle couvre aussi Vtbe,
+ * Streamlare, Streamhub, StreamEmbed/GXPlayer, Gofile, Krakenfiles,
+ * StreamDav, Vido, StreamHide et Embed4Me,
  * sans paquet `.esx`, tout en laissant priorité aux extracteurs installés.
  */
 internal fun extendedHostBuiltInExtractors(http: ExtensionHttpClient): List<ExtractorApi> = listOf(
@@ -36,6 +37,10 @@ internal fun extendedHostBuiltInExtractors(http: ExtensionHttpClient): List<Extr
     CommunityEmbedExtractor(http, "GXPlayer", "https://streamembed.net", listOf("streamembed.net", "streamembed.to", "gxplayer.com", "gxplayer.xyz")),
     GofileExtractor(http),
     CommunityEmbedExtractor(http, "Krakenfiles", "https://krakenfiles.com", listOf("krakenfiles.com")),
+    CommunityEmbedExtractor(http, "StreamDav", "https://streamdav.com", listOf("streamdav.com")),
+    CommunityEmbedExtractor(http, "Vido", "https://vido.lol", listOf("vido.lol", "pink.vido.lol", "vide0.net", "vidsonic.net")),
+    CommunityEmbedExtractor(http, "StreamHide", "https://streamhide.to", listOf("streamhide.to", "streamhide.sx")),
+    CommunityEmbedExtractor(http, "Embed4Me", "https://lpayer.embed4me.com", listOf("lpayer.embed4me.com", "embed4me.com")),
 )
 
 internal class SuperVideoExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {

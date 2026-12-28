@@ -168,7 +168,7 @@ class BuiltInExtractorsTest {
             }
         }
         val all = BuiltInExtractors.all(http)
-        assertThat(all).hasSize(37)
+        assertThat(all).hasSize(41)
 
         val registry = SharedExtractorRegistry(
             extensionsProvider = { emptyList() },
@@ -259,6 +259,10 @@ class BuiltInExtractorsTest {
                 "streamhub.to" in req.url -> EsResponse(200, """<video src="https://hub.cdn/video.mp4"></video>""", emptyMap(), req.url)
                 "streamembed.net" in req.url -> EsResponse(200, """<script>file:"https://gx.cdn/master.m3u8"</script>""", emptyMap(), req.url)
                 "krakenfiles.com" in req.url -> EsResponse(200, """<source src="https://kraken.cdn/video.mp4">""", emptyMap(), req.url)
+                "streamdav.com" in req.url -> EsResponse(200, """<script>file:"https://dav.cdn/master.m3u8"</script>""", emptyMap(), req.url)
+                "vido.lol" in req.url -> EsResponse(200, """<video src="https://vido.cdn/video.mp4"></video>""", emptyMap(), req.url)
+                "streamhide.to" in req.url -> EsResponse(200, """<script>sources:[{file:"https://hide.cdn/master.m3u8"}]</script>""", emptyMap(), req.url)
+                "lpayer.embed4me.com" in req.url -> EsResponse(200, """<script>file:"https://embed4me.cdn/master.m3u8"</script>""", emptyMap(), req.url)
                 req.url == "https://api.gofile.io/accounts" -> EsResponse(200, """{"data":{"token":"account-token"}}""", emptyMap(), req.url)
                 "gofile.io/dist/js/config.js" in req.url -> EsResponse(200, "appdata.wt = 'web-token';", emptyMap(), req.url)
                 "api.gofile.io/contents/Folder99" in req.url -> EsResponse(200, """{"data":{"children":{"a":{"type":"file","link":"https://gofile.cdn/movie.mp4"}}}}""", emptyMap(), req.url)
@@ -276,6 +280,10 @@ class BuiltInExtractorsTest {
         assertThat(registry.resolveEmbed("https://streamembed.net/e/abc").single().url).isEqualTo("https://gx.cdn/master.m3u8")
         assertThat(registry.resolveEmbed("https://krakenfiles.com/embed-video/abc").single().url).isEqualTo("https://kraken.cdn/video.mp4")
         assertThat(registry.resolveEmbed("https://gofile.io/d/Folder99").single().url).isEqualTo("https://gofile.cdn/movie.mp4")
+        assertThat(registry.resolveEmbed("https://streamdav.com/e/abc").single().url).isEqualTo("https://dav.cdn/master.m3u8")
+        assertThat(registry.resolveEmbed("https://pink.vido.lol/e/abc").single().url).isEqualTo("https://vido.cdn/video.mp4")
+        assertThat(registry.resolveEmbed("https://streamhide.to/e/abc").single().url).isEqualTo("https://hide.cdn/master.m3u8")
+        assertThat(registry.resolveEmbed("https://lpayer.embed4me.com/#abc").single().url).isEqualTo("https://embed4me.cdn/master.m3u8")
     }
 
 }

@@ -1139,10 +1139,30 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onAddToLibrary(mediaId: String) = safeLaunch {
-        val row = _uiState.value.remoteRows.firstOrNull { row -> row.items.any { it.id == mediaId } }
-        val item = (row?.items?.firstOrNull { it.id == mediaId } ?: _uiState.value.featured.firstOrNull { it.id == mediaId })
-            ?.copy(sourcePkg = row?.sourcePkg.orEmpty().ifBlank { mediaId.substringBefore(':') })
-        if (item != null && mediaDao.byId(mediaId) == null) {
+        val profileId = prefs.activeProfileId.value
+        if (libraryDao.contains(profileId, mediaId)) {
+            libraryDao.remove(profileId, mediaId)
+            _uiState.update { state ->
+                state.copy(pinned = state.pinned.filterNot { it.id == mediaId })
+            }
+            HomeCatalogCache.writePins(context, _uiState.value.pinned)
+            return@safeLaunch
+        }
+
+        val state = _uiState.value
+        val row = state.remoteRows.firstOrNull { row -> row.items.any { it.id == mediaId } }
+        val item = sequenceOf(
+            row?.items?.firstOrNull { it.id == mediaId },
+            state.featured.firstOrNull { it.id == mediaId },
+            state.recent.firstOrNull { it.id == mediaId },
+            state.favorites.firstOrNull { it.id == mediaId },
+            state.pinned.firstOrNull { it.id == mediaId },
+            state.libraryPool.firstOrNull { it.item.id == mediaId }?.item,
+        ).filterNotNull().firstOrNull()?.copy(
+            sourcePkg = row?.sourcePkg.orEmpty().ifBlank { mediaId.substringBefore(':') },
+        ) ?: return@safeLaunch
+
+        if (mediaDao.byId(mediaId) == null) {
             mediaDao.upsertAll(listOf(dev.endlesssea.data.db.MediaEntity(
                 id = mediaId,
                 extensionId = item.sourcePkg.ifBlank { mediaId.substringBefore(':').ifBlank { "home" } },
@@ -1158,15 +1178,19 @@ class HomeViewModel @Inject constructor(
         libraryDao.upsert(
             dev.endlesssea.data.db.LibraryEntity(
                 mediaId = mediaId,
-                category = "ANIME",
-                profileId = prefs.activeProfileId.value,
+                category = when (item.type?.name) {
+                    "MOVIE" -> "FILMS"
+                    "SERIES" -> "SERIES"
+                    "ANIME" -> "ANIME"
+                    else -> "CUSTOM"
+                },
+                status = "WISHLIST",
+                profileId = profileId,
             ),
         )
-        if (item != null) {
-            val next = listOf(item) + _uiState.value.pinned.filterNot { it.id == item.id }
-            _uiState.update { it.copy(pinned = next.take(12)) }
-            HomeCatalogCache.writePins(context, next)
-        }
+        val next = listOf(item) + state.pinned.filterNot { it.id == item.id }
+        _uiState.update { it.copy(pinned = next.take(12)) }
+        HomeCatalogCache.writePins(context, next)
     }
 
     private fun restoreCachedRows() {

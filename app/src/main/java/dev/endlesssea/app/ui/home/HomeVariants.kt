@@ -418,7 +418,7 @@ fun homeRenderParams(
             seedHiddenBlocks = "shortcuts,nouveautes,pour_vous,telechargements,collections,recherches",
         )
         else -> HomeRenderParams(
-            "standard", sectionSpacingDp = 12, heroScale = 1f, showHero = true,
+            "standard", sectionSpacingDp = 7, heroScale = 1f, showHero = true,
             heroCarouselOverride = null, compactTopBar = false, compactRows = false,
         )
     }

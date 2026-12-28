@@ -47,6 +47,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.provides
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import dev.endlesssea.app.max13a.rememberMax13aBool
 @Composable
 fun HomeScreen(
     onMediaClick: (String) -> Unit,
+    onPlayMedia: (String) -> Unit = onMediaClick,
     onSearch: () -> Unit = {},
     // §nettoyage : « onOpenSettings » a ete retire. L'ecran ne l'appelait
     // nulle part, mais NavGraph le fournissait : un lecteur en deduisait
@@ -322,6 +324,10 @@ fun HomeScreen(
                     .rotatingBackgroundIntervalMs(plusContext),
             )
         }
+        val savedCarouselIds = state.libraryPool.mapTo(linkedSetOf()) { it.item.id }
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalCarouselSavedIds provides savedCarouselIds,
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().esFocusRestorer(),
             contentPadding = PaddingValues(bottom = 112.dp),
@@ -341,7 +347,7 @@ fun HomeScreen(
                             autoScroll = state.bannerAutoScroll && animationsOn,
                             heroScale = homeParams.heroScale,
                             onClick = onMediaClick,
-                            onPlay = onMediaClick,
+                            onPlay = onPlayMedia,
                             onAdd = { viewModel.onAddToLibrary(it) },
                             params = carouselParams,
                             immersive = true,
@@ -380,7 +386,7 @@ fun HomeScreen(
                                     autoScroll = state.bannerAutoScroll && animationsOn,
                                     heroScale = homeParams.heroScale,
                                     onClick = onMediaClick,
-                                    onPlay = onMediaClick,
+                                    onPlay = onPlayMedia,
                                     onAdd = { viewModel.onAddToLibrary(it) },
                                     params = carouselParams,
                                 )
@@ -873,6 +879,7 @@ fun HomeScreen(
                     screensaverReset++
                 },
             )
+        }
         }
         if (providerSheetOpen) {
             ModalBottomSheet(onDismissRequest = { providerSheetOpen = false }) {

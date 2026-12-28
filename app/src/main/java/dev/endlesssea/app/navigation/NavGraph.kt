@@ -802,6 +802,7 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                 HomeScreen(
                     onSearch = { nav.navigate("$branch/search/${Uri.encode(homeProviderId)}") },
                     onMediaClick = { id -> openDetailsInBranch(nav, branch, id) },
+                    onPlayMedia = { id -> nav.navigate("$branch/resume/${Uri.encode(id)}") },
                     onContinue = { item ->
                         val target = item.mediaId.ifBlank { item.id }
                         if (!item.isLocal && !target.startsWith("downloaded:") && !target.startsWith("local:")) {
