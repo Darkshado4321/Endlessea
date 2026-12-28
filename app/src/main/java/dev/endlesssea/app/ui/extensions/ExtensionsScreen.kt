@@ -1268,6 +1268,12 @@ fun ExtensionsScreen(
                                                     )
                                                     Text(
                                                         "$count " + t("extension(s)") + " · " +
+                                                            when (repo.channel) {
+                                                                "STABLE" -> t("Stable vérifié")
+                                                                "BETA" -> "Bêta"
+                                                                "EXPERIMENTAL" -> t("Expérimental")
+                                                                else -> t("Communautaire")
+                                                            } + " · " +
                                                             if (repo.enabled) t("activé") else t("désactivé"),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -92,6 +92,10 @@ data class RepositoryIndex(
     val iconUrl: String? = null,
     /** Version de publication de l'index (le corpus réel la publie : 76). 0 = non déclarée. */
     val version: Int = 0,
+    /** Canal éditorial : STABLE, BETA, EXPERIMENTAL ou COMMUNITY. */
+    val channel: String = "COMMUNITY",
+    /** Date ISO déclarée de la dernière validation fonctionnelle du canal. */
+    val verifiedAt: String? = null,
     val extensions: List<RepoExtensionEntry> = emptyList(),
 )
 
@@ -236,6 +240,11 @@ object ManifestParser {
                 iconUrl = textField("iconUrl")?.takeIf { isHttpsOrLocalhost(it) }?.take(MAX_URL),
                 version = (root["version"] as? kotlinx.serialization.json.JsonPrimitive)
                     ?.intOrNull?.coerceAtLeast(0) ?: 0,
+                channel = textField("channel")?.uppercase()?.takeIf { it in KNOWN_CHANNELS }
+                    ?: "COMMUNITY",
+                verifiedAt = textField("verifiedAt")?.trim()?.take(40)?.takeIf {
+                    ISO_DATE_OR_INSTANT.matches(it)
+                },
                 extensions = byId.values.toList(),
             ),
             rejected = rejected,
@@ -300,6 +309,8 @@ object ManifestParser {
     private const val MAX_REJECTED_SAMPLES: Int = 50
     private val KNOWN_KINDS = setOf("COMPILED", "DECLARATIVE", "JS", "JAVASCRIPT", "ESX", "JSON")
     private val KNOWN_TYPES = setOf("ANIME", "MOVIE", "SERIES", "OVA", "ONA", "SPECIAL", "OTHER")
+    private val KNOWN_CHANNELS = setOf("STABLE", "BETA", "EXPERIMENTAL", "COMMUNITY")
+    private val ISO_DATE_OR_INSTANT = Regex("^\\d{4}-\\d{2}-\\d{2}(?:T[^\\s]{1,30})?$")
     private const val MAX_TEXT = 256
     private const val MAX_URL = 2048
 

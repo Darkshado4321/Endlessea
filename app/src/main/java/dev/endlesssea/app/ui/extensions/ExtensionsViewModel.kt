@@ -26,6 +26,8 @@ data class RepoUi(
     val name: String,
     val enabled: Boolean,
     val iconUrl: String? = null,
+    val channel: String = "COMMUNITY",
+    val verifiedAt: String? = null,
     val lastSyncAt: Long = 0L,
     val error: String? = null,
     /** Entrées d'index écartées à la dernière sync, avec raisons (chantier L). */
@@ -204,6 +206,8 @@ class ExtensionsViewModel @Inject constructor(
                             name = it.name,
                             enabled = it.enabled,
                             iconUrl = cachedIndexes[it.url]?.iconUrl,
+                            channel = cachedIndexes[it.url]?.channel ?: "COMMUNITY",
+                            verifiedAt = cachedIndexes[it.url]?.verifiedAt,
                             lastSyncAt = it.lastSyncAt,
                             error = repoErrors[it.url],
                             rejectedCount = repoRejected[it.url]?.first ?: 0,

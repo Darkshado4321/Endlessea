@@ -134,6 +134,36 @@ class ManifestParserTest {
     }
 
     @Test
+    fun `le canal et la date de validation sont conserves par le parseur tolerant`() {
+        val index = ManifestParser.parseRepoIndexTolerant(
+            """
+            {
+              "name": "Stable", "url": "https://repo.example.org/index.json",
+              "channel": "stable", "verifiedAt": "2026-10-04",
+              "extensions": []
+            }
+            """.trimIndent(),
+        ).index
+        assertThat(index.channel).isEqualTo("STABLE")
+        assertThat(index.verifiedAt).isEqualTo("2026-10-04")
+    }
+
+    @Test
+    fun `un canal inconnu devient communautaire et une date invalide est retiree`() {
+        val index = ManifestParser.parseRepoIndexTolerant(
+            """
+            {
+              "name": "Divers", "url": "https://repo.example.org/index.json",
+              "channel": "magique", "verifiedAt": "hier",
+              "extensions": []
+            }
+            """.trimIndent(),
+        ).index
+        assertThat(index.channel).isEqualTo("COMMUNITY")
+        assertThat(index.verifiedAt).isNull()
+    }
+
+    @Test
     fun `un index sans aucune extension reste valide`() {
         val index = ManifestParser.parseRepoIndex(
             """{ "name": "Vide", "url": "https://repo.example.org/index.json" }""",
