@@ -320,6 +320,8 @@ fun MediaRow(
     title: String,
     items: List<SearchItemUi>,
     onMediaClick: (String) -> Unit,
+    onPlay: (String) -> Unit = onMediaClick,
+    onToggleLibrary: (String) -> Unit = {},
     iconUrl: String? = null,
     onSeeAll: (() -> Unit)? = null,
     onHide: (() -> Unit)? = null,
@@ -507,6 +509,7 @@ fun MediaRow(
                                 item, widthDp = 92, heightDp = 138,
                                 render = carouselRenderParams("shelf"),
                                 onClick = onMediaClick,
+                                onLongClick = { quickItem = item },
                             )
                         }
                     }
@@ -553,6 +556,12 @@ fun MediaRow(
                 unseenCount = item.unseenCount,
                 sourceHealthy = null,
             ),
+            inLibrary = item.id in LocalCarouselSavedIds.current,
+            onPlay = {
+                quickItem = null
+                onPlay(item.id)
+            },
+            onToggleLibrary = { onToggleLibrary(item.id) },
             onOpenFull = {
                 quickItem = null
                 onMediaClick(item.id)

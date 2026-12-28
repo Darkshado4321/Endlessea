@@ -2,7 +2,9 @@ package dev.endlesssea.app.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -435,19 +437,6 @@ internal fun CarouselActions(
                 Text(t(if (added) "Ajouté" else "À voir"), maxLines = 1, softWrap = false)
             }
         }
-        Surface(
-            onClick = { onOpen(item.id) },
-            shape = RoundedCornerShape(16.dp),
-            color = scheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            contentColor = scheme.onSurface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
-            modifier = Modifier.size(height).minimumInteractiveComponentSize()
-                .testTag("home_carousel_open_button"),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Info, t("Informations"), Modifier.size(20.dp))
-            }
-        }
     }
 }
 
@@ -761,6 +750,7 @@ internal fun MinimalCarousel(
 
 // ------------------------------------------------------------- rangées
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CarouselPosterTile(
     item: SearchItemUi,
@@ -769,6 +759,7 @@ internal fun CarouselPosterTile(
     render: CarouselRenderParams,
     onClick: (String) -> Unit,
     showTitle: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         Modifier.width(widthDp.dp).esFocusMemoryItem(item.id)
@@ -776,7 +767,10 @@ internal fun CarouselPosterTile(
                 label = esCardAccessibilityLabel(item, spoiler = false),
                 onClick = { onClick(item.id) },
             )
-            .clickable { onClick(item.id) },
+            .combinedClickable(
+                onClick = { onClick(item.id) },
+                onLongClick = onLongClick,
+            ),
     ) {
         Box(
             Modifier.fillMaxWidth().height(heightDp.dp)

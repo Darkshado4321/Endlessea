@@ -363,12 +363,6 @@ fun ExploreScreen(
                                 loading = state.loading,
                                 testTag = "explore_refresh_button",
                             )
-                            EsHeaderIconButton(
-                                icon = Icons.Default.Settings,
-                                description = t("Paramètres de l'extension"),
-                                onClick = onOpenSettings,
-                                testTag = "explore_settings_button",
-                            )
                         }
                     }
                     // §tranche15-C : décennies comptées + masquer ma bibliothèque.

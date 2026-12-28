@@ -1184,7 +1184,6 @@ class HomeViewModel @Inject constructor(
                     "ANIME" -> "ANIME"
                     else -> "CUSTOM"
                 },
-                status = "WISHLIST",
                 profileId = profileId,
             ),
         )

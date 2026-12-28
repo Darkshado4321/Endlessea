@@ -203,6 +203,9 @@ fun EpisodeStatusButtons(
 fun QuickDetailsSheet(
     item: SearchItemUi,
     availability: AvailabilityState,
+    inLibrary: Boolean = availability == AvailabilityState.IN_LIBRARY,
+    onPlay: (() -> Unit)? = null,
+    onToggleLibrary: (() -> Unit)? = null,
     onOpenFull: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -274,20 +277,35 @@ fun QuickDetailsSheet(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                EsButton(
-                    label = t("Voir la fiche"),
-                    icon = Icons.Filled.Visibility,
-                    role = EsButtonRole.Primary,
-                    onClick = onOpenFull,
-                    modifier = Modifier.weight(1f).testTag("quick_details_open"),
-                )
-                EsButton(
-                    label = t("Fermer"),
-                    role = EsButtonRole.Ghost,
-                    onClick = onDismiss,
-                )
+            if (onPlay != null || onToggleLibrary != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (onPlay != null) {
+                        EsButton(
+                            label = t("Regarder"),
+                            icon = Icons.Filled.PlayArrow,
+                            role = EsButtonRole.Primary,
+                            onClick = onPlay,
+                            modifier = Modifier.weight(1f).testTag("quick_details_play"),
+                        )
+                    }
+                    if (onToggleLibrary != null) {
+                        EsButton(
+                            label = t(if (inLibrary) "Retirer" else "À voir"),
+                            icon = if (inLibrary) Icons.Filled.Check else Icons.Filled.PushPin,
+                            role = EsButtonRole.Secondary,
+                            onClick = onToggleLibrary,
+                            modifier = Modifier.weight(1f).testTag("quick_details_library"),
+                        )
+                    }
+                }
             }
+            EsButton(
+                label = t("Voir la fiche"),
+                icon = Icons.Filled.Visibility,
+                role = EsButtonRole.Ghost,
+                onClick = onOpenFull,
+                modifier = Modifier.fillMaxWidth().testTag("quick_details_open"),
+            )
         }
     }
 }

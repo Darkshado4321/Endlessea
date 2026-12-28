@@ -97,6 +97,9 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SettingsScreen(
+    initialCategory: String? = null,
+    onOpenCategory: ((String) -> Unit)? = null,
+    onBackFromCategory: () -> Unit = {},
     onOpenExtensions: () -> Unit = {},
     onOpenTrackers: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
@@ -111,7 +114,7 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
 
     var settingsQuery by remember { mutableStateOf("") }
-    var openCategoryFull by remember { mutableStateOf<String?>(null) }
+    var openCategoryFull by remember(initialCategory) { mutableStateOf(initialCategory) }
     var lookPart by remember { mutableStateOf("look") }
     var playPart by remember { mutableStateOf("lecture") }
 
@@ -171,7 +174,9 @@ fun SettingsScreen(
 
     val openCategory = openCategoryFull?.let { SettingsCatalog.category(it) }
 
-    BackHandler(enabled = openCategoryFull != null) { openCategoryFull = null }
+    BackHandler(enabled = openCategoryFull != null) {
+        if (initialCategory != null) onBackFromCategory() else openCategoryFull = null
+    }
 
     // Tag de la ligne à faire clignoter en arrivant sur la page (recherche).
     // Éteint au bout de 3 s pour ne pas laisser le fond coloré.
@@ -203,12 +208,12 @@ fun SettingsScreen(
             else -> {
                 // « layout » vit derrière la porte « interface », pas « look ».
                 if (doorId == "look" && subPart == "layout") {
-                    openCategoryFull = "interface"
+                    if (onOpenCategory != null) onOpenCategory("interface") else openCategoryFull = "interface"
                     return
                 }
                 if (doorId == "look") lookPart = subPart
                 if (doorId == "playback") playPart = subPart
-                openCategoryFull = doorId
+                if (onOpenCategory != null) onOpenCategory(doorId) else openCategoryFull = doorId
             }
         }
     }

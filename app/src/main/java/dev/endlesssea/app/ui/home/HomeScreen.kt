@@ -604,6 +604,8 @@ fun HomeScreen(
                                 title = section.titre,
                                 items = items,
                                 onMediaClick = onMediaClick,
+                                onPlay = onPlayMedia,
+                                onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                 compact = homeParams.compactRows,
                                 cardStyle = homeCardStyle, cardSpec = homeCardSpec,
                                 rowStyle = homeParams.rowStyle,
@@ -680,6 +682,8 @@ fun HomeScreen(
                                 title = "Nouveautés",
                                 items = state.recent.distinctBy { it.id }.take(16),
                                 onMediaClick = onMediaClick,
+                                onPlay = onPlayMedia,
+                                onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                 compact = homeParams.compactRows,
                                 cardStyle = homeCardStyle, cardSpec = homeCardSpec,
                                 rowStyle = homeParams.rowStyle,
@@ -709,6 +713,8 @@ fun HomeScreen(
                                     }
                                 },
                                 onMediaClick = onMediaClick,
+                                onPlay = onPlayMedia,
+                                onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                 onSeeAll = sectionMenu.suggestions,
                                 compact = homeParams.compactRows,
                                 cardStyle = homeCardStyle, cardSpec = homeCardSpec,
@@ -746,6 +752,8 @@ fun HomeScreen(
                                     title = collection.name,
                                     items = items,
                                     onMediaClick = onMediaClick,
+                                    onPlay = onPlayMedia,
+                                    onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                     onHide = {
                                         viewModel.setCollectionEnabled(collection.id, false)
                                     },
@@ -770,6 +778,8 @@ fun HomeScreen(
                                             ),
                                     items = search.items,
                                     onMediaClick = onMediaClick,
+                                    onPlay = onPlayMedia,
+                                    onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                     onSeeAll = {
                                         onOpenSavedSearch(search.query, search.sourcePkg)
                                     },
@@ -791,6 +801,8 @@ fun HomeScreen(
                                 title = row.title,
                                 items = row.items,
                                 onMediaClick = onMediaClick,
+                                onPlay = onPlayMedia,
+                                onToggleLibrary = { viewModel.onAddToLibrary(it) },
                                 iconUrl = row.iconUrl,
                                 onSeeAll = if (row.sourcePkg == "LOCAL") {
                                     null

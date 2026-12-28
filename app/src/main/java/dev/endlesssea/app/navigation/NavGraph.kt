@@ -906,6 +906,12 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
             }
             Screen.Settings.route -> {
                 SettingsScreen(
+                    onOpenCategory = { category ->
+                        nav.navigate("$branch/settingsCategory/${Uri.encode(category)}") {
+                            popUpTo(NavigationBranches.rootRoute(branch))
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenHistory = { nav.navigate("$branch/history") },
                     onOpenStatistics = { nav.navigate("$branch/statistics") },
                     onOpenExtensions = { nav.navigate("$branch/extensions") },
@@ -1067,6 +1073,31 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
     }
     esComposable("$branch/settings") {
         SettingsScreen(
+            onOpenCategory = { category ->
+                nav.navigate("$branch/settingsCategory/${Uri.encode(category)}") {
+                    popUpTo("$branch/settings")
+                    launchSingleTop = true
+                }
+            },
+            onOpenHistory = { nav.navigate("$branch/history") },
+            onOpenStatistics = { nav.navigate("$branch/statistics") },
+            onOpenExtensions = { nav.navigate("$branch/extensions") },
+            onOpenTrackers = { nav.navigate("$branch/trackers") },
+            onOpenDiagnostics = { nav.navigate("$branch/diagnostics") },
+            onOpenPersonalServer = { nav.navigate("$branch/personalServer") },
+        )
+    }
+    esComposable("$branch/settingsCategory/{category}") { entry ->
+        val category = Uri.decode(entry.arguments?.getString("category").orEmpty())
+        SettingsScreen(
+            initialCategory = category,
+            onBackFromCategory = { nav.popBackStack() },
+            onOpenCategory = { next ->
+                nav.navigate("$branch/settingsCategory/${Uri.encode(next)}") {
+                    popUpTo("$branch/settingsCategory/{category}") { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
             onOpenHistory = { nav.navigate("$branch/history") },
             onOpenStatistics = { nav.navigate("$branch/statistics") },
             onOpenExtensions = { nav.navigate("$branch/extensions") },
