@@ -67,7 +67,7 @@ fun HomeTopBar(
                 onClick = onOpenMenu,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(18.dp),
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                 contentColor = androidx.compose.ui.graphics.Color.White,
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +76,7 @@ fun HomeTopBar(
                     Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(20.dp))
                 }
             }
-            Surface(shape = RoundedCornerShape(18.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f)) {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
                 IconButton(onClick = onOpenSearch, modifier = Modifier.size(48.dp).testTag("home_overlay_search")) {
                     Icon(Icons.Filled.Search, t("Rechercher"), tint = androidx.compose.ui.graphics.Color.White)
                 }

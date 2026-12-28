@@ -90,7 +90,7 @@ const val CAROUSEL_AUTO_SCROLL_MS: Long = 5_000L
 
 /** Les grands héros occupent le haut de l'écran derrière la barre d'accueil. */
 fun carouselIsImmersive(variant: String?): Boolean =
-    CarouselVariants.normalize(variant) in setOf("classic", "cinematic", "spotlight", "hero_tv", "ambient")
+    CarouselVariants.normalize(variant) in setOf("cinematic", "spotlight", "hero_tv", "ambient")
 
 /**
  * A preset may make the hero visually immersive, but it must never turn it

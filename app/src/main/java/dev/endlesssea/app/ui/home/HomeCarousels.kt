@@ -135,7 +135,7 @@ internal fun HomeHeroCarousel(
             render = render,
             heightDp = pagerHeight.coerceIn(100, 260),
         )
-        "classic", "spotlight", "panorama", "ambient", "hero_tv" -> PagerHeroCarousel(
+        "spotlight", "panorama", "ambient", "hero_tv" -> PagerHeroCarousel(
             items = bounded, autoScroll = scroll,
             heightDp = pagerHeight.coerceIn(160, heroMaxHeight),
             onClick = onClick, onPlay = onPlay, onAdd = onAdd, render = render,
@@ -371,85 +371,62 @@ internal fun CarouselActions(
     render: CarouselRenderParams,
     added: Boolean,
     onOpen: (String) -> Unit,
+    onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
     modifier: Modifier = Modifier,
     large: Boolean = false,
 ) {
     if (!render.showActions) return
-    val height = if (large) 56.dp else 48.dp
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (render.actionsStyle == "icons") {
-            Surface(
-                onClick = { onOpen(item.id) },
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White,
-                contentColor = Color(0xFF111318),
-                modifier = Modifier.size(height).minimumInteractiveComponentSize()
-                    .testTag("home_carousel_open_button"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PlayArrow, t("Découvrir"), Modifier.size(22.dp))
-                }
-            }
-            Surface(
-                onClick = { onAdd(item.id) },
-                shape = CircleShape,
-                color = if (added) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                } else {
-                    Color(0xBD0A0E18)
-                },
-                contentColor = Color.White,
-                modifier = Modifier.size(height).minimumInteractiveComponentSize()
-                    .testTag("home_carousel_add_button"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (added) Icons.Filled.Check else Icons.Filled.Bookmark,
-                        t(if (added) "Dans ma liste" else "Ma liste"),
-                        Modifier.size(20.dp),
-                    )
-                }
-            }
-        } else {
-            Button(
-                onClick = { onOpen(item.id) },
-                modifier = Modifier.height(height).minimumInteractiveComponentSize()
-                    .testTag("home_carousel_open_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color(0xFF111318),
-                ),
-            ) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(t("Découvrir"), maxLines = 1, softWrap = false)
-            }
-            Button(
-                onClick = { onAdd(item.id) },
-                modifier = Modifier.height(height).minimumInteractiveComponentSize()
-                    .testTag("home_carousel_add_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (added) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                    } else {
-                        Color(0xBD0A0E18)
-                    },
-                    contentColor = Color.White,
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp, Color.White.copy(alpha = 0.35f),
-                ),
-            ) {
+    val scheme = MaterialTheme.colorScheme
+    val height = if (large) 54.dp else 48.dp
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Button(
+            onClick = { onPlay(item.id) },
+            modifier = Modifier.height(height).minimumInteractiveComponentSize()
+                .testTag("home_carousel_play_button"),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = if (large) 20.dp else 16.dp),
+        ) {
+            Icon(Icons.Filled.PlayArrow, null, Modifier.size(21.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(t("Regarder"), maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
+        }
+        Surface(
+            onClick = { onAdd(item.id) },
+            shape = RoundedCornerShape(16.dp),
+            color = if (added) scheme.primaryContainer else scheme.surfaceContainerHigh.copy(alpha = 0.88f),
+            contentColor = if (added) scheme.onPrimaryContainer else scheme.onSurface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
+            modifier = Modifier.size(height).minimumInteractiveComponentSize()
+                .testTag("home_carousel_add_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     if (added) Icons.Filled.Check else Icons.Filled.Bookmark,
-                    null, Modifier.size(18.dp),
+                    t(if (added) "Dans ma liste" else "Ajouter à ma liste"),
+                    Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    t(if (added) "Dans ma liste" else "Ma liste"),
-                    maxLines = 1, softWrap = false,
-                )
+            }
+        }
+        Surface(
+            onClick = { onOpen(item.id) },
+            shape = RoundedCornerShape(16.dp),
+            color = scheme.surfaceContainerHigh.copy(alpha = 0.88f),
+            contentColor = scheme.onSurface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.72f)),
+            modifier = Modifier.size(height).minimumInteractiveComponentSize()
+                .testTag("home_carousel_open_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Info, t("Informations"), Modifier.size(20.dp))
             }
         }
     }
@@ -541,10 +518,10 @@ internal fun PagerHeroCarousel(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.05f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.05f),
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.94f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                             ),
                         ),
                     ),
@@ -578,7 +555,7 @@ internal fun PagerHeroCarousel(
                             HeroTextBlock(item, render, large = true)
                             Spacer(Modifier.height(14.dp))
                             CarouselActions(
-                                item, render, item.id in added, onPlay,
+                                item, render, item.id in added, onClick, onPlay,
                                 { id -> markAdded(id); onAdd(id) }, large = true,
                             )
                         }
@@ -610,7 +587,7 @@ internal fun PagerHeroCarousel(
                         if (render.showActions) {
                             Spacer(Modifier.height(12.dp))
                             CarouselActions(
-                                item, render, item.id in added, onPlay,
+                                item, render, item.id in added, onClick, onPlay,
                                 { id -> markAdded(id); onAdd(id) },
                             )
                         }
@@ -640,7 +617,7 @@ private fun HeroTextBlock(item: SearchItemUi, render: CarouselRenderParams, larg
         Text(
             meta,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White.copy(alpha = 0.85f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
@@ -653,7 +630,7 @@ private fun HeroTextBlock(item: SearchItemUi, render: CarouselRenderParams, larg
             MaterialTheme.typography.titleLarge
         },
         fontWeight = FontWeight.Bold,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onSurface,
         maxLines = render.titleLines, overflow = TextOverflow.Ellipsis,
     )
     val synopsis = item.subtitle?.takeIf {
@@ -665,7 +642,7 @@ private fun HeroTextBlock(item: SearchItemUi, render: CarouselRenderParams, larg
         Text(
             synopsis,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -914,7 +891,7 @@ private fun RowActionsUnder(
         Spacer(Modifier.height(6.dp))
         CarouselActions(
             item, render.copy(actionsStyle = "icons"), item.id in added,
-            onClick, { id -> markAdded(id); onAdd(id) },
+            onClick, onClick, { id -> markAdded(id); onAdd(id) },
         )
     }
 }
@@ -1309,7 +1286,7 @@ internal fun PosterWallCarousel(
                                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
+                                            listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
                                         ),
                                     )
                                     .padding(8.dp),
@@ -1397,7 +1374,7 @@ internal fun MosaicCarousel(
                             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                                        listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
                                     ),
                                 )
                                 .padding(10.dp),
@@ -1455,7 +1432,7 @@ internal fun GenreHubsCarousel(
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                            listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
                         ),
                     ),
                 )

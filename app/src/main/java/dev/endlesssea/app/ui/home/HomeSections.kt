@@ -25,10 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -123,9 +121,9 @@ internal fun FeaturedBanner(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.14f),
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.90f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.14f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.25f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                                 ),
                             ),
                         ),
@@ -144,7 +142,7 @@ internal fun FeaturedBanner(
                         Text(
                             meta,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -154,7 +152,7 @@ internal fun FeaturedBanner(
                         t(item.title),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = render.titleLines,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -163,7 +161,7 @@ internal fun FeaturedBanner(
                         Text(
                             blurb,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.90f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -171,7 +169,7 @@ internal fun FeaturedBanner(
                     if (render.showActions) {
                         Spacer(Modifier.height(10.dp))
                         CarouselActions(
-                            item, render, item.id in added, onPlay,
+                            item, render, item.id in added, onClick, onPlay,
                             { id -> markAdded(id); onAdd(id) },
                         )
                     }
@@ -256,7 +254,7 @@ internal fun PosterPeekCarousel(
                 if (render.showActions) {
                     Spacer(Modifier.height(6.dp))
                     CarouselActions(
-                        item, render, item.id in added, onPlay,
+                        item, render, item.id in added, onClick, onPlay,
                         { id -> markAdded(id); onAdd(id) },
                     )
                 }
@@ -301,7 +299,7 @@ internal fun PortraitCarousel(
                     Spacer(Modifier.height(6.dp))
                     CarouselActions(
                         item, render.copy(actionsStyle = "icons"),
-                        item.id in added, onClick,
+                        item.id in added, onClick, onClick,
                         { id -> markAdded(id); onAdd(id) },
                     )
                 }
@@ -392,20 +390,6 @@ fun MediaRow(
                         )
                     }
                 }
-                if (showCount && shown.isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    ) {
-                        Text(
-                            "${shown.size}",
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
             if (onSeeAll != null) {
                 TextButton(
@@ -413,41 +397,6 @@ fun MediaRow(
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Text(t("Tout voir"), color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (onHide != null || onOptions != null) {
-                var menuOpen by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(
-                        onClick = { menuOpen = true },
-                        modifier = Modifier.size(48.dp).minimumInteractiveComponentSize(),
-                    ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = t("Options de la section"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        if (onOptions != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(t("Options de la rangée")) },
-                                leadingIcon = { Icon(Icons.Filled.MoreVert, null) },
-                                onClick = { menuOpen = false; onOptions() },
-                            )
-                        }
-                        if (onHide != null) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(t("Masquer cette section")) },
-                                leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) },
-                                onClick = { menuOpen = false; onHide() },
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -709,7 +658,7 @@ private fun EditorialRow(
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                        listOf(Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
                     ),
                 ),
             )

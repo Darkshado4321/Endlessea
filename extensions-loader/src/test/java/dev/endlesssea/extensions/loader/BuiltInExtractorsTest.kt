@@ -168,7 +168,7 @@ class BuiltInExtractorsTest {
             }
         }
         val all = BuiltInExtractors.all(http)
-        assertThat(all).hasSize(31)
+        assertThat(all).hasSize(37)
 
         val registry = SharedExtractorRegistry(
             extensionsProvider = { emptyList() },
@@ -250,4 +250,32 @@ class BuiltInExtractorsTest {
         assertThat(mail.url).isEqualTo("https://mailcdn.example/720.mp4")
         assertThat(mail.quality).isEqualTo(Quality.Q720)
     }
+    @Test
+    fun newCommunityHosts_resolveVtbeStreamlareStreamhubGxplayerKrakenAndGofile(): Unit = runBlocking {
+        val http = fakeHttp { req ->
+            when {
+                "api/video/stream/get" in req.url -> EsResponse(200, """{"result":{"original":{"file":"https://lare.cdn/master.m3u8","type":"hls"}}}""", emptyMap(), req.url)
+                "vtbe.to" in req.url -> EsResponse(200, """<script>sources:[{file:"https://vtbe.cdn/video.m3u8"}]</script>""", emptyMap(), req.url)
+                "streamhub.to" in req.url -> EsResponse(200, """<video src="https://hub.cdn/video.mp4"></video>""", emptyMap(), req.url)
+                "streamembed.net" in req.url -> EsResponse(200, """<script>file:"https://gx.cdn/master.m3u8"</script>""", emptyMap(), req.url)
+                "krakenfiles.com" in req.url -> EsResponse(200, """<source src="https://kraken.cdn/video.mp4">""", emptyMap(), req.url)
+                req.url == "https://api.gofile.io/accounts" -> EsResponse(200, """{"data":{"token":"account-token"}}""", emptyMap(), req.url)
+                "gofile.io/dist/js/config.js" in req.url -> EsResponse(200, "appdata.wt = 'web-token';", emptyMap(), req.url)
+                "api.gofile.io/contents/Folder99" in req.url -> EsResponse(200, """{"data":{"children":{"a":{"type":"file","link":"https://gofile.cdn/movie.mp4"}}}}""", emptyMap(), req.url)
+                else -> EsResponse(404, "", emptyMap(), req.url)
+            }
+        }
+        val registry = SharedExtractorRegistry(
+            extensionsProvider = { emptyList() },
+            fallbackExtractorsProvider = { BuiltInExtractors.all(http).map { BuiltInExtractors.FALLBACK_OWNER_NAME to it } },
+        )
+
+        assertThat(registry.resolveEmbed("https://vtbe.to/e/abc").single().url).isEqualTo("https://vtbe.cdn/video.m3u8")
+        assertThat(registry.resolveEmbed("https://streamlare.com/e/abc").single().url).isEqualTo("https://lare.cdn/master.m3u8")
+        assertThat(registry.resolveEmbed("https://streamhub.to/e/abc").single().url).isEqualTo("https://hub.cdn/video.mp4")
+        assertThat(registry.resolveEmbed("https://streamembed.net/e/abc").single().url).isEqualTo("https://gx.cdn/master.m3u8")
+        assertThat(registry.resolveEmbed("https://krakenfiles.com/embed-video/abc").single().url).isEqualTo("https://kraken.cdn/video.mp4")
+        assertThat(registry.resolveEmbed("https://gofile.io/d/Folder99").single().url).isEqualTo("https://gofile.cdn/movie.mp4")
+    }
+
 }
