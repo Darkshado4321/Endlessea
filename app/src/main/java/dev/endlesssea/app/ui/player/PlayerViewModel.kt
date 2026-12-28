@@ -36,6 +36,15 @@ internal fun nextFallbackIndex(size: Int, current: Int, attempted: Set<Int>): In
     return null
 }
 
+/** Noms seulement : aucune URL signée, aucun en-tête ni jeton dans l'erreur. */
+internal fun attemptedServersSummary(links: List<VideoLink>, attempted: Set<Int>): String =
+    attempted.asSequence()
+        .sorted()
+        .mapNotNull { links.getOrNull(it)?.server?.trim()?.takeIf(String::isNotBlank) }
+        .distinctBy { it.lowercase() }
+        .take(4)
+        .joinToString(", ")
+
 data class PlayerUiState(
     val title: String = "",
     val loading: Boolean = true,
@@ -447,8 +456,15 @@ class PlayerViewModel @Inject constructor(
                 attemptedLinkIndexes += current
                 val next = nextFallbackIndex(state.links.size, current, attemptedLinkIndexes)
                 if (next == null) {
+                    val attemptedServers = attemptedServersSummary(state.links, attemptedLinkIndexes)
                     _uiState.value = _uiState.value.copy(
-                        error = "Tous les flux vérifiés ont échoué. Réessayez, changez de source, ou relancez la recherche depuis la fiche.",
+                        error = buildString {
+                            append("Tous les flux vérifiés ont échoué.")
+                            if (attemptedServers.isNotBlank()) {
+                                append(" Serveurs essayés : ").append(attemptedServers).append('.')
+                            }
+                            append(" Réessayez, changez de source, ou relancez la recherche depuis la fiche.")
+                        },
                         loading = false,
                     )
                     return@collect
@@ -456,7 +472,11 @@ class PlayerViewModel @Inject constructor(
                 fallbackInProgress = true
                 val failedServer = state.links.getOrNull(current)?.server.orEmpty()
                 if (failedServer.isNotBlank()) {
-                    dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(failedServer)
+                    dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(
+                        server = failedServer,
+                        evidenceKey = listOfNotNull(mediaId, episodeId).joinToString("|")
+                            .takeIf { it.isNotBlank() },
+                    )
                 }
                 attemptedLinkIndexes += next
                 val nextLink = state.links[next]

@@ -934,7 +934,10 @@ class DownloadsViewModel @Inject constructor(
             return@safeLaunch
         }
         _uiState.value = _uiState.value.copy(notice = "Recherche d'un serveur alternatif prioritaire…")
-        dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(task.server)
+        dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(
+            server = task.server,
+            evidenceKey = listOfNotNull(task.mediaId, epId).joinToString("|"),
+        )
         val mediaId = task.mediaId ?: epId.substringBefore(":S", "")
         val extId = mediaId.substringBefore(':', "")
         val epEntity = episodeDao.byId(epId)

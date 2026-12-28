@@ -2433,7 +2433,10 @@ class DetailsViewModel @Inject constructor(
                                                 if (attempt.isSuccess) break
                                                 val err = attempt.exceptionOrNull()
                                                 if (err is CancellationException) throw err
-                                                dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(candidate.server)
+                                                dev.endlesssea.app.downloads.SourcePriorityEngine.recordServerFailure(
+                                                    server = candidate.server,
+                                                    evidenceKey = episode.id,
+                                                )
                                             }
                                             if (!enqueued) failed.incrementAndGet()
                                         }

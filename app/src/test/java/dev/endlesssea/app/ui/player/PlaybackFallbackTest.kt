@@ -16,6 +16,20 @@ class PlaybackFallbackTest {
         assertThat(nextFallbackIndex(1, 0, setOf(0))).isNull()
     }
 
+    @Test fun failureSummaryContainsOnlyDistinctServerNames() {
+        val links = listOf(
+            link("Alpha", "/signed-a?token=secret"),
+            link("alpha", "/signed-b?token=other"),
+            link("Beta", "/signed-c?token=hidden"),
+        )
+
+        val summary = attemptedServersSummary(links, setOf(0, 1, 2, 99))
+
+        assertThat(summary).isEqualTo("Alpha, Beta")
+        assertThat(summary).doesNotContain("token")
+        assertThat(summary).doesNotContain("https://")
+    }
+
     @Test fun lateVerifiedCandidatesAreMergedWithoutSecretsInIdentity() {
         PlayerLaunchStore.set("Episode", "media", "episode", listOf(link("A", "/a")), 0)
 

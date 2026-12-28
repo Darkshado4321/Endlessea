@@ -107,6 +107,22 @@ class SourcePriorityEngineTest {
     }
 
     @Test
+    fun `retries of one episode count once while distinct episodes add evidence`() {
+        val now = 1_000_000L
+
+        SourcePriorityEngine.recordServerFailure("Mirror", now, "show:episode-1")
+        SourcePriorityEngine.recordServerFailure("Mirror", now + 1_000L, "show:episode-1")
+        assertEquals(1, SourcePriorityEngine.healthPenalty("Mirror", now + 1_000L))
+
+        SourcePriorityEngine.recordServerFailure("Mirror", now + 2_000L, "show:episode-2")
+        assertEquals(2, SourcePriorityEngine.healthPenalty("Mirror", now + 2_000L))
+
+        SourcePriorityEngine.recordServerSuccess("Mirror", now + 3_000L)
+        SourcePriorityEngine.recordServerFailure("Mirror", now + 4_000L, "show:episode-1")
+        assertEquals(1, SourcePriorityEngine.healthPenalty("Mirror", now + 4_000L))
+    }
+
+    @Test
     fun `embeds are excluded from download pool unless fallback flag is enabled`() {
         val embed = VideoLink(
             url = "https://embed.example/e/123",

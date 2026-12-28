@@ -58,7 +58,7 @@ Relevées sur AnymeX, Dartotsu, Zangetsu et Aniyomi — à trier, pas à tout pr
   (`explore/AgendaScreen.kt` et `airing/AiringAlerts.kt`).
 - **Synchronisation multi-service** : AniList, MAL, Simkl, Kitsu. Un écran de
   suivi existe (`details/DetailsTrackerSheet.kt`) — à vérifier.
-- **Recommandations et « ordre de visionnage »** (Chiaki, dans AnymeX).
+- ~~**Recommandations et « ordre de visionnage »**~~ — **déjà présents** dans `DetailsSimilar` et la fiche : relations AniList, recommandations et ordre précédent → titre courant → suite → histoires liées, sans envoyer le titre consulté à Chiaki.
 - ~~**Génériques AnimeThemes**~~ — **déjà présent** (`downloads/ExtraFiles.kt`).
 - **Thèmes personnalisables, effet verre dépoli, styles de carte** (Dartotsu) —
   en partie déjà présent.
