@@ -145,7 +145,7 @@ data class PlayerHudPreset(
             }
             val preset = PlayerHudPreset(
                 name = doc.name.ifBlank { "Preset importé" },
-                themeId = params["theme_id"] ?: doc.choices["player"] ?: "cinema",
+                themeId = params["theme_id"] ?: doc.choices["player"] ?: "epure",
                 hiddenButtons = params["hidden_buttons"].orEmpty()
                     .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
                 toolOrder = PlayerToolOrder.parse(params["tool_order"]),

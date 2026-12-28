@@ -172,6 +172,7 @@ class UiConfigTranche2Test {
         assertThat(defaultChoices["surface"]).isEqualTo("minimal")
         assertThat(defaultChoices["navbar"]).isEqualTo("reference")
         assertThat(defaultChoices["downloads"]).isEqualTo("dense_list")
+        assertThat(defaultChoices["player"]).isEqualTo("epure")
     }
 
     @Test

@@ -8,11 +8,15 @@ import org.junit.Test
 
 class ThemeProviderTest {
     @Test fun savedLegacyIdsMigrateToTheEssentialLayout() {
-        listOf(null, "default", "zen", "orbit", "compactbar", "neonframe", "split", "floating", "unknown")
+        listOf("default", "zen", "orbit", "compactbar", "neonframe", "split", "floating")
             .forEach { oldId ->
                 assertEquals("cinema", ThemeProvider.migrate(oldId))
                 assertSame(CinemaTheme, ThemeProvider.of(oldId))
             }
+        listOf(null, "unknown").forEach { oldId ->
+            assertEquals("epure", ThemeProvider.migrate(oldId))
+            assertSame(EpureTheme, ThemeProvider.of(oldId))
+        }
     }
 
     /**
@@ -57,6 +61,6 @@ class ThemeProviderTest {
             assertEquals("cinema", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(it))
         }
         assertFalse(dev.endlesssea.app.di.AppPrefs.isKnownPlayerTheme("made-up"))
-        assertEquals("cinema", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(null))
+        assertEquals("epure", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(null))
     }
 }

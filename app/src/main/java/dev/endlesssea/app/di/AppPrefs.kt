@@ -1193,16 +1193,16 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /**
-     * §theme-lecteur : unique habillage Essentiel. Les anciens identifiants sont
-     * migrés vers "cinema", y compris lors de la restauration d'une sauvegarde.
+     * §theme-lecteur : les anciens identifiants gardent leur équivalent ;
+     * les valeurs absentes retombent sur "epure", y compris après restauration.
      */
     private val _playerTheme = MutableStateFlow(run {
         // Make the requested visual rebuild visible once ; keep the old choice recoverable.
         if (!p.getBoolean("player_essential_v1", false)) {
             p.edit().putString("player_theme_before_essential", p.getString("player_theme", "default"))
-                .putString("player_theme", "cinema").putBoolean("player_essential_v1", true).apply()
-            "cinema"
-        } else migratePlayerTheme(p.getString("player_theme", "cinema"))
+                .putString("player_theme", "epure").putBoolean("player_essential_v1", true).apply()
+            "epure"
+        } else migratePlayerTheme(p.getString("player_theme", "epure"))
     })
     val playerTheme: StateFlow<String> = _playerTheme
     fun setPlayerTheme(v: String) {
@@ -2361,7 +2361,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _megaSkipSide.value = p.getString("player_mega_side", "right") ?: "right"
         _progressThickness.value = p.getInt("player_progress_thickness", 6).coerceIn(2, 14)
         _progressRounded.value = p.getBoolean("player_progress_round", true)
-        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "cinema"))
+        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "epure"))
         _playerFramingMode.value = p.getInt("player_framing_mode", 0).coerceIn(0, 8)
         _seekThumb.value = p.getInt("seek_thumb", 12).coerceIn(8, 20)
         _seekBuffer.value = p.getInt("seek_buffer", 3).coerceIn(2, 8)

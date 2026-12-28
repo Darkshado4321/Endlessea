@@ -46,7 +46,7 @@ object UiPresets {
                 "surface" to "minimal", "navbar" to "reference",
                 "carousel" to "cinematic", "card" to "portrait",
                 "history" to "regular", "details" to "bleed",
-                "library" to "shelf", "player" to "cinema",
+                "library" to "shelf", "player" to "epure",
                 "home" to "standard", "explore" to "rows_by_source", "search" to "grouped", "downloads" to "dense_list",
             ),
         ),

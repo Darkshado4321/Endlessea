@@ -196,13 +196,13 @@ object AppPrefPalettes {
     fun isKnownPlayerTheme(id: String): Boolean =
         PLAYER_THEMES.containsKey(id) || id in LEGACY_PLAYER_THEME_IDS
 
-    /**
-     * Les anciens identifiants d'habillage, retires, retombent sur Cinema.
-     * Avant, cette fonction rendait "cinema" quoi qu'il arrive : la
-     * preference existait mais aucune autre valeur ne pouvait survivre.
-     */
-    fun migratePlayerTheme(old: String?): String =
-        if (old != null && PLAYER_THEMES.containsKey(old)) old else "cinema"
+    /** Les anciens identifiants gardent leur équivalent Essentiel ; un choix
+     * absent ou réellement inconnu retombe sur le thème Épuré par défaut. */
+    fun migratePlayerTheme(old: String?): String = when {
+        old != null && PLAYER_THEMES.containsKey(old) -> old
+        old != null && old in LEGACY_PLAYER_THEME_IDS -> "cinema"
+        else -> "epure"
+    }
 
     /** Styles de carte média proposés dans la page Interface. */
     val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern", "list", "cover")

@@ -218,8 +218,14 @@ object ThemeProvider {
         MinimalTheme.id to MinimalTheme,
         GestesTheme.id to GestesTheme,
     )
-    fun of(id: String?): PlayerTheme = all[id] ?: CinemaTheme
+    private val legacyCinemaIds = setOf(
+        "default", "zen", "orbit", "compactbar", "neonframe", "split", "floating",
+    )
 
-    /** Un identifiant devenu inconnu retombe sur Cinema plutot que sur rien. */
-    fun migrate(old: String?): String = all[old]?.id ?: CinemaTheme.id
+    fun of(id: String?): PlayerTheme = all[id]
+        ?: if (id != null && id in legacyCinemaIds) CinemaTheme else EpureTheme
+
+    /** Compatibilité des anciens habillages ; tout autre repli est Épuré. */
+    fun migrate(old: String?): String = all[old]?.id
+        ?: if (old != null && old in legacyCinemaIds) CinemaTheme.id else EpureTheme.id
 }

@@ -105,7 +105,7 @@ object CinemaTheme : PlayerTheme {
                             dev.endlesssea.app.i18n.t(state.title),
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium.copy(shadow = HudTextShadow),
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -213,12 +213,14 @@ object CinemaTheme : PlayerTheme {
 
                 // Right top action capsule cluster
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = PlayerGlassBg,
                     border = BorderStroke(1.dp, PlayerGlassBorder),
+                    modifier = Modifier.widthIn(max = 360.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -235,7 +237,7 @@ object CinemaTheme : PlayerTheme {
                             ) {
                                 Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                                     Text(
-                                        state.effectiveDecoderLabel.uppercase(),
+                                        state.effectiveDecoderLabel,
                                         color = accentColor,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,

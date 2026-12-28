@@ -103,7 +103,7 @@ class PlayerHudPresetTest {
             hiddenButtons = emptySet(), toolOrder = emptyList(),
             hudOpacity = 5f, progressThickness = 99,
         ).sanitized()
-        assertThat(p.themeId).isEqualTo("cinema")
+        assertThat(p.themeId).isEqualTo("epure")
         assertThat(p.hudOpacity).isEqualTo(1.0f)
         assertThat(p.progressThickness).isEqualTo(14)
         assertThat(p.toolOrder).containsExactlyElementsIn(PlayerToolOrder.DEFAULT).inOrder()

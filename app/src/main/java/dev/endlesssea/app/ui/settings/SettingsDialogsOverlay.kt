@@ -4,6 +4,8 @@ package dev.endlesssea.app.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -114,7 +116,10 @@ internal fun SettingsDialogsOverlay(
             confirmButton = { TextButton(onClick = onDismissNumbers) { Text(t("Fermer")) } },
             title = { Text(t("Connexions")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
                     // §telechargements : c'est ICI que vivent les « 64 » d'la référence
                     // (MAX_CONNS_PER_EPISODE = 64), et non dans le nombre de fichiers.
@@ -211,7 +216,10 @@ internal fun SettingsDialogsOverlay(
             confirmButton = { TextButton(onClick = onDismissSpeed) { Text(t("Fermer")) } },
             title = { Text(t("Vitesse de lecture par défaut")) },
             text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
                         FilterChip(selected = state.defaultSpeed == s, onClick = { viewModel.setDefaultSpeed(s) }, label = { Text("${s}×", maxLines = 1, softWrap = false) })
                     }

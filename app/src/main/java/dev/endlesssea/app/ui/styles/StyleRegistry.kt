@@ -359,7 +359,7 @@ object StyleFamilies {
     /** Habillage du lecteur (`player_theme`, voir ThemeProvider). */
     val PLAYER = StyleRegistry(
         familyId = "player",
-        defaultId = "cinema",
+        defaultId = "epure",
         styles = listOf(
             StyleDefinition("cinema", "Essentiel", "Capsules en verre, dock d'outils complet."),
             StyleDefinition("epure", "Épuré", "Icônes nues, voile discret, même personnalisation."),

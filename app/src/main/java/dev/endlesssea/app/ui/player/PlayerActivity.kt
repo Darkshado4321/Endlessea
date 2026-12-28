@@ -1568,7 +1568,7 @@ fun PlayerScreen(
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).clickable { viewModel.skipSegment(vis) },
                 shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.94f),
             ) {
-                Text(vis.type.actionLabel + (cd?.let { " · $it s" } ?: " ⏭"), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                Text(vis.type.actionLabel + (cd?.let { " · $it s" } ?: ""), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
 

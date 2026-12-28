@@ -144,6 +144,7 @@ internal fun PlayerSettingsHubSheet(
             }
             Column(
                 Modifier
+                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 14.dp),

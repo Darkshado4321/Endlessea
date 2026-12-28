@@ -18,7 +18,7 @@ class UiConfigResolverTest {
         assertThat(resolved.history).isEqualTo("bootiful")
         assertThat(resolved.details).isEqualTo("ambiance")
         assertThat(resolved.library).isEqualTo("shelf")
-        assertThat(resolved.player).isEqualTo("cinema")
+        assertThat(resolved.player).isEqualTo("epure")
         assertThat(resolved.motion).isEqualTo("enabled")
         assertThat(resolved.typography).isEqualTo("system")
         // Familles tranche 2 : defauts = rendus actuels verifies.

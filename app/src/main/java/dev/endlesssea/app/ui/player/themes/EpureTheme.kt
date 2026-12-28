@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -168,9 +169,14 @@ object EpureTheme : PlayerTheme {
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
+                Row(
+                    Modifier.widthIn(max = 280.dp).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                 if ("decoder_pill" !in hidden) {
                     SkinChip(
-                        label = state.effectiveDecoderLabel.uppercase(),
+                        label = state.effectiveDecoderLabel,
                         active = false,
                         accent = accent,
                         onClick = actions.onOpenDecoder,
@@ -215,6 +221,7 @@ object EpureTheme : PlayerTheme {
                 }
                 if ("pip" !in hidden && android.os.Build.VERSION.SDK_INT >= 26 && state.pipSupported) {
                     ToolIcon(Icons.Filled.PictureInPictureAlt, "Mode fenêtre", actions.onEnterPip)
+                }
                 }
             }
             // §es-004 : seekbar/outils en haut si réglés ainsi.
