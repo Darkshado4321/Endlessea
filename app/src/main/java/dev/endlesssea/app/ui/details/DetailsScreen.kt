@@ -319,6 +319,7 @@ private fun DetailsScreenContent(
 
     var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
     var categoryPickerOpen by remember { mutableStateOf(false) }
+    val configuredDetailsParams = dev.endlesssea.app.ui.config.LocalUiConfig.current.params["details"].orEmpty()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val detailsSkin by viewModel.detailsSkin.collectAsStateWithLifecycle()
@@ -327,7 +328,7 @@ private fun DetailsScreenContent(
         // (tranche 14) dérivent de la variante, params en surcharge.
         val uiConfig = dev.endlesssea.app.ui.config.LocalUiConfig.current
         val detailsVariant = DetailsVariant.resolve(uiConfig.choices["details"], detailsSkin)
-        val detailsParams = uiConfig.params["details"].orEmpty()
+        val detailsParams = configuredDetailsParams
         val axes = DetailsVariant.axes(detailsVariant, detailsParams)
         val twoPaneTablet = when (axes.layoutStyle) {
             "single" -> false
@@ -1299,7 +1300,7 @@ private fun DetailsScreenContent(
             onOpenMetadataLookup = { showMetadata = true },
             onOpenServerOrder = { serverOrderDialog = true },
             onOpenLocalTool = { mode -> localTool = mode },
-            episodeViewMode = episodeViewMode,
+            episodeViewMode = DetailsVariant.episodeViewMode(episodeViewModeId ?: configuredDetailsParams["episode_view"]),
             onEpisodeViewModeChange = { chosen ->
                 episodeViewModeId = chosen.id
                 episodeViewPrefs.edit().putString("mode", chosen.id).apply()

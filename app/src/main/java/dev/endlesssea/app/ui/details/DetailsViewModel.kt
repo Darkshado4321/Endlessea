@@ -1379,41 +1379,22 @@ class DetailsViewModel @Inject constructor(
     fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) =
         updateCustomMetadata(customTitle, customCoverUri, null, null)
 
-    /** Édition locale utile de la fiche : texte, année et image importée/content URI. */
-    fun updateCustomMetadata(
-        customTitle: String?,
-        customCoverUri: String?,
-        synopsis: String?,
-        year: Int?,
-    ) = safeLaunch {
+    /** Édition locale utile : texte, année et image importée/content URI. */
+    fun updateCustomMetadata(customTitle: String?, customCoverUri: String?, synopsis: String?, year: Int?) = safeLaunch {
         val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
         val nextTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
         val nextCover = customCoverUri?.trim()?.takeIf { it.isNotBlank() }
         val nextSynopsis = synopsis?.trim()?.takeIf { it.isNotBlank() } ?: old.synopsis
         val nextYear = year?.takeIf { it in 1800..2200 } ?: old.year
-        val updated = old.copy(
-            customTitle = nextTitle,
-            customCoverUri = nextCover,
-            synopsis = nextSynopsis,
-            year = nextYear,
-        )
-        mediaDao.upsertAll(listOf(updated))
+        mediaDao.upsertAll(listOf(old.copy(customTitle = nextTitle, customCoverUri = nextCover, synopsis = nextSynopsis, year = nextYear)))
         val cur = _uiState.value.details
         if (cur != null) {
-            _uiState.value = _uiState.value.copy(
-                details = cur.copy(
-                    title = nextTitle ?: old.title,
-                    posterUrl = nextCover ?: old.posterUrl,
-                    synopsis = nextSynopsis,
-                    year = nextYear,
-                ).also { copy ->
-                    copy.trailerUrl = cur.trailerUrl
-                    copy.characters = cur.characters
-                    copy.rating = cur.rating
-                    copy.ratingCount = cur.ratingCount
-                },
-                message = "Fiche mise à jour",
-            )
+            val edited = cur.copy(title = nextTitle ?: old.title, posterUrl = nextCover ?: old.posterUrl,
+                synopsis = nextSynopsis, year = nextYear).also { copy ->
+                copy.trailerUrl = cur.trailerUrl; copy.characters = cur.characters
+                copy.rating = cur.rating; copy.ratingCount = cur.ratingCount
+            }
+            _uiState.value = _uiState.value.copy(details = edited, message = "Fiche mise à jour")
         }
     }
 
