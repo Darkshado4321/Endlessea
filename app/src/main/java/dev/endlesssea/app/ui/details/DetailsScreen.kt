@@ -481,9 +481,9 @@ private fun DetailsScreenContent(
                                         }
                                     }
                                 }
-                                androidx.compose.foundation.layout.FlowRow(
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     listOf(
                                         "${watchedIds.size}/${episodeTotal ?: "?"} ${t("vus")}",

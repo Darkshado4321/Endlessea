@@ -232,7 +232,7 @@ object LibraryLayout {
     fun deduplicate(items: List<SearchItemUi>): List<SearchItemUi> {
         fun key(item: SearchItemUi): String {
             val normalized = item.title.lowercase()
-                .replace(Regex("[^\p{L}\p{N}]+"), " ").trim()
+                .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
             return "$normalized|${item.year ?: 0}"
         }
         fun richness(item: SearchItemUi): Int =
