@@ -60,7 +60,7 @@ import java.net.URLEncoder
  *
  * Expose aux scripts :
  *  - `http.get(url, headersJson?)`, `http.post(url, body?, headersJson?)`, `http.request(...)`,
- *    `http.getFull(...)`, `http.postFull(...)`, `http.cookies(host)`
+ *    `http.getFull(...)`, `http.postFull(...)`, `http.websocketOnce(...)`, `http.cookies(host)`
  *  - `html.select(doc, css, baseUrl?)`, `html.selectFirst(...)`, `html.text(...)`, `html.attr(...)`, `html.absUrl(base, rel)`
  *  - `extractors.resolve(url, referer?)` et `extractors.hosts` (pont natif vers les extracteurs partagés)
  *  - Boîte à outils : `dom(htmlText, baseUrl?)`, `atob`, `btoa`, `encodeUrl`, `decodeUrl`,
@@ -634,6 +634,16 @@ class JsProviderEngine(
                 val hdrs = parseHeadersJson(args.getOrNull(2)?.toString())
                 val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.POST, headers = hdrs, body = body?.toByteArray()))
                 encodeResponseJson(res.code, res.finalUrl, res.headers, res.body)
+            }
+            asyncFunction("websocketOnce") { args ->
+                val reqUrl = args.getOrNull(0)?.toString().orEmpty()
+                val message = args.getOrNull(1)?.toString().orEmpty()
+                val hdrs = parseHeadersJson(args.getOrNull(2)?.toString())
+                val maxMessages = args.getOrNull(3)?.toString()?.toIntOrNull() ?: 1
+                JsonArray(
+                    http.webSocketOnce(reqUrl, message, hdrs, maxMessages)
+                        .map { JsonPrimitive(it) },
+                ).toString()
             }
             function<String>("cookies") { args ->
                 val host = args.getOrNull(0)?.toString().orEmpty().lowercase()

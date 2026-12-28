@@ -13,16 +13,25 @@ import dev.endlesssea.extensions.api.manifest.ManifestParser
 import dev.endlesssea.extensions.api.model.API_VERSION
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Installs, verifies and instantiates extensions (docs/en/04).
@@ -318,7 +327,9 @@ class ExtensionLoader(
         val httpFacade = HttpFacade(
             http,
             internetAllowed = manifest.permissions.any { it.equals("INTERNET", true) },
+            webSocketAllowed = manifest.permissions.any { it.equals("WEBSOCKET", true) },
             cookieDomain = manifest.sourceUrl?.let { EngineGuards.normalizedHost(it) },
+            secondaryHosts = manifest.networkHosts.map { it.lowercase().removePrefix("*.") }.toSet(),
         )
         if (pkgFile.extension.equals("js", ignoreCase = true)) {
             return JsProviderEngine(
@@ -506,7 +517,9 @@ class ExtensionLoader(
     private class HttpFacade(
         private val client: OkHttpClient,
         private val internetAllowed: Boolean = true,
+        private val webSocketAllowed: Boolean = false,
         private val cookieDomain: String? = null,
+        private val secondaryHosts: Set<String> = emptySet(),
     ) : ExtensionHttpClient {
         override val userAgent: String = dev.endlesssea.core.net.HttpClients.USER_AGENT
 
@@ -588,6 +601,79 @@ class ExtensionLoader(
             throw IOException("Requête extension échouée après 3 tentatives")
         }
 
+        override suspend fun webSocketOnce(
+            url: String,
+            message: String,
+            headers: Map<String, String>,
+            maxMessages: Int,
+        ): List<String> {
+            if (!internetAllowed || !webSocketAllowed) {
+                throw IllegalStateException("permission WEBSOCKET non déclarée")
+            }
+            if (message.toByteArray().size > MAX_WEBSOCKET_MESSAGE_BYTES) {
+                throw IllegalStateException("message WebSocket trop volumineux")
+            }
+            val uri = runCatching { java.net.URI(url.trim()) }.getOrNull()
+                ?: throw IllegalStateException("adresse WebSocket invalide")
+            val host = uri.host?.lowercase()?.removePrefix("www.")
+                ?: throw IllegalStateException("hôte WebSocket absent")
+            if (!uri.scheme.equals("wss", true)) {
+                throw IllegalStateException("seul le schéma wss est autorisé")
+            }
+            val allowed = cookieDomain?.let { EngineGuards.hostWithinDomain(host, it) } == true ||
+                secondaryHosts.any { EngineGuards.hostWithinDomain(host, it) }
+            if (!allowed) {
+                throw IllegalStateException("hôte WebSocket non déclaré dans networkHosts")
+            }
+            val wanted = maxMessages.coerceIn(1, MAX_WEBSOCKET_MESSAGES)
+            val cleanHeaders = EngineGuards.sanitizeHeaders(headers)
+            val request = Request.Builder().url(url.trim()).apply {
+                header("User-Agent", userAgent)
+                cleanHeaders.forEach { (key, value) -> header(key, value) }
+            }.build()
+            return withTimeout(12_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    val messages = mutableListOf<String>()
+                    val finished = AtomicBoolean(false)
+                    lateinit var socket: WebSocket
+                    fun complete(result: Result<List<String>>) {
+                        if (!finished.compareAndSet(false, true)) return
+                        if (continuation.isActive) {
+                            result.exceptionOrNull()?.let { continuation.resumeWithException(it) }
+                                ?: continuation.resume(result.getOrThrow())
+                        }
+                    }
+                    socket = client.newWebSocket(request, object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            if (!webSocket.send(message)) {
+                                complete(Result.failure(IOException("envoi WebSocket refusé")))
+                            }
+                        }
+
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text.toByteArray().size <= MAX_WEBSOCKET_MESSAGE_BYTES) {
+                                messages += text
+                            }
+                            if (messages.size >= wanted) {
+                                webSocket.close(1000, "done")
+                                complete(Result.success(messages.toList()))
+                            }
+                        }
+
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            if (messages.isNotEmpty()) complete(Result.success(messages.toList()))
+                            else complete(Result.failure(IOException("WebSocket fermé sans réponse")))
+                        }
+
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            complete(Result.failure(t))
+                        }
+                    })
+                    continuation.invokeOnCancellation { runCatching { socket.cancel() } }
+                }
+            }
+        }
+
         override fun dumpCookies(host: String): Map<String, String> {
             // Façade partagée (extracteurs intégrés) : pas de domaine lié.
             // Façade d'extension : cookies du seul domaine déclaré.
@@ -601,6 +687,8 @@ class ExtensionLoader(
     companion object {
         private const val MAX_PAGE_BYTES: Long = 16L * 1024 * 1024
         private const val MAX_REQUEST_BODY_BYTES: Int = 4 * 1024 * 1024
+        private const val MAX_WEBSOCKET_MESSAGE_BYTES: Int = 512 * 1024
+        private const val MAX_WEBSOCKET_MESSAGES: Int = 20
         private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
 
         /** Ligne de manifeste obligatoire en tête d'un script de provider. */

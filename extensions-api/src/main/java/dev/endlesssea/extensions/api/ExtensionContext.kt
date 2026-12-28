@@ -52,6 +52,18 @@ data class EsResponse(
 interface ExtensionHttpClient {
     suspend fun execute(request: EsRequest): EsResponse
 
+    /**
+     * Échange WebSocket borné : ouvre la socket, envoie un message et rend les
+     * premières réponses textuelles. L'implémentation par défaut préserve la
+     * compatibilité des hôtes/tests qui ne proposent que HTTP.
+     */
+    suspend fun webSocketOnce(
+        url: String,
+        message: String,
+        headers: Map<String, String> = emptyMap(),
+        maxMessages: Int = 1,
+    ): List<String> = throw UnsupportedOperationException("WebSocket non pris en charge")
+
     /** Current persisted cookies for this extension (post-CAPTCHA sessions, spec §3). */
     fun dumpCookies(host: String): Map<String, String>
 

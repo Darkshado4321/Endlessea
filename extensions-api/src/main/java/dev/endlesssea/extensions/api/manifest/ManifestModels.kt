@@ -23,6 +23,8 @@ data class ExtensionManifest(
     val iconUrl: String? = null,
     val entryClass: String? = null,        // required for compiled plugins
     val permissions: List<String> = emptyList(),
+    /** Hôtes secondaires explicitement autorisés (API, CDN, WebSocket). */
+    val networkHosts: List<String> = emptyList(),
     val capabilities: Capabilities = Capabilities(),
     val sourceUrl: String? = null,
     val nsfw: Boolean = false,
@@ -57,6 +59,7 @@ data class RepoExtensionEntry(
     val languages: List<String> = emptyList(),
     val types: List<String> = emptyList(),
     val permissions: List<String> = emptyList(),
+    val networkHosts: List<String> = emptyList(),
     val minAppVersion: Int = 1,
     val size: Long = 0,
     val iconUrl: String? = null,
@@ -209,6 +212,10 @@ object ManifestParser {
                     .map { it.uppercase() }
                     .filter { it in KNOWN_PERMISSIONS }
                     .distinct(),
+                networkHosts = entry.networkHosts
+                    .map { it.lowercase().trim().removePrefix("*.") }
+                    .filter { HOST_NAME.matches(it) }
+                    .distinct().take(16),
                 author = entry.author.copy(
                     name = entry.author.name.take(MAX_TEXT),
                     url = entry.author.url?.takeIf { isHttpsOrLocalhost(it) }?.take(MAX_URL),
@@ -286,6 +293,9 @@ object ManifestParser {
             "type hors contrat (anime/films/séries uniquement)"
         manifest.permissions.any { it.uppercase() !in KNOWN_PERMISSIONS } ->
             "permission inconnue dans le manifeste"
+        manifest.networkHosts.any {
+            !HOST_NAME.matches(it.lowercase().trim().removePrefix("*."))
+        } -> "hôte réseau secondaire invalide"
         manifest.sourceUrl != null && !isHttpsOrLocalhost(manifest.sourceUrl) ->
             "adresse de source non HTTPS"
         manifest.iconUrl != null && !isHttpsOrLocalhost(manifest.iconUrl) ->
@@ -305,7 +315,8 @@ object ManifestParser {
 
     private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
     private val LANGUAGE_TAG = Regex("^[a-z]{2,3}(-[a-z0-9]{2,8})?$")
-    private val KNOWN_PERMISSIONS = setOf("INTERNET", "DOWNLOAD", "FILES", "WEBVIEW")
+    private val HOST_NAME = Regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
+    private val KNOWN_PERMISSIONS = setOf("INTERNET", "DOWNLOAD", "FILES", "WEBVIEW", "WEBSOCKET")
     private const val MAX_REJECTED_SAMPLES: Int = 50
     private val KNOWN_KINDS = setOf("COMPILED", "DECLARATIVE", "JS", "JAVASCRIPT", "ESX", "JSON")
     private val KNOWN_TYPES = setOf("ANIME", "MOVIE", "SERIES", "OVA", "ONA", "SPECIAL", "OTHER")

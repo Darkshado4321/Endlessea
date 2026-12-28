@@ -65,6 +65,37 @@ class ManifestParserTest {
     }
 
     @Test
+    fun `une extension peut declarer un hote websocket secondaire`() {
+        val m = ManifestParser.parseManifest(
+            """
+            {
+              "id": "org.example.ws", "name": "WS", "version": 1,
+              "versionName": "1.0", "apiVersion": 1,
+              "permissions": ["INTERNET", "WEBSOCKET"],
+              "networkHosts": ["search.example.org"]
+            }
+            """.trimIndent(),
+        )
+        assertThat(m.permissions).contains("WEBSOCKET")
+        assertThat(m.networkHosts).containsExactly("search.example.org")
+        assertThat(ManifestParser.validateManifest(m)).isNull()
+    }
+
+    @Test
+    fun `un hote websocket invalide est refuse`() {
+        val m = ManifestParser.parseManifest(
+            """
+            {
+              "id": "org.example.ws", "name": "WS", "version": 1,
+              "versionName": "1.0", "apiVersion": 1,
+              "permissions": ["WEBSOCKET"], "networkHosts": ["https://example.org/path"]
+            }
+            """.trimIndent(),
+        )
+        assertThat(ManifestParser.validateManifest(m)).contains("hôte réseau")
+    }
+
+    @Test
     fun `un champ inconnu est ignore, jamais fatal`() {
         val m = ManifestParser.parseManifest(
             """
