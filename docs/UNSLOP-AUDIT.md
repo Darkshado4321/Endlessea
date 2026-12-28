@@ -27,7 +27,7 @@ Méthode adaptée de **unslop** par Damir Sokolovsky
 
 ### Direction appliquée au preset par défaut
 
-- surface minimale et navigation ancrée ;
+- surface minimale et navigation flottante discrète ;
 - contenu média comme source principale de couleur ;
 - carrousel cinématographique unique ;
 - fiche en bannière continue ;

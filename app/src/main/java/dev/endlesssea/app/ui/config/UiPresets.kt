@@ -43,7 +43,7 @@ object UiPresets {
             name = "Endless Sea",
             description = "Cinémathèque calme : contenu en avant, navigation discrète et surfaces nettes.",
             choices = mapOf(
-                "surface" to "minimal", "navbar" to "docked_m3",
+                "surface" to "minimal", "navbar" to "reference",
                 "carousel" to "cinematic", "card" to "portrait",
                 "history" to "regular", "details" to "bleed",
                 "library" to "shelf", "player" to "cinema",

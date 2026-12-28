@@ -170,7 +170,7 @@ class UiConfigTranche2Test {
         assertThat(defaultChoices).doesNotContainKey("background")
         // Passe Unslop : chrome calme par défaut, richesse portée par le contenu.
         assertThat(defaultChoices["surface"]).isEqualTo("minimal")
-        assertThat(defaultChoices["navbar"]).isEqualTo("docked_m3")
+        assertThat(defaultChoices["navbar"]).isEqualTo("reference")
         assertThat(defaultChoices["downloads"]).isEqualTo("dense_list")
     }
 
