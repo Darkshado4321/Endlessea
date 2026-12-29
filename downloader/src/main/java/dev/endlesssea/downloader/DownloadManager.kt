@@ -953,14 +953,48 @@ class DownloadManager(
             if (!finalFile.isFile || finalFile.length() <= 0L) {
                 throw SegmentEngine.SourceError("Fichier DASH assemblé vide (0 octet)")
             }
+            // Télécharge puis remuxe jusqu'à quatre langues audio DASH dans
+            // le même MP4, sans ré-encodage. Si le conteneur refuse le remux,
+            // les pistes restent publiées comme fichiers audio associés.
+            var mergedAudio = false
+            val downloadableAudios = plan.audios.ifEmpty { listOfNotNull(plan.audio) }
+                .sortedByDescending { it.bandwidth }
+                .distinctBy { it.language ?: it.segments.firstOrNull()?.url }
+                .take(MAX_MUXED_AUDIO_TRACKS)
+            if (downloadableAudios.isNotEmpty() &&
+                Mp4Remux.canRemux(finalFile, downloadableAudios.map { File("x.m4a") })
+            ) {
+                val audioTemps = mutableListOf<File>()
+                runCatching {
+                    downloadableAudios.forEachIndexed { index, audio ->
+                        val role = "audio-remux-" + (audio.language ?: "und") + "-${index + 1}"
+                        val audioTemp = File(partsDir, sidecarName(finalName, role, "m4a"))
+                        dashEngine.download(audio, task.headersMap(), audioTemp, 0) {}
+                        audioTemps += audioTemp
+                    }
+                    val merged = File(partsDir, "$finalName.multi-audio.mp4")
+                    if (Mp4Remux.remux(finalFile, audioTemps, merged)) {
+                        moveOrCopyFile(merged, finalFile)
+                        mergedAudio = true
+                    }
+                }.onFailure {
+                    dev.endlesssea.core.diag.EsLog.e(
+                        "Download", "DashMultiAudio", "Remux multi-audio impossible",
+                        it.message ?: it.javaClass.simpleName,
+                    )
+                }
+                audioTemps.forEach { it.delete() }
+            }
             val hash = runCatching { sha256(finalFile) }.getOrNull()
             dao.upsert(task.copy(totalBytes = finalFile.length(), sha256 = hash, updatedAt = System.currentTimeMillis()))
             publishFinal(taskId, dao.byId(taskId) ?: task, finalFile)
-            plan.audios.ifEmpty { listOfNotNull(plan.audio) }.forEach { audio ->
-                val role = "audio-" + (audio.language ?: "und")
-                val audioFile = File(partsDir, sidecarName(finalName, role, "m4a"))
-                dashEngine.download(audio, task.headersMap(), audioFile, 0) {}
-                publishExtra(task, audioFile, audioFile.name)
+            if (!mergedAudio) {
+                downloadableAudios.forEach { audio ->
+                    val role = "audio-" + (audio.language ?: "und")
+                    val audioFile = File(partsDir, sidecarName(finalName, role, "m4a"))
+                    dashEngine.download(audio, task.headersMap(), audioFile, 0) {}
+                    publishExtra(task, audioFile, audioFile.name)
+                }
             }
             plan.subtitles.forEach { text ->
                 val ext = if (text.mime.contains("ttml")) "ttml" else "vtt"
@@ -1348,6 +1382,8 @@ class DownloadManager(
             val msg = (error.message ?: "").lowercase()
             return Regex("\\b(401|403)\\b").containsMatchIn(msg)
         }
+
+        internal const val MAX_MUXED_AUDIO_TRACKS = 4
 
         internal fun shouldExtractStreamFallback(error: Throwable): Boolean {
             val msg = (error.message ?: "").lowercase()
