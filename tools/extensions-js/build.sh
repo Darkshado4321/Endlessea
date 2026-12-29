@@ -59,6 +59,9 @@ if [ $# -gt 0 ]; then
     fi
   done
 else
-  for f in sources/*.js; do build_one "$f"; done
+  for f in sources/*.js; do
+    case "$(basename "$f")" in _*) continue ;; esac
+    build_one "$f"
+  done
 fi
 echo "-> $OUT/"

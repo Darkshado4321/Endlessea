@@ -2,8 +2,13 @@
 
 Source de vérité des extensions `.js` publiées sur
 `Darkshado4321/endlesssea-extensions`. Contrairement aux `.esx`, ces fichiers
-ne demandent ni compilateur, ni toolchain Android, ni clé de signature : le
-fichier publié **est** le fichier source.
+ne demandent ni compilateur, ni toolchain Android, ni clé de signature.
+
+Le répertoire `sources/` contient désormais les **26 catalogues** de l'index
+stable v236, et non plus seulement Anime-Sama/CpasMieux. `build.sh` assemble
+chaque source avec le runtime partagé ; `_modele.js` reste un gabarit et n'est
+jamais produit par un build global. Les fichiers `dist/` sont générés et
+ignorés par Git : toute correction doit être faite dans `sources/`.
 
 ## `extractors-pack.js`
 
@@ -33,9 +38,15 @@ applique son propre User-Agent, ce qui convient aux hébergeurs traités ici.
 ## Essais
 
 ```sh
+node test/source-set.mjs     # 26 catalogues, ids uniques, cinq points d'entrée
 node test/pack.test.mjs      # logique pure : déballage packer, regex, aiguillage
 node test/pack.bridges.mjs   # appels dom() contre les ponts de ../es-js-harness
+bash build.sh
+node test/manifest.mjs dist/*.js
 ```
+
+`scope.mjs` vérifie aussi les exports dans QuickJS lorsqu'une installation
+locale de `quickjs-emscripten` est disponible.
 
 Aucune dépendance : Node seul suffit.
 

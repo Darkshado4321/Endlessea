@@ -17,6 +17,7 @@ build/
 */build/
 out/
 captures/
+/tools/extensions-js/dist/
 
 # Kotlin/Java
 *.class

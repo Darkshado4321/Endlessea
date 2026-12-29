@@ -56,7 +56,7 @@ La dernière entrée ouverte a été refermée après revérification du composa
 
 | # | Demande | Dépendance | Difficulté |
 |---|---------|-----------|-----------|
-| 15 | Porter les 23 extensions restantes en script | `tools/extensions-js/` | longue haleine |
+| — | Aucun portage restant : les 26 catalogues publiés ont leur source dans `tools/extensions-js/sources/` | — | — |
 
 ## Idées tirées des applications citées
 
@@ -92,4 +92,4 @@ le compteur d'usage par hôte, l'écran Diagnostics, le repli inter-extensions.
 5. ~~Réglages de la fiche~~ — **fait** : validation et protections contre la perte de saisie
 6. ~~Estimation de taille et bugs des réglages d'extension~~ — **fait**
 7. ~~AniSkip et notifications d'épisode~~ — déjà présents, vérifiés
-8. En fond : le portage des extensions restantes
+8. ~~Portage des extensions restantes~~ — **fait** : 26/26 catalogues, runtime partagé synchronisé et contrat `source-set.mjs`

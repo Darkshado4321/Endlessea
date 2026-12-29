@@ -1,4 +1,4 @@
-// @manifest {"id":"dev.endlesssea.ext.animesama","name":"Anime-Sama","version":14,"versionName":"2.2.0","apiVersion":1,"languages":["fr"],"types":["ANIME","MOVIE"],"permissions":["INTERNET","DOWNLOAD","WEBVIEW"],"author":{"name":"Darkshado4321","url":"https://github.com/Darkshado4321/endlesssea-extensions"},"description":{"fr":"Catalogue complet d'animes et films d'animation en VOSTFR et VF depuis Anime-Sama, enrichi par AniList","en":"Full anime and animated movie catalogue in French from Anime-Sama, enriched with AniList"},"nsfw":false,"iconUrl":"https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/icons/anime-sama.png","sourceUrl":"https://anime-sama.tv"}
+// @manifest {"id":"dev.endlesssea.ext.animesama","name":"Anime-Sama","version":19,"versionName":"2.2.0","apiVersion":1,"languages":["fr"],"types":["ANIME","MOVIE"],"permissions":["INTERNET","DOWNLOAD","WEBVIEW"],"author":{"name":"Darkshado4321","url":"https://github.com/Darkshado4321/endlesssea-extensions"},"description":{"fr":"Catalogue complet d'animes et films d'animation en VOSTFR et VF depuis Anime-Sama, enrichi par AniList","en":"Full anime and animated movie catalogue in French from Anime-Sama, enriched with AniList"},"nsfw":false,"iconUrl":"https://raw.githubusercontent.com/Darkshado4321/endlesssea-extensions/main/icons/anime-sama.png","sourceUrl":"https://anime-sama.tv"}
 
 // =====================================================================
 // Anime-Sama — portage en script de AnimeSamaExtension.kt (1202 lignes).
@@ -17,7 +17,13 @@
 // le socle des 26 sources en place.
 // =====================================================================
 
-const DEFAULT_BASE = "https://anime-sama.to";
+// Le 14/12/2026 anime-sama.to a cesse de servir le site : TOUTES les
+// adresses, accueil comme catalogue, rendaient la meme page de 9659 octets
+// (« Anime-Sama demenage sur anime-sama.tv »). Le catalogue repondait donc
+// 200 avec zero fiche, ce qui ressemble a un gabarit casse alors que le
+// domaine avait simplement change. Le reglage « base_url » permet de
+// suivre le prochain deplacement sans republier l'extension.
+const DEFAULT_BASE = "https://anime-sama.tv";
 
 function base() {
   const custom = String(setting("base_url", DEFAULT_BASE) || "").trim().replace(/\/+$/, "");
@@ -59,8 +65,7 @@ function firstHttp() {
 // Catalogue
 // ---------------------------------------------------------------------
 
-async function categories() {
-  return [
+const ANIMESAMA_CATALOGS = [
     { key: "recent", title: "Derniers Épisodes Ajoutés" },
     { key: "vostfr", title: "Anime en VOSTFR" },
     { key: "vf", title: "Anime en VF" },
@@ -71,6 +76,12 @@ async function categories() {
     { key: "encours", title: "En Cours" },
     { key: "planning", title: "Planning Simulcast" },
   ];
+
+async function categories() {
+  const hidden = new Set(String(typeof setting === "function" ? setting("hidden_catalogs", "") : "")
+    .split(",").map((value) => value.trim()).filter(Boolean));
+  return ANIMESAMA_CATALOGS.filter((catalog) => !hidden.has(catalog.title))
+    .map((catalog) => ({ key: catalog.key, title: catalog.title }));
 }
 
 const CARD_SELECTOR =
@@ -240,7 +251,7 @@ function parseCatalogueCard(card, B) {
         .filter(Boolean);
       langsText = flags.length > 0 ? flags.join(",") : value;
     } else if (label.includes("genre") && genres.length === 0) {
-      genres = value.split(/[,-]/).map((s) => s.trim()).filter(Boolean);
+      genres = value.split(",").map((s) => s.trim()).filter(Boolean);
     }
   }
 
@@ -648,37 +659,6 @@ async function loadPanelSeason(B, slug, title, seasonNumber, totalPanels, panel,
   return { number: seasonNumber, name: panel.name, episodes: episodes };
 }
 
-function extractSiteRelated(doc, baseUrl, currentSlug) {
-  const selectors = [
-    "#related a[href*='/catalogue/']",
-    "#similaires a[href*='/catalogue/']",
-    ".related a[href*='/catalogue/']",
-    ".recommendations a[href*='/catalogue/']",
-    "[class*='recommend'] a[href*='/catalogue/']",
-    "[class*='similar'] a[href*='/catalogue/']",
-  ].join(",");
-  const seen = new Set();
-  const out = [];
-  for (const link of doc.select(selectors)) {
-    const href = (link.attr("href") || "").trim();
-    const slug = slugOf(href);
-    if (!slug || slug === currentSlug || seen.has(slug)) continue;
-    const image = link.first("img");
-    const title = ((image?.attr("alt") || link.attr("title") || link.text || "") + "")
-      .replace(/\s+/g, " ").trim();
-    if (!title) continue;
-    seen.add(slug);
-    out.push({
-      title: title,
-      url: href.startsWith("http") ? href : baseUrl + "/catalogue/" + slug,
-      posterUrl: firstHttp(image?.attr("src") || image?.attr("data-src")),
-      relationType: "RELATED",
-    });
-    if (out.length >= 16) break;
-  }
-  return out;
-}
-
 async function load(url) {
   const B = base();
   const slug = slugOf(url) || String(url).replace(/\/+$/, "").split("/").pop();
@@ -711,10 +691,24 @@ async function load(url) {
       .select("h2:contains(Genres) + a, a.text-gray-300")
       .map((e) => (e.text || "").trim())
       .join(",")
-      .split(/[,-]/)
+      // Decouper sur le tiret coupait "Science-fiction" en deux faux genres.
+      // Seule la virgule separe ici.
+      .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
   }
+  // Le menu du site repete les genres (liens de navigation + pastilles) et la
+  // casse varie d'une page a l'autre : on dedoublonne sans tenir compte de la
+  // casse, puis on plafonne, une fiche n'ayant pas 16 genres utiles.
+  const seenGenre = new Set();
+  genres = genres
+    .filter((g) => {
+      const k = g.toLowerCase();
+      if (seenGenre.has(k)) return false;
+      seenGenre.add(k);
+      return true;
+    })
+    .slice(0, 6);
 
   let status = "UNKNOWN";
   let year = null;
@@ -739,9 +733,6 @@ async function load(url) {
   if (ytFromPage) trailerUrl = "https://www.youtube.com/watch?v=" + ytFromPage[1];
   else if (rawTrailer) trailerUrl = rawTrailer;
 
-  // Relations du site avant tout enrichissement public : elles décrivent
-  // son propre catalogue et restent ouvrables directement dans la source.
-  const related = extractSiteRelated(d, B, slug);
   const panels = extractActivePanels(body);
   const acc = { langs: new Set(), servers: new Map() };
 
@@ -811,7 +802,6 @@ async function load(url) {
     rating: anilist?.rating ?? null,
     ratingCount: anilist?.popularity ?? null,
     characters: anilist?.characters || [],
-    related: related,
   };
 }
 
@@ -1008,5 +998,11 @@ async function settings() {
       type: "TEXT",
       defaultValue: DEFAULT_BASE,
     },
+    {
+      key: "hidden_catalogs", title: "Catalogues masqués",
+      summary: "Choisir les rubriques à ne pas afficher",
+      type: "MULTI_LIST", defaultValue: "",
+      options: ANIMESAMA_CATALOGS.map((catalog) => catalog.title), category: "Catalogues",
+    }
   ];
 }
