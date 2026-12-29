@@ -68,15 +68,20 @@ Relevées sur AnymeX, Dartotsu, Zangetsu et Aniyomi — à trier, pas à tout pr
   IntroDB → AniSkip). Vérifié, rien à faire.
 - ~~**Agenda + notifications de sortie**~~ — **déjà présent** aussi
   (`explore/AgendaScreen.kt` et `airing/AiringAlerts.kt`).
-- **Synchronisation multi-service** : AniList, MAL, Simkl, Kitsu. Un écran de
-  suivi existe (`details/DetailsTrackerSheet.kt`) — à vérifier.
+- ~~**Synchronisation multi-service**~~ — **vérifiée** : AniList, MAL, Simkl et
+  Kitsu sont enregistrés dans `TrackerRegistry`, disposent de services dédiés,
+  renouvellement de jetons, capacités, file hors ligne/conflits et écran
+  `DetailsTrackerSheet`. L'application couvre également Shikimori, Trakt,
+  Bangumi, TMDB et la liste locale.
 - ~~**Recommandations et « ordre de visionnage »**~~ — **déjà présents** dans `DetailsSimilar` et la fiche : relations AniList, recommandations et ordre précédent → titre courant → suite → histoires liées, sans envoyer le titre consulté à Chiaki.
 - ~~**Génériques AnimeThemes**~~ — **déjà présent** (`downloads/ExtraFiles.kt`).
 - **Thèmes personnalisables, effet verre dépoli, styles de carte** (Dartotsu) —
   en partie déjà présent.
-- **Mode TV avec interface télécommande** (Zangetsu) — gros chantier.
-- **Visionnage synchronisé à plusieurs** (AnymeX, Watchium) — gros chantier,
-  serveur nécessaire.
+- ~~**Mode TV avec interface télécommande**~~ — **déjà intégré** : rail TV,
+  focus directionnel visible et restauré, clavier TV, bannière Leanback,
+  overscan, tailles Expanded/TV et mouvement réduit.
+- **Visionnage synchronisé à plusieurs** (AnymeX, Watchium) — non retenu dans
+  le périmètre actuel : il impose un serveur et une politique de comptes.
 
 **Ce que nous avons déjà et qu'eux n'ont pas** : le renifleur WebView,
 le compteur d'usage par hôte, l'écran Diagnostics, le repli inter-extensions.
