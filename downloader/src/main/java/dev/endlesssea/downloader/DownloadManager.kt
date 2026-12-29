@@ -1324,28 +1324,42 @@ class DownloadManager(
             if (!finalFile.isFile || finalFile.length() <= 0L) {
                 throw SegmentEngine.SourceError("Fichier DASH assemblé vide (0 octet)")
             }
-            // Remux MP4 + M4A quand une seule piste audio séparée :
-            // l'épisode final contient l'audio, pas un sidecar orphelin.
+            // Remux MP4 avec toutes les langues audio DASH disponibles. Avant,
+            // une seule piste était intégrée et un fichier multi-audio devenait
+            // plusieurs sidecars que le lecteur ne sélectionnait pas toujours.
             var mergedAudio = false
-            val singleAudio = plan.audios.ifEmpty { listOfNotNull(plan.audio) }
-                .singleOrNull()
-            if (singleAudio != null && Mp4Remux.canRemux(finalFile, File("x.m4a"))) {
+            val downloadableAudios = plan.audios.ifEmpty { listOfNotNull(plan.audio) }
+                .sortedByDescending { it.bandwidth }
+                .distinctBy { it.language ?: it.segments.firstOrNull()?.url }
+                .take(MAX_MUXED_AUDIO_TRACKS)
+            if (downloadableAudios.isNotEmpty() &&
+                Mp4Remux.canRemux(finalFile, downloadableAudios.map { File("x.m4a") })
+            ) {
+                val audioTemps = mutableListOf<File>()
                 runCatching {
-                    val audioTemp = File(partsDir, sidecarName(finalName, "audio-remux", "m4a"))
-                    dashEngine.download(
-                        singleAudio, task.headersMap(), audioTemp, 0,
-                        sharedThrottle = globalThrottle, hostGate = hostGate,
-                        hostCapProvider = { hostConnectionCap(hostOf(task.url)) },
-                        parallelism = if (isBatterySaverActive()) 1
-                        else parallelism().parts,
-                    ) {}
-                    val merged = File(partsDir, "$finalName.merged.mp4")
-                    if (Mp4Remux.remux(finalFile, audioTemp, merged)) {
+                    downloadableAudios.forEachIndexed { index, audio ->
+                        val role = "audio-remux-" + (audio.language ?: "und") + "-${index + 1}"
+                        val audioTemp = File(partsDir, sidecarName(finalName, role, "m4a"))
+                        dashEngine.download(
+                            audio, task.headersMap(), audioTemp, 0,
+                            sharedThrottle = globalThrottle, hostGate = hostGate,
+                            hostCapProvider = { hostConnectionCap(hostOf(task.url)) },
+                            parallelism = if (isBatterySaverActive()) 1 else parallelism().parts,
+                        ) {}
+                        audioTemps += audioTemp
+                    }
+                    val merged = File(partsDir, "$finalName.multi-audio.mp4")
+                    if (Mp4Remux.remux(finalFile, audioTemps, merged)) {
                         moveOrCopyFile(merged, finalFile)
-                        audioTemp.delete()
                         mergedAudio = true
                     }
+                }.onFailure {
+                    dev.endlesssea.core.diag.EsLog.e(
+                        "Download", "DashMultiAudio", "Remux multi-audio impossible",
+                        it.message ?: it.javaClass.simpleName,
+                    )
                 }
+                audioTemps.forEach { it.delete() }
             }
             val hash = runCatching { sha256(finalFile) }.getOrNull()
             dao.upsert(task.copy(totalBytes = finalFile.length(), sha256 = hash, updatedAt = System.currentTimeMillis()))
@@ -1353,7 +1367,7 @@ class DownloadManager(
             var sidecarFailures = 0
             (if (mergedAudio) emptyList()
             else plan.audios.ifEmpty { listOfNotNull(plan.audio) })
-                .sortedByDescending { it.bandwidth }.take(4)
+                .sortedByDescending { it.bandwidth }.take(MAX_MUXED_AUDIO_TRACKS)
                 .forEach { audio ->
                     runCatching {
                         val role = "audio-" + (audio.language ?: "und")
@@ -1978,6 +1992,8 @@ class DownloadManager(
             val msg = (error.message ?: "").lowercase()
             return Regex("\\b(401|403)\\b").containsMatchIn(msg)
         }
+
+        internal const val MAX_MUXED_AUDIO_TRACKS = 4
 
         internal fun shouldExtractStreamFallback(error: Throwable): Boolean {
             val msg = (error.message ?: "").lowercase()
