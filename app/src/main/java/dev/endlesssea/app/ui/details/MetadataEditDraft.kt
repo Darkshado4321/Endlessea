@@ -28,10 +28,67 @@ internal data class MetadataEditDraft(
 internal fun csvMetadata(raw: String): List<String> = raw.split(',')
     .map(String::trim).filter(String::isNotEmpty).distinct()
 
-internal fun externalIdsMetadata(raw: String): Map<String, String> = runCatching {
+internal fun externalIdsMetadataOrNull(raw: String): Map<String, String>? = runCatching {
     val json = JSONObject(raw.ifBlank { "{}" })
-    json.keys().asSequence().associateWith { json.optString(it) }.filterValues(String::isNotBlank)
-}.getOrDefault(emptyMap())
+    buildMap {
+        json.keys().asSequence().forEach { rawKey ->
+            val key = rawKey.trim()
+            require(key.isNotEmpty())
+            val value = json.opt(rawKey)
+            require(value == null || value === JSONObject.NULL || value is String || value is Number || value is Boolean)
+            value?.takeUnless { it === JSONObject.NULL }?.toString()?.trim()
+                ?.takeIf(String::isNotEmpty)
+                ?.let { put(key, it) }
+        }
+    }
+}.getOrNull()
+
+internal fun externalIdsMetadata(raw: String): Map<String, String> =
+    externalIdsMetadataOrNull(raw).orEmpty()
+
+internal data class MetadataInputValidation(
+    val yearError: String? = null,
+    val episodeCountError: String? = null,
+    val durationError: String? = null,
+    val ratingError: String? = null,
+    val statusError: String? = null,
+    val externalIdsError: String? = null,
+) {
+    val isValid: Boolean
+        get() = listOf(
+            yearError, episodeCountError, durationError, ratingError, statusError, externalIdsError,
+        ).all { it == null }
+}
+
+/** Validation pure des champs textuels avant toute écriture en base. */
+internal fun validateMetadataInputs(
+    year: String,
+    episodeCount: String,
+    duration: String,
+    rating: String,
+    status: String,
+    externalIds: String,
+): MetadataInputValidation {
+    val cleanStatus = status.trim()
+    return MetadataInputValidation(
+        yearError = year.toIntOrNull().let { value ->
+            if (year.isBlank() || value != null && value in 1800..2200) null else "Année attendue entre 1800 et 2200"
+        },
+        episodeCountError = episodeCount.toIntOrNull().let { value ->
+            if (episodeCount.isBlank() || value != null && value > 0) null else "Nombre d’épisodes invalide"
+        },
+        durationError = duration.toIntOrNull().let { value ->
+            if (duration.isBlank() || value != null && value > 0) null else "Durée invalide"
+        },
+        ratingError = rating.toDoubleOrNull().let { value ->
+            if (rating.isBlank() || value != null && value in 0.0..10.0) null else "Note attendue entre 0 et 10"
+        },
+        statusError = if (
+            cleanStatus.isBlank() || MediaStatus.entries.any { it.name.equals(cleanStatus, ignoreCase = true) }
+        ) null else "Statut inconnu",
+        externalIdsError = if (externalIdsMetadataOrNull(externalIds) != null) null else "Objet JSON simple attendu",
+    )
+}
 
 internal data class AppliedMetadata(val entity: MediaEntity, val details: MediaDetails?)
 
