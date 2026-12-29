@@ -22,8 +22,10 @@ import dev.endlesssea.extensions.api.model.MediaType
 import dev.endlesssea.extensions.api.model.Quality
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
+import dev.endlesssea.extensions.api.model.derive
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import dev.endlesssea.extensions.loader.SharedExtractorRegistry
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 
@@ -32,6 +34,8 @@ import java.io.File
  * pour garder le ViewModel modulaire et testable.
  */
 internal object DetailsDownloadHelper {
+    internal const val MAX_EAGER_SNIFFERS = 3
+    internal const val EXTRACTOR_TIMEOUT_MS = 12_000L
 
     /**
      * Tente d'extraire des flux directs (.m3u8/.mp4/.mpd) à partir d'embeds ou pages
@@ -43,51 +47,64 @@ internal object DetailsDownloadHelper {
         raw: List<VideoLink>,
         sourceNsfw: Boolean,
     ): List<VideoLink> {
-        if (raw.isEmpty() || raw.any { SourcePriorityEngine.isDirectlyDownloadable(it) }) {
-            return raw
-        }
+        if (raw.isEmpty()) return raw
         val out = raw.toMutableList()
         val embeds = raw.filter {
             it.streamType == StreamType.EMBED &&
                 (it.url.startsWith("http://", true) || it.url.startsWith("https://", true))
-        }.take(3)
+        }.distinctBy { it.url }
+
+        // Chaque serveur déclaré doit pouvoir devenir une source de téléchargement,
+        // même lorsqu'un autre serveur a déjà fourni un MP4/HLS. L'ancien retour
+        // anticipé abandonnait tous les embeds dès le premier flux direct trouvé.
+        val unresolved = mutableListOf<VideoLink>()
         for (embed in embeds) {
             val referer = embed.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
-            val fromExtractors = runCatching {
-                sharedExtractors.resolveEmbed(embed.url, referer, allowNsfw = sourceNsfw)
-            }.getOrDefault(emptyList())
+            val fromExtractors = withTimeoutOrNull(EXTRACTOR_TIMEOUT_MS) {
+                runCatching {
+                    sharedExtractors.resolveEmbed(embed.url, referer, allowNsfw = sourceNsfw)
+                }.getOrDefault(emptyList())
+            }.orEmpty()
             val directFromExt = fromExtractors.filter {
                 SourcePriorityEngine.isDirectlyDownloadable(it)
             }.map { extracted ->
-                extracted.copy(
+                extracted.derive(
                     server = extracted.server.ifBlank { embed.server },
                     audioLang = if (extracted.audioLang == AudioLang.OTHER) embed.audioLang else extracted.audioLang,
+                    headers = embed.headers + extracted.headers,
                     subtitles = (extracted.subtitles + embed.subtitles).distinctBy { it.url },
                 )
             }
-            if (directFromExt.isNotEmpty()) {
-                directFromExt.forEach { d -> if (out.none { it.url == d.url }) out += d }
-                break
+            if (directFromExt.isEmpty()) {
+                unresolved += embed
+            } else {
+                directFromExt.forEach { direct ->
+                    if (out.none { it.url == direct.url && it.server == direct.server }) out += direct
+                }
             }
+        }
+
+        // Le sniffer WebView est plus coûteux et ne doit pas ouvrir des dizaines
+        // de pages en parallèle. Les trois premiers serveurs inconnus sont résolus
+        // ici ; les autres restent téléchargeables via la résolution tardive du
+        // DownloadManager au moment où l'utilisateur les choisit.
+        for (embed in unresolved.take(MAX_EAGER_SNIFFERS)) {
             val sniffed = HeadlessStreamSniffer.sniff(
                 context = context,
                 pageUrl = embed.url,
                 initialHeaders = embed.headers,
-            )
-            if (sniffed != null) {
-                val streamType = when (sniffed.streamKind) {
-                    "HLS" -> StreamType.HLS
-                    "DASH" -> StreamType.DASH
-                    else -> StreamType.DIRECT_FILE
-                }
-                val upgraded = embed.copy(
-                    url = sniffed.url,
-                    streamType = streamType,
-                    headers = embed.headers + sniffed.headers,
-                )
-                if (out.none { it.url == upgraded.url }) out += upgraded
-                break
+            ) ?: continue
+            val streamType = when (sniffed.streamKind) {
+                "HLS" -> StreamType.HLS
+                "DASH" -> StreamType.DASH
+                else -> StreamType.DIRECT_FILE
             }
+            val upgraded = embed.derive(
+                url = sniffed.url,
+                streamType = streamType,
+                headers = embed.headers + sniffed.headers,
+            )
+            if (out.none { it.url == upgraded.url && it.server == upgraded.server }) out += upgraded
         }
         return out
     }
