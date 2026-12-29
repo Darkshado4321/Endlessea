@@ -132,11 +132,14 @@ object CanonicalIdentity {
             .replace(Regex("[^a-z0-9]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
-        // Suffixes de saison/partie, répétés éventuellement (« saison 2 part 1 »).
+        // Suffixes de saison/partie et étiquettes de diffusion, répétés
+        // éventuellement (« saison 2 part 1 VOSTFR 1080p »). On ne retire
+        // ces mots qu'en fin de titre : « HD » ou « Dub » au milieu d'un
+        // titre légitime restent intacts.
         var changed = true
         while (changed) {
             changed = false
-            for (pattern in SEASON_SUFFIXES) {
+            for (pattern in SEASON_SUFFIXES + RELEASE_SUFFIXES) {
                 val next = text.replace(pattern, "").trim()
                 if (next != text && next.isNotEmpty()) {
                     text = next
@@ -154,6 +157,10 @@ object CanonicalIdentity {
         Regex("""\b(saison|season|part|partie|cour)\s+\d{1,2}$"""),
         Regex("""\b\d{1,2}(st|nd|rd|th)\s+season$"""),
         Regex("""\bs\d{1,2}$"""),
+    )
+    private val RELEASE_SUFFIXES = listOf(
+        Regex("""\b(vostfr|vosten|vf|vo|multi|sub|dub|french|english)$"""),
+        Regex("""\b(4k|2160p|1080p|720p|480p|hd|fhd|uhd)$"""),
     )
 
     /**

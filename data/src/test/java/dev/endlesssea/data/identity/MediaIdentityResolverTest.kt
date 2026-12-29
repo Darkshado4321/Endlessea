@@ -1,6 +1,8 @@
 package dev.endlesssea.data.identity
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaIdentityResolverTest {
@@ -32,5 +34,41 @@ class MediaIdentityResolverTest {
         val groups = resolver.deduplicate(items)
         assertEquals(1, groups.size)
         assertEquals("anilist:16498", groups[0].canonicalKey)
+    }
+
+    @Test
+    fun deduplicate_usesExternalIdFromAnyProjectionForStableKey() {
+        val groups = resolver.deduplicate(
+            listOf(
+                SourceMediaRef("z_source", "local", "One Piece", "ANIME", 1999),
+                SourceMediaRef("a_source", "remote", "One Piece VOSTFR", "ANIME", 1999, "anilist:21"),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("anilist:21", groups.single().canonicalKey)
+        assertEquals(listOf("a_source", "z_source"), groups.single().sources.map { it.extensionId })
+    }
+
+    @Test
+    fun areSameMedia_keepsConflictingIdsAndTypesSeparate() {
+        assertFalse(
+            resolver.areSameMedia(
+                SourceMediaRef("a", "1", "Dune", "MOVIE", 2021, "tmdb:438631"),
+                SourceMediaRef("b", "2", "Dune", "MOVIE", 2021, "tmdb:841"),
+            ),
+        )
+        assertFalse(
+            resolver.areSameMedia(
+                SourceMediaRef("a", "1", "Fargo", "MOVIE", 1996),
+                SourceMediaRef("b", "2", "Fargo", "SERIES", 1996),
+            ),
+        )
+        assertTrue(
+            resolver.areSameMedia(
+                SourceMediaRef("a", "1", "Frieren Saison 1 VOSTFR", "ANIME", 2023),
+                SourceMediaRef("b", "2", "Frieren", "ANIME", 2023),
+            ),
+        )
     }
 }

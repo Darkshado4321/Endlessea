@@ -80,12 +80,12 @@ Fichiers représentatifs lus :
 | Vérification hash du paquet | Présente | Ne pas refaire |
 | Épinglage du certificat | Présent pour `.esx`, amorcé à l'installation et exigé aux mises à jour | Ne pas refaire ; Android APK multi-écosystèmes hors format Endless Sea |
 | Origine connue/orpheline | Présente dans `ExtensionsInsight.originKnown` | Ne pas refaire |
-| Entité stable + projections source | Présence partielle via identités média, fusion et relations ; pas encore un modèle générique complet | Candidat prioritaire, mais migration à concevoir avant code |
+| Entité stable + projections source | Déjà présente dans `CanonicalIdentity`, `SourceMediaRef`/`CanonicalMediaGroup`, les alternatives et les clés canoniques de collections | Consolider l'existant, sans créer un troisième moteur ni lancer une migration Room prématurée |
 | Import de formats tiers | Quelques compatibilités ciblées | Hors de cet incrément ; éviter une couche universelle prématurée |
 
 ### Conclusion Kototoro
 
-L'apport le plus structurant est le couple **identité logique stable / projections de sources remplaçables**. Il faciliterait le changement de source, le dédoublonnage, la conservation de progression et les imports. Une intégration correcte touche la base de données, les favoris, l'historique et la synchronisation : elle ne doit pas être ajoutée comme simple champ local. Une conception/migration dédiée est requise avant implémentation.
+L'apport le plus structurant est le couple **identité logique stable / projections de sources remplaçables**. La revérification a trouvé deux implémentations locales concurrentes : `core/identity/CanonicalIdentity`, déjà utilisée par les alternatives, et `data/identity/MediaIdentityResolver`, jusque-là isolée avec son propre fuzzy matcher. Ce dernier délègue désormais au moteur central : conflits d'identifiants, année et type ne sont plus fusionnés silencieusement, les suffixes de diffusion sont normalisés au même endroit, et la clé canonique peut provenir de n'importe quelle projection plutôt que du premier résultat reçu. Une migration Room globale reste à concevoir séparément avant de modifier favoris, historique ou synchronisation.
 
 ## AniZen
 
@@ -123,7 +123,7 @@ Fichiers représentatifs lus :
 ## Priorisation consolidée
 
 1. **Corrigé maintenant :** faux négatif du diagnostic lorsqu'une source joignable renvoie zéro résultat de test.
-2. **Candidat architectural prioritaire :** modèle d'identité stable et de projections remplaçables inspiré conceptuellement de Kototoro, après cartographie des migrations et sans copie de code.
+2. **Consolidé sans doublon :** le modèle local d'identité stable et de projections réutilise maintenant `CanonicalIdentity`; une éventuelle persistance Room globale reste soumise à une cartographie de migration.
 3. **Candidat UI :** vue de diagnostic filtrable/test individuel et recherche groupée/paginée par source, à intégrer aux écrans existants plutôt que créer des systèmes parallèles.
 4. **À évaluer :** diagnostic vidéo/codec et profondeur TV/cast.
 5. **Non retenu maintenant :** nouvelle implémentation AIMD, nouveau moteur de dépôts, seconde couche de priorités ou Anime4K sans benchmark.

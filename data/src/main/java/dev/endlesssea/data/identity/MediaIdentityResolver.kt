@@ -1,11 +1,11 @@
 package dev.endlesssea.data.identity
 
-import java.text.Normalizer
-import kotlin.math.max
-import kotlin.math.min
+import dev.endlesssea.core.identity.CanonicalIdentity
 
 /**
- * Représente une fiche média exposée par une extension donnée.
+ * Représente la projection d'une fiche canonique dans une extension donnée.
+ * L'identité de projection reste le couple ([extensionId], [sourceMediaId]) ;
+ * elle peut donc être remplacée sans modifier la clé canonique de l'œuvre.
  */
 data class SourceMediaRef(
     val extensionId: String,
@@ -16,9 +16,7 @@ data class SourceMediaRef(
     val externalId: String? = null, // ex. "anilist:12345" ou "tmdb:678"
 )
 
-/**
- * Fiche canonique unifiée regroupant plusieurs sources équivalentes sans doublons.
- */
+/** Fiche canonique locale et ses projections de sources remplaçables. */
 data class CanonicalMediaGroup(
     val canonicalKey: String,
     val primaryTitle: String,
@@ -28,78 +26,111 @@ data class CanonicalMediaGroup(
 )
 
 /**
- * Reconnaît et rapproche automatiquement les contenus identiques provenant de plusieurs
- * extensions afin d'afficher une seule fiche avec toutes les sources disponibles.
+ * Adaptateur de regroupement du module data vers l'unique moteur d'identité
+ * de l'application, [CanonicalIdentity].
+ *
+ * L'ancienne implémentation entretenait un second fuzzy matcher, avec des
+ * règles différentes : elle pouvait fusionner MOVIE et SERIES, ignorer des
+ * identifiants externes contradictoires et produire une clé dépendante du
+ * premier résultat reçu. Le regroupement ci-dessous ne considère comme
+ * identiques que les verdicts certains ou forts du moteur central. Les cas
+ * ambigus restent séparés et doivent être présentés à l'utilisateur.
  */
 class MediaIdentityResolver(
-    private val titleSimilarityThreshold: Double = 0.84,
+    @Suppress("UNUSED_PARAMETER") titleSimilarityThreshold: Double = CanonicalIdentity.STRONG_THRESHOLD,
 ) {
-    fun normalizeTitle(raw: String): String {
-        val noAccents = Normalizer.normalize(raw.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-        return noAccents
-            .replace(Regex("\\b(saison|season|partie|part|vostfr|vf|sub|dub|hd|4k|1080p|720p)\\b"), " ")
-            .replace(Regex("[^a-z0-9\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-    }
+    fun normalizeTitle(raw: String): String = CanonicalIdentity.normalizeTitle(raw)
 
-    fun areSameMedia(a: SourceMediaRef, b: SourceMediaRef): Boolean {
-        if (!a.externalId.isNullOrBlank() && a.externalId == b.externalId) return true
-        if (a.year != null && b.year != null && kotlin.math.abs(a.year - b.year) > 1) return false
+    fun areSameMedia(a: SourceMediaRef, b: SourceMediaRef): Boolean =
+        when (CanonicalIdentity.match(a.fingerprint(), b.fingerprint())) {
+            is CanonicalIdentity.Verdict.ExactExternal,
+            is CanonicalIdentity.Verdict.StrongTitle -> true
+            is CanonicalIdentity.Verdict.Ambiguous,
+            CanonicalIdentity.Verdict.None -> false
+        }
 
-        val na = normalizeTitle(a.title)
-        val nb = normalizeTitle(b.title)
-        if (na.isBlank() || nb.isBlank()) return false
-        if (na == nb) return true
-
-        return similarity(na, nb) >= titleSimilarityThreshold
-    }
-
+    /**
+     * Regroupe par composantes connexes afin que le résultat ne dépende pas du
+     * premier membre choisi comme représentant. L'ordre des groupes suit la
+     * première apparition pour préserver l'ordre d'affichage ; projections et
+     * choix de clé sont déterministes à l'intérieur d'un groupe.
+     */
     fun deduplicate(items: List<SourceMediaRef>): List<CanonicalMediaGroup> {
-        val groups = mutableListOf<MutableList<SourceMediaRef>>()
-        for (item in items) {
-            val match = groups.firstOrNull { g -> areSameMedia(g.first(), item) }
-            if (match != null) {
-                if (match.none { it.extensionId == item.extensionId && it.sourceMediaId == item.sourceMediaId }) {
-                    match.add(item)
-                }
-            } else {
-                groups.add(mutableListOf(item))
+        if (items.isEmpty()) return emptyList()
+        val parents = IntArray(items.size) { it }
+
+        fun root(index: Int): Int {
+            var current = index
+            while (parents[current] != current) {
+                parents[current] = parents[parents[current]]
+                current = parents[current]
+            }
+            return current
+        }
+
+        fun union(left: Int, right: Int) {
+            val a = root(left)
+            val b = root(right)
+            if (a != b) parents[b] = a
+        }
+
+        for (left in items.indices) {
+            for (right in left + 1 until items.size) {
+                if (areSameMedia(items[left], items[right])) union(left, right)
             }
         }
-        return groups.map { members ->
-            val lead = members.first()
-            val key = lead.externalId?.takeIf { it.isNotBlank() }
-                ?: "norm:${normalizeTitle(lead.title)}:${lead.year ?: 0}"
-            CanonicalMediaGroup(
-                canonicalKey = key,
-                primaryTitle = lead.title,
-                type = lead.type,
-                year = members.firstNotNullOfOrNull { it.year },
-                sources = members.toList(),
-            )
+
+        val components = linkedMapOf<Int, MutableList<IndexedValue<SourceMediaRef>>>()
+        items.forEachIndexed { index, item ->
+            components.getOrPut(root(index)) { mutableListOf() }.add(IndexedValue(index, item))
         }
+        return components.values
+            .sortedBy { members -> members.minOf { it.index } }
+            .map { indexedMembers -> group(indexedMembers.map { it.value }) }
     }
 
-    fun similarity(a: String, b: String): Double {
-        val maxLen = max(a.length, b.length)
-        if (maxLen == 0) return 1.0
-        val dist = levenshtein(a, b)
-        return 1.0 - (dist.toDouble() / maxLen.toDouble())
+    fun similarity(a: String, b: String): Double = CanonicalIdentity.titleSimilarity(a, b)
+
+    private fun group(members: List<SourceMediaRef>): CanonicalMediaGroup {
+        val sources = members
+            .distinctBy { it.extensionId to it.sourceMediaId }
+            .sortedWith(compareBy(SourceMediaRef::extensionId, SourceMediaRef::sourceMediaId))
+        val lead = sources.minWithOrNull(
+            compareBy<SourceMediaRef> { normalizeTitle(it.title).length }
+                .thenBy { normalizeTitle(it.title) }
+                .thenBy(SourceMediaRef::extensionId)
+                .thenBy(SourceMediaRef::sourceMediaId),
+        ) ?: members.first()
+        val externalKeys = sources.mapNotNull { source ->
+            CanonicalIdentity.canonicalKey(source.fingerprint()).takeIf { !it.startsWith("title:") }
+        }
+        val canonicalKey = externalKeys.minWithOrNull(
+            compareBy<String> { externalProviderRank(it.substringBefore(':')) }.thenBy { it },
+        ) ?: CanonicalIdentity.canonicalKey(lead.fingerprint())
+        return CanonicalMediaGroup(
+            canonicalKey = canonicalKey,
+            primaryTitle = lead.title,
+            type = lead.type,
+            year = sources.firstNotNullOfOrNull { it.year },
+            sources = sources,
+        )
     }
 
-    private fun levenshtein(a: String, b: String): Int {
-        val prev = IntArray(b.length + 1) { it }
-        val curr = IntArray(b.length + 1)
-        for (i in 1..a.length) {
-            curr[0] = i
-            for (j in 1..b.length) {
-                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                curr[j] = min(min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost)
-            }
-            System.arraycopy(curr, 0, prev, 0, prev.size)
+    private fun externalProviderRank(provider: String): Int =
+        CanonicalIdentity.Provider.entries.indexOfFirst { it.key == provider }
+            .takeIf { it >= 0 } ?: Int.MAX_VALUE
+
+    private fun SourceMediaRef.fingerprint(): CanonicalIdentity.Fingerprint {
+        val ids = externalId.orEmpty().trim().let { raw ->
+            val separator = raw.indexOf(':')
+            if (separator <= 0 || separator == raw.lastIndex) emptyMap()
+            else mapOf(raw.substring(0, separator) to raw.substring(separator + 1))
         }
-        return prev[b.length]
+        return CanonicalIdentity.Fingerprint(
+            title = title,
+            year = year,
+            type = type,
+            externalIds = ids,
+        )
     }
 }

@@ -49,6 +49,8 @@ class CanonicalIdentityTest {
             .isEqualTo("frieren beyond journey s end")
         assertThat(CanonicalIdentity.normalizeTitle("Re:Zero 2nd Season"))
             .isEqualTo("re zero")
+        assertThat(CanonicalIdentity.normalizeTitle("Frieren Saison 1 VOSTFR 1080p"))
+            .isEqualTo("frieren")
     }
 
     @Test
