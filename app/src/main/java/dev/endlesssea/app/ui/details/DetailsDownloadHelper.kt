@@ -22,7 +22,6 @@ import dev.endlesssea.extensions.api.model.MediaType
 import dev.endlesssea.extensions.api.model.Quality
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
-import dev.endlesssea.extensions.api.model.derive
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import dev.endlesssea.extensions.loader.SharedExtractorRegistry
 import kotlinx.coroutines.withTimeoutOrNull
@@ -68,7 +67,7 @@ internal object DetailsDownloadHelper {
             val directFromExt = fromExtractors.filter {
                 SourcePriorityEngine.isDirectlyDownloadable(it)
             }.map { extracted ->
-                extracted.derive(
+                extracted.copy(
                     server = extracted.server.ifBlank { embed.server },
                     audioLang = if (extracted.audioLang == AudioLang.OTHER) embed.audioLang else extracted.audioLang,
                     headers = embed.headers + extracted.headers,
@@ -99,7 +98,7 @@ internal object DetailsDownloadHelper {
                 "DASH" -> StreamType.DASH
                 else -> StreamType.DIRECT_FILE
             }
-            val upgraded = embed.derive(
+            val upgraded = embed.copy(
                 url = sniffed.url,
                 streamType = streamType,
                 headers = embed.headers + sniffed.headers,
