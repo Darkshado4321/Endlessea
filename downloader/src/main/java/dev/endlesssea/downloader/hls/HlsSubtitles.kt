@@ -1,5 +1,7 @@
 package dev.endlesssea.downloader.hls
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
 /** A downloadable HLS subtitle rendition declared by `#EXT-X-MEDIA:TYPE=SUBTITLES`. */
 data class HlsSubtitleTrack(
     val url: String,
@@ -45,6 +47,14 @@ fun hlsAudioTracks(master: String, masterUrl: String): List<HlsAudioTrack> {
     }.distinctBy { it.url }.take(4).toList()
 }
 
-internal fun resolveHlsUrl(base: String, child: String): String =
-    if (child.startsWith("http://") || child.startsWith("https://")) child
-    else runCatching { java.net.URL(java.net.URL(base), child).toString() }.getOrDefault(child)
+internal fun resolveHlsUrl(base: String, child: String): String {
+    if (child.startsWith("http://") || child.startsWith("https://")) return child
+    return runCatching {
+        val resolved = java.net.URL(java.net.URL(base), child).toString()
+        val baseUrl = base.toHttpUrl()
+        val resolvedUrl = resolved.toHttpUrl()
+        if (baseUrl.querySize > 0 && resolvedUrl.querySize == 0 && baseUrl.host == resolvedUrl.host) {
+            resolvedUrl.newBuilder().encodedQuery(baseUrl.encodedQuery).build().toString()
+        } else resolved
+    }.getOrDefault(child)
+}

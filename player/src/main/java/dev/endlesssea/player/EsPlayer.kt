@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Media3/ExoPlayer implementation of [PlayerEngine] (docs/en/07).
@@ -635,7 +636,18 @@ class EsPlayer(
             link.quality.label.contains("dolby", ignoreCase = true)
         refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
         // Isolate stream headers per MediaSource so Referer/Cookie headers don't leak across streams.
-        val linkHttpFactory = OkHttpDataSource.Factory(httpClient).apply {
+        // Signed HLS masters used by several hosts require their query on relative child playlists/segments.
+        val signedHlsRoot = link.url.toHttpUrlOrNull()?.takeIf {
+            link.streamType == StreamType.HLS && it.querySize > 0
+        }
+        val linkHttpClient = if (signedHlsRoot == null) httpClient else httpClient.newBuilder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val inherited = inheritHlsSignedQuery(signedHlsRoot, request.url)
+                chain.proceed(if (inherited == request.url) request else request.newBuilder().url(inherited).build())
+            }
+            .build()
+        val linkHttpFactory = OkHttpDataSource.Factory(linkHttpClient).apply {
             if (link.headers.isNotEmpty()) setDefaultRequestProperties(link.headers)
         }
         val isRemoteHttp = link.url.startsWith("http://", ignoreCase = true) ||

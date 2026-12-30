@@ -176,8 +176,7 @@ class HlsEngine(private val client: OkHttpClient) {
         return regex.find(tag)?.groupValues?.get(1)?.trim('"')
     }
 
-    private fun resolveUrl(base: String, child: String): String =
-        runCatching { URL(URL(base), child).toString() }.getOrDefault(child)
+    private fun resolveUrl(base: String, child: String): String = resolveHlsUrl(base, child)
 
     private fun String.hexToBytes(): ByteArray {
         if (length !in 1..32 || any { it !in "0123456789abcdefABCDEF" }) {
