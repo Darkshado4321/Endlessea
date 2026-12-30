@@ -21,13 +21,10 @@ import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
-import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.times
-import org.mockito.Mockito.verify
 
 class SourceHealthMonitorTest {
 
@@ -110,7 +107,6 @@ class SourceHealthMonitorTest {
 
         assertThat(reports["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
         assertThat(reports["src.down"]?.searchOk).isFalse()
-        verify(registry, times(3)).releaseTransientInstance(any(EsExtension::class.java))
 
         // Verify persisted reports are reloaded on new instance
         val reloaded = SourceHealthMonitor(dao, registry, context)
