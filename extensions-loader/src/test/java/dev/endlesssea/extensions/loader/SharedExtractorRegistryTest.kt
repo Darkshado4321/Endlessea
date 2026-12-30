@@ -120,6 +120,7 @@ class SharedExtractorRegistryTest {
         val expanded = registry.expandFlow(flowOf(direct, embed)).toList()
         assertThat(expanded.map { it.url }).containsExactly(
             "https://direct.test/v.mp4",
+            "https://streambox.test/e/99",
             "https://cdn.streambox.test/master.m3u8",
         )
     }

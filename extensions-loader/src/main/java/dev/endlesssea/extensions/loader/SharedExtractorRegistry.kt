@@ -461,9 +461,15 @@ class SharedExtractorRegistry(
                 if (link.streamType != StreamType.EMBED) {
                     send(link)
                 } else {
+                    // Affiche immédiatement le serveur annoncé par la source.
+                    // Sa résolution continue en arrière-plan et ajoutera le flux
+                    // direct dès qu'il est prêt, sans masquer les serveurs lents.
+                    send(link)
                     launch(Dispatchers.IO) {
                         gate.withPermit {
-                            expandSingleEmbed(link, perLinkTimeoutMs, allowNsfw = allowNsfw).forEach { send(it) }
+                            expandSingleEmbed(link, perLinkTimeoutMs, allowNsfw = allowNsfw)
+                                .filterNot { it.url == link.url && it.streamType == link.streamType }
+                                .forEach { send(it) }
                         }
                     }
                 }

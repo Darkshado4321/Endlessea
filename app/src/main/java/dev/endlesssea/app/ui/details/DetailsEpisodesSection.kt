@@ -339,7 +339,9 @@ internal fun EpisodesHeaderBlock(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (effectiveSeason == null) t("Toutes saisons") else "${t("Saison")} $effectiveSeason",
+                                text = if (effectiveSeason == null) {
+                                    t(if (episodeCatalog.usesNamedGroups) "Tous les arcs" else "Toutes saisons")
+                                } else episodeCatalog.seasonDisplayLabel(effectiveSeason),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
@@ -353,12 +355,12 @@ internal fun EpisodesHeaderBlock(
                         onDismissRequest = { seasonMenu = false },
                     ) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(t("Toutes saisons")) },
+                            text = { Text(t(if (episodeCatalog.usesNamedGroups) "Tous les arcs" else "Toutes saisons")) },
                             onClick = { seasonMenu = false; onSelectSeason(null) },
                         )
                         seasons.forEach { num ->
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("${t("Saison")} $num") },
+                                text = { Text(episodeCatalog.seasonDisplayLabel(num)) },
                                 onClick = { seasonMenu = false; onSelectSeason(num) },
                             )
                         }

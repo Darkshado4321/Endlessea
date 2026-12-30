@@ -159,8 +159,12 @@ fun DetailsScreen(
         }
     }
 
-    val episodeCatalog = remember(state.episodes, state.details?.seasons) {
-        buildEpisodeCatalog(state.episodes, state.details?.seasons?.associate { it.number to it.name }.orEmpty())
+    val episodeCatalog = remember(state.episodes, state.details?.seasons, state.details?.title) {
+        buildEpisodeCatalog(
+            episodes = state.episodes,
+            seasonNames = state.details?.seasons?.associate { it.number to it.name }.orEmpty(),
+            mediaTitle = state.details?.title,
+        )
     }
     var seasonChosen by remember(mediaId) { mutableStateOf(false) }
     var langChosen by remember(mediaId) { mutableStateOf(false) }

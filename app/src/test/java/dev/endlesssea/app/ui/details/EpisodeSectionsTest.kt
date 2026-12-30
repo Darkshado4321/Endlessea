@@ -75,6 +75,22 @@ class EpisodeSectionsTest {
         assertEquals(listOf(1), catalog.seasons("vostfr"))
     }
 
+    @Test fun onePieceUsesNarrativeArcsInsteadOfProviderSeasons() {
+        val catalog = buildEpisodeCatalog(
+            episodes = listOf(
+                episode("east", 1, 31),
+                episode("water7", 12, 229),
+                episode("egghead", 22, 1086),
+            ),
+            mediaTitle = "One Piece",
+        )
+        assertEquals(true, catalog.usesNamedGroups)
+        assertEquals("Arc Arlong Park", catalog.seasonDisplayLabel(5))
+        assertEquals("Arc Water Seven", catalog.seasonDisplayLabel(15))
+        assertEquals("Arc Egghead", catalog.seasonDisplayLabel(32))
+        assertEquals(listOf("water7"), catalog.filter(null, 15).map { it.id })
+    }
+
     @Test fun progressLabelStaysOnOneLine() {
         assertEquals("Ép. 23/24", trackerProgressLabel(23, 24))
         assertEquals("Ép. 23", trackerProgressLabel(23, 0))

@@ -39,12 +39,14 @@ internal data class EpisodeSlot(
     val displaySeason: Int?,
     val rawSeason: Int?,
     val sectionLabel: String? = language?.label,
+    val displayGroupLabel: String? = null,
 )
 
 internal data class EpisodeCatalogView(
     val slots: List<EpisodeSlot>,
 ) {
     val languages: List<DubKind> = slots.mapNotNull { it.language }.distinct()
+    val usesNamedGroups: Boolean = slots.any { !it.displayGroupLabel.isNullOrBlank() }
 
     /** Chips the extension actually provided, including languages outside the short list. */
     val sectionChips: List<Pair<String, String>> = slots.mapNotNull { slot ->
@@ -62,6 +64,12 @@ internal data class EpisodeCatalogView(
         .mapNotNull { it.displaySeason }
         .distinct()
         .sorted()
+
+    fun seasonDisplayLabel(displaySeason: Int): String =
+        slots.firstOrNull { it.displaySeason == displaySeason }
+            ?.displayGroupLabel
+            ?.takeIf { it.isNotBlank() }
+            ?: seasonLabel(displaySeason)
 
     /** Langues de la saison, dans l'ordre fourni par l'extension. Pas de tri de l'application. */
     fun sectionChipsFor(displaySeason: Int?): List<Pair<String, String>> = slots
@@ -138,6 +146,7 @@ internal fun episodeLangBadge(episode: Episode): String? =
 internal fun buildEpisodeCatalog(
     episodes: List<Episode>,
     seasonNames: Map<Int, String?> = emptyMap(),
+    mediaTitle: String? = null,
 ): EpisodeCatalogView {
     val detected = episodes.map { episode ->
         val blob = "${episode.title.orEmpty()} ${episode.id} ${episode.data}"
@@ -148,17 +157,79 @@ internal fun buildEpisodeCatalog(
     }
     val languages = detected.mapNotNull { it.second }.distinct()
     val split = languages.size >= 2 || detected.mapNotNull { it.third }.distinct().size >= 2
+    val useOnePieceArcs = mediaTitle?.let(::isOnePieceTitle) == true
     val slots = detected.map { (episode, language, label) ->
         val raw = episode.season
         val named = raw?.let { seasonNames[it] }?.let { explicitSeasonNumber(it) }
+        val onePieceArc = if (useOnePieceArcs) onePieceArc(episode.number) else null
         val display = when {
+            onePieceArc != null -> onePieceArc.index
             !split -> raw
             named != null -> named
             else -> raw
         }
-        EpisodeSlot(episode, language, display, raw, label ?: language?.label)
+        EpisodeSlot(
+            episode = episode,
+            language = language,
+            displaySeason = display,
+            rawSeason = raw,
+            sectionLabel = label ?: language?.label,
+            displayGroupLabel = onePieceArc?.label,
+        )
     }
     return EpisodeCatalogView(slots)
+}
+
+private data class OnePieceArc(val index: Int, val firstEpisode: Int, val label: String)
+
+/**
+ * One Piece est une série continue : les « saisons » techniques changent selon
+ * les sites et ne sont pas comparables. Les bornes narratives donnent une
+ * navigation stable, tandis que les épisodes hors canon placés entre deux arcs
+ * restent dans le groupe précédent au lieu de disparaître.
+ */
+private val ONE_PIECE_ARCS = listOf(
+    OnePieceArc(1, 1, "Arc Romance Dawn"),
+    OnePieceArc(2, 4, "Arc Orange Town"),
+    OnePieceArc(3, 9, "Arc Village de Sirop"),
+    OnePieceArc(4, 19, "Arc Baratie"),
+    OnePieceArc(5, 31, "Arc Arlong Park"),
+    OnePieceArc(6, 45, "Arc Loguetown"),
+    OnePieceArc(7, 62, "Arc Reverse Mountain"),
+    OnePieceArc(8, 64, "Arc Whiskey Peak"),
+    OnePieceArc(9, 70, "Arc Little Garden"),
+    OnePieceArc(10, 78, "Arc Île de Drum"),
+    OnePieceArc(11, 92, "Arc Alabasta"),
+    OnePieceArc(12, 144, "Arc Jaya"),
+    OnePieceArc(13, 153, "Arc Skypiea"),
+    OnePieceArc(14, 207, "Arc Long Ring Long Land"),
+    OnePieceArc(15, 229, "Arc Water Seven"),
+    OnePieceArc(16, 264, "Arc Enies Lobby"),
+    OnePieceArc(17, 313, "Arc Post-Enies Lobby"),
+    OnePieceArc(18, 337, "Arc Thriller Bark"),
+    OnePieceArc(19, 385, "Arc Archipel Sabaody"),
+    OnePieceArc(20, 408, "Arc Amazon Lily"),
+    OnePieceArc(21, 422, "Arc Impel Down"),
+    OnePieceArc(22, 457, "Arc Marineford"),
+    OnePieceArc(23, 490, "Arc Après-guerre"),
+    OnePieceArc(24, 517, "Arc Retour à Sabaody"),
+    OnePieceArc(25, 523, "Arc Île des Hommes-Poissons"),
+    OnePieceArc(26, 579, "Arc Punk Hazard"),
+    OnePieceArc(27, 629, "Arc Dressrosa"),
+    OnePieceArc(28, 751, "Arc Zo"),
+    OnePieceArc(29, 783, "Arc Whole Cake Island"),
+    OnePieceArc(30, 878, "Arc Rêverie"),
+    OnePieceArc(31, 890, "Arc Pays des Wa"),
+    OnePieceArc(32, 1086, "Arc Egghead"),
+)
+
+private fun isOnePieceTitle(title: String): Boolean =
+    title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() == "one piece"
+
+private fun onePieceArc(number: Float): OnePieceArc? {
+    if (!number.isFinite() || number < 1f) return null
+    val episode = number.toInt()
+    return ONE_PIECE_ARCS.lastOrNull { episode >= it.firstEpisode }
 }
 
 internal fun detectDub(text: String): DubKind? {

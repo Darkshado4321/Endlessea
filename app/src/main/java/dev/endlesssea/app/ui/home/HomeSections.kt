@@ -155,7 +155,9 @@ internal fun FeaturedBanner(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(310.dp)
+            // Carrousel principal volontairement grand : l'affiche vedette doit
+            // rester le point focal de l'accueil, y compris sur grand téléphone.
+            .height(400.dp)
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(26.dp)),
     ) {
