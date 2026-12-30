@@ -20,6 +20,8 @@ data class AppUpdateInfo(
     val name: String,           // titre de la release
     val notes: String,          // changelog Markdown
     val apkUrl: String?,        // asset .apk direct (browser_download_url)
+    val apkFileName: String? = null,
+    val sha256SumsUrl: String? = null,
 )
 
 /**
@@ -57,27 +59,42 @@ class UpdateChecker @Inject constructor(
                 // deux, et le debug fait 37 Mo contre 12 pour la version
                 // normale. Prendre le premier venu servait le mauvais fichier.
                 var apkUrl: String? = null
+                var apkFileName: String? = null
                 var fallbackApkUrl: String? = null
+                var fallbackApkFileName: String? = null
+                var sha256SumsUrl: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val name = asset.optString("name", "")
-                        if (!name.endsWith(".apk")) continue
                         val url = asset.optString("browser_download_url", null) ?: continue
+                        if (name.equals("SHA256SUMS.txt", ignoreCase = true)) {
+                            sha256SumsUrl = url
+                            continue
+                        }
+                        if (!name.endsWith(".apk", ignoreCase = true)) continue
                         if (name.contains("debug", ignoreCase = true)) {
-                            if (fallbackApkUrl == null) fallbackApkUrl = url
-                        } else {
+                            if (fallbackApkUrl == null) {
+                                fallbackApkUrl = url
+                                fallbackApkFileName = name
+                            }
+                        } else if (apkUrl == null) {
                             apkUrl = url
-                            break
+                            apkFileName = name
                         }
                     }
                 }
-                if (apkUrl == null) apkUrl = fallbackApkUrl
+                if (apkUrl == null) {
+                    apkUrl = fallbackApkUrl
+                    apkFileName = fallbackApkFileName
+                }
                 AppUpdateInfo(
                     tag = json.optString("tag_name", ""),
                     name = json.optString("name", ""),
                     notes = json.optString("body", ""),
                     apkUrl = apkUrl,
+                    apkFileName = apkFileName,
+                    sha256SumsUrl = sha256SumsUrl,
                 )
             }
         }.getOrNull()
@@ -178,6 +195,35 @@ object AppUpdateInstaller {
                         error("Téléchargement incomplet (${doneTotal / 1024}/${total / 1024} Ko)")
                     }
                 }
+                // Vérifie automatiquement l'empreinte publiée avec la release.
+                // Les anciennes releases sans SHA256SUMS restent compatibles.
+                info.sha256SumsUrl?.let { sumsUrl ->
+                    val assetName = info.apkFileName
+                        ?: error("Le nom de l'APK publié est absent : vérification impossible.")
+                    val sums = http.newCall(
+                        Request.Builder()
+                            .url(sumsUrl)
+                            .header("User-Agent", "EndlessSea")
+                            .header("Accept", "text/plain")
+                            .build(),
+                    ).execute().use { response ->
+                        if (!response.isSuccessful) error("SHA256SUMS.txt : HTTP ${response.code}")
+                        val source = response.body?.source()
+                            ?: error("SHA256SUMS.txt : réponse vide")
+                        val maxBytes = 256L * 1024L
+                        if (source.request(maxBytes + 1L)) {
+                            error("SHA256SUMS.txt dépasse 256 Kio")
+                        }
+                        source.readUtf8()
+                    }
+                    val expected = expectedSha256FromSums(sums, assetName)
+                        ?: error("SHA256SUMS.txt ne contient pas l'APK $assetName.")
+                    val actual = sha256Of(target)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        target.delete()
+                        error("L'empreinte SHA-256 de la mise à jour est invalide : fichier refusé.")
+                    }
+                }
                 // ---- Validation §5 : magic bytes APK (ZIP : « PK ») + package attendu
                 val header = target.inputStream().use { it.readBytecode4() }
                 if (header == null || header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
@@ -206,6 +252,37 @@ object AppUpdateInstaller {
                 )
             }
         }
+
+    private fun sha256Of(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(65_536).use { input ->
+            val buffer = ByteArray(65_536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    internal fun expectedSha256FromSums(raw: String, fileName: String): String? {
+        val hex = Regex("^[0-9a-fA-F]{64}$")
+        return raw.lineSequence().mapNotNull { line ->
+            val clean = line.trim()
+            if (clean.length < 66) return@mapNotNull null
+            val first = clean.take(64)
+            if (hex.matches(first)) {
+                val listedName = clean.drop(64).trim().removePrefix("*")
+                if (listedName == fileName) first.lowercase() else null
+            } else {
+                val parts = clean.split(Regex("\s+"), limit = 2)
+                if (parts.size == 2 && parts[0] == fileName && hex.matches(parts[1])) {
+                    parts[1].lowercase()
+                } else null
+            }
+        }.firstOrNull()
+    }
 
     /**
      * Installation par session PackageInstaller. L'ancienne voie FileProvider

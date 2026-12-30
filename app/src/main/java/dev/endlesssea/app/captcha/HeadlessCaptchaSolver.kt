@@ -3,6 +3,7 @@ package dev.endlesssea.app.captcha
 import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dev.endlesssea.core.diag.EsLog
@@ -14,7 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * §captcha — tente de passer un défi anti-bot dans une WebView **invisible**.
  *
- * Modèle Kotatsu (`tryResolveCaptcha`) : beaucoup de protections (Cloudflare
+ * Modèle la référence (`tryResolveCaptcha`) : beaucoup de protections (Cloudflare
  * « Un instant… » en tête) se résolvent toutes seules en quelques secondes,
  * par une redirection ou un cookie déposé par un script. Les afficher à
  * l'utilisateur est inutile dans ces cas-là — il voit une page apparaître
@@ -62,8 +63,18 @@ object HeadlessCaptchaSolver {
             withContext(Dispatchers.Main.immediate) {
                 val web = WebView(context.applicationContext)
                 view = web
+                // §sécurité : les flags d'accès fichier/contenu restaient à
+                // leurs valeurs par défaut (true). La page de défi est
+                // un site tiers : elle n'a rien à lire localement.
                 web.settings.javaScriptEnabled = true
                 web.settings.domStorageEnabled = true
+                web.settings.allowFileAccess = false
+                web.settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                web.settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                web.settings.allowUniversalAccessFromFileURLs = false
+                web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 web.settings.userAgentString = dev.endlesssea.core.net.HttpClients.USER_AGENT
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
