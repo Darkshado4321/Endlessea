@@ -153,6 +153,7 @@ object AppPrefPalettes {
      * Les anciens identifiants restent reconnus pour migrer les sauvegardes.
      */
     val PLAYER_THEMES = linkedMapOf(
+        "modern" to Pair(0xFF73B7FFL, "Streaming moderne"),
         "cinema" to Pair(0xFF73B7FFL, "Essentiel"),
         "epure" to Pair(0xFF9AD0A8L, "Épuré"),
     )
@@ -164,12 +165,12 @@ object AppPrefPalettes {
         PLAYER_THEMES.containsKey(id) || id in LEGACY_PLAYER_THEME_IDS
 
     /**
-     * Les anciens identifiants d'habillage, retires, retombent sur Cinema.
+     * Les anciens identifiants d'habillage retirés retombent sur le lecteur moderne.
      * Avant, cette fonction rendait "cinema" quoi qu'il arrive : la
      * preference existait mais aucune autre valeur ne pouvait survivre.
      */
     fun migratePlayerTheme(old: String?): String =
-        if (old != null && PLAYER_THEMES.containsKey(old)) old else "cinema"
+        if (old != null && PLAYER_THEMES.containsKey(old)) old else "modern"
 
     /** Styles de carte média proposés dans la page Interface. */
     val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern", "list", "cover")

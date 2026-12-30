@@ -7,30 +7,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeProviderTest {
-    @Test fun savedLegacyIdsMigrateToTheEssentialLayout() {
+    @Test fun savedLegacyIdsMigrateToTheModernLayout() {
         listOf(null, "default", "zen", "orbit", "compactbar", "neonframe", "split", "floating", "unknown")
             .forEach { oldId ->
-                assertEquals("cinema", ThemeProvider.migrate(oldId))
-                assertSame(CinemaTheme, ThemeProvider.of(oldId))
+                assertEquals("modern", ThemeProvider.migrate(oldId))
+                assertSame(ModernStreamingTheme, ThemeProvider.of(oldId))
             }
     }
 
-    /**
-     * Le contrat a change : le registre portait un seul habillage, il en
-     * porte desormais deux. On verifie que chaque identifiant inscrit rend
-     * bien SON habillage — une table ou deux cles pointeraient sur le meme
-     * objet redonnerait le faux choix d'avant.
-     */
     @Test fun registeredPlayerThemesResolveToTheirOwnLayout() {
-        assertEquals(listOf("cinema", "epure"), ThemeProvider.all.keys.toList())
+        assertEquals(listOf("modern", "cinema", "epure"), ThemeProvider.all.keys.toList())
+        assertSame(ModernStreamingTheme, ThemeProvider.of("modern"))
         assertSame(CinemaTheme, ThemeProvider.of("cinema"))
         assertSame(EpureTheme, ThemeProvider.of("epure"))
+        assertEquals("modern", ThemeProvider.migrate("modern"))
         assertEquals("cinema", ThemeProvider.migrate("cinema"))
         assertEquals("epure", ThemeProvider.migrate("epure"))
         ThemeProvider.all.forEach { (id, theme) -> assertEquals(id, theme.id) }
     }
 
-    /** Deux habillages ne doivent pas porter le meme libelle affiche. */
     @Test fun playerThemeLabelsAreDistinct() {
         val labels = ThemeProvider.all.values.map { it.label }
         assertEquals(labels.size, labels.toSet().size)
@@ -39,9 +34,9 @@ class ThemeProviderTest {
     @Test fun legacyBackupIdsRemainRecognizedAndUnknownIdsDoNot() {
         listOf("default", "zen", "orbit", "compactbar", "neonframe", "split", "floating").forEach {
             assertTrue(dev.endlesssea.app.di.AppPrefs.isKnownPlayerTheme(it))
-            assertEquals("cinema", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(it))
+            assertEquals("modern", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(it))
         }
         assertFalse(dev.endlesssea.app.di.AppPrefs.isKnownPlayerTheme("made-up"))
-        assertEquals("cinema", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(null))
+        assertEquals("modern", dev.endlesssea.app.di.AppPrefs.migratePlayerTheme(null))
     }
 }

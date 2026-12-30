@@ -158,7 +158,7 @@ fun HomeScreen(
                             )
                         }
                     } else if (state.loading) {
-                        Box(Modifier.fillMaxWidth().height(400.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                             CatalogLoadingSkeleton()
                         }
                     } else if (state.localRows.isEmpty()) {

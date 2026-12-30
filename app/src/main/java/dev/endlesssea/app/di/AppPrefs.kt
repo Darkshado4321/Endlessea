@@ -43,7 +43,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             "settings",
             "search",
         )
-        val DEFAULT_TABS = setOf("home", "explore", "library", "search")
+        val DEFAULT_TABS = setOf("home", "explore", "downloads", "library", "search")
 
         val ACCENTS get() = AppPrefPalettes.ACCENTS
         const val DEFAULT_ACCENT = AppPrefPalettes.DEFAULT_ACCENT
@@ -71,6 +71,21 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             if (savedOrder != null) {
                 edit.putString("tab_order", normalizeTabOrder(savedOrder, ALL_TAB_ROUTES).joinToString(","))
             }
+        }
+        // Restaure une fois l'accès Téléchargements dans la barre, juste après
+        // Explorer. Il reste ensuite librement masquable/réordonnable.
+        if (!p.getBoolean("downloads_tab_restored_v43", false)) {
+            val tabs = p.getStringSet("bar_tabs", DEFAULT_TABS)?.toMutableSet() ?: DEFAULT_TABS.toMutableSet()
+            tabs += "downloads"
+            val order = normalizeTabOrder(
+                p.getString("tab_order", null)?.split(",") ?: ALL_TAB_ROUTES,
+                ALL_TAB_ROUTES,
+            ).toMutableList()
+            order.remove("downloads")
+            order.add((order.indexOf("explore") + 1).coerceAtLeast(0), "downloads")
+            edit.putStringSet("bar_tabs", tabs)
+                .putString("tab_order", order.joinToString(","))
+                .putBoolean("downloads_tab_restored_v43", true)
         }
         if (!p.contains("first_run_done") && p.contains("statistics_tab_migrated")) {
             edit.putBoolean("first_run_done", true)
@@ -211,7 +226,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     // ---------------------------------------------------------------- téléchargement
-    private val _wifiOnly = MutableStateFlow(p.getBoolean("wifi_only", true))
+    private val _wifiOnly = MutableStateFlow(p.getBoolean("wifi_only", false))
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
     fun setWifiOnly(v: Boolean) { p.edit().putBoolean("wifi_only", v).apply(); _wifiOnly.value = v }
 
@@ -1138,16 +1153,18 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /**
-     * §theme-lecteur : unique habillage Essentiel. Les anciens identifiants sont
-     * migrés vers "cinema", y compris lors de la restauration d'une sauvegarde.
+     * §theme-lecteur : le lecteur Streaming moderne devient le choix principal.
+     * L'ancien choix est conservé pour permettre un retour manuel depuis les réglages.
      */
     private val _playerTheme = MutableStateFlow(run {
-        // Make the requested visual rebuild visible once; keep the old choice recoverable.
-        if (!p.getBoolean("player_essential_v1", false)) {
-            p.edit().putString("player_theme_before_essential", p.getString("player_theme", "default"))
-                .putString("player_theme", "cinema").putBoolean("player_essential_v1", true).apply()
-            "cinema"
-        } else migratePlayerTheme(p.getString("player_theme", "cinema"))
+        if (!p.getBoolean("player_modern_v2", false)) {
+            p.edit()
+                .putString("player_theme_before_modern", p.getString("player_theme", "cinema"))
+                .putString("player_theme", "modern")
+                .putBoolean("player_modern_v2", true)
+                .apply()
+            "modern"
+        } else migratePlayerTheme(p.getString("player_theme", "modern"))
     })
     val playerTheme: StateFlow<String> = _playerTheme
     fun setPlayerTheme(v: String) {
@@ -1711,7 +1728,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /** Statistiques : autoriser téléchargements, torrents et mises à jour d'extensions sur un réseau facturé (désactivé par défaut = Wi-Fi strict). */
-    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", false))
+    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", true))
     val allowMobileData: StateFlow<Boolean> = _allowMobileData
     fun setAllowMobileData(v: Boolean) {
         p.edit().putBoolean("allow_mobile_data", v).apply(); _allowMobileData.value = v
@@ -2125,7 +2142,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _followCoverTheme.value = p.getBoolean("follow_cover_theme", false)
         _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
         _homeSectionPrefs.value = dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null))
-        _wifiOnly.value = p.getBoolean("wifi_only", true)
+        _wifiOnly.value = p.getBoolean("wifi_only", false)
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
@@ -2147,7 +2164,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _autoLocalBackup.value = p.getBoolean("auto_local_backup", true)
         _upscaleLevel.value = p.getString("upscale_level", "off") ?: "off"
         _upscaleTarget.value = p.getInt("upscale_target", 0)
-        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "cinema"))
+        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "modern"))
         p.getString("ui_language", "")?.let { code ->
             _uiLanguage.value = code
             if (code.isNotBlank()) dev.endlesssea.app.i18n.AppText.setLanguage(code)
