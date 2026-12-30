@@ -276,7 +276,7 @@ object AppUpdateInstaller {
                 val listedName = clean.drop(64).trim().removePrefix("*")
                 if (listedName == fileName) first.lowercase() else null
             } else {
-                val parts = clean.split(Regex("\s+"), limit = 2)
+                val parts = clean.split(Regex("\\s+"), limit = 2)
                 if (parts.size == 2 && parts[0] == fileName && hex.matches(parts[1])) {
                     parts[1].lowercase()
                 } else null
