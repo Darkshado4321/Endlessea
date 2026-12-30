@@ -108,21 +108,41 @@ class ExtensionRegistry(
     }
 
     suspend fun instance(pkg: String): EsExtension = mutex.withLock {
-        cache.getOrPut(pkg) {
-            val row = extensionDao.byId(pkg) ?: error("extension $pkg not installed")
-            val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
-            val jsFile = File(dir, "${row.pkg}.js")
-            val jsonFile = File(dir, "${row.pkg}.json")
-            val esxFile = File(dir, "${row.pkg}.esx")
-            val pkgFile = when {
-                jsFile.exists() -> jsFile
-                jsonFile.exists() -> jsonFile
-                esxFile.exists() -> esxFile
-                else -> jsFile
-            }
-            val manifest = loader.inspectPackage(pkgFile)?.first ?: error("manifest unreadable for $pkg")
-            loader.instantiate(pkgFile, manifest, locale = context.resources.configuration.locales[0].language)
+        cache[pkg] ?: createInstance(pkg).also { cache[pkg] = it }
+    }
+
+    /**
+     * Instancie une extension uniquement pour une opération bornée, puis libère
+     * immédiatement ses ressources natives (notamment QuickJS).
+     *
+     * Les contrôles de santé peuvent parcourir plusieurs centaines de sources.
+     * Les mettre toutes dans [cache] conservait autant de runtimes JavaScript et
+     * finissait par épuiser le tas Android sur les appareils limités à 384 Mio.
+     */
+    suspend fun transientInstance(pkg: String): EsExtension = createInstance(pkg)
+
+    fun releaseTransientInstance(extension: EsExtension) {
+        closeExtension(extension)
+    }
+
+    private suspend fun createInstance(pkg: String): EsExtension {
+        val row = extensionDao.byId(pkg) ?: error("extension $pkg not installed")
+        val dir = File(File(context.filesDir, "extensions"), "${row.pkg}/${row.version}")
+        val jsFile = File(dir, "${row.pkg}.js")
+        val jsonFile = File(dir, "${row.pkg}.json")
+        val esxFile = File(dir, "${row.pkg}.esx")
+        val pkgFile = when {
+            jsFile.exists() -> jsFile
+            jsonFile.exists() -> jsonFile
+            esxFile.exists() -> esxFile
+            else -> jsFile
         }
+        val manifest = loader.inspectPackage(pkgFile)?.first ?: error("manifest unreadable for $pkg")
+        return loader.instantiate(pkgFile, manifest, locale = context.resources.configuration.locales[0].language)
+    }
+
+    private fun closeExtension(extension: EsExtension) {
+        runCatching { (extension as? AutoCloseable)?.close() }
     }
 
     suspend fun isNsfw(pkg: String): Boolean = withContext(Dispatchers.IO) {
@@ -140,14 +160,18 @@ class ExtensionRegistry(
     suspend fun invalidate(pkg: String) {
         failureCounts.remove(pkg)
         openUntilMs.remove(pkg)
-        mutex.withLock { cache.remove(pkg) }
+        val removed = mutex.withLock { cache.remove(pkg) }
+        removed?.let(::closeExtension)
         onChangeListeners.forEach { it() }
     }
 
     suspend fun clear() {
         failureCounts.clear()
         openUntilMs.clear()
-        mutex.withLock { cache.clear() }
+        val removed = mutex.withLock {
+            cache.values.toList().also { cache.clear() }
+        }
+        removed.forEach(::closeExtension)
         onChangeListeners.forEach { it() }
     }
 }

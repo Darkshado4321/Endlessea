@@ -21,10 +21,13 @@ import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 
 class SourceHealthMonitorTest {
 
@@ -89,9 +92,9 @@ class SourceHealthMonitorTest {
         val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
 
         val registry = mock(ExtensionRegistry::class.java)
-        `when`(registry.instance("src.ok")).thenReturn(stubExt("src.ok", "Source OK", listOf(item), listOf(link)))
-        `when`(registry.instance("src.nolinks")).thenReturn(stubExt("src.nolinks", "Source Sans Liens", listOf(item), emptyList()))
-        `when`(registry.instance("src.down")).thenReturn(stubExt("src.down", "Source En Panne", emptyList(), emptyList()))
+        `when`(registry.transientInstance("src.ok")).thenReturn(stubExt("src.ok", "Source OK", listOf(item), listOf(link)))
+        `when`(registry.transientInstance("src.nolinks")).thenReturn(stubExt("src.nolinks", "Source Sans Liens", listOf(item), emptyList()))
+        `when`(registry.transientInstance("src.down")).thenReturn(stubExt("src.down", "Source En Panne", emptyList(), emptyList()))
 
         val monitor = SourceHealthMonitor(dao, registry, context)
         monitor.checkAllEnabled()
@@ -107,6 +110,7 @@ class SourceHealthMonitorTest {
 
         assertThat(reports["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
         assertThat(reports["src.down"]?.searchOk).isFalse()
+        verify(registry, times(3)).releaseTransientInstance(any(EsExtension::class.java))
 
         // Verify persisted reports are reloaded on new instance
         val reloaded = SourceHealthMonitor(dao, registry, context)
@@ -129,7 +133,7 @@ class SourceHealthMonitorTest {
         val linkCalls = mutableMapOf<String, Int>()
         val registry = mock(ExtensionRegistry::class.java)
         entities.forEach { e ->
-            `when`(registry.instance(e.pkg)).thenReturn(
+            `when`(registry.transientInstance(e.pkg)).thenReturn(
                 object : EsExtension {
                     override val info = ExtensionInfo(e.pkg, e.name, 1, 1, listOf("fr"), setOf(MediaType.ANIME), emptySet())
                     override suspend fun search(query: String, page: Int, filters: FilterSet) = PagedResult(listOf(item), page, false)

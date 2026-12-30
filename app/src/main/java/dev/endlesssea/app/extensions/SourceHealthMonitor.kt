@@ -21,8 +21,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
@@ -150,11 +148,14 @@ class SourceHealthMonitor @Inject constructor(
         }
         _reports.value = current.toMap()
 
-        val gate = Semaphore(4)
-        coroutineScope {
-            batch.map { ext ->
-                async {
-                    gate.withPermit {
+        // Ne crée jamais des centaines de coroutines/runtimes QuickJS d'un
+        // coup. Le diagnostic joint montre un OOM à la limite de 384 Mio lors
+        // d'une passe sur le catalogue complet. Deux sondes transitoires en
+        // parallèle gardent un débit correct sans retenir toutes les sources.
+        batch.chunked(PROBE_CONCURRENCY).forEach { chunk ->
+            coroutineScope {
+                chunk.map { ext ->
+                    async {
                         val prev = previous[ext.pkg]
                         val report = probeSource(
                             pkg = ext.pkg,
@@ -165,8 +166,8 @@ class SourceHealthMonitor @Inject constructor(
                         )
                         _reports.update { it + (ext.pkg to report) }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
         }
         prefs.edit().putLong(KEY_LAST_CHECK_AT, nowMs).apply()
         persistReports(_reports.value)
@@ -194,7 +195,8 @@ class SourceHealthMonitor @Inject constructor(
         val doLinks = shouldProbeLinks(prev, forceLinksProbe, nowMs)
         return try {
             withTimeout(18_000L) {
-                val ext = registry.instance(pkg)
+                val ext = registry.transientInstance(pkg)
+                try {
                 val searchRes = runCatching { ext.search("a", 1, FilterSet()) }.getOrNull()
                 val searchItems = searchRes?.items.orEmpty()
                 val searchOk = searchItems.isNotEmpty()
@@ -392,6 +394,9 @@ class SourceHealthMonitor @Inject constructor(
                         )
                     }
                 }
+                } finally {
+                    registry.releaseTransientInstance(ext)
+                }
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -477,5 +482,6 @@ class SourceHealthMonitor @Inject constructor(
         private const val DEFAULT_CHECK_INTERVAL_MS = 24L * 3_600_000L
         const val WEEKLY_LINKS_INTERVAL_MS = 7L * 24L * 3_600_000L
         const val DAILY_ROTATION_LIMIT = 5
+        private const val PROBE_CONCURRENCY = 2
     }
 }
