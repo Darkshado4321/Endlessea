@@ -134,25 +134,51 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "home_top_bar") {
-                HomeTopBar(
-                    activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
-                    extensionCount = state.sources.size,
-                    onOpenSearch = onSearch,
-                    onOpenMenu = { providerSheetOpen = true },
-                )
-            }
-
-            if (carouselEnabled && state.featured.isNotEmpty()) {
-                item(key = "home_hero_${state.sourceFilter}") {
-                    FeaturedBanner(
-                        items = state.featured,
-                        autoScroll = state.bannerAutoScroll,
-                        style = carouselStyle,
-                        onClick = onMediaClick,
-                        onPlay = onMediaClick,
-                        onAdd = { addToLibraryTarget = it },
+            val hasCarousel = carouselEnabled && state.featured.isNotEmpty()
+            val largeHero = hasCarousel && isLargeHeroStyle(carouselStyle)
+            if (largeHero) {
+                item(key = "home_large_hero_${state.sourceFilter}_$carouselStyle") {
+                    Box(Modifier.fillMaxWidth()) {
+                        FeaturedBanner(
+                            items = state.featured,
+                            autoScroll = state.bannerAutoScroll,
+                            style = carouselStyle,
+                            onClick = onMediaClick,
+                            onPlay = onMediaClick,
+                            onAdd = { addToLibraryTarget = it },
+                        )
+                        HomeTopBar(
+                            activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
+                            extensionCount = state.sources.size,
+                            onOpenSearch = onSearch,
+                            onOpenMenu = { providerSheetOpen = true },
+                        )
+                    }
+                }
+            } else {
+                item(key = "home_top_bar") {
+                    HomeTopBar(
+                        activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
+                        extensionCount = state.sources.size,
+                        onOpenSearch = onSearch,
+                        onOpenMenu = { providerSheetOpen = true },
                     )
+                }
+                if (hasCarousel) {
+                    item(key = "home_carousel_${state.sourceFilter}_$carouselStyle") {
+                        when (carouselStyle) {
+                            "portrait" -> PortraitCarousel(state.featured, onMediaClick)
+                            "affiches" -> PosterPeekCarousel(state.featured, onMediaClick)
+                            else -> FeaturedBanner(
+                                items = state.featured,
+                                autoScroll = state.bannerAutoScroll,
+                                style = "classic",
+                                onClick = onMediaClick,
+                                onPlay = onMediaClick,
+                                onAdd = { addToLibraryTarget = it },
+                            )
+                        }
+                    }
                 }
             }
 

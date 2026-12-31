@@ -618,147 +618,94 @@ internal fun HistoryEntryCard(
     onDeleteSeries: (() -> Unit)?,
     showActions: Boolean = true,
 ) {
-    // §styles-historique : les trois styles proposes dans les reglages
-    // rendaient exactement la meme carte pour « Classique » et « Verre
-    // depoli » — seul « Affiche immersive » changeait quelque chose. Le nom
-    // existait, le changement non. Chacun a desormais sa propre mise en page,
-    // et toutes suivent l'echelle generale des cartes.
-    val bootiful = style == "bootiful"
+    val immersive = style == "bootiful"
     val frosted = style == "frosted"
     val scale by UiTuning.cardScale.collectAsState()
-    val shape = RoundedCornerShape(16.dp)
     val pct = (progress * 100f).toInt().coerceIn(0, 100)
-    val heroHeight = (148f * scale).dp
-    val thumbWidth = (46f * scale).dp
-    val thumbHeight = (66f * scale).dp
+    val thumbWidth = ((if (immersive) 86f else 62f) * scale).dp
+    val thumbHeight = ((if (immersive) 118f else 88f) * scale).dp
     val clickable = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
 
     HistoryShell(
         modifier = Modifier.fillMaxWidth().then(clickable),
-        glass = bootiful || frosted,
-        cornerRadius = if (bootiful) 20.dp else 18.dp,
-        contentPadding = PaddingValues(if (bootiful) 10.dp else 12.dp),
+        glass = immersive || frosted,
+        cornerRadius = if (immersive) 22.dp else 18.dp,
+        contentPadding = PaddingValues(if (immersive) 14.dp else 12.dp),
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            if (bootiful) {
-                Box(
-                    Modifier.fillMaxWidth().height(heroHeight)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    if (!poster.isNullOrBlank()) {
-                        SafeAsyncImage(
-                            url = poster,
-                            contentDescription = title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.align(Alignment.Center).size(42.dp),
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (watched) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    ) {
-                        Text(
-                            if (watched) t("Vu") else "$pct%",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (watched) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(3.dp).background(MaterialTheme.colorScheme.primary),
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(thumbWidth, thumbHeight)
+                    .clip(RoundedCornerShape(if (immersive) 14.dp else 11.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!poster.isNullOrBlank()) {
+                    SafeAsyncImage(
+                        url = poster,
+                        contentDescription = title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(if (immersive) 36.dp else 28.dp),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!bootiful) {
-                    Box(
-                        Modifier.size(width = thumbWidth, height = thumbHeight)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (!poster.isNullOrBlank()) {
-                            SafeAsyncImage(
-                                url = poster,
-                                contentDescription = title,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            )
-                        } else {
-                            Icon(
-                                Icons.Default.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (watched) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Text(
-                                    t("Vu"),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                    Text(episode, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!seriesSummary.isNullOrBlank()) {
-                        Text(seriesSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                    }
+                Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                    shape = RoundedCornerShape(7.dp),
+                    color = if (watched) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                ) {
                     Text(
-                        listOfNotNull("$position / $duration ($pct%)", timeLabel.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        if (watched) t("Vu") else "$pct%",
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
                     )
-                    if (!bootiful && progress > 0f) {
-                        Box(
-                            Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
                 }
             }
-            if (showActions) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    title,
+                    style = if (immersive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(episode, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!seriesSummary.isNullOrBlank()) {
+                    Text(seriesSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                Text(
+                    listOfNotNull("$position / $duration", timeLabel.takeIf(String::isNotBlank)).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp)
+                        .clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
-                    TextButton(onClick = onDelete) { Text(t("Supprimer")) }
-                    if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
-                    if (onOpen != null) FilledTonalButton(onClick = onOpen) { Text(t("Reprendre")) }
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(5.dp).background(MaterialTheme.colorScheme.primary))
+                }
+                if (showActions) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = onDelete) { Text(t("Supprimer")) }
+                        if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Série")) }
+                        if (onOpen != null) FilledTonalButton(onClick = onOpen) { Text(t("Reprendre")) }
+                    }
                 }
             }
         }

@@ -30,6 +30,13 @@ import kotlinx.coroutines.launch
 import dev.endlesssea.app.extensions.bySourcePriority
 import javax.inject.Inject
 
+internal fun isCurrentSearch(
+    expectedGeneration: Long,
+    currentGeneration: Long,
+    expectedSource: String,
+    currentSource: String,
+): Boolean = expectedGeneration == currentGeneration && expectedSource == currentSource
+
 data class SearchUiState(
     val query: String = "",
     val loading: Boolean = false,
@@ -130,6 +137,7 @@ class SearchViewModel @Inject constructor(
 
     private val queryFlow = MutableStateFlow("")
     private val sourceFilterFlow = MutableStateFlow("ALL")
+    private val searchGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     /** Filtres actifs (type + langue) — transmis aux extensions via FilterSet. */
     private val filtersFlow = MutableStateFlow(dev.endlesssea.extensions.api.model.FilterSet())
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -153,8 +161,12 @@ class SearchViewModel @Inject constructor(
                 .debounce(350)
                 .distinctUntilChanged()
                 .filter { it.first.isNotBlank() }
-                .flatMapLatest { (query, filters, _) ->
-                    kotlinx.coroutines.flow.flow { emit(runSearch(query, filters)) }
+                .flatMapLatest { (query, filters, source) ->
+                    val generation = searchGeneration.get()
+                    kotlinx.coroutines.flow.flow {
+                        val result = runSearch(query, filters, source, generation)
+                        if (isCurrentSearch(generation, searchGeneration.get(), source, sourceFilterFlow.value)) emit(result)
+                    }
                 }
                 .collect { (results, errors) ->
                     _uiState.value = _uiState.value.copy(loading = false, results = results, perExtensionErrors = errors)
@@ -167,7 +179,8 @@ class SearchViewModel @Inject constructor(
      * ou "ALL" pour interroger toutes les sources activées.
      */
     fun setSourceFilter(id: String) {
-        sourceFilter = id.ifBlank { "ALL" }
+        searchGeneration.incrementAndGet()
+        val sourceFilter = id.ifBlank { "ALL" }
         _uiState.value = _uiState.value.copy(
             sourceFilter = sourceFilter,
             loading = _uiState.value.query.isNotBlank(),
@@ -177,11 +190,9 @@ class SearchViewModel @Inject constructor(
         sourceFilterFlow.value = sourceFilter
     }
 
-    @Volatile
-    private var sourceFilter: String = "ALL"
-
     fun onQueryChange(query: String) {
-        _uiState.value = _uiState.value.copy(query = query, loading = query.isNotBlank())
+        searchGeneration.incrementAndGet()
+        _uiState.value = _uiState.value.copy(query = query, loading = query.isNotBlank(), results = emptyList(), perExtensionErrors = emptyMap())
         queryFlow.value = query
     }
 
@@ -230,6 +241,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun rebuildFilters() {
+        searchGeneration.incrementAndGet()
         val st = _uiState.value
         filtersFlow.value = FilterSet(
             types = st.selTypes.mapNotNull {
@@ -272,6 +284,8 @@ class SearchViewModel @Inject constructor(
     private suspend fun runSearch(
         query: String,
         filters: FilterSet = filtersFlow.value,
+        sourceSnapshot: String = sourceFilterFlow.value,
+        generation: Long = searchGeneration.get(),
     ): Pair<List<SearchItemUi>, Map<String, String>> = coroutineScope {
         val trimmed = query.trim()
         if (trimmed.length >= 2) {
@@ -302,7 +316,7 @@ class SearchViewModel @Inject constructor(
         registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
             // §recherche-sources : on saute les sources désactivées dans l'écran
             .filter { (_, ext) -> ext.info.id !in prefs.searchExcluded.value }
-            .filter { (_, ext) -> sourceFilter == "ALL" || ext.info.id == sourceFilter }
+            .filter { (_, ext) -> sourceSnapshot == "ALL" || ext.info.id == sourceSnapshot }
             .map { (name, ext) ->
             async(kotlinx.coroutines.Dispatchers.IO) {
                 val startedAt = System.currentTimeMillis()
@@ -346,7 +360,9 @@ class SearchViewModel @Inject constructor(
                             sourceOf = { (_, hitPkg, _) -> hitPkg },
                             rankOf = { hitPkg -> liveRanks[hitPkg] ?: Int.MAX_VALUE },
                         )
-                        _uiState.value = _uiState.value.copy(loading = true, results = ordered.toUi())
+                        if (isCurrentSearch(generation, searchGeneration.get(), sourceSnapshot, sourceFilterFlow.value)) {
+                            _uiState.value = _uiState.value.copy(loading = true, results = ordered.toUi())
+                        }
                     }
                     .onFailure { e ->
                         analytics.recordUsage(

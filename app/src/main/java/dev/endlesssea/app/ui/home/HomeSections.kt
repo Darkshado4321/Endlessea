@@ -134,6 +134,10 @@ private fun HomeShortcutChip(
     )
 }
 
+internal fun isLargeHeroStyle(style: String): Boolean = style in setOf(
+    "cloudstream", "nuvio", "zangetsu", "showcase", "showcase_clean",
+)
+
 @Composable
 internal fun FeaturedBanner(
     items: List<SearchItemUi>,
@@ -153,12 +157,25 @@ internal fun FeaturedBanner(
         }
     }
 
+    val large = isLargeHeroStyle(style)
+    val heroHeight = when (style) {
+        "cloudstream" -> 520.dp
+        "nuvio" -> 550.dp
+        "zangetsu" -> 500.dp
+        "showcase" -> 560.dp
+        "showcase_clean" -> 540.dp
+        else -> 310.dp // rendu historique par défaut des versions précédentes
+    }
+    val heroShape = if (large) {
+        RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
+    } else RoundedCornerShape(26.dp)
+
     Box(
         Modifier
             .fillMaxWidth()
-            .height(if (style == "portrait") 410.dp else 380.dp)
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(if (style == "affiches") 34.dp else 26.dp)),
+            .height(heroHeight)
+            .then(if (large) Modifier else Modifier.padding(horizontal = 16.dp))
+            .clip(heroShape),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = items[page]
@@ -173,18 +190,20 @@ internal fun FeaturedBanner(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.14f),
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.90f),
-                                ),
-                            ),
+                            if (style == "cloudstream" || style == "zangetsu") {
+                                Brush.horizontalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.24f), Color.Black.copy(alpha = 0.92f)),
+                                )
+                            },
                         ),
                 )
                 LanguageMatch.shortBadge(item.subtitle)?.let { badge ->
                     Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (large) 92.dp else 14.dp, end = 14.dp),
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xCC0A0E18),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
@@ -199,10 +218,31 @@ internal fun FeaturedBanner(
                         )
                     }
                 }
+                if (style == "showcase" || style == "showcase_clean") {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(top = 72.dp, end = 22.dp)
+                            .size(width = if (style == "showcase") 164.dp else 148.dp, height = if (style == "showcase") 238.dp else 216.dp),
+                        shape = RoundedCornerShape(if (style == "showcase") 24.dp else 16.dp),
+                        color = Color.Black.copy(alpha = 0.28f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        shadowElevation = 10.dp,
+                    ) {
+                        AsyncImage(
+                            model = item.posterUrl ?: item.bannerUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clickable { onClick(item.id) },
+                        )
+                    }
+                }
                 Column(
                     Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp),
+                        .align(if (style == "nuvio") Alignment.BottomCenter else Alignment.BottomStart)
+                        .fillMaxWidth(if (style == "showcase" || style == "showcase_clean") 0.58f else if (large) 0.88f else 1f)
+                        .padding(if (large) 24.dp else 16.dp),
+                    horizontalAlignment = if (style == "nuvio") Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     Text(
                         t(item.title),
@@ -212,15 +252,15 @@ internal fun FeaturedBanner(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        modifier = Modifier.padding(top = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        item.rating?.takeIf { it > 0.0 }?.let { rating ->
-                            HeroMetaChip("★ ${"%.1f".format(rating)}")
+                    if (large) {
+                        Row(
+                            modifier = Modifier.padding(top = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            item.rating?.takeIf { it > 0.0 }?.let { rating -> HeroMetaChip("★ ${"%.1f".format(rating)}") }
+                            item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
+                            item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
                         }
-                        item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
-                        item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
                     }
                     val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
                     if (!blurb.isNullOrBlank()) {
@@ -264,7 +304,7 @@ internal fun FeaturedBanner(
             }
         }
         Row(
-            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            Modifier.align(Alignment.BottomEnd).padding(if (large) 24.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             repeat(items.size.coerceAtMost(8)) { i ->
@@ -303,12 +343,12 @@ internal fun PosterPeekCarousel(items: List<SearchItemUi>, onClick: (String) -> 
     val pager = rememberPagerState(pageCount = { items.size })
     HorizontalPager(
         state = pager,
-        contentPadding = PaddingValues(horizontal = 48.dp),
+        contentPadding = PaddingValues(horizontal = 28.dp),
         pageSpacing = 12.dp,
     ) { page ->
         val item = items[page]
         Column(Modifier.fillMaxWidth().clickable { onClick(item.id) }) {
-            Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp))) {
+            Box(Modifier.fillMaxWidth().aspectRatio(0.78f).clip(RoundedCornerShape(22.dp))) {
                 AsyncImage(
                     model = item.posterUrl,
                     contentDescription = item.title,

@@ -6,6 +6,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.logging.HttpLoggingInterceptor
 import java.net.CookieManager
 import java.net.CookiePolicy
@@ -50,12 +51,30 @@ object HttpClients {
             runCatching { manager.flush() }
         }
 
+        /** Writes simple name/value cookies without allowing attribute injection. */
+        fun set(hostOrUrl: String, cookies: Map<String, String>): Boolean {
+            val url = normalizeCookieUrl(hostOrUrl) ?: return false
+            val manager = manager() ?: return false
+            if (cookies.isEmpty()) return true
+            val accepted = cookies.all { (name, value) ->
+                val cookie = runCatching {
+                    Cookie.Builder()
+                        .name(name)
+                        .value(value)
+                        .hostOnlyDomain(url.host)
+                        .path("/")
+                        .apply { if (url.isHttps) secure() }
+                        .build()
+                }.getOrNull() ?: return@all false
+                runCatching { manager.setCookie(url.toString(), cookie.toString()) }.isSuccess
+            }
+            if (accepted) runCatching { manager.flush() }
+            return accepted
+        }
+
         /** Cookies visibles pour le domaine, au format attendu par ExtensionHttpClient. */
         fun dump(hostOrUrl: String): Map<String, String> {
-            val base = when {
-                hostOrUrl.startsWith("http://") || hostOrUrl.startsWith("https://") -> hostOrUrl
-                else -> "https://${hostOrUrl.trim().trimEnd('/')}/"
-            }
+            val base = normalizeCookieUrl(hostOrUrl)?.toString() ?: return emptyMap()
             val header = runCatching { manager()?.getCookie(base) }.getOrNull().orEmpty()
             if (header.isBlank()) return emptyMap()
             return buildMap {
@@ -65,6 +84,17 @@ object HttpClients {
                     if (split > 0) put(part.substring(0, split).trim(), part.substring(split + 1).trim())
                 }
             }
+        }
+
+        private fun normalizeCookieUrl(hostOrUrl: String): HttpUrl? {
+            val raw = hostOrUrl.trim()
+            if (raw.isBlank() || raw.any { it == '\r' || it == '\n' }) return null
+            val candidate = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                raw
+            } else {
+                "https://${raw.trimEnd('/')}/"
+            }
+            return candidate.toHttpUrlOrNull()
         }
     }
 

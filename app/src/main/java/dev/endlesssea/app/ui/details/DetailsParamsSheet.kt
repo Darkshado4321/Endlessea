@@ -58,6 +58,10 @@ internal fun DetailsParamsSheet(
 
     var titleDraft by remember(state.details?.title) { mutableStateOf(state.details?.title.orEmpty()) }
     var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
+    var synopsisDraft by remember(state.details?.synopsis) { mutableStateOf(state.details?.synopsis.orEmpty()) }
+    var genresDraft by remember(state.details?.genres) { mutableStateOf(state.details?.genres.orEmpty().joinToString(", ")) }
+    var yearDraft by remember(state.details?.year) { mutableStateOf(state.details?.year?.toString().orEmpty()) }
+    var typeDraft by remember(state.details?.type) { mutableStateOf(state.details?.type ?: dev.endlesssea.extensions.api.model.MediaType.OTHER) }
     var audioPref by remember { mutableStateOf(viewModel.titleChoice("audioPref").orEmpty()) }
     var qualityPref by remember { mutableStateOf(viewModel.titleChoice("quality").orEmpty()) }
     var skipPref by remember { mutableStateOf(viewModel.titleChoice("skip").orEmpty()) }
@@ -165,7 +169,7 @@ internal fun DetailsParamsSheet(
 
             FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(t("Titre & affiche personnalisés"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Métadonnées personnalisées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = titleDraft,
                         onValueChange = { titleDraft = it },
@@ -180,11 +184,48 @@ internal fun DetailsParamsSheet(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        value = synopsisDraft,
+                        onValueChange = { synopsisDraft = it },
+                        label = { Text(t("Synopsis")) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = genresDraft,
+                        onValueChange = { genresDraft = it },
+                        label = { Text(t("Genres, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = yearDraft,
+                        onValueChange = { yearDraft = it.filter(Char::isDigit).take(4) },
+                        label = { Text(t("Année")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        dev.endlesssea.extensions.api.model.MediaType.entries.forEach { type ->
+                            FilterChip(
+                                selected = typeDraft == type,
+                                onClick = { typeDraft = type },
+                                label = { Text(type.name.lowercase().replaceFirstChar(Char::uppercase)) },
+                            )
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { viewModel.updateCustomDisplay(null, null); onDismiss() }) {
                             Text(t("Réinitialiser"))
                         }
-                        Button(onClick = { viewModel.updateCustomDisplay(titleDraft, coverDraft); onDismiss() }) {
+                        Button(onClick = {
+                            viewModel.updateCustomDisplay(
+                                titleDraft, coverDraft, synopsisDraft,
+                                genresDraft.split(',').map(String::trim).filter(String::isNotBlank),
+                                yearDraft.toIntOrNull(), typeDraft,
+                            )
+                            onDismiss()
+                        }) {
                             Text(t("Appliquer"))
                         }
                     }

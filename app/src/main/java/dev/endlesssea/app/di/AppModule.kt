@@ -477,6 +477,10 @@ object AppModule {
         http = http,
         settingsProvider = store.provider,
         analytics = analytics,
+        renderedFetcher = dev.endlesssea.app.webview.WebViewRenderedFetcher(
+            context = context,
+            userAgent = dev.endlesssea.core.net.HttpClients.USER_AGENT,
+        ),
     )
 
     @Provides @Singleton

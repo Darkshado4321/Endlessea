@@ -648,23 +648,28 @@ private fun HistoryPreview(style: String) {
 
 @Composable
 private fun CarouselPreview(style: String) {
-    dev.endlesssea.app.ui.home.FeaturedBanner(
-        items = listOf(
-            SearchItemUi(
-                id = "hero-preview",
-                title = "Demon Slayer",
-                subtitle = "Action · Aventure · Fantastique",
-                rating = 8.7,
-                year = 2026,
-                type = dev.endlesssea.extensions.api.model.MediaType.ANIME,
-            ),
+    val samples = listOf(
+        SearchItemUi(
+            id = "hero-preview",
+            title = "Demon Slayer",
+            subtitle = "Action · Aventure · Fantastique",
+            rating = 8.7,
+            year = 2026,
+            type = dev.endlesssea.extensions.api.model.MediaType.ANIME,
         ),
-        autoScroll = false,
-        style = style,
-        onClick = {},
-        onPlay = {},
-        onAdd = {},
     )
+    when (style) {
+        "portrait" -> dev.endlesssea.app.ui.home.PortraitCarousel(samples, onClick = {})
+        "affiches" -> dev.endlesssea.app.ui.home.PosterPeekCarousel(samples, onClick = {})
+        else -> dev.endlesssea.app.ui.home.FeaturedBanner(
+            items = samples,
+            autoScroll = false,
+            style = style,
+            onClick = {},
+            onPlay = {},
+            onAdd = {},
+        )
+    }
 }
 
 @Composable
