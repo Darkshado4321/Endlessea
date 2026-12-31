@@ -177,7 +177,9 @@ class JsProviderHelpersTest {
                     mediaId = "m1",
                 ),
             )
-        } catch (err: UnsatisfiedLinkError) {
+        } catch (err: LinkageError) {
+            // Selon le runner, l'absence du binaire QuickJS remonte directement
+            // ou après l'échec de l'initialiseur statique de la bibliothèque.
             Assume.assumeNoException("Native QuickJS runtime absent on JVM test host", err)
             emptyList()
         } finally {
@@ -226,7 +228,9 @@ class JsProviderHelpersTest {
                     mediaId = "m",
                 ),
             )
-        } catch (err: UnsatisfiedLinkError) {
+        } catch (err: LinkageError) {
+            // Selon le runner, l'absence du binaire QuickJS remonte directement
+            // ou après l'échec de l'initialiseur statique de la bibliothèque.
             Assume.assumeNoException("Native QuickJS runtime absent on JVM test host", err)
             emptyList()
         } finally {
