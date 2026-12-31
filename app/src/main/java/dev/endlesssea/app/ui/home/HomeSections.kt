@@ -198,6 +198,7 @@ internal fun FeaturedBanner(
     items: List<SearchItemUi>,
     autoScroll: Boolean,
     style: String = "classic",
+    heightOverride: androidx.compose.ui.unit.Dp? = null,
     onClick: (String) -> Unit,
     onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
@@ -207,7 +208,7 @@ internal fun FeaturedBanner(
     val scope = rememberCoroutineScope()
     val presentation = heroPresentation(style)
     val configuration = LocalConfiguration.current
-    val heroHeight = resolvedHeroHeight(
+    val heroHeight = heightOverride ?: resolvedHeroHeight(
         style = style,
         screenWidthDp = configuration.screenWidthDp,
         screenHeightDp = configuration.screenHeightDp,
@@ -254,6 +255,21 @@ internal fun FeaturedBanner(
                         role = Role.Button,
                     ) { onClick(item.id) },
             ) {
+                // Repli soigné pour les sources sans bannière et pour l'aperçu
+                // hors ligne des réglages : jamais de grand rectangle vide.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.70f),
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.34f),
+                                    MaterialTheme.colorScheme.surface,
+                                ),
+                            ),
+                        ),
+                )
                 AsyncImage(
                     model = item.bannerUrl ?: item.posterUrl,
                     contentDescription = null,

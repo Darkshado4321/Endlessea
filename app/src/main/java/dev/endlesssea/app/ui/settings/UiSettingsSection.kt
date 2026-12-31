@@ -665,6 +665,7 @@ private fun CarouselPreview(style: String) {
             items = samples,
             autoScroll = false,
             style = style,
+            heightOverride = 280.dp,
             onClick = {},
             onPlay = {},
             onAdd = {},
