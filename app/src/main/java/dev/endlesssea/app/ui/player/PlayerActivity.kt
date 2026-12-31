@@ -1448,9 +1448,9 @@ private fun externalPlayerTargets(context: Context, link: VideoLink): List<Exter
 }
 
 private fun externalPlayerIntent(context: Context, link: VideoLink): Intent? {
-    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return
+    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return null
     val targetUri = if (sourceUri.scheme == "file") {
-        runCatching { FileProvider.getUriForFile(context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty())) }.getOrNull() ?: return
+        runCatching { FileProvider.getUriForFile(context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty())) }.getOrNull() ?: return null
     } else sourceUri
     val ext = targetUri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
     val mime = context.contentResolver.getType(targetUri) ?: when (ext) { "m3u8" -> "application/vnd.apple.mpegurl"; "mpd" -> "application/dash+xml"; else -> "video/*" }
