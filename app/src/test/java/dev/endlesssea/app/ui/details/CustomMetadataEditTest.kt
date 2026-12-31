@@ -1,8 +1,8 @@
-package dev.endlessea.app.ui.details
+package dev.endlesssea.app.ui.details
 
 import com.google.common.truth.Truth.assertThat
-import dev.endlessea.data.db.MediaEntity
-import dev.endlessea.extensions.api.model.MediaType
+import dev.endlesssea.data.db.MediaEntity
+import dev.endlesssea.extensions.api.model.MediaType
 import org.json.JSONObject
 import org.junit.Test
 
