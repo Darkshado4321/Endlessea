@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.home
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -90,6 +91,7 @@ import dev.endlesssea.app.ui.components.MediaCard
 import dev.endlesssea.app.ui.components.UiTuning
 import dev.endlesssea.app.ui.details.LanguageMatch
 import dev.endlesssea.app.ui.local.LocalVideoThumbnail
+import dev.endlesssea.app.ui.motion.LocalAppMotion
 import dev.endlesssea.app.ui.search.SearchItemUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -207,6 +209,7 @@ internal fun FeaturedBanner(
     val pager = rememberPagerState(pageCount = { items.size })
     val scope = rememberCoroutineScope()
     val presentation = heroPresentation(style)
+    val motion = LocalAppMotion.current
     val configuration = LocalConfiguration.current
     val heroHeight = heightOverride ?: resolvedHeroHeight(
         style = style,
@@ -214,8 +217,8 @@ internal fun FeaturedBanner(
         screenHeightDp = configuration.screenHeightDp,
     )
 
-    LaunchedEffect(autoScroll, items.size) {
-        if (!autoScroll || items.size < 2) return@LaunchedEffect
+    LaunchedEffect(autoScroll, items.size, motion.loop) {
+        if (!autoScroll || items.size < 2 || !motion.loop) return@LaunchedEffect
         while (true) {
             delay(8_000)
             // Ne jamais arracher le pager au doigt. Après un geste, un cycle
@@ -277,12 +280,17 @@ internal fun FeaturedBanner(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // L'image glisse moins vite que le doigt : le plan
-                            // garde de la profondeur sans retarder le geste.
-                            translationX = pageOffset * size.width * 0.10f
-                            val scale = 1.04f + pageOffset.absoluteValue * 0.025f
+                            // Le léger recadrage reste stable lorsque les
+                            // animations sont coupées ; seuls les mouvements
+                            // et variations disparaissent.
+                            val scale = 1.04f + if (motion.enabled) pageOffset.absoluteValue * 0.025f else 0f
                             scaleX = scale
                             scaleY = scale
+                            if (motion.enabled) {
+                                // L'image glisse moins vite que le doigt : le plan
+                                // garde de la profondeur sans retarder le geste.
+                                translationX = pageOffset * size.width * 0.10f
+                            }
                         },
                 )
                 HeroImageTreatment(style)
@@ -321,8 +329,10 @@ internal fun FeaturedBanner(
                         .align(if (presentation.centered) Alignment.BottomCenter else Alignment.BottomStart)
                         .fillMaxWidth(if (presentation.large) 0.90f else 1f)
                         .graphicsLayer {
-                            translationX = pageOffset * size.width * 0.16f
-                            alpha = 1f - pageOffset.absoluteValue * 0.58f
+                            if (motion.enabled) {
+                                translationX = pageOffset * size.width * 0.16f
+                                alpha = 1f - pageOffset.absoluteValue * 0.58f
+                            }
                         }
                         .padding(
                             start = if (presentation.large) 24.dp else 16.dp,
@@ -350,7 +360,11 @@ internal fun FeaturedBanner(
                     val selected = index == pager.currentPage
                     val indicatorWidth by animateDpAsState(
                         targetValue = if (selected) 26.dp else 7.dp,
-                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+                        animationSpec = if (motion.enabled) {
+                            spring(dampingRatio = 0.82f, stiffness = 520f)
+                        } else {
+                            snap()
+                        },
                         label = "hero_indicator_width",
                     )
                     Box(
@@ -365,7 +379,10 @@ internal fun FeaturedBanner(
                                 role = Role.Button
                             }
                             .clickable {
-                                scope.launch { pager.animateScrollToPage(index) }
+                                scope.launch {
+                                    if (motion.enabled) pager.animateScrollToPage(index)
+                                    else pager.scrollToPage(index)
+                                }
                             },
                     )
                 }
