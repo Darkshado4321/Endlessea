@@ -358,6 +358,7 @@ internal fun FeaturedBanner(
             ) {
                 heroIndicatorWindow(items.size, pager.currentPage).forEach { index ->
                     val selected = index == pager.currentPage
+                    val elementLabel = t("Élément")
                     val indicatorWidth by animateDpAsState(
                         targetValue = if (selected) 26.dp else 7.dp,
                         animationSpec = if (motion.enabled) {
@@ -374,7 +375,7 @@ internal fun FeaturedBanner(
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f))
                             .semantics {
-                                contentDescription = "${t("Élément")} ${index + 1} / ${items.size}"
+                                contentDescription = "$elementLabel ${index + 1} / ${items.size}"
                                 this.selected = selected
                                 role = Role.Button
                             }

@@ -41,8 +41,8 @@ internal fun extensionSearchScore(
         q in normalizedDescription -> 300
         else -> 160
     }
-    score += terms.sumOf { term ->
-        when {
+    terms.forEach { term ->
+        score += when {
             normalizedName.startsWith(term) -> 90
             term in normalizedName -> 65
             term in normalizedId -> 35
