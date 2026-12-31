@@ -32,6 +32,7 @@ import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.api.permission.ExtensionPermission
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -685,6 +686,19 @@ class JsProviderEngine(
                 JsonArray(hosts.distinct().map(::JsonPrimitive)).toString()
             }
         }
+        // Horloge pour le bac a sable. QuickJS ne fournit pas `setTimeout` et
+        // l'application n'en exposait aucun : toute extension qui attend un
+        // rendu (`await new Promise(r => setTimeout(r, 100))`) mourait sur un
+        // ReferenceError. Les sites qui chargent leur lecteur en JavaScript
+        // paraissaient alors « casses » (catalogue complet, zero flux). On
+        // expose un vrai delai cote hote, annulable avec le reste du moteur.
+        qjs.define("__host") {
+            asyncFunction("sleep") { args ->
+                val ms = args.getOrNull(0)?.toString()?.toDoubleOrNull() ?: 0.0
+                if (ms > 0.0) delay(ms.toLong().coerceIn(0L, 30_000L))
+                ""
+            }
+        }
         val settingsJson = JsonObject(settings.mapValues { JsonPrimitive(it.value) }).toString()
         qjs.evaluate<Any?>(
             """
@@ -694,6 +708,39 @@ class JsProviderEngine(
             globalThis.btoa = (s) => crypto.btoa(String(s ?? ""));
             globalThis.encodeUrl = (s) => crypto.urlEncode(String(s ?? ""));
             globalThis.decodeUrl = (s) => crypto.urlDecode(String(s ?? ""));
+            // Horloge minimale, absente de QuickJS. Un delai demande par une
+            // extension est un VRAI delai (coroutine cote hote), pas un tour de
+            // boucle : les sites qui attendent un rendu restent corrects.
+            globalThis.__timerSeq = 0;
+            globalThis.__timers = new Map();
+            globalThis.setTimeout = function (fn, ms) {
+              var id = ++globalThis.__timerSeq;
+              var delayMs = Math.max(0, Number(ms) || 0);
+              globalThis.__timers.set(id, false);
+              __host.sleep(delayMs).then(function () {
+                var annule = globalThis.__timers.get(id);
+                globalThis.__timers.delete(id);
+                if (annule) return;
+                try {
+                  if (typeof fn === "function") fn();
+                  else if (typeof fn === "string") (0, eval)(fn);
+                } catch (e) {
+                  console.error("minuteur: " + e);
+                }
+              }).catch(function () {});
+              return id;
+            };
+            globalThis.clearTimeout = function (id) {
+              if (globalThis.__timers.has(id)) globalThis.__timers.set(id, true);
+            };
+            globalThis.setInterval = function () {
+              console.warn("setInterval ignore : boucle infinie interdite dans le bac a sable");
+              return 0;
+            };
+            globalThis.clearInterval = function () {};
+            if (typeof globalThis.queueMicrotask !== "function") {
+              globalThis.queueMicrotask = function (fn) { Promise.resolve().then(fn); };
+            }
             globalThis.dom = (rawHtml, baseUrl = "") => {
               const handle = html.parse(String(rawHtml ?? ""), baseUrl);
               return {
