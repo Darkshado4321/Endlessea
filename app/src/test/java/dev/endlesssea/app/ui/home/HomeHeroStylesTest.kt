@@ -15,4 +15,25 @@ class HomeHeroStylesTest {
         assertThat(isLargeHeroStyle("showcase")).isTrue()
         assertThat(isLargeHeroStyle("showcase_clean")).isTrue()
     }
+
+    @Test
+    fun `original shape and clean variants never overlay action buttons`() {
+        assertThat(heroPresentation("classic").showActions).isFalse()
+        assertThat(heroPresentation("zangetsu").showActions).isFalse()
+        assertThat(heroPresentation("showcase_clean").showActions).isFalse()
+    }
+
+    @Test
+    fun `bright glass is a bottom treatment only on its dedicated variant`() {
+        assertThat(heroPresentation("glass").bottomGlass).isTrue()
+        assertThat(heroPresentation("showcase").bottomGlass).isFalse()
+        assertThat(heroPresentation("classic").bottomGlass).isFalse()
+    }
+
+    @Test
+    fun `unknown persisted value falls back to the original compact shape`() {
+        val fallback = heroPresentation("unknown")
+        assertThat(fallback.large).isFalse()
+        assertThat(fallback.showActions).isFalse()
+    }
 }
