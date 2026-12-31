@@ -5,7 +5,7 @@ package dev.endlesssea.app.ui.styles
  *
  * Constat à l'origine de ce fichier : nous avions quatre mécaniques
  * différentes pour la même idée — `CARD_STYLES` (liste de chaînes),
- * `SectionSkins` (objets), `ThemeProvider.all` (lecteur), `carouselStyle`
+ * `SectionSkins` (objets) et `ThemeProvider.all` (lecteur).
  * (préférence libre). Chacune avec sa propre normalisation, ses propres
  * libellés, son propre écran de réglage.
  *
@@ -151,17 +151,6 @@ object StyleFamilies {
         ),
     )
 
-    /** Carrousel de tête de l'accueil. */
-    val CAROUSEL = StyleRegistry(
-        familyId = "carousel",
-        defaultId = "classic",
-        styles = listOf(
-            StyleDefinition("classic", "Classique", "Bannière pleine largeur, détails compacts et synopsis court."),
-            StyleDefinition("portrait", "Portrait", "Cartes d'affiches verticales qui défilent."),
-            StyleDefinition("affiches", "Affiches", "Une grande affiche au centre, la suivante dépasse sur le côté."),
-        ),
-    )
-
     /**
      * Barre de navigation.
      *
@@ -180,7 +169,7 @@ object StyleFamilies {
     )
 
     /** Toutes les familles connues, pour les écrans de réglage génériques. */
-    val all: List<StyleRegistry> = listOf(CARDS, HISTORY, CAROUSEL, NAVBAR)
+    val all: List<StyleRegistry> = listOf(CARDS, HISTORY, NAVBAR)
 
     fun byId(familyId: String): StyleRegistry? = all.firstOrNull { it.familyId == familyId }
 

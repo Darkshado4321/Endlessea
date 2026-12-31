@@ -51,7 +51,7 @@ import dev.endlesssea.app.ui.search.SearchItemUi
  * Page « Interface » (UI Settings).
  *
  * Trois blocs : COMMUN (animations, barre translucide, en-tête, immersif),
- * MISE EN PAGE & STYLES (cartes, historique, carrousel, barre de navigation —
+ * MISE EN PAGE & STYLES (cartes, historique, barre de navigation —
  * chacun dans une boîte avec aperçu en direct), EXTRAS (multiplicateurs halo,
  * rayon, flou, arrondi des cartes, marge de la barre).
  *
@@ -235,7 +235,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         GroupCard {
             SwitchRow(
                 "", "Animations",
-                "Carrousels animés et transitions fluides",
+                "Transitions et animations fluides",
                 enableAnimation, viewModel::setEnableAnimation,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))

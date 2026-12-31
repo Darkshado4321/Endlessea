@@ -35,7 +35,6 @@ object UiTuning {
     private val _blur = MutableStateFlow(1f)
     private val _roundness = MutableStateFlow(1f)
     private val _cardAnimation = MutableStateFlow(true)
-    private val _carouselStyle = MutableStateFlow("classic")
     private val _historyCardStyle = MutableStateFlow("bootiful")
     private val _animations = MutableStateFlow(true)
     private val _borders = MutableStateFlow(18)
@@ -98,13 +97,10 @@ object UiTuning {
     /** Animation d'appui sur les cartes média. */
     val cardAnimation: StateFlow<Boolean> = _cardAnimation
 
-    /** Carrousel d'accueil : "classic" | "portrait". */
-    val carouselStyle: StateFlow<String> = _carouselStyle
-
     /** Cartes d'historique : "regular" | "frosted" | "bootiful". */
     val historyCardStyle: StateFlow<String> = _historyCardStyle
 
-    /** Animations globales (défilement auto des carrousels, transitions). */
+    /** Animations globales et transitions. */
     val animations: StateFlow<Boolean> = _animations
 
     /** §bordures : force des liserés (0 = aucun liseré nulle part, 100 = marqués). */
@@ -184,7 +180,6 @@ object UiTuning {
         blur: Float,
         roundness: Float,
         cardAnimation: Boolean,
-        carouselStyle: String,
         historyCardStyle: String,
     ) {
         _glow.value = glow.coerceIn(0f, 5f)
@@ -192,7 +187,6 @@ object UiTuning {
         _blur.value = blur.coerceIn(0f, 5f)
         _roundness.value = roundness.coerceIn(0f, 5f)
         _cardAnimation.value = cardAnimation
-        _carouselStyle.value = carouselStyle
         _historyCardStyle.value = historyCardStyle
         syncGlassSnapshot()
     }

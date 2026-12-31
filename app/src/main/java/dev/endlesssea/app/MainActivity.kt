@@ -151,7 +151,6 @@ class MainActivity : ComponentActivity() {
             val blurMult by prefs.blurMultiplier.collectAsState()
             val cardRoundness by prefs.cardRoundness.collectAsState()
             val cardAnim by prefs.cardAnimation.collectAsState()
-            val carouselStyle by prefs.carouselStyle.collectAsState()
             val historyCardStyle by prefs.historyCardStyle.collectAsState()
             val animationsOn by prefs.enableAnimation.collectAsState()
             val translucentNav by prefs.translucentNav.collectAsState()
@@ -179,7 +178,7 @@ class MainActivity : ComponentActivity() {
                 captchaAutoOpen, captchaMutedHosts,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
-                carouselStyle, historyCardStyle, animationsOn, borderStrength,
+                historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
                 showRowSourceIcons, autoTranslate, cardSpecJson,
             ) {
@@ -193,7 +192,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateStyles(
                     glow = glowMult, radius = radiusMult, blur = blurMult,
                     roundness = cardRoundness, cardAnimation = cardAnim,
-                    carouselStyle = carouselStyle, historyCardStyle = historyCardStyle,
+                    historyCardStyle = historyCardStyle,
                 )
                 dev.endlesssea.app.ui.components.UiTuning.updateAnimations(animationsOn)
                 dev.endlesssea.app.ui.components.UiTuning.updateBorders(borderStrength)
