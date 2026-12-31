@@ -66,7 +66,8 @@ class StyleRegistryTest {
     @Test
     fun `hero and history expose glass treatments without product reference names`() {
         assertThat(StyleFamilies.CAROUSEL.ids).contains("glass")
-        assertThat(StyleFamilies.HISTORY.ids).contains("frosted", "cinematic")
+        assertThat(StyleFamilies.HISTORY.ids).contains("frosted")
+        assertThat(StyleFamilies.HISTORY.ids).contains("cinematic")
         val visibleHeroCopy = StyleFamilies.CAROUSEL.styles
             .flatMap { listOf(it.label, it.description) }
             .joinToString(" ")
