@@ -94,7 +94,7 @@ class DownloadManager(
     private val publisher: ((DownloadTaskEntity, File) -> String?)? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val maxParallel: Int = 2,
-    private val partsPerTask: Int = 4,
+    private val partsPerTask: Int = DEFAULT_PARTS_PER_TASK,
     /** Re-read on every task so data-saver and low memory apply without restarting the process. */
     private val parallelism: () -> DownloadParallelism = { DownloadParallelism(maxParallel, partsPerTask) },
     /** Audio and subtitle files. Null keeps them beside the temporary video only. */

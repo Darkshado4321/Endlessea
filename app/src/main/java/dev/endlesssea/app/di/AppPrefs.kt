@@ -79,6 +79,14 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             edit.putStringSet("bar_tabs", tabs)
                 .putBoolean("downloads_moved_to_explore_v44", true)
         }
+        // Les anciens réglages 4 segments / 2 tâches sous-utilisaient les CDN
+        // compatibles Range. Ne modifier que ces anciennes valeurs par défaut :
+        // un choix explicite différent de l'utilisateur reste intact.
+        if (!p.getBoolean("download_speed_defaults_v45", false)) {
+            if (p.getInt("parts", 4) == 4) edit.putInt("parts", dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK)
+            if (p.getInt("tasks", 2) == 2) edit.putInt("tasks", dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS)
+            edit.putBoolean("download_speed_defaults_v45", true)
+        }
         if (!p.contains("first_run_done") && p.contains("statistics_tab_migrated")) {
             edit.putBoolean("first_run_done", true)
         }
@@ -222,7 +230,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
     fun setWifiOnly(v: Boolean) { p.edit().putBoolean("wifi_only", v).apply(); _wifiOnly.value = v }
 
-    private val _partsPerTask = MutableStateFlow(p.getInt("parts", 4))
+    private val _partsPerTask = MutableStateFlow(p.getInt("parts", dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK))
     val partsPerTask: StateFlow<Int> = _partsPerTask
     fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARTS_PER_TASK); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
 
@@ -239,7 +247,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putInt("tasks_per_source", c).apply(); _tasksPerSource.value = c
     }
 
-    private val _parallelTasks = MutableStateFlow(p.getInt("tasks", 2))
+    private val _parallelTasks = MutableStateFlow(p.getInt("tasks", dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS))
     val parallelTasks: StateFlow<Int> = _parallelTasks
     fun setParallelTasks(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARALLEL_TASKS); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
 

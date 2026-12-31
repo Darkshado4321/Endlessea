@@ -14,6 +14,10 @@ data class DownloadParallelism(
 /** Plafond haut du nombre de téléchargements simultanés proposé à l'utilisateur. */
 const val MAX_PARALLEL_TASKS = 64
 
+/** Valeurs équilibrées pour accélérer un fichier sans saturer le téléphone. */
+const val DEFAULT_PARALLEL_TASKS = 3
+const val DEFAULT_PARTS_PER_TASK = 8
+
 /**
  * Plafond du nombre de segments (connexions) par fichier.
  *

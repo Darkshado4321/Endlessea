@@ -50,8 +50,8 @@ data class SettingsRepoUi(
 data class SettingsUiState(
     val storageUri: String? = null,
     val wifiOnly: Boolean = true,
-    val partsPerTask: Int = 4,
-    val parallelTasks: Int = 2,
+    val partsPerTask: Int = dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK,
+    val parallelTasks: Int = dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS,
     /** §telechargements : taches simultanees sur une meme source. */
     val tasksPerSource: Int = dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE,
     val dataSaver: Boolean = false,

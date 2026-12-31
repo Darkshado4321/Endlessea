@@ -17,6 +17,8 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+private const val HLS_SEGMENT_CONCURRENCY = 8
+
 /**
  * Téléchargeur de flux HLS (`#EXTM3U`), style IDM : la playlist est résolue
  * (qualité explicite respectée, meilleure variante seulement en mode automatique), chaque segment est
@@ -230,7 +232,7 @@ class HlsEngine(private val client: OkHttpClient) {
                 if (plan.endList && pending.size >= 8) {
                     val keyLock = Any()
                     val sharedCipher = secretKey?.let { Cipher.getInstance("AES/CBC/PKCS5Padding") }
-                    for (batch in pending.chunked(4)) {
+                    for (batch in pending.chunked(HLS_SEGMENT_CONCURRENCY)) {
                         coroutineContext.ensureActive()
                         val fetched = batch.map { seg ->
                             async {

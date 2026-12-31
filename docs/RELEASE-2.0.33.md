@@ -43,3 +43,10 @@
 
 - Les notes de mise à jour sont désormais défilables et les dialogues respectent le rendu verre.
 - La détection des fichiers locaux accepte davantage de fournisseurs Android et ne retire plus prématurément un flux local encore lisible par Media3.
+
+## Débit des téléchargements
+
+- Le réglage équilibré par défaut passe de 4 à 8 segments par fichier et de 2 à 3 tâches simultanées.
+- Les anciennes installations encore sur les anciennes valeurs par défaut sont migrées automatiquement, sans écraser les réglages personnalisés.
+- Les playlists HLS terminées peuvent récupérer jusqu’à 8 segments en parallèle au lieu de 4.
+- Les limites mémoire, le mode économie de données, le contrôle par source et le repli après refus des requêtes Range restent actifs.
