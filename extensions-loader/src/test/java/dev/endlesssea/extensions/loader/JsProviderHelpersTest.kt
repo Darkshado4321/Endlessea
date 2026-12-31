@@ -12,6 +12,9 @@ import dev.endlesssea.extensions.api.permission.ExtensionPermission
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume
 import org.junit.Test
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -227,5 +230,38 @@ class JsProviderHelpersTest {
         assertThat(bridge.decryptAesCbc(b64, hexKey, hexIv)).isEqualTo("secret-stream")
         assertThat(bridge.decryptAesCbc("not-valid-cipher", hexKey, hexIv)).isEmpty()
         assertThat(logged).contains("Échec déchiffrement AES-CBC")
+    }
+
+    @Test
+    fun jsCryptoBridge_generatesAndUsesP256KeyPair() {
+        val bridge = JsCryptoBridge("ext.crypto")
+        val pair = bridge.generateP256KeyPair()
+        val privateKey = Regex(""""privateKey":"([^"]+)""").find(pair)!!.groupValues[1]
+        val publicKey = Regex(""""publicKey":"([^"]+)""").find(pair)!!.groupValues[1]
+        val payload = "nonce-123"
+        val signature = bridge.ecdsaSignP256(privateKey, payload, "der")
+
+        val verifier = Signature.getInstance("SHA256withECDSA").apply {
+            initVerify(
+                KeyFactory.getInstance("EC").generatePublic(
+                    X509EncodedKeySpec(Base64.getUrlDecoder().decode(publicKey)),
+                ),
+            )
+            update(payload.toByteArray())
+        }
+
+        assertThat(verifier.verify(Base64.getUrlDecoder().decode(signature))).isTrue()
+        assertThat(bridge.ecdsaPublicKeyP256(privateKey)).isEqualTo(publicKey)
+    }
+
+    @Test
+    fun jsCryptoBridge_encryptsAesCbcAndEncodesBase64Url() {
+        val bridge = JsCryptoBridge("ext.crypto")
+        val key = "0123456789abcdef"
+        val iv = "fedcba9876543210"
+        val encrypted = bridge.encryptAesCbc("secret-stream", key, iv)
+
+        assertThat(bridge.decryptAesCbc(encrypted, key, iv)).isEqualTo("secret-stream")
+        assertThat(bridge.encodeBase64Url("a/b+c")).doesNotContain("=")
     }
 }

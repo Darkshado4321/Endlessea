@@ -8,6 +8,7 @@ import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.EsResponse
 import dev.endlesssea.extensions.api.ExtensionContext
 import dev.endlesssea.extensions.api.ExtensionHttpClient
+import dev.endlesssea.extensions.api.RenderedFetcher
 import dev.endlesssea.extensions.api.manifest.ExtensionManifest
 import dev.endlesssea.extensions.api.manifest.ManifestParser
 import dev.endlesssea.extensions.api.model.API_VERSION
@@ -39,8 +40,9 @@ class ExtensionLoader(
     /** Réglages utilisateur par extension : (id extension) -> map clé/valeur. */
     private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker? = null,
+    private val renderedFetcher: RenderedFetcher? = null,
 ) {
-    private val sharedHttpFacade: HttpFacade by lazy { HttpFacade(http) }
+    private val sharedHttpFacade: HttpFacade by lazy { HttpFacade(http, renderedFetcher) }
 
     /** Façade HTTP partagée réutilisant le pool OkHttp/TLS/HTTP2 global de l'application. */
     val sharedHttpClient: ExtensionHttpClient get() = sharedHttpFacade
@@ -405,6 +407,7 @@ class ExtensionLoader(
      */
     private class HttpFacade(
         private val client: OkHttpClient,
+        private val renderedFetcher: RenderedFetcher?,
     ) : ExtensionHttpClient {
         override val userAgent: String = dev.endlesssea.core.net.HttpClients.USER_AGENT
 
@@ -464,8 +467,14 @@ class ExtensionLoader(
             throw IOException("Requête extension échouée après 3 tentatives")
         }
 
+        override suspend fun render(request: EsRequest, waitMs: Long): EsResponse =
+            renderedFetcher?.render(request, waitMs) ?: execute(request)
+
         override fun dumpCookies(host: String): Map<String, String> =
             dev.endlesssea.core.net.HttpClients.WebViewCookieJar.dump(host)
+
+        override fun setCookies(host: String, cookies: Map<String, String>): Boolean =
+            dev.endlesssea.core.net.HttpClients.WebViewCookieJar.set(host, cookies)
     }
 
     companion object {

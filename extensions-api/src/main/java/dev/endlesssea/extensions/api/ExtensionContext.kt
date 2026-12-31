@@ -52,8 +52,22 @@ data class EsResponse(
 interface ExtensionHttpClient {
     suspend fun execute(request: EsRequest): EsResponse
 
+    /**
+     * Loads a page in the host rendering engine before returning its live DOM.
+     * Hosts without a renderer keep binary compatibility by falling back to [execute].
+     */
+    suspend fun render(request: EsRequest, waitMs: Long = DEFAULT_RENDER_WAIT_MS): EsResponse =
+        execute(request)
+
     /** Current persisted cookies for this extension (post-CAPTCHA sessions, spec §3). */
     fun dumpCookies(host: String): Map<String, String>
 
+    /** Persists simple name/value cookies in the host's shared WebView/HTTP jar. */
+    fun setCookies(host: String, cookies: Map<String, String>): Boolean = false
+
     val userAgent: String
+
+    companion object {
+        const val DEFAULT_RENDER_WAIT_MS = 4_000L
+    }
 }

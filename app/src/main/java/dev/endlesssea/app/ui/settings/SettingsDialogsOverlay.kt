@@ -118,7 +118,12 @@ internal fun SettingsDialogsOverlay(
             confirmButton = { TextButton(onClick = onDismissNumbers) { Text(t("Fermer")) } },
             title = { Text(t("Connexions")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier
+                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(520.dp))
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
                     // §telechargements : c'est ICI que vivent les « 64 » d'AniZen
                     // (MAX_CONNS_PER_EPISODE = 64), et non dans le nombre de fichiers.
@@ -209,7 +214,7 @@ internal fun SettingsDialogsOverlay(
             title = { Text("Mise à jour ${update.tag}") },
             text = {
                 Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()),
                 ) {
                     Text(
                         update.notes.ifBlank { "Nouvelle version disponible sur GitHub Releases." },
@@ -226,7 +231,10 @@ internal fun SettingsDialogsOverlay(
             confirmButton = { TextButton(onClick = onDismissSpeed) { Text(t("Fermer")) } },
             title = { Text(t("Vitesse de lecture par défaut")) },
             text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
                         FilterChip(selected = state.defaultSpeed == s, onClick = { viewModel.setDefaultSpeed(s) }, label = { Text("${s}×", maxLines = 1, softWrap = false) })
                     }
