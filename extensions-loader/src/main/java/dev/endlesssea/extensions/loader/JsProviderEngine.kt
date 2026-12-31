@@ -490,6 +490,36 @@ class JsProviderEngine(
                 val host = args.getOrNull(0)?.toString().orEmpty()
                 JsonObject(http.dumpCookies(host).mapValues { JsonPrimitive(it.value) }).toString()
             }
+            function<Boolean>("setCookies") { args ->
+                val host = args.getOrNull(0)?.toString().orEmpty()
+                val cookies = parseHeadersJson(args.getOrNull(1)?.toString())
+                http.setCookies(host, cookies)
+            }
+            asyncFunction("getRendered") { args ->
+                val url = args.getOrNull(0)?.toString().orEmpty()
+                val headers = parseHeadersJson(args.getOrNull(1)?.toString())
+                val waitMs = args.getOrNull(2)?.toString()?.toLongOrNull()
+                    ?: ExtensionHttpClient.DEFAULT_RENDER_WAIT_MS
+                val response = http.render(
+                    EsRequest(url = url, method = EsRequest.Method.GET, headers = headers),
+                    waitMs,
+                )
+                if (response.code == 403 || (response.code == 503 && response.body.contains("cloudflare", true))) {
+                    throw SourceException.CaptchaRequired(response.finalUrl.ifBlank { url })
+                }
+                response.body
+            }
+            asyncFunction("getRenderedFull") { args ->
+                val url = args.getOrNull(0)?.toString().orEmpty()
+                val headers = parseHeadersJson(args.getOrNull(1)?.toString())
+                val waitMs = args.getOrNull(2)?.toString()?.toLongOrNull()
+                    ?: ExtensionHttpClient.DEFAULT_RENDER_WAIT_MS
+                val response = http.render(
+                    EsRequest(url = url, method = EsRequest.Method.GET, headers = headers),
+                    waitMs,
+                )
+                encodeResponseJson(response.code, response.finalUrl, response.headers, response.body)
+            }
         }
         qjs.define("html") {
             function<String>("parse") { args ->
@@ -610,6 +640,26 @@ class JsProviderEngine(
                 val keyStr = args.getOrNull(1)?.toString().orEmpty()
                 val ivStr = args.getOrNull(2)?.toString().orEmpty()
                 cryptoBridge.decryptAesCbc(cipherB64, keyStr, ivStr)
+            }
+            function<String>("b64UrlEncode") { args ->
+                cryptoBridge.encodeBase64Url(args.getOrNull(0)?.toString().orEmpty())
+            }
+            function<String>("aesCbcEncrypt") { args ->
+                val plain = args.getOrNull(0)?.toString().orEmpty()
+                val keyStr = args.getOrNull(1)?.toString().orEmpty()
+                val ivStr = args.getOrNull(2)?.toString().orEmpty()
+                cryptoBridge.encryptAesCbc(plain, keyStr, ivStr)
+            }
+            function<String>("generateP256KeyPair") { _ -> cryptoBridge.generateP256KeyPair() }
+            function<String>("ecdsaSignP256") { args ->
+                cryptoBridge.ecdsaSignP256(
+                    privateKey = args.getOrNull(0)?.toString().orEmpty(),
+                    payload = args.getOrNull(1)?.toString().orEmpty(),
+                    format = args.getOrNull(2)?.toString() ?: "raw",
+                )
+            }
+            function<String>("publicKeyP256") { args ->
+                cryptoBridge.ecdsaPublicKeyP256(args.getOrNull(0)?.toString().orEmpty())
             }
             function<String>("aesGcmDecrypt") { args ->
                 val cipherB64 = args.getOrNull(0)?.toString().orEmpty()

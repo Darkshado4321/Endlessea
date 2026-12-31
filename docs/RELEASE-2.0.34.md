@@ -28,3 +28,16 @@
 ## Sélecteur de listes
 
 - Le dialogue centré utilisé depuis la fiche et l’accueil est légèrement élargi pour rendre les catégories et actions plus confortables.
+
+## Moteur d’extensions
+
+- Les extensions JavaScript peuvent demander le DOM rendu d’une page construite côté client, avec repli automatique vers le HTTP natif si WebView est indisponible.
+- Le pont de cookies devient bidirectionnel entre extensions, WebView et HTTP natif.
+- Le pont cryptographique ajoute Base64 URL, chiffrement AES-CBC et attestations ECDSA P-256 avec génération de clés éphémères.
+- Le rendu WebView est sérialisé, borné en durée et en taille, et conserve les interdictions d’accès aux fichiers et contenus locaux.
+
+## Adaptation de l’interface
+
+- Les réglages de parallélisme des téléchargements deviennent défilants sur les petits écrans et en mode paysage.
+- Les choix de vitesse reviennent automatiquement à la ligne au lieu de déborder horizontalement.
+- Les notes de mise à jour utilisent désormais une hauteur adaptée à l’écran et à la taille de police.
