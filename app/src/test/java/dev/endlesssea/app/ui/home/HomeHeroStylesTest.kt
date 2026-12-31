@@ -40,8 +40,8 @@ class HomeHeroStylesTest {
     @Test
     fun `large heroes adapt to short phones and wide screens`() {
         assertThat(resolvedHeroHeight("classic", 360, 640).value).isEqualTo(310f)
-        assertThat(resolvedHeroHeight("nuvio", 360, 640).value).isEqualTo(460.8f)
-        assertThat(resolvedHeroHeight("nuvio", 800, 700).value).isEqualTo(462f)
+        assertThat(resolvedHeroHeight("nuvio", 360, 640).value).isWithin(0.01f).of(460.8f)
+        assertThat(resolvedHeroHeight("nuvio", 800, 700).value).isWithin(0.01f).of(462f)
         assertThat(resolvedHeroHeight("nuvio", 360, 1200).value).isEqualTo(560f)
     }
 
