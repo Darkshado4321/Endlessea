@@ -77,15 +77,24 @@ data class HomeUiState(
     val favorites: List<SearchItemUi> = emptyList(),
     val remoteRows: List<HomeRowUi> = emptyList(),
     val localRows: List<HomeRowUi> = emptyList(),
+    val bannerAutoScroll: Boolean = true,
     val extensionCount: Int = 0,
     /** §accueil-multi : sources chargées (pkg, nom, icône) + filtre actif (« ALL » ou « LOCAL »). */
     val sources: List<Triple<String, String, String?>> = emptyList(),
     val sourceFilter: String = "ALL",
-)
+    val pinned: List<SearchItemUi> = emptyList(),
+) {
+    val featured: List<SearchItemUi> get() {
+        val base = sourceFeatured(remoteRows, sourceFilter, recent, localRows)
+        val pins = pinned.filter { sourceFilter == "ALL" || it.sourcePkg == sourceFilter || it.id.startsWith("$sourceFilter:") }
+        return (pins + base).distinctBy { it.id }.take(8)
+    }
+}
 
 /**
- * Accueil : rangées issues des extensions activées et sections locales.
- * Aucun carrousel ni bannière héro n'est injecté devant le contenu.
+ * Accueil (spec §10) : bannière « à la une » + rangées.
+ * Contenu réel = catalogues des extensions activées (getMainPage) +
+ * sections locales (reprise, favoris, cache récent).
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -151,6 +160,7 @@ class HomeViewModel @Inject constructor(
         }
         observeLocal()
         restoreCachedRows()
+        _uiState.update { it.copy(pinned = HomeCatalogCache.readPins(context)) }
         loadLocalRows()
         loadRemote()
         publishSources()
@@ -612,6 +622,55 @@ class HomeViewModel @Inject constructor(
         }
         publishRemoteRows(rows)
         _uiState.update { it.copy(loading = false) }
+    }
+
+    val carouselEnabled: StateFlow<Boolean> get() = prefs.carouselEnabled
+    val customCategories: StateFlow<List<String>> get() = prefs.customCategories
+
+    fun categoriesOf(mediaId: String): Set<String> =
+        prefs.customCategories.value.filterTo(mutableSetOf()) { mediaId in prefs.categoryItems(it) }
+
+    fun createCategory(name: String) = prefs.addCustomCategory(name)
+
+    fun addToCategories(mediaId: String, chosen: Set<String>) = safeLaunch {
+        prefs.customCategories.value.forEach { name ->
+            val items = prefs.categoryItems(name)
+            val want = name in chosen
+            if (want && mediaId !in items) prefs.setCategoryItems(name, items + mediaId)
+            if (!want && mediaId in items) prefs.setCategoryItems(name, items - mediaId)
+        }
+        onAddToLibrary(mediaId)
+    }
+
+    fun onAddToLibrary(mediaId: String) = safeLaunch {
+        val row = _uiState.value.remoteRows.firstOrNull { row -> row.items.any { it.id == mediaId } }
+        val item = (row?.items?.firstOrNull { it.id == mediaId } ?: _uiState.value.featured.firstOrNull { it.id == mediaId })
+            ?.copy(sourcePkg = row?.sourcePkg.orEmpty().ifBlank { mediaId.substringBefore(':') })
+        if (item != null && mediaDao.byId(mediaId) == null) {
+            mediaDao.upsertAll(listOf(dev.endlesssea.data.db.MediaEntity(
+                id = mediaId,
+                extensionId = item.sourcePkg.ifBlank { mediaId.substringBefore(':').ifBlank { "home" } },
+                type = item.type?.name ?: "SERIES",
+                title = item.title,
+                titleKey = dev.endlesssea.core.util.FileNames.normalizedKey(item.title),
+                posterUrl = item.posterUrl,
+                bannerUrl = item.bannerUrl,
+                year = item.year,
+                rating = item.rating,
+            )))
+        }
+        libraryDao.upsert(
+            dev.endlesssea.data.db.LibraryEntity(
+                mediaId = mediaId,
+                category = "ANIME",
+                profileId = prefs.activeProfileId.value,
+            ),
+        )
+        if (item != null) {
+            val next = listOf(item) + _uiState.value.pinned.filterNot { it.id == item.id }
+            _uiState.update { it.copy(pinned = next.take(12)) }
+            HomeCatalogCache.writePins(context, next)
+        }
     }
 
     private fun restoreCachedRows() {

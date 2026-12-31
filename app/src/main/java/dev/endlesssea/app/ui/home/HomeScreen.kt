@@ -53,6 +53,7 @@ import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.CatalogLoadingSkeleton
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.components.LocalSectionMenu
+import dev.endlesssea.app.ui.components.UiTuning
 import dev.endlesssea.app.ui.components.MediaCard
 
 /**
@@ -78,6 +79,9 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     var providerSheetOpen by remember { mutableStateOf(false) }
     var sectionEditorOpen by remember { mutableStateOf(false) }
+    var addToLibraryTarget by remember { mutableStateOf<String?>(null) }
+    val carouselEnabled by viewModel.carouselEnabled.collectAsState()
+    val carouselStyle by UiTuning.carouselStyle.collectAsState()
     val healthReports by viewModel.healthReports.collectAsState()
     val sectionPrefs by viewModel.sectionPrefs.collectAsState()
     val sectionMenu = LocalSectionMenu.current
@@ -139,6 +143,19 @@ fun HomeScreen(
                 )
             }
 
+            if (carouselEnabled && state.featured.isNotEmpty()) {
+                item(key = "home_hero_${state.sourceFilter}") {
+                    FeaturedBanner(
+                        items = state.featured,
+                        autoScroll = state.bannerAutoScroll,
+                        style = carouselStyle,
+                        onClick = onMediaClick,
+                        onPlay = onMediaClick,
+                        onAdd = { addToLibraryTarget = it },
+                    )
+                }
+            }
+
             if (state.continueWatching.isNotEmpty()) {
                 item(key = "home_continue") {
                     ContinueWatchingRow(
@@ -179,6 +196,20 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        addToLibraryTarget?.let { mediaId ->
+            val categories by viewModel.customCategories.collectAsState()
+            dev.endlesssea.app.ui.details.CategoryPickerDialog(
+                categories = categories,
+                initiallySelected = remember(mediaId) { viewModel.categoriesOf(mediaId) },
+                onDismiss = { addToLibraryTarget = null },
+                onCreateCategory = viewModel::createCategory,
+                onConfirm = { chosen ->
+                    viewModel.addToCategories(mediaId, chosen)
+                    addToLibraryTarget = null
+                },
+            )
         }
 
         if (providerSheetOpen) {

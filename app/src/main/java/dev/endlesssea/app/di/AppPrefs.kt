@@ -1512,6 +1512,20 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("history_card_style", c).apply(); _historyCardStyle.value = c
     }
 
+    /** Carrousel d'accueil : "classic" (bannière pleine largeur) | "portrait" (affiches verticales). */
+    private val _carouselEnabled = MutableStateFlow(p.getBoolean("carousel_enabled", true))
+    val carouselEnabled: StateFlow<Boolean> = _carouselEnabled
+    fun setCarouselEnabled(v: Boolean) {
+        p.edit().putBoolean("carousel_enabled", v).apply(); _carouselEnabled.value = v
+    }
+
+    private val _carouselStyle = MutableStateFlow(p.getString("carousel_style", "classic") ?: "classic")
+    val carouselStyle: StateFlow<String> = _carouselStyle
+    fun setCarouselStyle(v: String) {
+        val c = dev.endlesssea.app.ui.styles.StyleFamilies.CAROUSEL.normalize(v)
+        p.edit().putString("carousel_style", c).apply(); _carouselStyle.value = c
+    }
+
     // §nettoyage : « navBarLayout » (legacy / modern) a ete supprime. Aucun
     // ecran ne l'affichait, aucun rendu ne le lisait, et la disposition de
     // la barre est pilotee depuis par « navBarStyle » (classic / dynamic /

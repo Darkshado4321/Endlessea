@@ -75,9 +75,16 @@ class HomeSectionPrefsTest {
     }
 
     @Test
+    fun `hero sources can be restricted row by row`() {
+        val prefs = mapOf("ext.a:main" to HomeSectionPref(key = "ext.a:main", heroSource = false))
+        assertThat(HomeSectionPrefs.heroSources(rows, prefs).map { it.sourcePkg })
+            .containsExactly("ext.b", "ext.c").inOrder()
+    }
+
+    @Test
     fun `preferences survive a serialisation round trip`() {
         val prefs = mapOf(
-            "ext.a:main" to HomeSectionPref("ext.a:main", customTitle = "Mes tendances", enabled = false, order = 2),
+            "ext.a:main" to HomeSectionPref("ext.a:main", customTitle = "Mes tendances", enabled = false, heroSource = false, order = 2),
             "ext.b:main" to HomeSectionPref("ext.b:main", order = 0),
         )
         assertThat(HomeSectionPrefs.fromJson(HomeSectionPrefs.toJson(prefs))).isEqualTo(prefs)

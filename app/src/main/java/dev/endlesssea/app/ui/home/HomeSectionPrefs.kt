@@ -31,6 +31,8 @@ data class HomeSectionPref(
     val customTitle: String = "",
     /** Rangée visible sur l'accueil. */
     val enabled: Boolean = true,
+    /** Rangée autorisée à alimenter le carrousel de tête. */
+    val heroSource: Boolean = true,
     /** Rang d'affichage ; les rangées sans préférence passent après. */
     val order: Int = DEFAULT_ORDER,
 ) {
@@ -66,6 +68,10 @@ object HomeSectionPrefs {
             // ordre d'arrivée, donc l'accueil ne gigote pas d'un lancement à l'autre.
             .sortedBy { prefs[keyOf(it)]?.order ?: HomeSectionPref.DEFAULT_ORDER }
     }
+
+    /** Rangées autorisées à alimenter le carrousel de tête. */
+    fun heroSources(rows: List<HomeRowUi>, prefs: Map<String, HomeSectionPref>): List<HomeRowUi> =
+        rows.filter { prefs[keyOf(it)]?.heroSource ?: true }
 
     /**
      * Réordonne : déplace la rangée [key] à la position [targetIndex] dans la
@@ -107,6 +113,7 @@ object HomeSectionPrefs {
                     .put("key", pref.key)
                     .put("customTitle", pref.customTitle)
                     .put("enabled", pref.enabled)
+                    .put("heroSource", pref.heroSource)
                     .put("order", pref.order),
             )
         }
@@ -128,6 +135,7 @@ object HomeSectionPrefs {
                 key = key,
                 customTitle = obj.optString("customTitle", ""),
                 enabled = obj.optBoolean("enabled", true),
+                heroSource = obj.optBoolean("heroSource", true),
                 order = obj.optInt("order", HomeSectionPref.DEFAULT_ORDER),
             )
         }

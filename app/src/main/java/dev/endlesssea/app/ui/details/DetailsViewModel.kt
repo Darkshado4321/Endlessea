@@ -1648,12 +1648,10 @@ class DetailsViewModel @Inject constructor(
         )
     }
 
-    /** Lecture : met les liens dans le canal mémoire, puis [onReady] lance PlayerActivity. */
-    /** §hors-ligne-prioritaire : fichier téléchargé correspondant à un épisode. */
+    /** Fichier local/hors-ligne correspondant à un épisode. */
     fun downloadedFor(episodeId: String): DeviceFileUi? =
         _uiState.value.deviceFiles.firstOrNull { it.episodeId == episodeId }
 
-    /** Supprime un téléchargement (appui long). */
     fun deleteDeviceFile(f: DeviceFileUi) = safeLaunch {
         if (!deleteDeviceFileNow(f)) {
             _uiState.value = _uiState.value.copy(message = "Suppression impossible : le fichier hors ligne est conservé.")
@@ -1663,7 +1661,6 @@ class DetailsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(message = if (isLocal) "Fichier local supprimé." else "Fichier hors ligne supprimé ; l'épisode reste disponible depuis sa source.")
     }
 
-    /** Supprime plusieurs téléchargements terminés après une confirmation explicite. */
     fun deleteDeviceFiles(files: List<DeviceFileUi>) = safeLaunch {
         val uniqueFiles = files.filter { it.managedDownload }.distinctBy { it.targetUri }
         if (uniqueFiles.isEmpty()) return@safeLaunch
@@ -1698,7 +1695,6 @@ class DetailsViewModel @Inject constructor(
         return true
     }
 
-    /** Select offline/online at the moment of the tap, not from a stale badge. */
     fun openEpisode(episode: Episode, onReady: () -> Unit, onChooseServer: () -> Unit) = safeLaunch {
         refreshEpisodeAvailability(episode.id)
         if (downloadedFor(episode.id) != null) {
@@ -1725,8 +1721,12 @@ class DetailsViewModel @Inject constructor(
 
     private suspend fun refreshEpisodeAvailability(id: String) {
         if (isLocal) {
-            val exists = withContext(Dispatchers.IO) { dev.endlesssea.app.local.DownloadLocator.exists(context, id) }
-            if (!exists) _uiState.value = _uiState.value.copy(deviceFiles = _uiState.value.deviceFiles.filterNot { it.episodeId == id })
+            val known = _uiState.value.deviceFiles.any { it.episodeId == id || it.targetUri == id }
+            if (!known) localFiles.firstOrNull { it.uri == id }?.let { file ->
+                val recovered = DeviceFileUi(id = file.uri, label = file.displayName, sizeBytes = file.sizeBytes,
+                    targetUri = file.uri, episodeId = id, location = "Dossier · ${file.folderName}", managedDownload = false)
+                _uiState.value = _uiState.value.copy(deviceFiles = _uiState.value.deviceFiles + recovered)
+            }
             return
         }
         val existingLocal = _uiState.value.deviceFiles.firstOrNull { !it.managedDownload && it.episodeId == id }

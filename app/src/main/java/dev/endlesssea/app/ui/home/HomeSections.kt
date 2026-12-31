@@ -135,6 +135,213 @@ private fun HomeShortcutChip(
 }
 
 @Composable
+internal fun FeaturedBanner(
+    items: List<SearchItemUi>,
+    autoScroll: Boolean,
+    style: String = "classic",
+    onClick: (String) -> Unit,
+    onPlay: (String) -> Unit,
+    onAdd: (String) -> Unit,
+) {
+    val pager = rememberPagerState(pageCount = { items.size })
+
+    LaunchedEffect(autoScroll, items.size) {
+        if (!autoScroll || items.size < 2) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(if (style == "portrait") 410.dp else 380.dp)
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(if (style == "affiches") 34.dp else 26.dp)),
+    ) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            val item = items[page]
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = item.bannerUrl ?: item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clickable { onClick(item.id) },
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.14f),
+                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.90f),
+                                ),
+                            ),
+                        ),
+                )
+                LanguageMatch.shortBadge(item.subtitle)?.let { badge ->
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xCC0A0E18),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    ) {
+                        Text(
+                            badge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        t(item.title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        item.rating?.takeIf { it > 0.0 }?.let { rating ->
+                            HeroMetaChip("★ ${"%.1f".format(rating)}")
+                        }
+                        item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
+                        item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
+                    }
+                    val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
+                    if (!blurb.isNullOrBlank()) {
+                        Text(
+                            blurb,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.90f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { onPlay(item.id) },
+                            modifier = Modifier.testTag("home_banner_play_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("Regarder"), maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { onAdd(item.id) },
+                            modifier = Modifier.testTag("home_banner_add_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xBD0A0E18),
+                                contentColor = Color.White,
+                            ),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("Ajouter"), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            repeat(items.size.coerceAtMost(8)) { i ->
+                Box(
+                    Modifier
+                        .width(if (i == pager.currentPage) 18.dp else 7.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.42f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetaChip(label: String) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = Color.Black.copy(alpha = 0.50f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun PosterPeekCarousel(items: List<SearchItemUi>, onClick: (String) -> Unit) {
+    val pager = rememberPagerState(pageCount = { items.size })
+    HorizontalPager(
+        state = pager,
+        contentPadding = PaddingValues(horizontal = 48.dp),
+        pageSpacing = 12.dp,
+    ) { page ->
+        val item = items[page]
+        Column(Modifier.fillMaxWidth().clickable { onClick(item.id) }) {
+            Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp))) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Text(
+                t(item.title),
+                Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PortraitCarousel(items: List<SearchItemUi>, onClick: (String) -> Unit) {
+    val cardGap by UiTuning.cardGap.collectAsState()
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(cardGap.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) {
+        items(items, key = { it.id }) { item ->
+            MediaCard(item = item, onClick = { onClick(item.id) })
+        }
+    }
+}
+
+@Composable
 fun MediaRow(
     title: String,
     items: List<SearchItemUi>,

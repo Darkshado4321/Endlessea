@@ -55,6 +55,13 @@ class StyleRegistryTest {
     }
 
     @Test
+    fun `the carousel family uses the persisted identifiers`() {
+        // La preference enregistre « classic », pas « classique ».
+        assertThat(StyleFamilies.CAROUSEL.ids).containsExactly("classic", "portrait", "affiches").inOrder()
+        assertThat(StyleFamilies.CAROUSEL.normalize(null)).isEqualTo("classic")
+    }
+
+    @Test
     fun `normalize never returns an unknown identifier`() {
         for (family in StyleFamilies.all) {
             for (v in listOf(null, "", "   ", "n'existe pas", "PORTRAIT")) {

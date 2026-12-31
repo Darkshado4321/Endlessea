@@ -51,7 +51,7 @@ import dev.endlesssea.app.ui.search.SearchItemUi
  * Page « Interface » (UI Settings).
  *
  * Trois blocs : COMMUN (animations, barre translucide, en-tête, immersif),
- * MISE EN PAGE & STYLES (cartes, historique, barre de navigation —
+ * MISE EN PAGE & STYLES (cartes, historique, carrousel, barre de navigation —
  * chacun dans une boîte avec aperçu en direct), EXTRAS (multiplicateurs halo,
  * rayon, flou, arrondi des cartes, marge de la barre).
  *
@@ -67,6 +67,8 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     val cardStyle = state.cardStyle
     val cardSpecJson = state.cardSpecJson
     val historyStyle by viewModel.historyCardStyle.collectAsState()
+    val carouselStyle by viewModel.carouselStyle.collectAsState()
+    val carouselEnabled by viewModel.carouselEnabled.collectAsState()
     val navStyle by viewModel.navBarStyle.collectAsState()
     val glow by viewModel.glowMultiplier.collectAsState()
     val radius by viewModel.radiusMultiplier.collectAsState()
@@ -235,7 +237,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         GroupCard {
             SwitchRow(
                 "", "Animations",
-                "Transitions et animations fluides",
+                "Carrousels animés et transitions fluides",
                 enableAnimation, viewModel::setEnableAnimation,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
@@ -280,6 +282,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Affiche immersive") { dialog = "history" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            SwitchRow(
+                "", "Carrousel et bannière héro",
+                "Affiche la grande bannière de sélection sur l'accueil",
+                carouselEnabled, viewModel::setCarouselEnabled,
+            )
+            NavRow("", "Style de la bannière héro", CAROUSEL_LABELS[StyleFamilies.CAROUSEL.normalize(carouselStyle)].orEmpty()) { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §accueil : rattrapage des sections masquees depuis l'accueil.
             // Sans cet ecran, masquer une section serait irreversible.
@@ -392,6 +400,14 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             onSelect = viewModel::setHistoryCardStyle,
             onClose = { dialog = null },
         )
+        "carousel" -> ChoiceDialog(
+            title = "Style de la bannière héro",
+            preview = { CarouselPreview(carouselStyle) },
+            options = CAROUSEL_OPTIONS,
+            selected = carouselStyle,
+            onSelect = viewModel::setCarouselStyle,
+            onClose = { dialog = null },
+        )
         "navStyle" -> ChoiceDialog(
             title = "Style de la barre",
             preview = { NavPreview(navStyle) },
@@ -411,6 +427,9 @@ private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.se
 
 private val HISTORY_OPTIONS = with(StyleFamilies) { StyleFamilies.HISTORY.asChoiceOptions() }
 private val HISTORY_LABELS = HISTORY_OPTIONS.associate { it.first to it.second }
+
+private val CAROUSEL_OPTIONS = with(StyleFamilies) { StyleFamilies.CAROUSEL.asChoiceOptions() }
+private val CAROUSEL_LABELS = CAROUSEL_OPTIONS.associate { it.first to it.second }
 
 private val NAVBAR_OPTIONS = with(StyleFamilies) { StyleFamilies.NAVBAR.asChoiceOptions() }
 
@@ -624,6 +643,27 @@ private fun HistoryPreview(style: String) {
         onDelete = {},
         onDeleteSeries = null,
         showActions = false,
+    )
+}
+
+@Composable
+private fun CarouselPreview(style: String) {
+    dev.endlesssea.app.ui.home.FeaturedBanner(
+        items = listOf(
+            SearchItemUi(
+                id = "hero-preview",
+                title = "Demon Slayer",
+                subtitle = "Action · Aventure · Fantastique",
+                rating = 8.7,
+                year = 2026,
+                type = dev.endlesssea.extensions.api.model.MediaType.ANIME,
+            ),
+        ),
+        autoScroll = false,
+        style = style,
+        onClick = {},
+        onPlay = {},
+        onAdd = {},
     )
 }
 

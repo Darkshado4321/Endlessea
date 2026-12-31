@@ -236,6 +236,10 @@ class SettingsViewModel @Inject constructor(
     // ------------------------------------------------ Page « Interface »
     val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle
     fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
+    val carouselEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.carouselEnabled
+    val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle
+    fun setCarouselEnabled(v: Boolean) = prefs.setCarouselEnabled(v)
+    fun setCarouselStyle(v: String) = prefs.setCarouselStyle(v)
     /** §habillages-lecteur : habillage des commandes du lecteur. */
     val playerTheme: kotlinx.coroutines.flow.StateFlow<String> = prefs.playerTheme
     fun setPlayerTheme(v: String) = prefs.setPlayerTheme(v)

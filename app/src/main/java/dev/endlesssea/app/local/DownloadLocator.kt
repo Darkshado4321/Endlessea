@@ -22,7 +22,18 @@ object DownloadLocator {
         return runCatching {
             val uri = Uri.parse(uriString)
             when (uri.scheme) {
-                "content" -> context.contentResolver.openInputStream(uri)?.use { true } ?: false
+                "content" -> {
+                    // Certains fournisseurs vidéo refusent openInputStream mais
+                    // acceptent parfaitement un descripteur de fichier seekable.
+                    val descriptorReadable = runCatching {
+                        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+                    }.getOrDefault(false)
+                    descriptorReadable || runCatching {
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                    }.getOrDefault(false) || runCatching {
+                        DocumentFile.fromSingleUri(context, uri)?.let { it.exists() && it.isFile } == true
+                    }.getOrDefault(false)
+                }
                 "file", null -> java.io.File(uri.path ?: uriString).let { it.isFile && it.canRead() }
                 else -> false
             }

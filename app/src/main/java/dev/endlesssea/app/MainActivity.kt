@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
@@ -56,6 +58,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
+import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.navigation.EsBottomBar
 import dev.endlesssea.app.navigation.EsNavGraph
@@ -151,6 +154,7 @@ class MainActivity : ComponentActivity() {
             val blurMult by prefs.blurMultiplier.collectAsState()
             val cardRoundness by prefs.cardRoundness.collectAsState()
             val cardAnim by prefs.cardAnimation.collectAsState()
+            val carouselStyle by prefs.carouselStyle.collectAsState()
             val historyCardStyle by prefs.historyCardStyle.collectAsState()
             val animationsOn by prefs.enableAnimation.collectAsState()
             val translucentNav by prefs.translucentNav.collectAsState()
@@ -178,7 +182,7 @@ class MainActivity : ComponentActivity() {
                 captchaAutoOpen, captchaMutedHosts,
                 glassVariant, liquidGlass, accentGlassLink, effectiveAccentArgb, bloom,
                 glowMult, radiusMult, blurMult, cardRoundness, cardAnim,
-                historyCardStyle, animationsOn, borderStrength,
+                carouselStyle, historyCardStyle, animationsOn, borderStrength,
                 glassEnabled, cardScale, cardGap, logoScale, interfaceStyle,
                 showRowSourceIcons, autoTranslate, cardSpecJson,
             ) {
@@ -192,7 +196,7 @@ class MainActivity : ComponentActivity() {
                 dev.endlesssea.app.ui.components.UiTuning.updateStyles(
                     glow = glowMult, radius = radiusMult, blur = blurMult,
                     roundness = cardRoundness, cardAnimation = cardAnim,
-                    historyCardStyle = historyCardStyle,
+                    carouselStyle = carouselStyle, historyCardStyle = historyCardStyle,
                 )
                 dev.endlesssea.app.ui.components.UiTuning.updateAnimations(animationsOn)
                 dev.endlesssea.app.ui.components.UiTuning.updateBorders(borderStrength)
@@ -336,8 +340,16 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         title = { Text("Mise à jour ${update.tag} disponible") },
+                        modifier = androidx.compose.ui.Modifier.glass(cornerRadius = 28.dp),
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         text = {
-                            Text(update.notes.take(500).ifBlank { "Nouvelle version publiée sur GitHub Releases." })
+                            androidx.compose.foundation.layout.Column(
+                                androidx.compose.ui.Modifier
+                                    .heightIn(max = 420.dp)
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                            ) {
+                                Text(update.notes.ifBlank { "Nouvelle version publiée sur GitHub Releases." })
+                            }
                         },
                     )
                 }

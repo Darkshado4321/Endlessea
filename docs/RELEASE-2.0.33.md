@@ -15,9 +15,10 @@
 
 ## Accueil
 
-- Le carrousel et la bannière héro ont été entièrement retirés de l’accueil.
-- Le réglage de carrousel, ses aperçus et son registre de styles ont également été supprimés afin qu’il ne puisse pas être réactivé par erreur.
-- L’accueil commence directement par la reprise de lecture et les rangées de catalogue.
+- Le carrousel conserve une grande bannière héro, avec note, année, type, titre et actions.
+- Une option permet de masquer entièrement le carrousel et la bannière sans supprimer la fonctionnalité.
+- Les styles, préférences, aperçus réels et tests du carrousel sont conservés.
+- Le bouton Ajouter ouvre le même sélecteur de catégories que la fiche détaillée.
 
 ## Historique
 
@@ -36,3 +37,9 @@
 
 - Une interface moderne reste disponible : titre et actions globales en haut, transport au centre, timeline et outils essentiels en bas.
 - Commandes directes : épisode précédent/suivant, recul/avance configurables, lecture, serveurs et qualité, épisodes, sous-titres, audio, vitesse, cadrage, PiP et menu complet.
+- Les boutons Ouvrir et Lire hors lecteur ont un rendu plus clair et plus tactile.
+
+## Correctifs d’interface et lecture locale
+
+- Les notes de mise à jour sont désormais défilables et les dialogues respectent le rendu verre.
+- La détection des fichiers locaux accepte davantage de fournisseurs Android et ne retire plus prématurément un flux local encore lisible par Media3.
