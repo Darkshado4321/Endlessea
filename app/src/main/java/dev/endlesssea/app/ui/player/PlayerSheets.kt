@@ -259,7 +259,7 @@ private fun VideoAndBatterySaverTab(
             )
         }
 
-        SectionLabel("Moteur & Décodeur")
+        SectionLabel("Rendu Media3 & Décodeur")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 PlaybackEngineChoice.PLAYER to "Media3 GPU",

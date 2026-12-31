@@ -1765,7 +1765,7 @@ class PlayerViewModel @Inject constructor(
         }
         val nextLabel = if (engine.resolvedBackend.value.activeEngine == dev.endlesssea.player.PlaybackEngineChoice.NATIVE) {
             "Media3 natif"
-        } else "Lecteur avancé"
+        } else "Media3 avec effets GPU"
         showBriefToast("Moteur : $nextLabel (position, pistes & rotation conservées)", 2_000L)
     }
 

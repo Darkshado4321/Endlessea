@@ -210,7 +210,7 @@ fun PlayerShaderChainPart(viewModel: dev.endlesssea.app.ui.settings.SettingsView
                 t(
                     "Indisponible tant que « MediaCodec intégré » est actif : le décodeur écrit " +
                         "directement sur la surface d'affichage, sans passer par OpenGL. Désactivez-le " +
-                        "dans « Moteur & Décodeur » pour utiliser les shaders.",
+                        "dans « Rendu & Décodeur » pour utiliser les shaders.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

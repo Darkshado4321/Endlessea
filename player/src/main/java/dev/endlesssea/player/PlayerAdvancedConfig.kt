@@ -56,7 +56,7 @@ enum class DoviProfile7Mode(val id: String, val label: String) {
 
 enum class PlaybackEngineChoice(val id: String, val label: String) {
     AUTO("auto", "Auto (routage intelligent)"),
-    PLAYER("player", "Lecteur avancé"),
+    PLAYER("player", "Media3 avec effets GPU"),
     NATIVE("native", "Media3 (natif)");
 
     companion object {
