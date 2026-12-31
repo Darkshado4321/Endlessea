@@ -501,7 +501,7 @@ fun HistoryScreen(
                                 }
                             },
                         ) {
-                            HistoryEntry(
+                            HistoryEntryCard(
                                 style = cardStyle,
                                 title = item.title,
                                 episode = item.episodeLabel,
@@ -602,7 +602,7 @@ private fun HistoryShell(
 }
 
 @Composable
-private fun HistoryEntry(
+internal fun HistoryEntryCard(
     style: String,
     title: String,
     episode: String,
@@ -616,6 +616,7 @@ private fun HistoryEntry(
     onOpen: (() -> Unit)?,
     onDelete: () -> Unit,
     onDeleteSeries: (() -> Unit)?,
+    showActions: Boolean = true,
 ) {
     // §styles-historique : les trois styles proposes dans les reglages
     // rendaient exactement la meme carte pour « Classique » et « Verre
@@ -652,6 +653,13 @@ private fun HistoryEntry(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         )
+                    } else {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.align(Alignment.Center).size(42.dp),
+                        )
                     }
                     Surface(
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -674,13 +682,28 @@ private fun HistoryEntry(
                 Spacer(Modifier.height(8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!bootiful && !poster.isNullOrBlank()) {
-                    SafeAsyncImage(
-                        url = poster,
-                        contentDescription = title,
-                        modifier = Modifier.size(width = thumbWidth, height = thumbHeight).clip(RoundedCornerShape(10.dp)),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    )
+                if (!bootiful) {
+                    Box(
+                        Modifier.size(width = thumbWidth, height = thumbHeight)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!poster.isNullOrBlank()) {
+                            SafeAsyncImage(
+                                url = poster,
+                                contentDescription = title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(Modifier.weight(1f)) {
@@ -727,10 +750,16 @@ private fun HistoryEntry(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDelete) { Text(t("Supprimer")) }
-                if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
-                if (onOpen != null) TextButton(onClick = onOpen) { Text(t("Ouvrir")) }
+            if (showActions) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDelete) { Text(t("Supprimer")) }
+                    if (onDeleteSeries != null) TextButton(onClick = onDeleteSeries) { Text(t("Toute la série")) }
+                    if (onOpen != null) FilledTonalButton(onClick = onOpen) { Text(t("Reprendre")) }
+                }
             }
         }
     }

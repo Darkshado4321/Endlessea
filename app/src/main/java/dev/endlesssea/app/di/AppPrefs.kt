@@ -39,11 +39,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             "forYou",
             "agenda",
             "statistics",
-            "downloads",
             "settings",
             "search",
         )
-        val DEFAULT_TABS = setOf("home", "explore", "downloads", "library", "search")
+        val DEFAULT_TABS = setOf("home", "explore", "library", "search")
 
         val ACCENTS get() = AppPrefPalettes.ACCENTS
         const val DEFAULT_ACCENT = AppPrefPalettes.DEFAULT_ACCENT
@@ -72,20 +71,13 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
                 edit.putString("tab_order", normalizeTabOrder(savedOrder, ALL_TAB_ROUTES).joinToString(","))
             }
         }
-        // Restaure une fois l'accès Téléchargements dans la barre, juste après
-        // Explorer. Il reste ensuite librement masquable/réordonnable.
-        if (!p.getBoolean("downloads_tab_restored_v43", false)) {
+        // Téléchargements appartient à Explorer, jamais à la barre. Cette migration
+        // corrige aussi les installations ayant reçu brièvement la migration v43.
+        if (!p.getBoolean("downloads_moved_to_explore_v44", false)) {
             val tabs = p.getStringSet("bar_tabs", DEFAULT_TABS)?.toMutableSet() ?: DEFAULT_TABS.toMutableSet()
-            tabs += "downloads"
-            val order = normalizeTabOrder(
-                p.getString("tab_order", null)?.split(",") ?: ALL_TAB_ROUTES,
-                ALL_TAB_ROUTES,
-            ).toMutableList()
-            order.remove("downloads")
-            order.add((order.indexOf("explore") + 1).coerceAtLeast(0), "downloads")
+            tabs.remove("downloads")
             edit.putStringSet("bar_tabs", tabs)
-                .putString("tab_order", order.joinToString(","))
-                .putBoolean("downloads_tab_restored_v43", true)
+                .putBoolean("downloads_moved_to_explore_v44", true)
         }
         if (!p.contains("first_run_done") && p.contains("statistics_tab_migrated")) {
             edit.putBoolean("first_run_done", true)

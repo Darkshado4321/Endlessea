@@ -67,7 +67,6 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
     val cardStyle = state.cardStyle
     val cardSpecJson = state.cardSpecJson
     val historyStyle by viewModel.historyCardStyle.collectAsState()
-    val carouselStyle by viewModel.carouselStyle.collectAsState()
     val navStyle by viewModel.navBarStyle.collectAsState()
     val glow by viewModel.glowMultiplier.collectAsState()
     val radius by viewModel.radiusMultiplier.collectAsState()
@@ -281,7 +280,6 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Affiche immersive") { dialog = "history" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[StyleFamilies.CAROUSEL.normalize(carouselStyle)].orEmpty()) { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §accueil : rattrapage des sections masquees depuis l'accueil.
             // Sans cet ecran, masquer une section serait irreversible.
@@ -394,14 +392,6 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             onSelect = viewModel::setHistoryCardStyle,
             onClose = { dialog = null },
         )
-        "carousel" -> ChoiceDialog(
-            title = "Carrousel d'accueil",
-            preview = { CarouselPreview(carouselStyle) },
-            options = CAROUSEL_OPTIONS,
-            selected = carouselStyle,
-            onSelect = viewModel::setCarouselStyle,
-            onClose = { dialog = null },
-        )
         "navStyle" -> ChoiceDialog(
             title = "Style de la barre",
             preview = { NavPreview(navStyle) },
@@ -421,9 +411,6 @@ private val CARD_STYLE_LABELS = CARD_STYLE_OPTIONS.associate { it.first to it.se
 
 private val HISTORY_OPTIONS = with(StyleFamilies) { StyleFamilies.HISTORY.asChoiceOptions() }
 private val HISTORY_LABELS = HISTORY_OPTIONS.associate { it.first to it.second }
-
-private val CAROUSEL_OPTIONS = with(StyleFamilies) { StyleFamilies.CAROUSEL.asChoiceOptions() }
-private val CAROUSEL_LABELS = CAROUSEL_OPTIONS.associate { it.first to it.second }
 
 private val NAVBAR_OPTIONS = with(StyleFamilies) { StyleFamilies.NAVBAR.asChoiceOptions() }
 
@@ -620,119 +607,24 @@ private fun CardPreview() {
 
 @Composable
 private fun HistoryPreview(style: String) {
-    // §styles-historique : l'apercu montrait la meme ligne pour les trois
-    // styles, avec une simple teinte de fond differente. Il annoncait donc
-    // une mise en page qui n'etait pas celle appliquee. Chaque apercu
-    // reproduit maintenant la carte reelle.
-    val accent = MaterialTheme.colorScheme.primary
-    if (style == "bootiful") {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .padding(10.dp),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(74.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(accent.copy(alpha = 0.35f)),
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(0.45f)
-                        .height(3.dp)
-                        .background(accent),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                dev.endlesssea.app.i18n.t("Sabito et Makomo"),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                dev.endlesssea.app.i18n.t("Épisode 3"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
-    val frosted = style == "frosted"
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                if (frosted) {
-                    Color.White.copy(alpha = 0.10f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(width = 46.dp, height = 66.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(accent.copy(alpha = 0.35f)),
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(dev.endlesssea.app.i18n.t("Sabito et Makomo"), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                dev.endlesssea.app.i18n.t("Épisode 3"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(5.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Box(Modifier.fillMaxWidth(0.45f).height(4.dp).background(accent))
-            }
-        }
-    }
-}
-
-@Composable
-private fun CarouselPreview(style: String) {
-    val accent = MaterialTheme.colorScheme.primary
-    if (style == "portrait") {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            repeat(3) {
-                Box(
-                    Modifier
-                        .size(width = 54.dp, height = 78.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = if (it == 1) 0.45f else 0.2f)),
-                )
-            }
-        }
-    } else {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(78.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accent.copy(alpha = 0.3f)),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(dev.endlesssea.app.i18n.t("Titre à la une"), Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge)
-        }
-    }
+    // Le réglage réutilise exactement le composant de l'écran Historique :
+    // dimensions, typographie, progression et variantes restent identiques.
+    dev.endlesssea.app.ui.history.HistoryEntryCard(
+        style = style,
+        title = dev.endlesssea.app.i18n.t("Sabito et Makomo"),
+        episode = dev.endlesssea.app.i18n.t("Épisode 3"),
+        poster = null,
+        position = "09:42",
+        duration = "22:10",
+        progress = 0.44f,
+        watched = false,
+        timeLabel = dev.endlesssea.app.i18n.t("Aujourd'hui · 18:30"),
+        seriesSummary = null,
+        onOpen = null,
+        onDelete = {},
+        onDeleteSeries = null,
+        showActions = false,
+    )
 }
 
 @Composable
