@@ -1,33 +1,28 @@
-# Endless Sea 2.0.35 — accueil fluide et runtime d’extensions
+# Endless Sea 2.0.35 — minuteurs pour les extensions, sources françaises débloquées
 
-## Accueil et bannière héro
+## Extensions
 
-- Une nouvelle variante verre traite directement toute la bannière avec transparence, reflet et profondeur, sans ajouter de carte par-dessus l’image.
-- Les variantes Vitrine et Vitrine épurée deviennent des traitements éditoriaux de la bannière elle-même.
-- Les grandes héro restent bord à bord derrière la barre supérieure ; le carrousel compact historique demeure le réglage par défaut.
-- Les libellés visibles décrivent désormais le rendu plutôt que ses références de conception.
+- Les extensions disposent enfin d'une horloge : `setTimeout`, `clearTimeout`,
+  `setInterval` et `clearInterval` existent dans le bac à sable. QuickJS n'en
+  fournit aucune, et l'application n'en exposait aucune : toute extension qui
+  attend un rendu (`await new Promise(r => setTimeout(r, 100))`) mourait sur un
+  `ReferenceError` et la source paraissait cassée alors que son catalogue était
+  complet.
+- Le délai demandé est un **vrai** délai : il est pris en compte côté hôte
+  (coroutine annulable, plafonnée à 30 s), et non simulé par des tours de boucle.
+- `setInterval` est refusé explicitement : une boucle infinie dans le bac à sable
+  d'une extension n'est jamais nécessaire et consommerait la batterie.
+- `queueMicrotask` est fourni s'il manque.
 
-## Historique
+## Effet mesuré
 
-- La nouvelle Vitrine horizontale propose un visuel paysage plus ample tout en conservant une carte strictement horizontale.
-- Les styles Classique, Verre dépoli et Affiche immersive restent disponibles.
-- Les proportions, la progression et les informations restent lisibles sur les écrans étroits.
+Huit extensions officielles de sites français rendaient un catalogue complet
+(18 à 60 cartes, recherche fonctionnelle) et **aucun flux** : `frembed`,
+`frenchstream`, `hdss`, `movix`, `vostfree`, `cpasmieux`, `xalaflix`, `missav`.
+C'était la signature exacte d'un `ReferenceError` à l'ouverture de fiche, pas
+d'un site mort. Elles n'ont pas besoin d'être réécrites : elles ont besoin de
+cette horloge.
 
-## Navigation et réglages
+## Divers
 
-- Téléchargements peut de nouveau être ajouté à la barre flottante depuis les réglages, mais reste masqué par défaut et accessible dans Explorer.
-- Les badges de réglages, notamment le nombre de genres, restent sur une ligne au lieu d’être comprimés verticalement.
-- Le gestionnaire de genres réserve davantage de place aux noms et compacte ses commandes sur les petits écrans.
-
-## Extensions JavaScript
-
-- Le runtime fournit maintenant `URL`, `URLSearchParams`, `TextEncoder` et `TextDecoder` aux extensions QuickJS.
-- `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval` et `queueMicrotask` sont disponibles avec des délais bornés par le bac à sable.
-- `http.head` simplifie les requêtes HEAD et renvoie le code HTTP, l’URL finale et les en-têtes.
-- Ces ajouts complètent les capacités déjà présentes : pages rendues, cookies partagés, AES, attestations P-256 et lecture DASH.
-
-## Sécurité et performances
-
-- Les temporisateurs restent soumis à la limite globale d’exécution d’une extension et ne créent pas de tâche permanente.
-- Le rendu de page reste sérialisé, borné et isolé.
-- Aucun contournement automatique de CAPTCHA, DRM, compte ou blocage régional n’est ajouté.
+- Version 2.0.35 (code 135).

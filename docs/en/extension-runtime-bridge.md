@@ -27,10 +27,11 @@ The Android QuickJS build intentionally stays sandboxed, but the host supplies c
 
 - `URL` and `URLSearchParams` for resolution and query parsing;
 - `TextEncoder` and `TextDecoder` for UTF-8 conversion;
-- `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, and `queueMicrotask`;
+- `setTimeout`, `clearTimeout`, and `queueMicrotask`;
+- explicit `setInterval`/`clearInterval` stubs that refuse permanent background loops;
 - global `atob`/`btoa` plus the native `crypto.*` bridge.
 
-Timers are asynchronous host timers. A single delay is bounded to 60 seconds and is still subject to the extension call's 30-second execution deadline. Do not use intervals as background workers: an extension call must remain finite and interruptible.
+Timers are asynchronous host timers. A single delay is bounded to 30 seconds and is still subject to the extension call's 30-second execution deadline. Intervals intentionally do not run: an extension call must remain finite and interruptible.
 
 ## Shared cookies
 

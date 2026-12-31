@@ -23,7 +23,7 @@ Cette revue compare les deux documents transmis au code effectivement publié. E
 
 - `URL` et `URLSearchParams` ;
 - `TextEncoder` et `TextDecoder` UTF-8 ;
-- `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, `queueMicrotask` ;
+- `setTimeout`, `clearTimeout` et `queueMicrotask` ; `setInterval` est explicitement refusé pour empêcher les tâches permanentes ;
 - raccourci `http.head` renvoyant code, URL finale et en-têtes ;
 - tests QuickJS de résolution d’URL, UTF-8, temporisateur et HEAD ;
 - documentation du pont mise à jour.

@@ -807,18 +807,14 @@ class JsProviderEngine(
                 return id;
               };
               globalThis.clearTimeout = (id) => { delete globalThis.__esTimers[id]; };
-              globalThis.setInterval = (fn, ms = 0, ...args) => {
-                const id = globalThis.__esNextTimer++;
-                globalThis.__esTimers[id] = true;
-                const tick = () => Promise.resolve(__runtime.sleep(Number(ms) || 0)).then(() => {
-                  if (!globalThis.__esTimers[id]) return;
-                  if (typeof fn === 'function') fn(...args);
-                  tick();
-                });
-                tick();
-                return id;
+              // Une extension est une opération finie, pas un service en arrière-plan.
+              // Refuser explicitement les intervalles évite une récursion permanente
+              // qui survivrait à la résolution de la fiche et consommerait la batterie.
+              globalThis.setInterval = () => {
+                console.warn('setInterval ignoré : boucle permanente interdite dans le bac à sable');
+                return 0;
               };
-              globalThis.clearInterval = globalThis.clearTimeout;
+              globalThis.clearInterval = () => {};
             }
             globalThis.dom = (rawHtml, baseUrl = "") => {
               const handle = html.parse(String(rawHtml ?? ""), baseUrl);
@@ -1066,7 +1062,7 @@ class JsProviderEngine(
     }
 
     companion object {
-        private const val MAX_JS_TIMER_DELAY_MS = 60_000L
+        private const val MAX_JS_TIMER_DELAY_MS = 30_000L
         private val manifestLineRegex = Regex("""^\s*//\s*@manifest\s+(\{.+\})\s*$""", RegexOption.MULTILINE)
         private val blockManifestRegex = Regex("""/\*\s*@manifest\s+""")
         private val declManifestRegex = Regex("""(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+manifest\s*=\s*""")
