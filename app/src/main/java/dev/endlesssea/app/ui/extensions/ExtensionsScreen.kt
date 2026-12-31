@@ -1069,8 +1069,11 @@ fun ExtensionsScreen(
                             val isEmptySource = if (shelf == SHELF_ALL_REPOS) state.repoEntries.isEmpty() else openRepo != null && entriesByRepo[openRepo.url].isNullOrEmpty()
                             dev.endlesssea.app.ui.components.EsEmptyState(
                                 title = t("Catalogue vide"),
-                                message = if (isEmptySource) t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
-                                else t("Aucune extension ne correspond aux filtres."),
+                                message = when {
+                                    isEmptySource -> t("Aucune extension trouvée dans ce dépôt. Synchronisez-le.")
+                                    repoCatalogFilter == RepoCatalogFilter.FAVORITES -> t("Ajoutez une étoile aux extensions que vous souhaitez retrouver ici.")
+                                    else -> t("Aucune extension ne correspond aux filtres.")
+                                },
                                 icon = Icons.Default.Extension,
                             )
                         }
