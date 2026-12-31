@@ -225,11 +225,20 @@ internal fun SettingsCategoryDoor(
                 )
             }
             Spacer(Modifier.width(6.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = t("Ouvrir"),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = t("Ouvrir"),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }

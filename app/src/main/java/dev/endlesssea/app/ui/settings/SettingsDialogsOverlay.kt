@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -21,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.player.CustomSkipDialog
+import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.update.UpdateProgressDialog
 
 @Composable
@@ -198,10 +202,21 @@ internal fun SettingsDialogsOverlay(
     state.availableUpdate?.let { update ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUpdate() },
+            modifier = Modifier.glass(cornerRadius = 28.dp),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             confirmButton = { Button(onClick = { viewModel.startUpdate(context) }) { Text(t("Télécharger ici")) } },
             dismissButton = { TextButton(onClick = { viewModel.dismissUpdate() }) { Text(t("Plus tard")) } },
             title = { Text("Mise à jour ${update.tag}") },
-            text = { Text(update.notes.take(600).ifBlank { "Nouvelle version disponible sur GitHub Releases." }, style = MaterialTheme.typography.bodyMedium) },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        update.notes.ifBlank { "Nouvelle version disponible sur GitHub Releases." },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
         )
     }
 

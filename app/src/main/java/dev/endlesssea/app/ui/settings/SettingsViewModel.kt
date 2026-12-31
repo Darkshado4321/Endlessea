@@ -50,8 +50,8 @@ data class SettingsRepoUi(
 data class SettingsUiState(
     val storageUri: String? = null,
     val wifiOnly: Boolean = true,
-    val partsPerTask: Int = 4,
-    val parallelTasks: Int = 2,
+    val partsPerTask: Int = dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK,
+    val parallelTasks: Int = dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS,
     /** §telechargements : taches simultanees sur une meme source. */
     val tasksPerSource: Int = dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE,
     val dataSaver: Boolean = false,
@@ -236,7 +236,9 @@ class SettingsViewModel @Inject constructor(
     // ------------------------------------------------ Page « Interface »
     val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle
     fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
+    val carouselEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.carouselEnabled
     val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle
+    fun setCarouselEnabled(v: Boolean) = prefs.setCarouselEnabled(v)
     fun setCarouselStyle(v: String) = prefs.setCarouselStyle(v)
     /** §habillages-lecteur : habillage des commandes du lecteur. */
     val playerTheme: kotlinx.coroutines.flow.StateFlow<String> = prefs.playerTheme

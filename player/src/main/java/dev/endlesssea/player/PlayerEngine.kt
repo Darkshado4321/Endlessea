@@ -96,7 +96,7 @@ data class PlayerStats(
     val upscaleHeight: Int = 0,
     val gpuEffectsActive: Boolean = false,
     val voBackend: String = "gpu",
-    val activeEngineLabel: String = "Lecteur avancé",
+    val activeEngineLabel: String = "Media3 avec effets GPU",
     val bandwidthEstimateBps: Long = 0L,
 ) {
     val resolution: String

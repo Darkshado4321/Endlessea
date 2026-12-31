@@ -624,6 +624,24 @@ class HomeViewModel @Inject constructor(
         _uiState.update { it.copy(loading = false) }
     }
 
+    val carouselEnabled: StateFlow<Boolean> get() = prefs.carouselEnabled
+    val customCategories: StateFlow<List<String>> get() = prefs.customCategories
+
+    fun categoriesOf(mediaId: String): Set<String> =
+        prefs.customCategories.value.filterTo(mutableSetOf()) { mediaId in prefs.categoryItems(it) }
+
+    fun createCategory(name: String) = prefs.addCustomCategory(name)
+
+    fun addToCategories(mediaId: String, chosen: Set<String>) = safeLaunch {
+        prefs.customCategories.value.forEach { name ->
+            val items = prefs.categoryItems(name)
+            val want = name in chosen
+            if (want && mediaId !in items) prefs.setCategoryItems(name, items + mediaId)
+            if (!want && mediaId in items) prefs.setCategoryItems(name, items - mediaId)
+        }
+        onAddToLibrary(mediaId)
+    }
+
     fun onAddToLibrary(mediaId: String) = safeLaunch {
         val row = _uiState.value.remoteRows.firstOrNull { row -> row.items.any { it.id == mediaId } }
         val item = (row?.items?.firstOrNull { it.id == mediaId } ?: _uiState.value.featured.firstOrNull { it.id == mediaId })

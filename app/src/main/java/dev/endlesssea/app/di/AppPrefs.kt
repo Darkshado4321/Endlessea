@@ -39,7 +39,6 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             "forYou",
             "agenda",
             "statistics",
-            "downloads",
             "settings",
             "search",
         )
@@ -71,6 +70,22 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             if (savedOrder != null) {
                 edit.putString("tab_order", normalizeTabOrder(savedOrder, ALL_TAB_ROUTES).joinToString(","))
             }
+        }
+        // Téléchargements appartient à Explorer, jamais à la barre. Cette migration
+        // corrige aussi les installations ayant reçu brièvement la migration v43.
+        if (!p.getBoolean("downloads_moved_to_explore_v44", false)) {
+            val tabs = p.getStringSet("bar_tabs", DEFAULT_TABS)?.toMutableSet() ?: DEFAULT_TABS.toMutableSet()
+            tabs.remove("downloads")
+            edit.putStringSet("bar_tabs", tabs)
+                .putBoolean("downloads_moved_to_explore_v44", true)
+        }
+        // Les anciens réglages 4 segments / 2 tâches sous-utilisaient les CDN
+        // compatibles Range. Ne modifier que ces anciennes valeurs par défaut :
+        // un choix explicite différent de l'utilisateur reste intact.
+        if (!p.getBoolean("download_speed_defaults_v45", false)) {
+            if (p.getInt("parts", 4) == 4) edit.putInt("parts", dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK)
+            if (p.getInt("tasks", 2) == 2) edit.putInt("tasks", dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS)
+            edit.putBoolean("download_speed_defaults_v45", true)
         }
         if (!p.contains("first_run_done") && p.contains("statistics_tab_migrated")) {
             edit.putBoolean("first_run_done", true)
@@ -211,11 +226,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     // ---------------------------------------------------------------- téléchargement
-    private val _wifiOnly = MutableStateFlow(p.getBoolean("wifi_only", true))
+    private val _wifiOnly = MutableStateFlow(p.getBoolean("wifi_only", false))
     val wifiOnly: StateFlow<Boolean> = _wifiOnly
     fun setWifiOnly(v: Boolean) { p.edit().putBoolean("wifi_only", v).apply(); _wifiOnly.value = v }
 
-    private val _partsPerTask = MutableStateFlow(p.getInt("parts", 4))
+    private val _partsPerTask = MutableStateFlow(p.getInt("parts", dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK))
     val partsPerTask: StateFlow<Int> = _partsPerTask
     fun setPartsPerTask(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARTS_PER_TASK); p.edit().putInt("parts", c).apply(); _partsPerTask.value = c }
 
@@ -232,7 +247,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putInt("tasks_per_source", c).apply(); _tasksPerSource.value = c
     }
 
-    private val _parallelTasks = MutableStateFlow(p.getInt("tasks", 2))
+    private val _parallelTasks = MutableStateFlow(p.getInt("tasks", dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS))
     val parallelTasks: StateFlow<Int> = _parallelTasks
     fun setParallelTasks(v: Int) { val c = v.coerceIn(1, dev.endlesssea.downloader.MAX_PARALLEL_TASKS); p.edit().putInt("tasks", c).apply(); _parallelTasks.value = c }
 
@@ -1138,16 +1153,18 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /**
-     * §theme-lecteur : unique habillage Essentiel. Les anciens identifiants sont
-     * migrés vers "cinema", y compris lors de la restauration d'une sauvegarde.
+     * §theme-lecteur : le lecteur Streaming moderne devient le choix principal.
+     * L'ancien choix est conservé pour permettre un retour manuel depuis les réglages.
      */
     private val _playerTheme = MutableStateFlow(run {
-        // Make the requested visual rebuild visible once; keep the old choice recoverable.
-        if (!p.getBoolean("player_essential_v1", false)) {
-            p.edit().putString("player_theme_before_essential", p.getString("player_theme", "default"))
-                .putString("player_theme", "cinema").putBoolean("player_essential_v1", true).apply()
-            "cinema"
-        } else migratePlayerTheme(p.getString("player_theme", "cinema"))
+        if (!p.getBoolean("player_modern_v2", false)) {
+            p.edit()
+                .putString("player_theme_before_modern", p.getString("player_theme", "cinema"))
+                .putString("player_theme", "modern")
+                .putBoolean("player_modern_v2", true)
+                .apply()
+            "modern"
+        } else migratePlayerTheme(p.getString("player_theme", "modern"))
     })
     val playerTheme: StateFlow<String> = _playerTheme
     fun setPlayerTheme(v: String) {
@@ -1504,6 +1521,12 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /** Carrousel d'accueil : "classic" (bannière pleine largeur) | "portrait" (affiches verticales). */
+    private val _carouselEnabled = MutableStateFlow(p.getBoolean("carousel_enabled", true))
+    val carouselEnabled: StateFlow<Boolean> = _carouselEnabled
+    fun setCarouselEnabled(v: Boolean) {
+        p.edit().putBoolean("carousel_enabled", v).apply(); _carouselEnabled.value = v
+    }
+
     private val _carouselStyle = MutableStateFlow(p.getString("carousel_style", "classic") ?: "classic")
     val carouselStyle: StateFlow<String> = _carouselStyle
     fun setCarouselStyle(v: String) {
@@ -1711,7 +1734,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /** Statistiques : autoriser téléchargements, torrents et mises à jour d'extensions sur un réseau facturé (désactivé par défaut = Wi-Fi strict). */
-    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", false))
+    private val _allowMobileData = MutableStateFlow(p.getBoolean("allow_mobile_data", true))
     val allowMobileData: StateFlow<Boolean> = _allowMobileData
     fun setAllowMobileData(v: Boolean) {
         p.edit().putBoolean("allow_mobile_data", v).apply(); _allowMobileData.value = v
@@ -2125,7 +2148,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _followCoverTheme.value = p.getBoolean("follow_cover_theme", false)
         _forYouPlace.value = normalizeForYouPlace(p.getString("for_you_place", "library"))
         _homeSectionPrefs.value = dev.endlesssea.app.ui.home.HomeSectionPrefs.fromJson(p.getString("home_section_prefs", null))
-        _wifiOnly.value = p.getBoolean("wifi_only", true)
+        _wifiOnly.value = p.getBoolean("wifi_only", false)
         _defaultSpeed.value = p.getFloat("speed", 1f)
         _autoResume.value = p.getBoolean("auto_resume", true)
         _showNsfw.value = p.getBoolean("show_nsfw", false)
@@ -2147,7 +2170,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _autoLocalBackup.value = p.getBoolean("auto_local_backup", true)
         _upscaleLevel.value = p.getString("upscale_level", "off") ?: "off"
         _upscaleTarget.value = p.getInt("upscale_target", 0)
-        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "cinema"))
+        _playerTheme.value = migratePlayerTheme(p.getString("player_theme", "modern"))
         p.getString("ui_language", "")?.let { code ->
             _uiLanguage.value = code
             if (code.isNotBlank()) dev.endlesssea.app.i18n.AppText.setLanguage(code)

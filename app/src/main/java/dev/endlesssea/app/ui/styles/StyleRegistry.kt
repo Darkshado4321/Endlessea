@@ -156,9 +156,9 @@ object StyleFamilies {
         familyId = "carousel",
         defaultId = "classic",
         styles = listOf(
-            StyleDefinition("classic", "Classique", "Bannière pleine largeur, détails compacts et synopsis court."),
-            StyleDefinition("portrait", "Portrait", "Cartes d'affiches verticales qui défilent."),
-            StyleDefinition("affiches", "Affiches", "Une grande affiche au centre, la suivante dépasse sur le côté."),
+            StyleDefinition("classic", "Cinématique", "Grande bannière héro avec titre, métadonnées et actions."),
+            StyleDefinition("portrait", "Héro vertical", "Bannière héro plus haute, adaptée aux visuels portrait."),
+            StyleDefinition("affiches", "Héro immersive", "Grande bannière très arrondie mettant l'affiche au premier plan."),
         ),
     )
 

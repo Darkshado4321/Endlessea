@@ -198,7 +198,7 @@ internal fun PlayerExtraSettingsSection(viewModel: SettingsViewModel) {
     val mpv by viewModel.mpv.collectAsState()
     LaunchedEffect(Unit) { viewModel.refreshMpvState() }
 
-    SettingsSectionTitle(t("Lecteur avancé (libmpv)"))
+    SettingsSectionTitle(t("Options libmpv (si les natifs sont actifs)"))
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(

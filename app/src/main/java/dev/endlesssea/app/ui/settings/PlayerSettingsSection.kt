@@ -67,7 +67,7 @@ internal fun PlayerSettingsContent(
         ) {
             listOf(
                 "lecture" to "Contrôles & Gestes",
-                "decodeur" to "Moteur & Décodeur",
+                "decodeur" to "Rendu & Décodeur",
                 "deband" to "Upscale & Deband",
                 "shaders" to "Shaders",
                 "hdr" to "HDR & Tone Map",

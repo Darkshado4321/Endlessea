@@ -53,9 +53,8 @@ import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.CatalogLoadingSkeleton
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.components.LocalSectionMenu
-import dev.endlesssea.app.ui.components.MediaCard
 import dev.endlesssea.app.ui.components.UiTuning
-import dev.endlesssea.app.ui.motion.LocalAppMotion
+import dev.endlesssea.app.ui.components.MediaCard
 
 /**
  * Accueil éditorial en verre dépoli :
@@ -80,6 +79,8 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     var providerSheetOpen by remember { mutableStateOf(false) }
     var sectionEditorOpen by remember { mutableStateOf(false) }
+    var addToLibraryTarget by remember { mutableStateOf<String?>(null) }
+    val carouselEnabled by viewModel.carouselEnabled.collectAsState()
     val carouselStyle by UiTuning.carouselStyle.collectAsState()
     val healthReports by viewModel.healthReports.collectAsState()
     val sectionPrefs by viewModel.sectionPrefs.collectAsState()
@@ -95,7 +96,6 @@ fun HomeScreen(
             state.sourceFilter,
         )
     }
-    val animationsOn = LocalAppMotion.current.loop
 
     // L'indicateur suivait `state.loading`, vrai aussi pour les chargements de
     // fond et au tout premier affichage : il surgissait sans qu'on ait tire, et
@@ -143,27 +143,16 @@ fun HomeScreen(
                 )
             }
 
-            item(key = "home_hero") {
-                key(state.sourceFilter) {
-                    if (state.featured.isNotEmpty()) {
-                        when (carouselStyle) {
-                            "portrait" -> PortraitCarousel(items = state.featured, onClick = onMediaClick)
-                            "affiches" -> PosterPeekCarousel(items = state.featured, onClick = onMediaClick)
-                            else -> FeaturedBanner(
-                                items = state.featured,
-                                autoScroll = state.bannerAutoScroll && animationsOn,
-                                onClick = onMediaClick,
-                                onPlay = onMediaClick,
-                                onAdd = { viewModel.onAddToLibrary(it) },
-                            )
-                        }
-                    } else if (state.loading) {
-                        Box(Modifier.fillMaxWidth().height(400.dp), contentAlignment = Alignment.Center) {
-                            CatalogLoadingSkeleton()
-                        }
-                    } else if (state.localRows.isEmpty()) {
-                        EmptyHome(onBrowseExtensions = sectionMenu.extensions)
-                    }
+            if (carouselEnabled && state.featured.isNotEmpty()) {
+                item(key = "home_hero_${state.sourceFilter}") {
+                    FeaturedBanner(
+                        items = state.featured,
+                        autoScroll = state.bannerAutoScroll,
+                        style = carouselStyle,
+                        onClick = onMediaClick,
+                        onPlay = onMediaClick,
+                        onAdd = { addToLibraryTarget = it },
+                    )
                 }
             }
 
@@ -192,6 +181,9 @@ fun HomeScreen(
             // §accueil : l'ordre, le masquage et le renommage choisis par
             // l'utilisateur s'appliquent ici, apres la construction des rangees.
             val visibleRows = HomeSectionPrefs.apply(builtRows, sectionPrefs)
+            if (!state.loading && visibleRows.isEmpty() && state.continueWatching.isEmpty()) {
+                item(key = "home_empty") { EmptyHome(onBrowseExtensions = sectionMenu.extensions) }
+            }
             visibleRows.forEach { row ->
                 item(key = "row-${row.sourcePkg}-${row.category}") {
                     MediaRow(
@@ -206,6 +198,20 @@ fun HomeScreen(
             }
         }
 
+        addToLibraryTarget?.let { mediaId ->
+            val categories by viewModel.customCategories.collectAsState()
+            dev.endlesssea.app.ui.details.CategoryPickerDialog(
+                categories = categories,
+                initiallySelected = remember(mediaId) { viewModel.categoriesOf(mediaId) },
+                onDismiss = { addToLibraryTarget = null },
+                onCreateCategory = viewModel::createCategory,
+                onConfirm = { chosen ->
+                    viewModel.addToCategories(mediaId, chosen)
+                    addToLibraryTarget = null
+                },
+            )
+        }
+
         if (providerSheetOpen) {
             ModalBottomSheet(onDismissRequest = { providerSheetOpen = false }) {
                 Column(
@@ -218,7 +224,7 @@ fun HomeScreen(
                 ) {
                     Text(t("Choisir le fournisseur"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        t("Quelle source alimente l'accueil « à la une » ?"),
+                        t("Quelle source alimente les sections de l'accueil ?"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

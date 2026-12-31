@@ -115,7 +115,6 @@ val allTabScreens: List<Screen> = listOf(
     Screen.ForYou,
     Screen.Agenda,
     Screen.Statistics,
-    Screen.Downloads,
     Screen.Settings,
     Screen.Search,
 )
@@ -171,7 +170,9 @@ fun EsBottomBar(
     // la reference principale (85 % de large, onglet actif 2,4 fois plus large,
     // rebond de 450 ms). Rendu par un composant dedie plutot qu'en tordant la
     // barre historique, qui doit rester disponible.
-    if (style == "reference") {
+    // Le composant de référence ne sait rendre que sa pilule principale. Quand
+    // Recherche est activée, utiliser le rendu complet plutôt que de la perdre.
+    if (style == "reference" && searchStandalone == null) {
         EsPillNavBar(
             items = mainTabs.map { screen ->
                 PillNavItem(
@@ -485,6 +486,7 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                     onOpenExtensions = { nav.navigate("$branch/extensions") },
                     onOpenTrackers = { nav.navigate("$branch/trackers") },
                     onOpenForYou = { nav.navigate("$branch/forYou") },
+                    onOpenDownloads = { nav.navigate("$branch/downloads") },
                     onOpenExtension = { pkg -> nav.navigate("$branch/exploreSource/${Uri.encode(pkg)}") },
                 )
             }
@@ -598,6 +600,7 @@ private fun NavGraphBuilder.installBranchDestinations(branch: String, nav: NavHo
             onOpenExtensions = { nav.navigate("$branch/extensions") },
             onOpenTrackers = { nav.navigate("$branch/trackers") },
             onOpenForYou = { nav.navigate("$branch/forYou") },
+            onOpenDownloads = { nav.navigate("$branch/downloads") },
         )
     }
     composable("$branch/seeAll/{pkg}/{category}") {

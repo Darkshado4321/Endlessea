@@ -60,7 +60,7 @@ internal fun PlayerDecoderAndEnginePart(viewModel: SettingsViewModel) {
     val config = viewModel.currentRenderConfig()
     val resolved = PlayerRenderPolicy.resolve(config, vulkanSupported)
 
-    SettingsSectionTitle("Profil, Moteur & Smart Render Backend")
+    SettingsSectionTitle("Profil, rendu Media3 & décodeur")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -87,7 +87,7 @@ internal fun PlayerDecoderAndEnginePart(viewModel: SettingsViewModel) {
                 }
             }
             SettingsDivider()
-            Text(t("Moteur de lecture (playback_engine)"), style = MaterialTheme.typography.bodyLarge)
+            Text(t("Mode de rendu Media3"), style = MaterialTheme.typography.bodyLarge)
             Text(
                 t("Routage Auto : Media3/Native pour Dolby Vision et flux HLS/DASH ; PLAYER pour les fichiers ordinaires."),
                 style = MaterialTheme.typography.bodySmall,

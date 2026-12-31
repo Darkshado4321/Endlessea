@@ -101,9 +101,6 @@ import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.scene.SceneAnchor
 import dev.endlesssea.app.skip.communitySkipVisible
 import dev.endlesssea.app.ui.components.EsLoadingIndicator
-import dev.endlesssea.app.ui.details.OpenKind
-import dev.endlesssea.app.ui.details.openKind
-import dev.endlesssea.app.ui.details.viewExternal
 import dev.endlesssea.app.ui.player.themes.*
 import dev.endlesssea.app.ui.player.themes.fmtTime as formatTime
 import dev.endlesssea.app.ui.theme.EndlessSeaTheme
@@ -476,6 +473,7 @@ fun PlayerScreen(
     var showAudioEqDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showSubtitleStyleDialog by remember { mutableStateOf(false) }
+    var showExternalPlayerDialog by remember { mutableStateOf(false) }
     var showLiveSyncBar by remember { mutableStateOf(false) }
     var interactionVersion by remember { mutableIntStateOf(0) }
     var slidingPos by remember { mutableStateOf<Float?>(null) }
@@ -560,7 +558,7 @@ fun PlayerScreen(
     val anyModalOpen = moreSheetTab != null || showCcSheet || showPlaylist || showQualityDialog ||
         showChaptersDialog || showFramingDialog || showSkipDialog || showMegaPicker ||
         showButtonCustomizer || showSpeedDialog || showCastDialog || showAudioEqDialog ||
-        showSleepDialog || showSubtitleStyleDialog
+        showSleepDialog || showSubtitleStyleDialog || showExternalPlayerDialog
     LaunchedEffect(anyModalOpen, isInPipMode) {
         if (!anyModalOpen && !isInPipMode) {
             (context as? PlayerActivity)?.reapplyImmersiveBars()
@@ -669,7 +667,7 @@ fun PlayerScreen(
                             showQualityDialog = false; showChaptersDialog = false; showFramingDialog = false
                             showSkipDialog = false; showMegaPicker = false; showButtonCustomizer = false
                             showCastDialog = false; showAudioEqDialog = false; showSleepDialog = false
-                            showSubtitleStyleDialog = false
+                            showSubtitleStyleDialog = false; showExternalPlayerDialog = false
                         }
                         else -> onBack()
                     }
@@ -1293,15 +1291,59 @@ fun PlayerScreen(
                 onOpenSkipEditor = { showSkipDialog = true },
                 onOpenMegaPicker = { showMegaPicker = true },
                 onOpenExternalPlayer = {
-                    currentLink?.let { link ->
-                        viewModel.engine.pause()
-                        when (openKind(link.url, link.streamType)) {
-                            OpenKind.PLAYER -> openWithExternalPlayer(context, link)
-                            else -> if (!viewExternal(context, link.url)) Toast.makeText(context, "Aucune application compatible.", Toast.LENGTH_LONG).show()
+                    if (currentLink != null) showExternalPlayerDialog = true
+                    else Toast.makeText(context, "Aucun flux actif.", Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = { moreSheetTab = null },
+            )
+        }
+        if (showExternalPlayerDialog) {
+            val link = currentLink
+            val targets = remember(link?.url) { link?.let { externalPlayerTargets(context, it) }.orEmpty() }
+            AlertDialog(
+                onDismissRequest = { showExternalPlayerDialog = false },
+                title = { Text("Choisir un lecteur") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Chaque entrée lance une application de lecture réellement distincte. Les en-têtes du flux sont transmis quand l'application les accepte.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (targets.isEmpty()) {
+                            Text("Aucun autre lecteur vidéo compatible n'est installé.")
+                        } else {
+                            targets.forEach { target ->
+                                FilledTonalButton(
+                                    onClick = {
+                                        link?.let {
+                                            viewModel.engine.pause()
+                                            openWithExternalPlayer(context, it, target.packageName)
+                                        }
+                                        showExternalPlayerDialog = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(target.label) }
+                            }
                         }
                     }
                 },
-                onDismiss = { moreSheetTab = null },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            link?.let {
+                                viewModel.engine.pause()
+                                openWithExternalPlayer(context, it)
+                            }
+                            showExternalPlayerDialog = false
+                        },
+                        enabled = link != null,
+                    ) { Text("Sélecteur système") }
+                },
+                dismissButton = { TextButton(onClick = { showExternalPlayerDialog = false }) { Text("Annuler") } },
             )
         }
         if (showCcSheet) {
@@ -1392,19 +1434,45 @@ fun PlayerScreen(
     }
 }
 
-private fun openWithExternalPlayer(context: Context, link: VideoLink) {
-    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return
+private data class ExternalPlayerTarget(val packageName: String, val label: String)
+
+private fun externalPlayerTargets(context: Context, link: VideoLink): List<ExternalPlayerTarget> {
+    val intent = externalPlayerIntent(context, link) ?: return emptyList()
+    return context.packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        .asSequence()
+        .filter { it.activityInfo.packageName != context.packageName }
+        .map { ExternalPlayerTarget(it.activityInfo.packageName, it.loadLabel(context.packageManager).toString()) }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+        .toList()
+}
+
+private fun externalPlayerIntent(context: Context, link: VideoLink): Intent? {
+    val sourceUri = runCatching { Uri.parse(link.url) }.getOrNull() ?: return null
     val targetUri = if (sourceUri.scheme == "file") {
-        runCatching { FileProvider.getUriForFile(context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty())) }.getOrNull() ?: return
+        runCatching { FileProvider.getUriForFile(context, "dev.endlesssea.fileprovider", File(sourceUri.path.orEmpty())) }.getOrNull() ?: return null
     } else sourceUri
     val ext = targetUri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
     val mime = context.contentResolver.getType(targetUri) ?: when (ext) { "m3u8" -> "application/vnd.apple.mpegurl"; "mpd" -> "application/dash+xml"; else -> "video/*" }
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(targetUri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(targetUri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newRawUri("Vidéo", targetUri)
+        if (link.headers.isNotEmpty()) {
+            putExtra(android.provider.Browser.EXTRA_HEADERS, Bundle().apply {
+                link.headers.forEach { (name, value) -> putString(name, value) }
+            })
+        }
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Choisir un lecteur vidéo")) }
-        .onFailure { Toast.makeText(context, "Aucun lecteur externe compatible trouvé.", Toast.LENGTH_LONG).show() }
+}
+
+private fun openWithExternalPlayer(context: Context, link: VideoLink, packageName: String? = null) {
+    val intent = externalPlayerIntent(context, link) ?: return
+    packageName?.let(intent::setPackage)
+    val launched = runCatching {
+        context.startActivity(if (packageName == null) Intent.createChooser(intent, "Choisir un lecteur vidéo") else intent)
+    }.isSuccess
+    if (!launched) Toast.makeText(context, "Ce lecteur ne peut pas ouvrir ce flux.", Toast.LENGTH_LONG).show()
 }
 
 private fun orientationToActivityInfo(mode: PlayerOrientationMode): Int = when (mode) {

@@ -659,10 +659,15 @@ internal fun EpisodeRowCard(
                             shape = androidx.compose.foundation.shape.CircleShape,
                             color = DetailsGlassPalette.SkyAccent,
                             contentColor = Color(0xFF071E2C),
-                            modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                Color.White.copy(alpha = 0.42f),
+                            ),
+                            shadowElevation = 5.dp,
+                            modifier = Modifier.size(44.dp).minimumInteractiveComponentSize(),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.PlayArrow, t("Lire"), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.PlayArrow, t("Lire"), modifier = Modifier.size(23.dp))
                             }
                         }
                     }

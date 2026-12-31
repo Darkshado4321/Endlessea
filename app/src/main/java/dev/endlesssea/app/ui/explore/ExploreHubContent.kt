@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.GridView
@@ -80,6 +81,7 @@ internal fun ExploreHubContent(
     onOpenTrackers: () -> Unit,
     onOpenAgenda: (String) -> Unit,
     onOpenForYou: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenExtension: (String) -> Unit,
     onOpenDiscoveryCatalogs: () -> Unit,
 ) {
@@ -183,6 +185,11 @@ internal fun ExploreHubContent(
                             onClick = { menuOpen = false; onOpenExtensions() },
                         )
                         DropdownMenuItem(
+                            text = { Text(t("Téléchargements")) },
+                            leadingIcon = { Icon(Icons.Default.Download, null) },
+                            onClick = { menuOpen = false; onOpenDownloads() },
+                        )
+                        DropdownMenuItem(
                             text = { Text(t("Calendrier des sorties")) },
                             leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
                             onClick = { menuOpen = false; onOpenAgenda("programme") },
@@ -222,10 +229,10 @@ internal fun ExploreHubContent(
                     modifier = Modifier.weight(1f),
                 )
                 ExploreShortcutTile(
-                    icon = Icons.Default.CalendarMonth,
-                    label = t("Sorties"),
-                    tag = "explore_tile_agenda",
-                    onClick = { onOpenAgenda("programme") },
+                    icon = Icons.Default.Download,
+                    label = t("Téléchargements"),
+                    tag = "explore_tile_downloads",
+                    onClick = onOpenDownloads,
                     modifier = Modifier.weight(1f),
                 )
             }

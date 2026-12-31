@@ -42,6 +42,7 @@ fun ExploreScreen(
     onOpenExtensions: (() -> Unit)? = null,
     onOpenTrackers: (() -> Unit)? = null,
     onOpenForYou: (() -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
     onOpenExtension: ((String) -> Unit)? = null,
     viewModel: ExploreViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
@@ -130,6 +131,7 @@ fun ExploreScreen(
                     onOpenTrackers = onOpenTrackers ?: menu.trackers,
                     onOpenAgenda = onOpenAgenda,
                     onOpenForYou = onOpenForYou ?: menu.suggestions,
+                    onOpenDownloads = onOpenDownloads ?: {},
                     onOpenExtension = { pkg ->
                         if (onOpenExtension != null) onOpenExtension(pkg)
                         else {

@@ -138,6 +138,7 @@ private fun HomeShortcutChip(
 internal fun FeaturedBanner(
     items: List<SearchItemUi>,
     autoScroll: Boolean,
+    style: String = "classic",
     onClick: (String) -> Unit,
     onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
@@ -155,11 +156,9 @@ internal fun FeaturedBanner(
     Box(
         Modifier
             .fillMaxWidth()
-            // Carrousel principal volontairement grand : l'affiche vedette doit
-            // rester le point focal de l'accueil, y compris sur grand téléphone.
-            .height(400.dp)
+            .height(if (style == "portrait") 410.dp else 380.dp)
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(26.dp)),
+            .clip(RoundedCornerShape(if (style == "affiches") 34.dp else 26.dp)),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = items[page]
@@ -213,6 +212,16 @@ internal fun FeaturedBanner(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Row(
+                        modifier = Modifier.padding(top = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        item.rating?.takeIf { it > 0.0 }?.let { rating ->
+                            HeroMetaChip("★ ${"%.1f".format(rating)}")
+                        }
+                        item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
+                        item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
+                    }
                     val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
                     if (!blurb.isNullOrBlank()) {
                         Text(
@@ -235,7 +244,7 @@ internal fun FeaturedBanner(
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(t("Ouvrir"), maxLines = 1, softWrap = false)
+                            Text(t("Regarder"), maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = { onAdd(item.id) },
@@ -268,6 +277,24 @@ internal fun FeaturedBanner(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HeroMetaChip(label: String) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = Color.Black.copy(alpha = 0.50f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 

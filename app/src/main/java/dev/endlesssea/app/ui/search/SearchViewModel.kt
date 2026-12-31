@@ -129,6 +129,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private val queryFlow = MutableStateFlow("")
+    private val sourceFilterFlow = MutableStateFlow("ALL")
     /** Filtres actifs (type + langue) — transmis aux extensions via FilterSet. */
     private val filtersFlow = MutableStateFlow(dev.endlesssea.extensions.api.model.FilterSet())
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -146,11 +147,13 @@ class SearchViewModel @Inject constructor(
             _availableSources.value = loaded.map { it.id to it.name }
         }
         safeLaunch {
-            kotlinx.coroutines.flow.combine(queryFlow, filtersFlow) { q, f -> q to f }
+            kotlinx.coroutines.flow.combine(queryFlow, filtersFlow, sourceFilterFlow) { q, f, source ->
+                Triple(q, f, source)
+            }
                 .debounce(350)
                 .distinctUntilChanged()
                 .filter { it.first.isNotBlank() }
-                .flatMapLatest { (query, filters) ->
+                .flatMapLatest { (query, filters, _) ->
                     kotlinx.coroutines.flow.flow { emit(runSearch(query, filters)) }
                 }
                 .collect { (results, errors) ->
@@ -165,12 +168,13 @@ class SearchViewModel @Inject constructor(
      */
     fun setSourceFilter(id: String) {
         sourceFilter = id.ifBlank { "ALL" }
-        _uiState.value = _uiState.value.copy(sourceFilter = sourceFilter)
-        if (_uiState.value.query.isNotBlank()) {
-            _uiState.value = _uiState.value.copy(loading = true)
-            queryFlow.value = _uiState.value.query + " "   // force un nouveau cycle
-            queryFlow.value = _uiState.value.query
-        }
+        _uiState.value = _uiState.value.copy(
+            sourceFilter = sourceFilter,
+            loading = _uiState.value.query.isNotBlank(),
+            results = if (_uiState.value.query.isNotBlank()) emptyList() else _uiState.value.results,
+            perExtensionErrors = emptyMap(),
+        )
+        sourceFilterFlow.value = sourceFilter
     }
 
     @Volatile
