@@ -191,6 +191,55 @@ class JsProviderHelpersTest {
     }
 
     @Test
+    fun quickJsRuntime_exposesUrlUtf8TimersAndHeadWhenNativeRuntimeAvailable() = runBlocking {
+        val requests = mutableListOf<EsRequest>()
+        val http = object : ExtensionHttpClient {
+            override suspend fun execute(request: EsRequest): EsResponse {
+                requests += request
+                return EsResponse(204, "", mapOf("x-runtime" to "ok"), request.url)
+            }
+            override fun dumpCookies(host: String): Map<String, String> = emptyMap()
+            override val userAgent: String = "EndlessSeaTest"
+        }
+        val script = """
+            // @manifest {"id":"js.runtime","name":"Runtime","version":1,"versionName":"1.0","apiVersion":1,"languages":["fr"],"types":["MOVIE"]}
+            async function loadLinks() {
+              const target = new URL('/watch?q=episode+1', 'https://video.example/base/');
+              const bytes = new TextEncoder().encode('été');
+              const roundTrip = new TextDecoder().decode(bytes);
+              await new Promise((resolve) => setTimeout(resolve, 5));
+              const head = JSON.parse(await http.head(target.href));
+              return [{
+                url: target.origin + target.pathname + '.m3u8',
+                server: target.hostname + '|' + target.searchParams.get('q') + '|' + roundTrip + '|' + head.code,
+                streamType: 'HLS',
+                quality: 'Q720'
+              }];
+            }
+        """.trimIndent()
+        val manifest = JsProviderEngine.parseManifest(script)!!
+        val engine = JsProviderEngine(script, manifest, http)
+        val links = try {
+            engine.loadLinks(
+                dev.endlesssea.extensions.api.model.LinkRequest(
+                    episode = dev.endlesssea.extensions.api.model.Episode(id = "ep", number = 1f, data = "ep"),
+                    mediaId = "m",
+                ),
+            )
+        } catch (err: UnsatisfiedLinkError) {
+            Assume.assumeNoException("Native QuickJS runtime absent on JVM test host", err)
+            emptyList()
+        } finally {
+            engine.close()
+        }
+
+        assertThat(links).hasSize(1)
+        assertThat(links.single().url).isEqualTo("https://video.example/watch.m3u8")
+        assertThat(links.single().server).isEqualTo("video.example|episode 1|été|204")
+        assertThat(requests.single().method).isEqualTo(EsRequest.Method.HEAD)
+    }
+
+    @Test
     fun parsedHtmlCache_parsesLargePageOnlyOnceAcrossThirtyQueries() {
         val cache = ParsedHtmlCache(maxEntries = 4)
         val largeHtml = buildString {

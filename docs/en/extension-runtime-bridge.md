@@ -13,6 +13,25 @@ The host loads an HTTP(S) GET page in a disposable WebView, waits for page JavaS
 
 Use native `http.get` first. Render only pages whose useful DOM is built client-side; it is significantly more expensive.
 
+## HEAD requests
+
+```javascript
+const response = JSON.parse(await http.head(url, headersJson?))
+```
+
+The result has the same `code`, `finalUrl`, and `headers` fields as the `*Full` helpers, with an empty `body`. Generic `http.request("HEAD", ...)` remains available for backwards compatibility.
+
+## Web-runtime compatibility
+
+The Android QuickJS build intentionally stays sandboxed, but the host supplies commonly expected Web APIs:
+
+- `URL` and `URLSearchParams` for resolution and query parsing;
+- `TextEncoder` and `TextDecoder` for UTF-8 conversion;
+- `setTimeout`, `clearTimeout`, `setInterval`, `clearInterval`, and `queueMicrotask`;
+- global `atob`/`btoa` plus the native `crypto.*` bridge.
+
+Timers are asynchronous host timers. A single delay is bounded to 60 seconds and is still subject to the extension call's 30-second execution deadline. Do not use intervals as background workers: an extension call must remain finite and interruptible.
+
 ## Shared cookies
 
 ```javascript
