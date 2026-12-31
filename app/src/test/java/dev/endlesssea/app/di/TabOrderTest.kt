@@ -13,4 +13,13 @@ class TabOrderTest {
         val once = normalizeTabOrder(listOf("library"), all)
         assertEquals(once, normalizeTabOrder(once, all))
     }
+
+    @Test fun newlyAvailableDownloadsIsAppendedWithoutBeingEnabledByNormalization() {
+        val savedOrder = listOf("home", "explore", "library", "search")
+        val available = listOf("home", "explore", "library", "downloads", "search")
+        assertEquals(
+            listOf("home", "explore", "library", "search", "downloads"),
+            normalizeTabOrder(savedOrder, available),
+        )
+    }
 }

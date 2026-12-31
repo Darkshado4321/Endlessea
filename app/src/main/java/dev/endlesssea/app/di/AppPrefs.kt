@@ -35,6 +35,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             "home",
             "explore",
             "library",
+            "downloads",
             "favorites",
             "forYou",
             "agenda",

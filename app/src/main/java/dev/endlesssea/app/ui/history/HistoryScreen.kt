@@ -394,7 +394,7 @@ fun HistoryScreen(
                                 Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                listOf("regular" to "Classique", "frosted" to "Verre", "bootiful" to "Affiche").forEach { (id, label) ->
+                                listOf("regular" to "Classique", "frosted" to "Verre", "bootiful" to "Affiche", "cinematic" to "Vitrine").forEach { (id, label) ->
                                     FilterChip(
                                         selected = cardStyle == id,
                                         onClick = { viewModel.setCardStyle(id) },
@@ -619,18 +619,19 @@ internal fun HistoryEntryCard(
     showActions: Boolean = true,
 ) {
     val immersive = style == "bootiful"
+    val cinematic = style == "cinematic"
     val frosted = style == "frosted"
     val scale by UiTuning.cardScale.collectAsState()
     val pct = (progress * 100f).toInt().coerceIn(0, 100)
-    val thumbWidth = ((if (immersive) 86f else 62f) * scale).dp
-    val thumbHeight = ((if (immersive) 118f else 88f) * scale).dp
+    val thumbWidth = ((if (cinematic) 132f else if (immersive) 86f else 62f) * scale).dp
+    val thumbHeight = ((if (cinematic) 82f else if (immersive) 118f else 88f) * scale).dp
     val clickable = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
 
     HistoryShell(
         modifier = Modifier.fillMaxWidth().then(clickable),
-        glass = immersive || frosted,
-        cornerRadius = if (immersive) 22.dp else 18.dp,
-        contentPadding = PaddingValues(if (immersive) 14.dp else 12.dp),
+        glass = immersive || frosted || cinematic,
+        cornerRadius = if (immersive || cinematic) 22.dp else 18.dp,
+        contentPadding = PaddingValues(if (immersive || cinematic) 14.dp else 12.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -639,7 +640,7 @@ internal fun HistoryEntryCard(
         ) {
             Box(
                 Modifier.size(thumbWidth, thumbHeight)
-                    .clip(RoundedCornerShape(if (immersive) 14.dp else 11.dp))
+                    .clip(RoundedCornerShape(if (immersive || cinematic) 14.dp else 11.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -655,7 +656,7 @@ internal fun HistoryEntryCard(
                         Icons.Default.History,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.size(if (immersive) 36.dp else 28.dp),
+                        modifier = Modifier.size(if (immersive || cinematic) 36.dp else 28.dp),
                     )
                 }
                 Surface(
@@ -674,7 +675,7 @@ internal fun HistoryEntryCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     title,
-                    style = if (immersive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                    style = if (immersive || cinematic) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

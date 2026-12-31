@@ -111,6 +111,7 @@ val allTabScreens: List<Screen> = listOf(
     Screen.Home,
     Screen.Explore,
     Screen.Library,
+    Screen.Downloads,
     Screen.Favorites,
     Screen.ForYou,
     Screen.Agenda,

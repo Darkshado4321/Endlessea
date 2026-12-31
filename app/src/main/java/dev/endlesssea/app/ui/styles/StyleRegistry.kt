@@ -145,9 +145,10 @@ object StyleFamilies {
         familyId = "history",
         defaultId = "bootiful",
         styles = listOf(
-            StyleDefinition("regular", "Classique", "Titre, progression et date, mise en page sobre."),
-            StyleDefinition("frosted", "Verre dépoli", "Conteneur en verre translucide sur fond coloré doux."),
-            StyleDefinition("bootiful", "Affiche immersive", "Mise en page immersive, l'affiche d'abord."),
+            StyleDefinition("regular", "Classique", "Carte horizontale compacte, titre, progression et date."),
+            StyleDefinition("frosted", "Verre dépoli", "Carte horizontale translucide, contraste renforcé et profondeur douce."),
+            StyleDefinition("bootiful", "Affiche immersive", "Carte horizontale immersive, affiche et informations équilibrées."),
+            StyleDefinition("cinematic", "Vitrine horizontale", "Visuel paysage, métadonnées compactes et progression immédiatement lisible."),
         ),
     )
 
@@ -159,11 +160,12 @@ object StyleFamilies {
             StyleDefinition("classic", "Carrousel classique", "Le premier carrousel compact des versions précédentes."),
             StyleDefinition("portrait", "Cartes portrait", "Rangée horizontale utilisant les cartes configurées."),
             StyleDefinition("affiches", "Carte centrale", "Grande carte centrée, légèrement agrandie, avec aperçu de la suivante."),
-            StyleDefinition("cloudstream", "Héro Cloudstream", "Grande bannière pleine largeur derrière la barre supérieure, informations à gauche."),
-            StyleDefinition("nuvio", "Héro Nuvio", "Grande bannière cinématique, contenu centré en bas."),
-            StyleDefinition("zangetsu", "Héro Zangetsu", "Bannière large et nette, dégradé latéral et contenu compact."),
-            StyleDefinition("showcase", "Vitrine", "Bannière héro avec une grande carte d'affiche en surimpression."),
-            StyleDefinition("showcase_clean", "Vitrine épurée", "Variante de vitrine plus légère et plus sobre."),
+            StyleDefinition("cloudstream", "Héro latérale", "Grande bannière bord à bord derrière la barre supérieure, informations à gauche."),
+            StyleDefinition("nuvio", "Héro cinématique", "Composition centrée en bas, fond vivant et fondu profond."),
+            StyleDefinition("zangetsu", "Héro bord à bord", "Image nette, dégradé latéral et informations compactes."),
+            StyleDefinition("glass", "Héro verre", "La bannière elle-même devient un matériau translucide, lumineux et profond."),
+            StyleDefinition("showcase", "Vitrine", "Traitement éditorial ample directement appliqué à l'image héro."),
+            StyleDefinition("showcase_clean", "Vitrine épurée", "Traitement éditorial plus léger, sans carte superposée."),
         ),
     )
 

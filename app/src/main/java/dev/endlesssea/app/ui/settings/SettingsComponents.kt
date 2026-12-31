@@ -191,11 +191,13 @@ internal fun SettingsCategoryDoor(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         t(title),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -211,6 +213,8 @@ internal fun SettingsCategoryDoor(
                             Text(
                                 badge,
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -400,11 +404,15 @@ internal fun GenreManagerDialog(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = { viewModel.moveGenre(genre.id, -1) }) {
-                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = t("Monter"))
-                            }
-                            IconButton(onClick = { viewModel.moveGenre(genre.id, +1) }) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre"))
+                            Column(Modifier.width(40.dp)) {
+                                IconButton(
+                                    onClick = { viewModel.moveGenre(genre.id, -1) },
+                                    modifier = Modifier.size(40.dp),
+                                ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = t("Monter")) }
+                                IconButton(
+                                    onClick = { viewModel.moveGenre(genre.id, +1) },
+                                    modifier = Modifier.size(40.dp),
+                                ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre")) }
                             }
                             Column(
                                 Modifier
@@ -415,6 +423,8 @@ internal fun GenreManagerDialog(
                                     t(genre.name),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     "${if (genre.visible) "visible" else "masqué"} · #${genre.position}",
@@ -426,7 +436,10 @@ internal fun GenreManagerDialog(
                                 checked = genre.visible,
                                 onCheckedChange = { viewModel.toggleGenre(genre.id, it) },
                             )
-                            IconButton(onClick = { viewModel.deleteGenre(genre.id) }) {
+                            IconButton(
+                                onClick = { viewModel.deleteGenre(genre.id) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
                                 Icon(
                                     Icons.Filled.Clear,
                                     contentDescription = t("Supprimer"),
