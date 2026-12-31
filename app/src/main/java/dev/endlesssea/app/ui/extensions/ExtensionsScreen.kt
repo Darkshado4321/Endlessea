@@ -54,6 +54,8 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,12 +107,15 @@ private const val SHELF_ALL_REPOS = "__all_repos__"
 private enum class InstalledFilter(val label: String) {
     ALL("Toutes"),
     ACTIVE("Actives"),
+    HEALTHY("Opérationnelles"),
+    WATCH("À surveiller"),
     UPDATES("Mises à jour"),
     ERRORS("En erreur"),
 }
 
 private enum class RepoCatalogFilter(val label: String) {
     ALL("Toutes"),
+    FAVORITES("Favoris"),
     AVAILABLE("Disponibles"),
     UPDATES("Mises à jour"),
     INSTALLED("Installées"),
@@ -119,6 +124,7 @@ private enum class RepoCatalogFilter(val label: String) {
 private enum class ExtensionSort(val label: String) {
     NAME("Nom"),
     ACTIVE_FIRST("Actives d'abord"),
+    HEALTH_FIRST("À surveiller d'abord"),
     UPDATES_FIRST("Mises à jour"),
     ERRORS_FIRST("Erreurs"),
 }
@@ -151,6 +157,7 @@ fun ExtensionsScreen(
     val selectedLangs by viewModel.languages.collectAsState()
     val showNsfw by viewModel.showNsfw.collectAsState()
     val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
+    val favoriteExtensions by viewModel.favoriteExtensions.collectAsState()
     val analyticsSummary by viewModel.analyticsSummary.collectAsState()
     val contributedExtractors by viewModel.contributedExtractors.collectAsState()
     val extractorTestResult by viewModel.extractorTestResult.collectAsState()
@@ -251,6 +258,16 @@ fun ExtensionsScreen(
     val updatesCount = updatePkgs.size
     val errorCount = remember(installedList) { installedList.count { !it.lastError.isNullOrBlank() } }
     val activeCount = remember(installedList) { installedList.count { it.enabled } }
+    val healthyCount = remember(installedList, healthReports) {
+        installedList.count { healthReports[it.pkg]?.status == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY }
+    }
+    val watchCount = remember(installedList, healthReports) {
+        installedList.count {
+            val status = healthReports[it.pkg]?.status
+            status == dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED ||
+                status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN
+        }
+    }
     val openRepo = remember(state.repos, shelf) { state.repos.firstOrNull { it.url == shelf } }
 
     val allRepoCatalog = remember(state.repoEntries, shelf, showNsfw, entriesByRepo) {
@@ -264,10 +281,18 @@ fun ExtensionsScreen(
         }.filter { showNsfw || !it.entry.nsfw }
     }
 
-    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, formatFilter, sortMode, installedByPkg) {
+    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, formatFilter, sortMode, installedByPkg, healthReports, favoriteExtensions) {
         val filtered = allRepoCatalog
             .filter { entryLangs(it.entry, selectedLangs, lang) }
-            .filter { matches(it.entry.name, descriptionOf(it.entry), debouncedQuery) || it.entry.id.contains(debouncedQuery, true) }
+            .filter {
+                extensionSearchScore(
+                    name = it.entry.name,
+                    description = descriptionOf(it.entry),
+                    id = it.entry.id,
+                    languages = it.entry.languages,
+                    query = debouncedQuery,
+                ) != null
+            }
             .filter { row ->
                 val fmt = packageFormatLabel(row.entry)
                 when (formatFilter) {
@@ -286,16 +311,35 @@ fun ExtensionsScreen(
                 )
                 when (repoCatalogFilter) {
                     RepoCatalogFilter.ALL -> true
+                    RepoCatalogFilter.FAVORITES -> row.entry.id in favoriteExtensions
                     RepoCatalogFilter.AVAILABLE -> !isInstalled
                     RepoCatalogFilter.UPDATES -> hasUpdate
                     RepoCatalogFilter.INSTALLED -> isInstalled
                 }
             }
         when (sortMode) {
-            ExtensionSort.NAME -> filtered.sortedBy { it.entry.name.lowercase() }
+            ExtensionSort.NAME -> if (debouncedQuery.isBlank()) {
+                filtered.sortedBy { it.entry.name.lowercase() }
+            } else {
+                filtered.sortedWith(
+                    compareByDescending<RepoEntryUi> {
+                        extensionSearchScore(
+                            it.entry.name,
+                            descriptionOf(it.entry),
+                            it.entry.id,
+                            it.entry.languages,
+                            debouncedQuery,
+                        ) ?: 0
+                    }.thenBy { it.entry.name.lowercase() },
+                )
+            }
             ExtensionSort.ACTIVE_FIRST -> filtered.sortedWith(
                 compareByDescending<RepoEntryUi> { installedByPkg[it.entry.id]?.enabled == true }
                     .thenByDescending { installedByPkg.containsKey(it.entry.id) }
+                    .thenBy { it.entry.name.lowercase() },
+            )
+            ExtensionSort.HEALTH_FIRST -> filtered.sortedWith(
+                compareBy<RepoEntryUi> { healthRank(healthReports[it.entry.id]?.status) }
                     .thenBy { it.entry.name.lowercase() },
             )
             ExtensionSort.UPDATES_FIRST -> filtered.sortedWith(
@@ -314,12 +358,18 @@ fun ExtensionsScreen(
         }
     }
 
-    val shownInstalled = remember(installedList, installedFilter, formatFilter, lang, debouncedQuery, sortMode, updatePkgs) {
+    val shownInstalled = remember(installedList, installedFilter, formatFilter, lang, debouncedQuery, sortMode, updatePkgs, healthReports) {
         val filtered = installedList
             .filter {
                 when (installedFilter) {
                     InstalledFilter.ALL -> true
                     InstalledFilter.ACTIVE -> it.enabled
+                    InstalledFilter.HEALTHY -> healthReports[it.pkg]?.status == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY
+                    InstalledFilter.WATCH -> {
+                        val status = healthReports[it.pkg]?.status
+                        status == dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED ||
+                            status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN
+                    }
                     InstalledFilter.UPDATES -> it.pkg in updatePkgs
                     InstalledFilter.ERRORS -> !it.lastError.isNullOrBlank()
                 }
@@ -333,10 +383,29 @@ fun ExtensionsScreen(
                 }
             }
             .filter { lang == null || it.languages.any { c -> c.equals(lang, true) } }
-            .filter { matches(it.name, it.description, debouncedQuery) || it.pkg.contains(debouncedQuery, true) }
+            .filter {
+                extensionSearchScore(
+                    name = it.name,
+                    description = it.description,
+                    id = it.pkg,
+                    languages = it.languages,
+                    query = debouncedQuery,
+                ) != null
+            }
         when (sortMode) {
-            ExtensionSort.NAME -> filtered.sortedBy { it.name.lowercase() }
+            ExtensionSort.NAME -> if (debouncedQuery.isBlank()) {
+                filtered.sortedBy { it.name.lowercase() }
+            } else {
+                filtered.sortedWith(
+                    compareByDescending<ExtensionUi> {
+                        extensionSearchScore(it.name, it.description, it.pkg, it.languages, debouncedQuery) ?: 0
+                    }.thenBy { it.name.lowercase() },
+                )
+            }
             ExtensionSort.ACTIVE_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { it.enabled }.thenBy { it.name.lowercase() })
+            ExtensionSort.HEALTH_FIRST -> filtered.sortedWith(
+                compareBy<ExtensionUi> { healthRank(healthReports[it.pkg]?.status) }.thenBy { it.name.lowercase() },
+            )
             ExtensionSort.UPDATES_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { it.pkg in updatePkgs }.thenBy { it.name.lowercase() })
             ExtensionSort.ERRORS_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { !it.lastError.isNullOrBlank() }.thenBy { it.name.lowercase() })
         }
@@ -646,6 +715,9 @@ fun ExtensionsScreen(
                         ) {
                             InstalledFilter.entries.forEach { f ->
                                 val countSuffix = when (f) {
+                                    InstalledFilter.ACTIVE -> if (activeCount > 0) " ($activeCount)" else ""
+                                    InstalledFilter.HEALTHY -> if (healthyCount > 0) " ($healthyCount)" else ""
+                                    InstalledFilter.WATCH -> if (watchCount > 0) " ($watchCount)" else ""
                                     InstalledFilter.UPDATES -> if (updatesCount > 0) " ($updatesCount)" else ""
                                     InstalledFilter.ERRORS -> if (errorCount > 0) " ($errorCount)" else ""
                                     else -> ""
@@ -771,6 +843,10 @@ fun ExtensionsScreen(
                             ) {
                                 RepoCatalogFilter.entries.forEach { f ->
                                     val suffix = when (f) {
+                                        RepoCatalogFilter.FAVORITES -> {
+                                            val count = allRepoCatalog.count { it.entry.id in favoriteExtensions }
+                                            if (count > 0) " ($count)" else ""
+                                        }
                                         RepoCatalogFilter.AVAILABLE -> if (availCount > 0) " ($availCount)" else ""
                                         RepoCatalogFilter.UPDATES -> if (upCount > 0) " ($upCount)" else ""
                                         else -> ""
@@ -1027,6 +1103,17 @@ fun ExtensionsScreen(
                                 iconUrl = row.entry.iconUrl,
                                 onClick = { repoDetail = row },
                                 trailing = {
+                                    val favorite = row.entry.id in favoriteExtensions
+                                    IconButton(
+                                        onClick = { viewModel.toggleFavoriteExtension(row.entry.id) },
+                                        modifier = Modifier.size(44.dp).testTag("ext_favorite_${row.entry.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                            contentDescription = if (favorite) t("Retirer des favoris") else t("Ajouter aux favoris"),
+                                            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     when {
                                         isInstalling -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                                         update -> FilledTonalButton(
@@ -1278,8 +1365,13 @@ private fun CompactUtilityButton(
 private fun descriptionOf(entry: RepoExtensionEntry): String =
     entry.description["fr"] ?: entry.description.values.firstOrNull().orEmpty()
 
-private fun matches(name: String, description: String, query: String): Boolean =
-    query.isBlank() || name.contains(query, true) || description.contains(query, true)
+internal fun healthRank(status: dev.endlesssea.app.extensions.SourceHealthStatus?): Int = when (status) {
+    dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> 0
+    dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> 1
+    dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> 2
+    null, dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> 3
+    dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> 4
+}
 
 private fun entryLangs(entry: RepoExtensionEntry, saved: Set<String>, picked: String?): Boolean {
     if (entry.languages.isEmpty()) return true
