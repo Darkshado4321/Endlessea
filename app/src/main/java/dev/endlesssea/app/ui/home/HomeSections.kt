@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ import coil.compose.AsyncImage
 import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.ui.components.MediaCard
 import dev.endlesssea.app.ui.components.UiTuning
 import dev.endlesssea.app.ui.details.LanguageMatch
@@ -135,7 +137,7 @@ private fun HomeShortcutChip(
 }
 
 internal fun isLargeHeroStyle(style: String): Boolean = style in setOf(
-    "cloudstream", "nuvio", "zangetsu", "showcase", "showcase_clean",
+    "cloudstream", "nuvio", "zangetsu", "glass", "showcase", "showcase_clean",
 )
 
 @Composable
@@ -162,6 +164,7 @@ internal fun FeaturedBanner(
         "cloudstream" -> 520.dp
         "nuvio" -> 550.dp
         "zangetsu" -> 500.dp
+        "glass" -> 540.dp
         "showcase" -> 560.dp
         "showcase_clean" -> 540.dp
         else -> 310.dp // rendu historique par défaut des versions précédentes
@@ -175,7 +178,10 @@ internal fun FeaturedBanner(
             .fillMaxWidth()
             .height(heroHeight)
             .then(if (large) Modifier else Modifier.padding(horizontal = 16.dp))
-            .clip(heroShape),
+            .clip(heroShape)
+            .then(
+                if (style == "glass") Modifier.border(1.dp, Color.White.copy(alpha = 0.30f), heroShape) else Modifier,
+            ),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = items[page]
@@ -190,7 +196,7 @@ internal fun FeaturedBanner(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            if (style == "cloudstream" || style == "zangetsu") {
+                            if (style == "cloudstream" || style == "zangetsu" || style == "showcase_clean") {
                                 Brush.horizontalGradient(
                                     listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
                                 )
@@ -218,29 +224,15 @@ internal fun FeaturedBanner(
                         )
                     }
                 }
-                if (style == "showcase" || style == "showcase_clean") {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(top = 72.dp, end = 22.dp)
-                            .size(width = if (style == "showcase") 164.dp else 148.dp, height = if (style == "showcase") 238.dp else 216.dp),
-                        shape = RoundedCornerShape(if (style == "showcase") 24.dp else 16.dp),
-                        color = Color.Black.copy(alpha = 0.28f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                        shadowElevation = 10.dp,
-                    ) {
-                        AsyncImage(
-                            model = item.posterUrl ?: item.bannerUrl,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clickable { onClick(item.id) },
-                        )
-                    }
+                if (style == "glass") {
+                    // Le verre traite toute la bannière, sans carte superposée.
+                    Box(Modifier.fillMaxSize().glass(cornerRadius = 0.dp, scaleRadiusWithTuning = false))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.34f)))
                 }
                 Column(
                     Modifier
                         .align(if (style == "nuvio") Alignment.BottomCenter else Alignment.BottomStart)
-                        .fillMaxWidth(if (style == "showcase" || style == "showcase_clean") 0.58f else if (large) 0.88f else 1f)
+                        .fillMaxWidth(if (large) 0.88f else 1f)
                         .padding(if (large) 24.dp else 16.dp),
                     horizontalAlignment = if (style == "nuvio") Alignment.CenterHorizontally else Alignment.Start,
                 ) {

@@ -26,7 +26,7 @@ class StyleRegistryTest {
     @Test
     fun `history and navbar families match their persisted identifiers`() {
         // Valeurs acceptees jusqu'ici par AppPrefs.setHistoryCardStyle.
-        assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful").inOrder()
+        assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful", "cinematic").inOrder()
         assertThat(StyleFamilies.HISTORY.normalize(null)).isEqualTo("bootiful")
         // setNavBarStyle ne validait rien : le registre doit refuser l'inconnu.
         assertThat(StyleFamilies.NAVBAR.ids).containsExactly("classic", "dynamic", "reference").inOrder()
@@ -58,9 +58,23 @@ class StyleRegistryTest {
     fun `the carousel family uses the persisted identifiers`() {
         // La preference enregistre « classic », pas « classique ».
         assertThat(StyleFamilies.CAROUSEL.ids).containsExactly(
-            "classic", "portrait", "affiches", "cloudstream", "nuvio", "zangetsu", "showcase", "showcase_clean",
+            "classic", "portrait", "affiches", "cloudstream", "nuvio", "zangetsu", "glass", "showcase", "showcase_clean",
         ).inOrder()
         assertThat(StyleFamilies.CAROUSEL.normalize(null)).isEqualTo("classic")
+    }
+
+    @Test
+    fun `hero and history expose glass treatments without product reference names`() {
+        assertThat(StyleFamilies.CAROUSEL.ids).contains("glass")
+        assertThat(StyleFamilies.HISTORY.ids).contains("frosted")
+        assertThat(StyleFamilies.HISTORY.ids).contains("cinematic")
+        val visibleHeroCopy = StyleFamilies.CAROUSEL.styles
+            .flatMap { listOf(it.label, it.description) }
+            .joinToString(" ")
+            .lowercase()
+        assertThat(visibleHeroCopy).doesNotContain("cloudstream")
+        assertThat(visibleHeroCopy).doesNotContain("nuvio")
+        assertThat(visibleHeroCopy).doesNotContain("zangetsu")
     }
 
     @Test

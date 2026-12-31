@@ -52,6 +52,7 @@ class NavigationAndCalendarTest {
         assertTrue(Screen.Home in allTabScreens)
         assertTrue(Screen.Explore in allTabScreens)
         assertTrue(Screen.Library in allTabScreens)
+        assertTrue(Screen.Downloads in allTabScreens)
         assertTrue(Screen.Search in allTabScreens)
     }
 

@@ -431,6 +431,36 @@ class JsProviderEngine(
     private suspend fun ensureEngine(): QuickJs {
         quickJs?.let { return it }
         val qjs = QuickJs.create(Dispatchers.IO)
+        qjs.define("__runtime") {
+            asyncFunction("sleep") { args ->
+                val durationMs = args.getOrNull(0)?.toString()?.toLongOrNull()
+                    ?.coerceIn(0L, MAX_JS_TIMER_DELAY_MS)
+                    ?: 0L
+                delay(durationMs)
+                true
+            }
+            function<String>("parseUrl") { args ->
+                encodeUrlParts(
+                    input = args.getOrNull(0)?.toString().orEmpty(),
+                    base = args.getOrNull(1)?.toString().orEmpty(),
+                )
+            }
+            function<String>("utf8Encode") { args ->
+                JsonArray(
+                    args.getOrNull(0)?.toString().orEmpty().toByteArray(Charsets.UTF_8)
+                        .map { JsonPrimitive(it.toInt() and 0xff) },
+                ).toString()
+            }
+            function<String>("utf8Decode") { args ->
+                val bytes = runCatching {
+                    json.parseToJsonElement(args.getOrNull(0)?.toString().orEmpty())
+                        .jsonArray
+                        .map { (it.jsonPrimitive.intOrNull ?: 0).coerceIn(0, 255).toByte() }
+                        .toByteArray()
+                }.getOrDefault(byteArrayOf())
+                bytes.toString(Charsets.UTF_8)
+            }
+        }
         qjs.define("console") {
             // Etait un corps vide : tout console.log d'une extension JS
             // disparaissait, ce qui rendait ces extensions indebuggables depuis
@@ -454,6 +484,12 @@ class JsProviderEngine(
                     throw SourceException.CaptchaRequired(res.finalUrl.ifBlank { reqUrl })
                 }
                 res.body
+            }
+            asyncFunction("head") { args ->
+                val reqUrl = args.getOrNull(0)?.toString().orEmpty()
+                val hdrs = parseHeadersJson(args.getOrNull(1)?.toString())
+                val res = http.execute(EsRequest(url = reqUrl, method = EsRequest.Method.HEAD, headers = hdrs))
+                encodeResponseJson(res.code, res.finalUrl, res.headers, "")
             }
             asyncFunction("post") { args ->
                 val reqUrl = args.getOrNull(0)?.toString().orEmpty()
@@ -686,19 +722,6 @@ class JsProviderEngine(
                 JsonArray(hosts.distinct().map(::JsonPrimitive)).toString()
             }
         }
-        // Horloge pour le bac a sable. QuickJS ne fournit pas `setTimeout` et
-        // l'application n'en exposait aucun : toute extension qui attend un
-        // rendu (`await new Promise(r => setTimeout(r, 100))`) mourait sur un
-        // ReferenceError. Les sites qui chargent leur lecteur en JavaScript
-        // paraissaient alors « casses » (catalogue complet, zero flux). On
-        // expose un vrai delai cote hote, annulable avec le reste du moteur.
-        qjs.define("__host") {
-            asyncFunction("sleep") { args ->
-                val ms = args.getOrNull(0)?.toString()?.toDoubleOrNull() ?: 0.0
-                if (ms > 0.0) delay(ms.toLong().coerceIn(0L, 30_000L))
-                ""
-            }
-        }
         val settingsJson = JsonObject(settings.mapValues { JsonPrimitive(it.value) }).toString()
         qjs.evaluate<Any?>(
             """
@@ -708,38 +731,90 @@ class JsProviderEngine(
             globalThis.btoa = (s) => crypto.btoa(String(s ?? ""));
             globalThis.encodeUrl = (s) => crypto.urlEncode(String(s ?? ""));
             globalThis.decodeUrl = (s) => crypto.urlDecode(String(s ?? ""));
-            // Horloge minimale, absente de QuickJS. Un delai demande par une
-            // extension est un VRAI delai (coroutine cote hote), pas un tour de
-            // boucle : les sites qui attendent un rendu restent corrects.
-            globalThis.__timerSeq = 0;
-            globalThis.__timers = new Map();
-            globalThis.setTimeout = function (fn, ms) {
-              var id = ++globalThis.__timerSeq;
-              var delayMs = Math.max(0, Number(ms) || 0);
-              globalThis.__timers.set(id, false);
-              __host.sleep(delayMs).then(function () {
-                var annule = globalThis.__timers.get(id);
-                globalThis.__timers.delete(id);
-                if (annule) return;
-                try {
-                  if (typeof fn === "function") fn();
-                  else if (typeof fn === "string") (0, eval)(fn);
-                } catch (e) {
-                  console.error("minuteur: " + e);
+
+            // QuickJS Android ne fournit pas les API Web suivantes. Les exposer
+            // ici évite à chaque créateur d'extension de maintenir son propre
+            // analyseur d'URL, codec UTF-8 et ordonnanceur de délais.
+            if (typeof globalThis.URLSearchParams === 'undefined') {
+              globalThis.URLSearchParams = class URLSearchParams {
+                constructor(init = '') {
+                  this._pairs = [];
+                  if (typeof init === 'string') {
+                    const raw = init.charAt(0) === '?' ? init.slice(1) : init;
+                    if (raw) raw.split('&').forEach((part) => {
+                      const at = part.indexOf('=');
+                      const k = at < 0 ? part : part.slice(0, at);
+                      const v = at < 0 ? '' : part.slice(at + 1);
+                      this.append(decodeURIComponent(k.replace(/\+/g, ' ')), decodeURIComponent(v.replace(/\+/g, ' ')));
+                    });
+                  } else if (Array.isArray(init)) {
+                    init.forEach((pair) => this.append(pair[0], pair[1]));
+                  } else if (init && typeof init === 'object') {
+                    Object.keys(init).forEach((key) => this.append(key, init[key]));
+                  }
                 }
-              }).catch(function () {});
-              return id;
-            };
-            globalThis.clearTimeout = function (id) {
-              if (globalThis.__timers.has(id)) globalThis.__timers.set(id, true);
-            };
-            globalThis.setInterval = function () {
-              console.warn("setInterval ignore : boucle infinie interdite dans le bac a sable");
-              return 0;
-            };
-            globalThis.clearInterval = function () {};
-            if (typeof globalThis.queueMicrotask !== "function") {
-              globalThis.queueMicrotask = function (fn) { Promise.resolve().then(fn); };
+                append(k, v) { this._pairs.push([String(k), String(v)]); }
+                set(k, v) { this.delete(k); this.append(k, v); }
+                get(k) { const hit = this._pairs.find((p) => p[0] === String(k)); return hit ? hit[1] : null; }
+                getAll(k) { return this._pairs.filter((p) => p[0] === String(k)).map((p) => p[1]); }
+                has(k) { return this._pairs.some((p) => p[0] === String(k)); }
+                delete(k) { const key = String(k); this._pairs = this._pairs.filter((p) => p[0] !== key); }
+                forEach(fn, self) { this._pairs.forEach((p) => fn.call(self, p[1], p[0], this)); }
+                entries() { return this._pairs[Symbol.iterator](); }
+                keys() { return this._pairs.map((p) => p[0])[Symbol.iterator](); }
+                values() { return this._pairs.map((p) => p[1])[Symbol.iterator](); }
+                [Symbol.iterator]() { return this.entries(); }
+                toString() {
+                  return this._pairs.map((p) => encodeURIComponent(p[0]).replace(/%20/g, '+') + '=' + encodeURIComponent(p[1]).replace(/%20/g, '+')).join('&');
+                }
+              };
+            }
+            if (typeof globalThis.URL === 'undefined') {
+              globalThis.URL = class URL {
+                constructor(input, base = '') {
+                  const p = JSON.parse(__runtime.parseUrl(String(input ?? ''), String(base ?? '')));
+                  Object.assign(this, p);
+                  this.searchParams = new URLSearchParams(this.search || '');
+                }
+                toString() { return this.href; }
+                toJSON() { return this.href; }
+              };
+            }
+            if (typeof globalThis.TextEncoder === 'undefined') {
+              globalThis.TextEncoder = class TextEncoder {
+                encode(value = '') { return new Uint8Array(JSON.parse(__runtime.utf8Encode(String(value)))); }
+              };
+            }
+            if (typeof globalThis.TextDecoder === 'undefined') {
+              globalThis.TextDecoder = class TextDecoder {
+                decode(value = []) { return __runtime.utf8Decode(JSON.stringify(Array.from(value || []))); }
+              };
+            }
+            if (typeof globalThis.queueMicrotask === 'undefined') {
+              globalThis.queueMicrotask = (fn) => Promise.resolve().then(fn);
+            }
+            if (typeof globalThis.setTimeout === 'undefined') {
+              globalThis.__esTimers = Object.create(null);
+              globalThis.__esNextTimer = 1;
+              globalThis.setTimeout = (fn, ms = 0, ...args) => {
+                const id = globalThis.__esNextTimer++;
+                globalThis.__esTimers[id] = true;
+                Promise.resolve(__runtime.sleep(Number(ms) || 0)).then(() => {
+                  if (!globalThis.__esTimers[id]) return;
+                  delete globalThis.__esTimers[id];
+                  if (typeof fn === 'function') fn(...args);
+                });
+                return id;
+              };
+              globalThis.clearTimeout = (id) => { delete globalThis.__esTimers[id]; };
+              // Une extension est une opération finie, pas un service en arrière-plan.
+              // Refuser explicitement les intervalles évite une récursion permanente
+              // qui survivrait à la résolution de la fiche et consommerait la batterie.
+              globalThis.setInterval = () => {
+                console.warn('setInterval ignoré : boucle permanente interdite dans le bac à sable');
+                return 0;
+              };
+              globalThis.clearInterval = () => {};
             }
             globalThis.dom = (rawHtml, baseUrl = "") => {
               const handle = html.parse(String(rawHtml ?? ""), baseUrl);
@@ -777,6 +852,48 @@ class JsProviderEngine(
                 "attrs" to JsonObject(attrsMap),
             ),
         )
+    }
+
+    private fun encodeUrlParts(input: String, base: String): String = runCatching {
+        val uri = if (base.isBlank()) URI(input) else URI(base).resolve(input)
+        val scheme = uri.scheme.orEmpty()
+        val hostName = uri.host.orEmpty()
+        val port = uri.port.takeIf { it >= 0 }?.toString().orEmpty()
+        val host = if (port.isBlank()) hostName else "$hostName:$port"
+        val protocol = scheme.takeIf { it.isNotBlank() }?.plus(":").orEmpty()
+        val origin = if (scheme.isNotBlank() && host.isNotBlank()) "$scheme://$host" else ""
+        val userInfo = uri.rawUserInfo.orEmpty().split(':', limit = 2)
+        JsonObject(
+            mapOf(
+                "href" to JsonPrimitive(uri.toString()),
+                "protocol" to JsonPrimitive(protocol),
+                "host" to JsonPrimitive(host),
+                "hostname" to JsonPrimitive(hostName),
+                "port" to JsonPrimitive(port),
+                "pathname" to JsonPrimitive(uri.rawPath.orEmpty().ifBlank { "/" }),
+                "search" to JsonPrimitive(uri.rawQuery?.let { "?$it" }.orEmpty()),
+                "hash" to JsonPrimitive(uri.rawFragment?.let { "#$it" }.orEmpty()),
+                "origin" to JsonPrimitive(origin),
+                "username" to JsonPrimitive(userInfo.getOrNull(0).orEmpty()),
+                "password" to JsonPrimitive(userInfo.getOrNull(1).orEmpty()),
+            ),
+        ).toString()
+    }.getOrElse {
+        JsonObject(
+            mapOf(
+                "href" to JsonPrimitive(input),
+                "protocol" to JsonPrimitive(""),
+                "host" to JsonPrimitive(""),
+                "hostname" to JsonPrimitive(""),
+                "port" to JsonPrimitive(""),
+                "pathname" to JsonPrimitive(input),
+                "search" to JsonPrimitive(""),
+                "hash" to JsonPrimitive(""),
+                "origin" to JsonPrimitive(""),
+                "username" to JsonPrimitive(""),
+                "password" to JsonPrimitive(""),
+            ),
+        ).toString()
     }
 
     private fun encodeResponseJson(code: Int, finalUrl: String, headers: Map<String, String>, body: String): String =
@@ -945,6 +1062,7 @@ class JsProviderEngine(
     }
 
     companion object {
+        private const val MAX_JS_TIMER_DELAY_MS = 30_000L
         private val manifestLineRegex = Regex("""^\s*//\s*@manifest\s+(\{.+\})\s*$""", RegexOption.MULTILINE)
         private val blockManifestRegex = Regex("""/\*\s*@manifest\s+""")
         private val declManifestRegex = Regex("""(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+manifest\s*=\s*""")

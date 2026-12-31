@@ -926,7 +926,7 @@ private fun StartTabAndBarOrderCard(viewModel: SettingsViewModel, state: Setting
             SettingsDivider()
             Text(t("Barre de navigation flottante"), style = MaterialTheme.typography.bodyLarge)
             Text(
-                t("Par défaut : Accueil, Explorer, Bibliothèque + Recherche isolée à droite. Ajoutez Favoris, Suggestions, Calendrier ou Statistiques selon vos envies."),
+                t("Par défaut : Accueil, Explorer, Bibliothèque + Recherche isolée à droite. Ajoutez Téléchargements, Favoris, Suggestions, Calendrier ou Statistiques selon vos envies."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
