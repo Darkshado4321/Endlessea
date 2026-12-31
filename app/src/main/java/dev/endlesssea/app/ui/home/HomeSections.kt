@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -59,6 +58,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +83,7 @@ import dev.endlesssea.app.ui.details.LanguageMatch
 import dev.endlesssea.app.ui.local.LocalVideoThumbnail
 import dev.endlesssea.app.ui.search.SearchItemUi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun HomeQuickShortcutsRow(
@@ -136,9 +137,32 @@ private fun HomeShortcutChip(
     )
 }
 
-internal fun isLargeHeroStyle(style: String): Boolean = style in setOf(
-    "cloudstream", "nuvio", "zangetsu", "glass", "showcase", "showcase_clean",
+internal data class HeroPresentation(
+    val large: Boolean,
+    val height: androidx.compose.ui.unit.Dp,
+    val centered: Boolean = false,
+    val showActions: Boolean = true,
+    val bottomGlass: Boolean = false,
+    val compactCopy: Boolean = false,
 )
+
+/**
+ * Les variantes gardent des identifiants persistés : leur rendu et leur nom
+ * visible peuvent évoluer sans réinitialiser le choix d'un utilisateur.
+ */
+internal fun heroPresentation(style: String): HeroPresentation = when (style) {
+    "cloudstream" -> HeroPresentation(large = true, height = 520.dp)
+    "nuvio" -> HeroPresentation(large = true, height = 560.dp, centered = true)
+    "zangetsu" -> HeroPresentation(large = true, height = 500.dp, showActions = false, compactCopy = true)
+    "glass" -> HeroPresentation(large = true, height = 550.dp, bottomGlass = true)
+    "showcase" -> HeroPresentation(large = true, height = 570.dp)
+    "showcase_clean" -> HeroPresentation(large = true, height = 535.dp, showActions = false, compactCopy = true)
+    // Le défaut conserve exactement sa forme compacte historique, mais n'y
+    // superpose plus de boutons : toute la forme reste la cible d'ouverture.
+    else -> HeroPresentation(large = false, height = 310.dp, showActions = false)
+}
+
+internal fun isLargeHeroStyle(style: String): Boolean = heroPresentation(style).large
 
 @Composable
 internal fun FeaturedBanner(
@@ -149,185 +173,285 @@ internal fun FeaturedBanner(
     onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
 ) {
+    if (items.isEmpty()) return
     val pager = rememberPagerState(pageCount = { items.size })
+    val scope = rememberCoroutineScope()
+    val presentation = heroPresentation(style)
 
     LaunchedEffect(autoScroll, items.size) {
         if (!autoScroll || items.size < 2) return@LaunchedEffect
         while (true) {
-            delay(5_000)
+            delay(8_000)
             pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
 
-    val large = isLargeHeroStyle(style)
-    val heroHeight = when (style) {
-        "cloudstream" -> 520.dp
-        "nuvio" -> 550.dp
-        "zangetsu" -> 500.dp
-        "glass" -> 540.dp
-        "showcase" -> 560.dp
-        "showcase_clean" -> 540.dp
-        else -> 310.dp // rendu historique par défaut des versions précédentes
+    val heroShape = if (presentation.large) {
+        RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
+    } else {
+        RoundedCornerShape(26.dp)
     }
-    val heroShape = if (large) {
-        RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
-    } else RoundedCornerShape(26.dp)
 
     Box(
         Modifier
             .fillMaxWidth()
-            .height(heroHeight)
-            .then(if (large) Modifier else Modifier.padding(horizontal = 16.dp))
-            .clip(heroShape)
-            .then(
-                if (style == "glass") Modifier.border(1.dp, Color.White.copy(alpha = 0.30f), heroShape) else Modifier,
-            ),
+            .height(presentation.height)
+            .then(if (presentation.large) Modifier else Modifier.padding(horizontal = 16.dp))
+            .clip(heroShape),
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = items[page]
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable { onClick(item.id) },
+            ) {
                 AsyncImage(
                     model = item.bannerUrl ?: item.posterUrl,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clickable { onClick(item.id) },
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            if (style == "cloudstream" || style == "zangetsu" || style == "showcase_clean") {
-                                Brush.horizontalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
-                                )
-                            } else {
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.24f), Color.Black.copy(alpha = 0.92f)),
-                                )
-                            },
-                        ),
-                )
+                HeroImageTreatment(style)
+
                 LanguageMatch.shortBadge(item.subtitle)?.let { badge ->
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (large) 92.dp else 14.dp, end = 14.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xCC0A0E18),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                    ) {
-                        Text(
-                            badge,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (style == "glass") {
-                    // Le verre traite toute la bannière, sans carte superposée.
-                    Box(Modifier.fillMaxSize().glass(cornerRadius = 0.dp, scaleRadiusWithTuning = false))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.34f)))
-                }
-                Column(
-                    Modifier
-                        .align(if (style == "nuvio") Alignment.BottomCenter else Alignment.BottomStart)
-                        .fillMaxWidth(if (large) 0.88f else 1f)
-                        .padding(if (large) 24.dp else 16.dp),
-                    horizontalAlignment = if (style == "nuvio") Alignment.CenterHorizontally else Alignment.Start,
-                ) {
-                    Text(
-                        t(item.title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    HeroLanguageBadge(
+                        badge = badge,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = if (presentation.large) 92.dp else 14.dp, end = 14.dp),
                     )
-                    if (large) {
-                        Row(
-                            modifier = Modifier.padding(top = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            item.rating?.takeIf { it > 0.0 }?.let { rating -> HeroMetaChip("★ ${"%.1f".format(rating)}") }
-                            item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
-                            item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
-                        }
-                    }
-                    val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
-                    if (!blurb.isNullOrBlank()) {
-                        Text(
-                            blurb,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.90f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { onPlay(item.id) },
-                            modifier = Modifier.testTag("home_banner_play_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("Regarder"), maxLines = 1, softWrap = false)
-                        }
-                        Button(
-                            onClick = { onAdd(item.id) },
-                            modifier = Modifier.testTag("home_banner_add_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xBD0A0E18),
-                                contentColor = Color.White,
-                            ),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("Ajouter"), maxLines = 1, softWrap = false)
-                        }
-                    }
                 }
+
+                if (presentation.bottomGlass) {
+                    // Une seule nappe de verre, intégrée au bas de l'image :
+                    // jamais une carte flottante déposée dans la bannière.
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(238.dp)
+                            .glass(cornerRadius = 0.dp, scaleRadiusWithTuning = false)
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.34f),
+                                shape = RoundedCornerShape(topStart = 1.dp, topEnd = 1.dp),
+                            ),
+                    )
+                }
+
+                HeroCopy(
+                    item = item,
+                    presentation = presentation,
+                    style = style,
+                    modifier = Modifier
+                        .align(if (presentation.centered) Alignment.BottomCenter else Alignment.BottomStart)
+                        .fillMaxWidth(if (presentation.large) 0.90f else 1f)
+                        .padding(
+                            start = if (presentation.large) 24.dp else 16.dp,
+                            end = if (presentation.large) 24.dp else 16.dp,
+                            bottom = if (presentation.large) 36.dp else 28.dp,
+                        ),
+                    onPlay = { onPlay(item.id) },
+                    onAdd = { onAdd(item.id) },
+                )
             }
         }
-        Row(
-            Modifier.align(Alignment.BottomEnd).padding(if (large) 24.dp else 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            repeat(items.size.coerceAtMost(8)) { i ->
-                Box(
-                    Modifier
-                        .width(if (i == pager.currentPage) 18.dp else 7.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.42f)),
-                )
+
+        if (items.size > 1) {
+            Row(
+                Modifier
+                    .align(if (presentation.centered) Alignment.BottomCenter else Alignment.BottomEnd)
+                    .padding(
+                        end = if (presentation.centered) 0.dp else if (presentation.large) 24.dp else 16.dp,
+                        bottom = 13.dp,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(items.size.coerceAtMost(8)) { index ->
+                    val selected = index == pager.currentPage
+                    Box(
+                        Modifier
+                            .width(if (selected) 26.dp else 7.dp)
+                            .height(7.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f))
+                            .clickable {
+                                scope.launch { pager.animateScrollToPage(index) }
+                            },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HeroMetaChip(label: String) {
-    Surface(
-        shape = RoundedCornerShape(9.dp),
-        color = Color.Black.copy(alpha = 0.50f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+private fun HeroImageTreatment(style: String) {
+    val brush = when (style) {
+        "cloudstream" -> Brush.horizontalGradient(
+            listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.30f), Color.Transparent),
+        )
+        "zangetsu", "showcase_clean" -> Brush.linearGradient(
+            listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent, Color.Black.copy(alpha = 0.30f)),
+        )
+        "nuvio" -> Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.90f)),
+        )
+        "showcase" -> Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = 0.02f), Color.Transparent, Color.Black.copy(alpha = 0.95f)),
+        )
+        "glass" -> Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = 0.02f), Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.62f)),
+        )
+        else -> Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.88f)),
+        )
+    }
+    Box(Modifier.fillMaxSize().background(brush))
+}
+
+@Composable
+private fun HeroCopy(
+    item: SearchItemUi,
+    presentation: HeroPresentation,
+    style: String,
+    modifier: Modifier,
+    onPlay: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (presentation.centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Text(
-            label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            text = t(item.title),
+            style = if (presentation.large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black,
             color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            textAlign = if (presentation.centered) TextAlign.Center else TextAlign.Start,
+            maxLines = if (presentation.compactCopy) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (presentation.large && !presentation.compactCopy) {
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                item.rating?.takeIf { it > 0.0 }?.let { HeroMetaChip("★ ${"%.1f".format(it)}") }
+                item.year?.takeIf { it > 0 }?.let { HeroMetaChip(it.toString()) }
+                item.type?.let { HeroMetaChip(it.name.lowercase().replaceFirstChar(Char::uppercase)) }
+            }
+        }
+        val blurb = item.subtitle?.takeIf { LanguageMatch.shortBadge(it) == null }
+        if (!blurb.isNullOrBlank() && !presentation.compactCopy) {
+            Text(
+                text = blurb,
+                modifier = Modifier.padding(top = 7.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.86f),
+                textAlign = if (presentation.centered) TextAlign.Center else TextAlign.Start,
+                maxLines = if (style == "classic") 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (presentation.showActions) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeroPrimaryButton(onClick = onPlay)
+                HeroAddButton(onClick = onAdd)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroPrimaryButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .height(48.dp)
+            .testTag("home_banner_play_button"),
+        shape = CircleShape,
+        color = Color.White,
+        contentColor = Color(0xFF101218),
+        shadowElevation = 8.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF101218)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(21.dp),
+                    tint = Color.White,
+                )
+            }
+            Text(t("Ouvrir"), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun HeroAddButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .testTag("home_banner_add_button"),
+        shape = CircleShape,
+        color = Color(0xA61A1D25),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
+        shadowElevation = 5.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Add, contentDescription = t("Ajouter"), modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun HeroLanguageBadge(badge: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = Color(0xA6111319),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+    ) {
+        Text(
+            badge,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun HeroMetaChip(label: String) {
+    Text(
+        text = label,
+        color = Color.White.copy(alpha = 0.86f),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+    )
 }
 
 @Composable

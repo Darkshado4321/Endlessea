@@ -157,15 +157,15 @@ object StyleFamilies {
         familyId = "carousel",
         defaultId = "classic",
         styles = listOf(
-            StyleDefinition("classic", "Carrousel classique", "Le premier carrousel compact des versions précédentes."),
+            StyleDefinition("classic", "Forme originale", "La forme compacte d’origine, sans boutons superposés."),
             StyleDefinition("portrait", "Cartes portrait", "Rangée horizontale utilisant les cartes configurées."),
             StyleDefinition("affiches", "Carte centrale", "Grande carte centrée, légèrement agrandie, avec aperçu de la suivante."),
-            StyleDefinition("cloudstream", "Héro latérale", "Grande bannière bord à bord derrière la barre supérieure, informations à gauche."),
-            StyleDefinition("nuvio", "Héro cinématique", "Composition centrée en bas, fond vivant et fondu profond."),
-            StyleDefinition("zangetsu", "Héro bord à bord", "Image nette, dégradé latéral et informations compactes."),
-            StyleDefinition("glass", "Héro verre", "La bannière elle-même devient un matériau translucide, lumineux et profond."),
-            StyleDefinition("showcase", "Vitrine", "Traitement éditorial ample directement appliqué à l'image héro."),
-            StyleDefinition("showcase_clean", "Vitrine épurée", "Traitement éditorial plus léger, sans carte superposée."),
+            StyleDefinition("cloudstream", "Panorama", "Grande scène bord à bord, informations à gauche et actions en pilules."),
+            StyleDefinition("nuvio", "Scène centrée", "Image ample, titre centré, fondu profond et pagination tactile."),
+            StyleDefinition("zangetsu", "Bord à bord", "Image nette, contenu très compact et ouverture directe par toucher."),
+            StyleDefinition("glass", "Verre lumineux", "Une nappe de verre brillante se fond dans le bas de la bannière."),
+            StyleDefinition("showcase", "Vitrine", "Composition éditoriale ample, métadonnées aérées et nouvelle action principale."),
+            StyleDefinition("showcase_clean", "Vitrine épurée", "Image et titre sans boutons, carte ni surcharge visuelle."),
         ),
     )
 
