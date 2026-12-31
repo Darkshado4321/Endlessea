@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.home
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -64,10 +66,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +93,7 @@ import dev.endlesssea.app.ui.local.LocalVideoThumbnail
 import dev.endlesssea.app.ui.search.SearchItemUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 @Composable
 internal fun HomeQuickShortcutsRow(
@@ -164,6 +174,25 @@ internal fun heroPresentation(style: String): HeroPresentation = when (style) {
 
 internal fun isLargeHeroStyle(style: String): Boolean = heroPresentation(style).large
 
+internal fun resolvedHeroHeight(style: String, screenWidthDp: Int, screenHeightDp: Int): androidx.compose.ui.unit.Dp {
+    val presentation = heroPresentation(style)
+    if (!presentation.large) return presentation.height
+    val viewportHeight = if (screenWidthDp >= 600) {
+        (screenHeightDp * 0.66f).dp.coerceIn(380.dp, 600.dp)
+    } else {
+        (screenHeightDp * 0.72f).dp.coerceIn(420.dp, 600.dp)
+    }
+    return minOf(presentation.height, viewportHeight)
+}
+
+/** Garde au plus sept repères visibles, centrés autour de la page courante. */
+internal fun heroIndicatorWindow(itemCount: Int, currentPage: Int): IntRange {
+    if (itemCount <= 0) return 1..0
+    val visible = minOf(itemCount, 7)
+    val start = (currentPage - visible / 2).coerceIn(0, itemCount - visible)
+    return start until (start + visible)
+}
+
 @Composable
 internal fun FeaturedBanner(
     items: List<SearchItemUi>,
@@ -177,12 +206,22 @@ internal fun FeaturedBanner(
     val pager = rememberPagerState(pageCount = { items.size })
     val scope = rememberCoroutineScope()
     val presentation = heroPresentation(style)
+    val configuration = LocalConfiguration.current
+    val heroHeight = resolvedHeroHeight(
+        style = style,
+        screenWidthDp = configuration.screenWidthDp,
+        screenHeightDp = configuration.screenHeightDp,
+    )
 
     LaunchedEffect(autoScroll, items.size) {
         if (!autoScroll || items.size < 2) return@LaunchedEffect
         while (true) {
             delay(8_000)
-            pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+            // Ne jamais arracher le pager au doigt. Après un geste, un cycle
+            // complet s'écoule avant que la rotation automatique reprenne.
+            if (!pager.isScrollInProgress) {
+                pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+            }
         }
     }
 
@@ -195,22 +234,40 @@ internal fun FeaturedBanner(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(presentation.height)
+            .height(heroHeight)
             .then(if (presentation.large) Modifier else Modifier.padding(horizontal = 16.dp))
             .clip(heroShape),
     ) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        HorizontalPager(
+            state = pager,
+            key = { items[it].id },
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
             val item = items[page]
+            val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction)
+                .coerceIn(-1f, 1f)
             Box(
                 Modifier
                     .fillMaxSize()
-                    .clickable { onClick(item.id) },
+                    .clickable(
+                        onClickLabel = t("Ouvrir la fiche"),
+                        role = Role.Button,
+                    ) { onClick(item.id) },
             ) {
                 AsyncImage(
                     model = item.bannerUrl ?: item.posterUrl,
-                    contentDescription = item.title,
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // L'image glisse moins vite que le doigt : le plan
+                            // garde de la profondeur sans retarder le geste.
+                            translationX = pageOffset * size.width * 0.10f
+                            val scale = 1.04f + pageOffset.absoluteValue * 0.025f
+                            scaleX = scale
+                            scaleY = scale
+                        },
                 )
                 HeroImageTreatment(style)
 
@@ -247,6 +304,10 @@ internal fun FeaturedBanner(
                     modifier = Modifier
                         .align(if (presentation.centered) Alignment.BottomCenter else Alignment.BottomStart)
                         .fillMaxWidth(if (presentation.large) 0.90f else 1f)
+                        .graphicsLayer {
+                            translationX = pageOffset * size.width * 0.16f
+                            alpha = 1f - pageOffset.absoluteValue * 0.58f
+                        }
                         .padding(
                             start = if (presentation.large) 24.dp else 16.dp,
                             end = if (presentation.large) 24.dp else 16.dp,
@@ -269,14 +330,24 @@ internal fun FeaturedBanner(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                repeat(items.size.coerceAtMost(8)) { index ->
+                heroIndicatorWindow(items.size, pager.currentPage).forEach { index ->
                     val selected = index == pager.currentPage
+                    val indicatorWidth by animateDpAsState(
+                        targetValue = if (selected) 26.dp else 7.dp,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+                        label = "hero_indicator_width",
+                    )
                     Box(
                         Modifier
-                            .width(if (selected) 26.dp else 7.dp)
+                            .width(indicatorWidth)
                             .height(7.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f))
+                            .semantics {
+                                contentDescription = "${t("Élément")} ${index + 1} / ${items.size}"
+                                this.selected = selected
+                                role = Role.Button
+                            }
                             .clickable {
                                 scope.launch { pager.animateScrollToPage(index) }
                             },

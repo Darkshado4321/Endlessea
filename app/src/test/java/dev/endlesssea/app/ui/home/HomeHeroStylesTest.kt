@@ -36,4 +36,20 @@ class HomeHeroStylesTest {
         assertThat(fallback.large).isFalse()
         assertThat(fallback.showActions).isFalse()
     }
+
+    @Test
+    fun `large heroes adapt to short phones and wide screens`() {
+        assertThat(resolvedHeroHeight("classic", 360, 640).value).isEqualTo(310f)
+        assertThat(resolvedHeroHeight("nuvio", 360, 640).value).isEqualTo(460.8f)
+        assertThat(resolvedHeroHeight("nuvio", 800, 700).value).isEqualTo(462f)
+        assertThat(resolvedHeroHeight("nuvio", 360, 1200).value).isEqualTo(560f)
+    }
+
+    @Test
+    fun `indicator window follows long carousels without visual overflow`() {
+        assertThat(heroIndicatorWindow(4, 0).toList()).containsExactly(0, 1, 2, 3).inOrder()
+        assertThat(heroIndicatorWindow(12, 0).toList()).containsExactly(0, 1, 2, 3, 4, 5, 6).inOrder()
+        assertThat(heroIndicatorWindow(12, 6).toList()).containsExactly(3, 4, 5, 6, 7, 8, 9).inOrder()
+        assertThat(heroIndicatorWindow(12, 11).toList()).containsExactly(5, 6, 7, 8, 9, 10, 11).inOrder()
+    }
 }
