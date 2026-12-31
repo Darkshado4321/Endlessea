@@ -273,7 +273,39 @@ fun SearchScreen(
                             .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp))
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        if (sources.isEmpty()) Text(t("Aucune extension activée."))
+                        if (sources.isEmpty()) {
+                            Text(t("Aucune extension activée."))
+                        } else {
+                            val enabledCount = sources.count { (id, _) -> id !in excluded }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "$enabledCount / ${sources.size} ${t("sources")}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = viewModel::enableAllSearchSources,
+                                    enabled = enabledCount < sources.size,
+                                ) { Text(t("Toutes")) }
+                                TextButton(
+                                    onClick = viewModel::disableAllSearchSources,
+                                    enabled = enabledCount > 0,
+                                ) { Text(t("Aucune")) }
+                            }
+                            if (enabledCount == 0) {
+                                Text(
+                                    t("Sélectionnez au moins une source pour obtenir des résultats."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
                         sources.forEach { (id, name) ->
                             Row(
                                 modifier = Modifier

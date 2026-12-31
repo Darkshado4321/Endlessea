@@ -83,6 +83,17 @@ class SearchViewModel @Inject constructor(
     val sourceItems: StateFlow<List<SearchSourceUi>> = _sourceItems
     fun toggleSearchSource(id: String) {
         prefs.toggleSearchExcluded(id)
+        rerunCurrentQuery()
+    }
+    fun enableAllSearchSources() {
+        prefs.setSearchExcluded(emptySet())
+        rerunCurrentQuery()
+    }
+    fun disableAllSearchSources() {
+        prefs.setSearchExcluded(_availableSources.value.mapTo(linkedSetOf()) { it.first })
+        rerunCurrentQuery()
+    }
+    private fun rerunCurrentQuery() {
         if (_uiState.value.query.isNotBlank()) {
             _uiState.value = _uiState.value.copy(loading = true)
             queryFlow.value = _uiState.value.query + " "

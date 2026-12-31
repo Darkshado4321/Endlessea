@@ -1101,8 +1101,12 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val searchExcluded: StateFlow<Set<String>> = _searchExcluded
     fun toggleSearchExcluded(id: String) {
         val next = if (id in _searchExcluded.value) _searchExcluded.value - id else _searchExcluded.value + id
-        p.edit().putString("search_excluded", "[\"" + next.joinToString("\",\"") + "\"]").apply()
-        _searchExcluded.value = next
+        setSearchExcluded(next)
+    }
+    fun setSearchExcluded(ids: Set<String>) {
+        val clean = ids.filter(String::isNotBlank).toSortedSet()
+        p.edit().putString("search_excluded", "[\"" + clean.joinToString("\",\"") + "\"]").apply()
+        _searchExcluded.value = clean
     }
 
     /** §recherche-resultats : n'afficher que les résultats (sans en-têtes de source). */
