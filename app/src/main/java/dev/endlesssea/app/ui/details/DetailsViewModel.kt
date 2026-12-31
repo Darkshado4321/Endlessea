@@ -218,11 +218,9 @@ class DetailsViewModel @Inject constructor(
                     trailerLoading = localDetailsModel.trailerUrl.isNullOrBlank(),
                 )
                 refreshLibraryFlags(); refreshResume(); refreshTracker()
-                enrichFromPublicSources(localDetailsModel)
-                enrichMissingFromExtensions(localDetailsModel)
-                fillMissingEpisodeCatalog(localDetailsModel, episodes)
-                enrichFromTmdb(localDetailsModel)
-                refreshTitleExtras()
+                // Une fiche locale reste strictement fondée sur ses fichiers et
+                // les métadonnées choisies par l'utilisateur. Aucun rapprochement
+                // automatique par titre : il produisait des œuvres sans rapport.
                 watchedCount.value = historyDao.watchedCount(prefs.activeProfileId.value, mediaId)
                 resumeEpisodeId.value =
                     historyDao.resumeForMedia(prefs.activeProfileId.value, mediaId)?.episodeId
@@ -1279,27 +1277,15 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    fun updateCustomDisplay(customTitle: String?, customCoverUri: String?) = safeLaunch {
+    fun updateCustomDisplay(
+        customTitle: String?, customCoverUri: String?, synopsis: String? = null,
+        genres: List<String>? = null, year: Int? = null,
+        mediaType: dev.endlesssea.extensions.api.model.MediaType? = null,
+    ) = safeLaunch {
         val old = mediaDao.byId(mediaId) ?: _uiState.value.details?.toEntity(mediaId, extensionId) ?: return@safeLaunch
-        val nextTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
-        val nextCover = customCoverUri?.trim()?.takeIf { it.isNotBlank() }
-        val updated = old.copy(customTitle = nextTitle, customCoverUri = nextCover)
-        mediaDao.upsertAll(listOf(updated))
-        val cur = _uiState.value.details
-        if (cur != null) {
-            _uiState.value = _uiState.value.copy(
-                details = cur.copy(
-                    title = nextTitle ?: old.title,
-                    posterUrl = nextCover ?: old.posterUrl,
-                ).also { copy ->
-                    copy.trailerUrl = cur.trailerUrl
-                    copy.characters = cur.characters
-                    copy.rating = cur.rating
-                    copy.ratingCount = cur.ratingCount
-                },
-                message = "Fiche mise à jour",
-            )
-        }
+        val edit = applyCustomMetadataEdit(old, _uiState.value.details, customTitle, customCoverUri, synopsis, genres, year, mediaType)
+        mediaDao.upsertAll(listOf(edit.entity))
+        _uiState.value = _uiState.value.copy(details = edit.details ?: _uiState.value.details, message = "Fiche mise à jour")
     }
 
     fun setTrackerProgress(progress: Int) = safeLaunch {

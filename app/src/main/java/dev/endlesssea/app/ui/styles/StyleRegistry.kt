@@ -156,9 +156,14 @@ object StyleFamilies {
         familyId = "carousel",
         defaultId = "classic",
         styles = listOf(
-            StyleDefinition("classic", "Cinématique", "Grande bannière héro avec titre, métadonnées et actions."),
-            StyleDefinition("portrait", "Héro vertical", "Bannière héro plus haute, adaptée aux visuels portrait."),
-            StyleDefinition("affiches", "Héro immersive", "Grande bannière très arrondie mettant l'affiche au premier plan."),
+            StyleDefinition("classic", "Carrousel classique", "Le premier carrousel compact des versions précédentes."),
+            StyleDefinition("portrait", "Cartes portrait", "Rangée horizontale utilisant les cartes configurées."),
+            StyleDefinition("affiches", "Carte centrale", "Grande carte centrée, légèrement agrandie, avec aperçu de la suivante."),
+            StyleDefinition("cloudstream", "Héro Cloudstream", "Grande bannière pleine largeur derrière la barre supérieure, informations à gauche."),
+            StyleDefinition("nuvio", "Héro Nuvio", "Grande bannière cinématique, contenu centré en bas."),
+            StyleDefinition("zangetsu", "Héro Zangetsu", "Bannière large et nette, dégradé latéral et contenu compact."),
+            StyleDefinition("showcase", "Vitrine", "Bannière héro avec une grande carte d'affiche en surimpression."),
+            StyleDefinition("showcase_clean", "Vitrine épurée", "Variante de vitrine plus légère et plus sobre."),
         ),
     )
 

@@ -57,7 +57,9 @@ class StyleRegistryTest {
     @Test
     fun `the carousel family uses the persisted identifiers`() {
         // La preference enregistre « classic », pas « classique ».
-        assertThat(StyleFamilies.CAROUSEL.ids).containsExactly("classic", "portrait", "affiches").inOrder()
+        assertThat(StyleFamilies.CAROUSEL.ids).containsExactly(
+            "classic", "portrait", "affiches", "cloudstream", "nuvio", "zangetsu", "showcase", "showcase_clean",
+        ).inOrder()
         assertThat(StyleFamilies.CAROUSEL.normalize(null)).isEqualTo("classic")
     }
 
