@@ -276,10 +276,10 @@ fun PlayerSeekBar(
                 val bubbleX = (fraction * trackWidthPx)
                     .coerceIn(bubbleHalfPx, (trackWidthPx - bubbleHalfPx).coerceAtLeast(bubbleHalfPx))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xF0090E18),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
-                    shadowElevation = 8.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xE60A0F1C),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
+                    shadowElevation = 12.dp,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset {
@@ -414,6 +414,14 @@ fun PlayerSeekBar(
                     val barH = (h + thumbDp.dp.toPx()).coerceAtLeast(20.dp.toPx())
                     val thumbX = (size.width * fraction)
                         .coerceIn(barW / 2f, (size.width - barW / 2f).coerceAtLeast(barW / 2f))
+                    // Tranche UI : halo accentué autour du curseur —
+                    // le rend lisible sur toute image (claire ou sombre)
+                    // sans alourdir la piste.
+                    drawCircle(
+                        color = accent.copy(alpha = 0.35f),
+                        radius = (barW / 2f) + 5.dp.toPx(),
+                        center = Offset(thumbX, cy),
+                    )
                     drawRoundRect(
                         color = Color.Black.copy(alpha = 0.55f),
                         topLeft = Offset(thumbX - barW / 2f - 1.dp.toPx(), cy - barH / 2f - 1.dp.toPx()),
