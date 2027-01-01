@@ -47,4 +47,11 @@ class SettingsSearchIndexTest {
 
         assertTrue(SettingsSearchIndex.search("   ").isEmpty())
     }
+
+    @Test
+    fun preciseTitleMatchesRankAheadOfIncidentalKeywords() {
+        val results = SettingsSearchIndex.search("image arrière-plan")
+        assertTrue(results.isNotEmpty())
+        assertEquals("bg_image", results.first().id)
+    }
 }

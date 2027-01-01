@@ -1,6 +1,6 @@
 package dev.endlesssea.app.ui.settings
 
-import java.text.Normalizer
+import dev.endlesssea.app.ui.search.normalizeSearchText
 
 /**
  * Index de recherche individuel des paramètres permettant de sauter directement
@@ -134,17 +134,42 @@ object SettingsSearchIndex {
     )
 
     fun search(query: String): List<SettingSearchEntry> {
-        val clean = normalize(query).trim()
+        val clean = normalizeSearchText(query)
         if (clean.isBlank()) return emptyList()
-        val tokens = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
-        return entries.filter { item ->
-            val haystack = normalize("${item.title} ${item.categoryLabel} ${item.keywords}")
-            tokens.all { tok -> tok in haystack }
-        }
+        return entries.withIndex()
+            .mapNotNull { (index, item) ->
+                settingSearchScore(item, clean)?.let { score -> Triple(item, score, index) }
+            }
+            .sortedWith(compareByDescending<Triple<SettingSearchEntry, Int, Int>> { it.second }.thenBy { it.third })
+            .map { it.first }
     }
 
-    private fun normalize(raw: String): String =
-        Normalizer.normalize(raw, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .lowercase()
+    /** Classe les réglages précis avant les catégories qui citent le terme incidemment. */
+    internal fun settingSearchScore(item: SettingSearchEntry, normalizedQuery: String): Int? {
+        val title = normalizeSearchText(item.title)
+        val category = normalizeSearchText(item.categoryLabel)
+        val keywords = normalizeSearchText(item.keywords)
+        val haystack = "$title $category $keywords"
+        val tokens = normalizedQuery.split(' ').filter(String::isNotBlank)
+        if (tokens.any { it !in haystack }) return null
+
+        var score = when {
+            title == normalizedQuery -> 1_200
+            title.startsWith(normalizedQuery) -> 900
+            normalizedQuery in title -> 700
+            normalizedQuery in keywords -> 420
+            normalizedQuery in category -> 180
+            else -> 100
+        }
+        tokens.forEach { token ->
+            score += when {
+                title.startsWith(token) -> 100
+                token in title -> 70
+                token in keywords -> 35
+                token in category -> 15
+                else -> 0
+            }
+        }
+        return score
+    }
 }
