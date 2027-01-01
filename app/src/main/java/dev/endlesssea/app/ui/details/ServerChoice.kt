@@ -36,6 +36,53 @@ internal fun preferredServerLinkIndex(links: List<VideoLink>, preferred: ServerR
         .takeIf { it >= 0 } ?: 0
 }
 
+/** Libellé non ambigu lorsque plusieurs références partagent le même nom. */
+internal fun declaredServerDisplayName(server: ServerRef, all: List<ServerRef>): String {
+    val name = server.name.ifBlank { server.id }
+    val sameNameCount = all.count { it.name.isNotBlank() && it.name.trim().equals(server.name.trim(), true) }
+    return if (sameNameCount > 1 && server.id.isNotBlank() && !server.id.equals(name, true)) {
+        "$name · ${server.id}"
+    } else name
+}
+
+internal data class ServerResolutionProgress(
+    val server: String,
+    val extracted: Int,
+    val verifying: Int,
+    val verified: Int,
+    val rejected: Int,
+)
+
+internal enum class ServerResolutionPhase { EXTRACTION, VERIFICATION, READY }
+
+/** Résume les sondes en direct sans exposer les URL dans l'interface. */
+internal fun serverResolutionProgress(
+    links: List<VideoLink>,
+    verification: Map<String, StreamVerification>,
+): List<ServerResolutionProgress> {
+    val groups = linkedMapOf<String, MutableList<VideoLink>>()
+    links.forEach { link ->
+        val name = link.server.trim().ifBlank { "Lecteur" }
+        groups.getOrPut(name) { mutableListOf() } += link
+    }
+    return groups.map { (server, serverLinks) ->
+        val states = serverLinks.map { verification[it.url] ?: StreamVerification.EXTRACTED }
+        ServerResolutionProgress(
+            server = server,
+            extracted = states.count { it == StreamVerification.EXTRACTED },
+            verifying = states.count { it == StreamVerification.VERIFYING },
+            verified = states.count { it == StreamVerification.VERIFIED },
+            rejected = states.count { it == StreamVerification.REJECTED },
+        )
+    }
+}
+
+internal fun serverResolutionPhase(progress: List<ServerResolutionProgress>): ServerResolutionPhase = when {
+    progress.any { it.verified > 0 } -> ServerResolutionPhase.READY
+    progress.isNotEmpty() -> ServerResolutionPhase.VERIFICATION
+    else -> ServerResolutionPhase.EXTRACTION
+}
+
 /**
  * Classe les serveurs : d'abord ceux nommes dans [priority] et dans cet ordre,
  * puis les autres dans leur ordre d'apparition. La comparaison ignore la casse

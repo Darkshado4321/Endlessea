@@ -620,9 +620,19 @@ fun DetailsScreen(
     // §serveur-principal : choix du serveur avant de lancer la lecture.
     val serverResolutionEpisode by viewModel.serverResolutionEpisode.collectAsState()
     serverResolutionEpisode?.let { episode ->
-        val emergingServers = state.linksByEpisode[episode.id].orEmpty()
-            .map { it.server.trim().ifBlank { t("Lecteur") } }
-            .distinct()
+        val emergingLinks = state.linksByEpisode[episode.id].orEmpty()
+        val progress = serverResolutionProgress(
+            emergingLinks,
+            state.streamVerificationByEpisode[episode.id].orEmpty(),
+        )
+        val phase = serverResolutionPhase(progress)
+        var elapsedSeconds by remember(episode.id) { mutableStateOf(0L) }
+        LaunchedEffect(episode.id) {
+            while (true) {
+                kotlinx.coroutines.delay(1_000L)
+                elapsedSeconds++
+            }
+        }
         ModalBottomSheet(onDismissRequest = viewModel::cancelServerResolution) {
             Column(
                 Modifier
@@ -643,22 +653,37 @@ fun DetailsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (emergingServers.isEmpty()) {
-                        t("La source n'a encore annoncé aucun serveur. L'extraction continue.")
-                    } else {
-                        "${emergingServers.size} ${t("serveur(s) détecté(s)")}"
-                    },
+                    "${t(
+                        when (phase) {
+                            ServerResolutionPhase.EXTRACTION -> "1 · Extraction des serveurs"
+                            ServerResolutionPhase.VERIFICATION -> "2 · Vérification des flux"
+                            ServerResolutionPhase.READY -> "3 · Serveur prêt"
+                        },
+                    )} · ${elapsedSeconds}s",
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                emergingServers.forEach { server ->
+                if (progress.isEmpty()) {
+                    Text(
+                        t("La source n'a encore annoncé aucun serveur. L'extraction continue."),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                progress.forEach { server ->
+                    val details = buildList {
+                        if (server.verified > 0) add("${server.verified} ${t("flux vérifié(s)")}")
+                        if (server.verifying > 0) add("${server.verifying} ${t("flux en vérification")}")
+                        if (server.extracted > 0) add("${server.extracted} ${t("lecteur(s) extrait(s)")}")
+                        if (server.rejected > 0) add("${server.rejected} ${t("flux rejeté(s)")}")
+                    }.joinToString(" · ")
                     androidx.compose.material3.ListItem(
-                        headlineContent = { Text(server, softWrap = true) },
-                        supportingContent = {
-                            Text(t("Résolution du lecteur en cours…"), maxLines = 2)
-                        },
+                        headlineContent = { Text(server.server, softWrap = true) },
+                        supportingContent = { Text(details, softWrap = true) },
                     )
                 }
                 TextButton(onClick = viewModel::cancelServerResolution) { Text(t("Annuler")) }
@@ -689,7 +714,7 @@ fun DetailsScreen(
                 request.options.forEach { server ->
                     androidx.compose.material3.ListItem(
                         headlineContent = {
-                            Text(server.name.ifBlank { server.id }, softWrap = true)
+                            Text(declaredServerDisplayName(server, request.options), softWrap = true)
                         },
                         supportingContent = {
                             server.id.takeIf { it.isNotBlank() && !it.equals(server.name, true) }?.let { Text(it) }
