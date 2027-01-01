@@ -434,6 +434,12 @@ class HomeViewModel @Inject constructor(
             limit = maxCategories,
         )
         val rows = mutableListOf<HomeRowUi>()
+        // §rangées-doublées : beaucoup de sites répondent la même page pour des
+        // adresses différentes (« /films », « /series », « /documentaires »…).
+        // L'accueil affichait alors la même rangée sous plusieurs titres. Une
+        // rangée dont les éléments sont déjà ceux d'une autre rangée de la même
+        // source n'est pas ajoutée.
+        val signaturesVues = mutableSetOf<String>()
         for (cat in catList) {
             val key = if (declared.isEmpty()) "main" else cat.key
             val page = withTimeoutOrNull(10_000) {
@@ -460,6 +466,8 @@ class HomeViewModel @Inject constructor(
                     audioLangs = it.audioLangs.map { lang -> lang.name },
                 )
             }
+            val signature = items.map { it.id }.sorted().joinToString("|")
+            if (!signaturesVues.add(signature)) continue
             val label = cat.title.takeUnless { it.isBlank() || it.equals(ext.info.name, true) } ?: "Catalogue"
             rows += HomeRowUi(
                 label, items,
