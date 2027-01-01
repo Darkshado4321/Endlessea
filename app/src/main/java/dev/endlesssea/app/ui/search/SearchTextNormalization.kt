@@ -27,7 +27,10 @@ internal fun normalizeSearchText(value: String): String {
             }
         }
     }
-    val searchable = withoutLatinMarks
+    // Recomposer avant de filtrer la ponctuation : les dakuten conservés sont
+    // encore des marques combinées en NFD et seraient sinon pris pour des
+    // séparateurs par le filtre lettres/chiffres.
+    val searchable = Normalizer.normalize(withoutLatinMarks, Normalizer.Form.NFC)
         .lowercase()
         .replace("[^\\p{L}\\p{N}]+".toRegex(), " ")
         .trim()
