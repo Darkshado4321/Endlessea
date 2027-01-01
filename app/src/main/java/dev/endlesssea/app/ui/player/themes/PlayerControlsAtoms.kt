@@ -221,6 +221,9 @@ fun SkinPlayButton(
                     )
                 },
             )
+            // Tranche UI : anneau lumineux d'accent — fait ressortir le
+            // bouton de lecture sur toute image, aspect moderne et lisible.
+            .border(2.dp, accent.copy(alpha = 0.30f), shape)
             .playerFocusRing(accent, shape)
             .semantics(mergeDescendants = true) {
                 role = Role.Button

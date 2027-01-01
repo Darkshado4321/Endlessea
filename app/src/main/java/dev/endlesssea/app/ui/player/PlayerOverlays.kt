@@ -218,9 +218,11 @@ internal fun SyncedLyricsOverlay(
     Surface(
         modifier = modifier.padding(horizontal = 24.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0x9E090C14),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xB30A0F1C),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+        shadowElevation = 6.dp,
+        tonalElevation = 0.dp,
     ) {
         Text(
             currentLine,
@@ -279,9 +281,11 @@ internal fun PlayerStatsOverlay(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xC8090C14),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xB30A0F1C),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
