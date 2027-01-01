@@ -66,10 +66,14 @@ internal data class EpisodeCatalogView(
         .sorted()
 
     fun seasonDisplayLabel(displaySeason: Int): String =
-        slots.firstOrNull { it.displaySeason == displaySeason }
-            ?.displayGroupLabel
-            ?.takeIf { it.isNotBlank() }
+        slots.asSequence()
+            .filter { it.displaySeason == displaySeason }
+            .mapNotNull { slot -> slot.displayGroupLabel?.takeIf { label -> label.isNotBlank() } }
+            .firstOrNull()
             ?: seasonLabel(displaySeason)
+
+    /** Nombre d'episodes d'un groupe, pour l'annoncer dans le selecteur d'arcs. */
+    fun seasonCount(displaySeason: Int): Int = slots.count { it.displaySeason == displaySeason }
 
     /** Langues de la saison, dans l'ordre fourni par l'extension. Pas de tri de l'application. */
     fun sectionChipsFor(displaySeason: Int?): List<Pair<String, String>> = slots
@@ -157,10 +161,25 @@ internal fun buildEpisodeCatalog(
     }
     val languages = detected.mapNotNull { it.second }.distinct()
     val split = languages.size >= 2 || detected.mapNotNull { it.third }.distinct().size >= 2
-    val useOnePieceArcs = mediaTitle?.let(::isOnePieceTitle) == true
+    val isOnePiece = mediaTitle?.let(::isOnePieceTitle) == true
+    /*
+     * §one-piece-arcs : la table d'arcs ci-dessous est une photo de la serie.
+     * Appliquee a une source qui nomme deja ses sagas (anime-sama en publie 26,
+     * jusqu'a Elbaf), elle ecrasait ces noms et avalait tout ce qui suit
+     * l'episode 1086 dans « Arc Egghead » : l'arc Elbaf n'apparaissait nulle part.
+     * Les episodes Kai et les films, numerotes a partir de 1 dans leur propre
+     * saison, retombaient en plus dans les premiers arcs et y creaient des
+     * doublons. La table ne sert donc qu'en repli, quand la source ne fournit
+     * aucune saga nommee.
+     */
+    val extensionSagas = detected.mapNotNull { (episode, _, _) ->
+        episode.season?.let { season -> seasonNames[season]?.trim()?.takeIf { it.isNotBlank() } }
+    }.distinct()
+    val useOnePieceArcs = isOnePiece && extensionSagas.size < 3
     val slots = detected.map { (episode, language, label) ->
         val raw = episode.season
-        val named = raw?.let { seasonNames[it] }?.let { explicitSeasonNumber(it) }
+        val seasonName = raw?.let { seasonNames[it] }?.trim()?.takeIf { it.isNotBlank() }
+        val named = seasonName?.let(::explicitSeasonNumber)
         val onePieceArc = if (useOnePieceArcs) onePieceArc(episode.number) else null
         val display = when {
             onePieceArc != null -> onePieceArc.index
@@ -174,7 +193,7 @@ internal fun buildEpisodeCatalog(
             displaySeason = display,
             rawSeason = raw,
             sectionLabel = label ?: language?.label,
-            displayGroupLabel = onePieceArc?.label,
+            displayGroupLabel = onePieceArc?.label ?: seasonName?.takeIf { isOnePiece },
         )
     }
     return EpisodeCatalogView(slots)
@@ -184,9 +203,10 @@ private data class OnePieceArc(val index: Int, val firstEpisode: Int, val label:
 
 /**
  * One Piece est une série continue : les « saisons » techniques changent selon
- * les sites et ne sont pas comparables. Les bornes narratives donnent une
- * navigation stable, tandis que les épisodes hors canon placés entre deux arcs
- * restent dans le groupe précédent au lieu de disparaître.
+ * les sites et ne sont pas comparables. Ces bornes ne servent plus qu'aux
+ * sources qui ne nomment pas leurs sagas : dès qu'une source nomme les siennes
+ * (anime-sama en publie 26), ce sont ses noms qui commandent. Sans cela un arc
+ * encore en diffusion — Elbaf — resterait invisible, avalé par le précédent.
  */
 private val ONE_PIECE_ARCS = listOf(
     OnePieceArc(1, 1, "Arc Romance Dawn"),
@@ -221,6 +241,7 @@ private val ONE_PIECE_ARCS = listOf(
     OnePieceArc(30, 878, "Arc Rêverie"),
     OnePieceArc(31, 890, "Arc Pays des Wa"),
     OnePieceArc(32, 1086, "Arc Egghead"),
+    OnePieceArc(33, 1156, "Arc Elbaf"),
 )
 
 private fun isOnePieceTitle(title: String): Boolean =

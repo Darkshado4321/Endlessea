@@ -91,6 +91,38 @@ class EpisodeSectionsTest {
         assertEquals(listOf("water7"), catalog.filter(null, 15).map { it.id })
     }
 
+    @Test fun onePieceFollowsTheNamedSagasOfTheProvider() {
+        val names = mapOf(
+            11 to "Saga 11 Egghead",
+            12 to "Saga 12 Elbaf",
+            13 to "Films",
+        )
+        val catalog = buildEpisodeCatalog(
+            episodes = listOf(
+                episode("egg", 11, 1089),
+                episode("elbaf", 12, 1156),
+                episode("film", 13, 1),
+            ),
+            seasonNames = names,
+            mediaTitle = "One Piece",
+        )
+        assertEquals(listOf(11, 12, 13), catalog.seasons(null))
+        assertEquals("Saga 12 Elbaf", catalog.seasonDisplayLabel(12))
+        assertEquals(listOf("elbaf"), catalog.filter(null, 12).map { it.id })
+        assertEquals(1, catalog.seasonCount(12))
+        // L'arc Elbaf ne doit plus etre avale par l'arc code en dur qui le suit.
+        assertEquals(emptyList<String>(), catalog.filter(null, 32).map { it.id })
+    }
+
+    @Test fun onePieceFallbackTableReachesElbaf() {
+        val catalog = buildEpisodeCatalog(
+            episodes = listOf(episode("elbaf", 12, 1156)),
+            mediaTitle = "One Piece",
+        )
+        assertEquals("Arc Elbaf", catalog.seasonDisplayLabel(33))
+        assertEquals(listOf("elbaf"), catalog.filter(null, 33).map { it.id })
+    }
+
     @Test fun progressLabelStaysOnOneLine() {
         assertEquals("Ép. 23/24", trackerProgressLabel(23, 24))
         assertEquals("Ép. 23", trackerProgressLabel(23, 0))
