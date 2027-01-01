@@ -116,6 +116,7 @@ private fun extraEnglish0(): Map<String, Map<String, String>> = mapOf(
     "Actualiser" to mapOf("en" to "Refresh"),
     "Catalogue enregistré" to mapOf("en" to "Saved catalog"),
     "Certaines sources affichent leur dernière copie locale" to mapOf("en" to "Some sources are showing their last local copy"),
+    "Sélectionnez au moins une source pour la recherche globale." to mapOf("en" to "Select at least one source for global search."),
     "Rafraîchir" to mapOf("en" to "Refresh"),
     "Rechercher" to mapOf("en" to "Search"),
     "Catégories" to mapOf("en" to "Categories"),
