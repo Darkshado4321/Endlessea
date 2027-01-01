@@ -258,12 +258,18 @@ fun ExtensionsScreen(
     val updatesCount = updatePkgs.size
     val errorCount = remember(installedList) { installedList.count { !it.lastError.isNullOrBlank() } }
     val activeCount = remember(installedList) { installedList.count { it.enabled } }
-    val healthyCount = remember(installedList, healthReports) {
-        installedList.count { healthReports[it.pkg]?.status == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY }
+    val healthStatusByPkg = remember(healthReports) {
+        val now = System.currentTimeMillis()
+        healthReports.mapValues { (_, report) ->
+            dev.endlesssea.app.extensions.effectiveSourceHealthStatus(report, now)
+        }
     }
-    val watchCount = remember(installedList, healthReports) {
+    val healthyCount = remember(installedList, healthStatusByPkg) {
+        installedList.count { healthStatusByPkg[it.pkg] == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY }
+    }
+    val watchCount = remember(installedList, healthStatusByPkg) {
         installedList.count {
-            val status = healthReports[it.pkg]?.status
+            val status = healthStatusByPkg[it.pkg]
             status == dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED ||
                 status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN
         }
@@ -281,7 +287,7 @@ fun ExtensionsScreen(
         }.filter { showNsfw || !it.entry.nsfw }
     }
 
-    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, formatFilter, sortMode, installedByPkg, healthReports, favoriteExtensions) {
+    val catalog = remember(allRepoCatalog, selectedLangs, lang, debouncedQuery, repoCatalogFilter, formatFilter, sortMode, installedByPkg, healthStatusByPkg, favoriteExtensions) {
         val filtered = allRepoCatalog
             .filter { entryLangs(it.entry, selectedLangs, lang) }
             .filter {
@@ -339,7 +345,7 @@ fun ExtensionsScreen(
                     .thenBy { it.entry.name.lowercase() },
             )
             ExtensionSort.HEALTH_FIRST -> filtered.sortedWith(
-                compareBy<RepoEntryUi> { healthRank(healthReports[it.entry.id]?.status) }
+                compareBy<RepoEntryUi> { healthRank(healthStatusByPkg[it.entry.id]) }
                     .thenBy { it.entry.name.lowercase() },
             )
             ExtensionSort.UPDATES_FIRST -> filtered.sortedWith(
@@ -358,15 +364,15 @@ fun ExtensionsScreen(
         }
     }
 
-    val shownInstalled = remember(installedList, installedFilter, formatFilter, lang, debouncedQuery, sortMode, updatePkgs, healthReports) {
+    val shownInstalled = remember(installedList, installedFilter, formatFilter, lang, debouncedQuery, sortMode, updatePkgs, healthStatusByPkg) {
         val filtered = installedList
             .filter {
                 when (installedFilter) {
                     InstalledFilter.ALL -> true
                     InstalledFilter.ACTIVE -> it.enabled
-                    InstalledFilter.HEALTHY -> healthReports[it.pkg]?.status == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY
+                    InstalledFilter.HEALTHY -> healthStatusByPkg[it.pkg] == dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY
                     InstalledFilter.WATCH -> {
-                        val status = healthReports[it.pkg]?.status
+                        val status = healthStatusByPkg[it.pkg]
                         status == dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED ||
                             status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN
                     }
@@ -404,7 +410,7 @@ fun ExtensionsScreen(
             }
             ExtensionSort.ACTIVE_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { it.enabled }.thenBy { it.name.lowercase() })
             ExtensionSort.HEALTH_FIRST -> filtered.sortedWith(
-                compareBy<ExtensionUi> { healthRank(healthReports[it.pkg]?.status) }.thenBy { it.name.lowercase() },
+                compareBy<ExtensionUi> { healthRank(healthStatusByPkg[it.pkg]) }.thenBy { it.name.lowercase() },
             )
             ExtensionSort.UPDATES_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { it.pkg in updatePkgs }.thenBy { it.name.lowercase() })
             ExtensionSort.ERRORS_FIRST -> filtered.sortedWith(compareByDescending<ExtensionUi> { !it.lastError.isNullOrBlank() }.thenBy { it.name.lowercase() })
@@ -967,14 +973,16 @@ fun ExtensionsScreen(
                             val update = ext.pkg in updatePkgs
                             val isInstalling = ext.pkg in state.installingIds
                             val health = healthReports[ext.pkg]
-                            val healthBadge = when (health?.status) {
-                                dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health.latencyMs}ms"
-                                dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Lent") + " · ${health.latencyMs}ms"
+                            val effectiveHealth = healthStatusByPkg[ext.pkg]
+                                ?: dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN
+                            val healthBadge = when (effectiveHealth) {
+                                dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> "OK · ${health?.latencyMs ?: 0L}ms"
+                                dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Lent") + " · ${health?.latencyMs ?: 0L}ms"
                                 dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("En panne")
                                 dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Test…")
-                                else -> null
+                                dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> if (health != null) t("À vérifier") else null
                             }
-                            val healthErrorLine = if (health?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                            val healthErrorLine = if (effectiveHealth == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
                                 health.detail.takeIf { it.isNotBlank() }
                             } else null
                             val classifiedLastError = ext.lastError?.let { raw ->
@@ -1161,6 +1169,22 @@ fun ExtensionsScreen(
 
     detail?.let { ext ->
         val updateRow = entryByPkg[ext.pkg]?.takeIf { ext.pkg in updatePkgs }
+        val health = healthReports[ext.pkg]
+        val effectiveHealth = dev.endlesssea.app.extensions.effectiveSourceHealthStatus(health)
+        val healthLabel = health?.let { report ->
+            val stateLabel = when (effectiveHealth) {
+                dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> t("Opérationnelle")
+                dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> t("Dégradée")
+                dev.endlesssea.app.extensions.SourceHealthStatus.DOWN -> t("En panne")
+                dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING -> t("Vérification en cours")
+                dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> t("À vérifier")
+            }
+            if (report.checkedAtMs > 0L && effectiveHealth != dev.endlesssea.app.extensions.SourceHealthStatus.CHECKING) {
+                "$stateLabel · ${t("Dernier contrôle")} ${DateUtils.getRelativeTimeSpanString(report.checkedAtMs)}"
+            } else {
+                stateLabel
+            }
+        }
         ExtensionDetailDialog(
             title = ext.name,
             version = ext.versionName,
@@ -1169,6 +1193,7 @@ fun ExtensionsScreen(
             permissions = ext.permissions,
             sourceUrl = ext.sourceUrl,
             formatTag = updateRow?.let { packageFormatLabel(it.entry) },
+            statusLabel = healthLabel,
             primaryActionLabel = if (updateRow != null) "Mettre à jour" else null,
             onPrimaryAction = updateRow?.let { r -> { viewModel.installEntry(r.entry, r.repoUrl) } },
             secondaryActionLabel = "Désinstaller",

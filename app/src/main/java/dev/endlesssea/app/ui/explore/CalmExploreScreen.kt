@@ -156,7 +156,7 @@ fun ExploreScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val activeHealth = if (source != "ALL") healthReports[source] else null
-                    if (activeHealth?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                    if (dev.endlesssea.app.extensions.effectiveSourceHealthStatus(activeHealth) == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("explore_source_down_banner"),
                             cornerRadius = 18.dp,

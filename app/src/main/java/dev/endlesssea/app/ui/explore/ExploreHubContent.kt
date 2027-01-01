@@ -549,8 +549,9 @@ private fun ExploreExtensionGridCard(
 
 @Composable
 private fun SourceHealthPill(health: dev.endlesssea.app.extensions.SourceHealthReport?) {
-    if (health == null || health.status == dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN) return
-    val (bg, fg, label) = when (health.status) {
+    if (health == null) return
+    val effectiveStatus = dev.endlesssea.app.extensions.effectiveSourceHealthStatus(health)
+    val (bg, fg, label) = when (effectiveStatus) {
         dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> Triple(
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
             MaterialTheme.colorScheme.onPrimaryContainer,
@@ -571,7 +572,14 @@ private fun SourceHealthPill(health: dev.endlesssea.app.extensions.SourceHealthR
             MaterialTheme.colorScheme.onSurfaceVariant,
             t("Test…"),
         )
-        else -> return
+        dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> {
+            if (!dev.endlesssea.app.extensions.isSourceHealthStale(health)) return
+            Triple(
+                MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                t("À vérifier"),
+            )
+        }
     }
     Surface(
         shape = RoundedCornerShape(8.dp),
