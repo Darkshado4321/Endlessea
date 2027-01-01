@@ -126,7 +126,7 @@ class SourceHealthMonitorTest {
 
         val item = SearchItem(id = "id1", title = "Anime One", url = "https://src.example/anime-1", type = MediaType.ANIME)
         val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
-        val linkCalls = mutableMapOf<String, Int>()
+        val linkCalls = java.util.concurrent.ConcurrentHashMap<String, Int>()
         val registry = mock(ExtensionRegistry::class.java)
         entities.forEach { e ->
             `when`(registry.transientInstance(e.pkg)).thenReturn(
