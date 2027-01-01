@@ -617,8 +617,10 @@ class EsPlayer(
             )
             .setSubtitleConfigurations(link.subtitles.map { it.toConfiguration() })
             .build()
-        val sidecars = if (link.url.startsWith("http://") || link.url.startsWith("https://")) emptyList()
-            else discoverLocalSidecars(appContext, link.url)
+        val sidecars = if (link.url.startsWith("http://") || link.url.startsWith("https://") ||
+            EsAbyssDataSource.estLienAbyss(link.url)
+        ) emptyList()
+        else discoverLocalSidecars(appContext, link.url)
         val subtitleTracks = link.subtitles + sidecars.filter { it.role == "subtitle" }.map { sidecar ->
             SubtitleTrack(
                 url = sidecar.uri,
@@ -652,10 +654,17 @@ class EsPlayer(
         }
         val isRemoteHttp = link.url.startsWith("http://", ignoreCase = true) ||
             link.url.startsWith("https://", ignoreCase = true)
-        val linkDataSourceFactory = EsMediaCache.wrap(
-            context = appContext,
-            upstream = androidx.media3.datasource.DefaultDataSource.Factory(appContext, linkHttpFactory),
-            isRemoteHttp = isRemoteHttp,
+        // §abyss : un flux `esabyss://` porte de quoi ouvrir le CDN et déchiffrer
+        // les 64 premiers Kio (voir EsAbyssDataSource). Les autres schémas passent
+        // tels quels : cette fabrique ne change rien pour eux.
+        val linkDataSourceFactory = EsAbyssDataSource.wrap(
+            upstream = EsMediaCache.wrap(
+                context = appContext,
+                upstream = androidx.media3.datasource.DefaultDataSource.Factory(appContext, linkHttpFactory),
+                isRemoteHttp = isRemoteHttp,
+            ),
+            httpClient = linkHttpClient,
+            userAgent = "EndlessSea/2.0",
         )
         val linkMediaSourceFactory = DefaultMediaSourceFactory(appContext).setDataSourceFactory(linkDataSourceFactory)
         val audioChoices = sidecars.filter { it.role == "audio" }
