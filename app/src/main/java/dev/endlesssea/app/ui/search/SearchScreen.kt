@@ -118,6 +118,7 @@ fun SearchScreen(
 
         val history by viewModel.searchHistory.collectAsState()
         val activeSource = sourceItems.firstOrNull { it.id == state.sourceFilter }
+        val globalEnabledSourceCount = sourceItems.count { it.id !in excluded }
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
             cornerRadius = 22.dp,
@@ -170,6 +171,7 @@ fun SearchScreen(
                     if (imageSearch) {
                         dev.endlesssea.app.scene.ImageSearchSheet(onDismiss = { imageSearch = false }) { title ->
                             viewModel.onQueryChange(title)
+                            viewModel.submitQuery(title)
                         }
                     }
                     androidx.compose.material3.FilterChip(
@@ -184,8 +186,11 @@ fun SearchScreen(
                         modifier = Modifier.testTag("search_sources_chip"),
                         label = {
                             Text(
-                                if (excluded.isEmpty()) t("Sources : toutes")
-                                else "${t("Sources")} : ${excluded.size} désactivée(s)",
+                                if (sourceItems.isNotEmpty() && globalEnabledSourceCount == sourceItems.size) {
+                                    t("Sources : toutes")
+                                } else {
+                                    "${t("Sources")} : $globalEnabledSourceCount / ${sourceItems.size}"
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -243,7 +248,7 @@ fun SearchScreen(
                             modifier = Modifier.testTag("search_source_chip_ALL"),
                             label = { Text(t("Toutes"), maxLines = 1, softWrap = false) },
                         )
-                        sourceItems.filter { it.id !in excluded }.forEach { src ->
+                        sourceItems.filter { it.id !in excluded || it.id == state.sourceFilter }.forEach { src ->
                             androidx.compose.material3.FilterChip(
                                 selected = state.sourceFilter == src.id,
                                 onClick = { viewModel.setSourceFilter(src.id) },
@@ -273,7 +278,39 @@ fun SearchScreen(
                             .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(380.dp))
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        if (sources.isEmpty()) Text(t("Aucune extension activée."))
+                        if (sources.isEmpty()) {
+                            Text(t("Aucune extension activée."))
+                        } else {
+                            val enabledCount = sources.count { (id, _) -> id !in excluded }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "$enabledCount / ${sources.size} ${t("sources")}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = viewModel::enableAllSearchSources,
+                                    enabled = enabledCount < sources.size,
+                                ) { Text(t("Toutes")) }
+                                TextButton(
+                                    onClick = viewModel::disableAllSearchSources,
+                                    enabled = enabledCount > 0,
+                                ) { Text(t("Aucune")) }
+                            }
+                            if (enabledCount == 0) {
+                                Text(
+                                    t("Sélectionnez au moins une source pour la recherche globale."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
                         sources.forEach { (id, name) ->
                             Row(
                                 modifier = Modifier
@@ -363,6 +400,7 @@ fun SearchScreen(
                         androidx.compose.material3.SuggestionChip(
                             onClick = {
                                 viewModel.onQueryChange(title)
+                                viewModel.submitQuery(title)
                                 keyboard?.hide()
                             },
                             label = { Text(title, maxLines = 1) },

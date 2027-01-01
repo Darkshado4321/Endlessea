@@ -1,5 +1,6 @@
 package dev.endlesssea.app.ui.home
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -191,6 +193,52 @@ fun HomeScreen(
                         onDeleteHistory = viewModel::deleteHistoryEntry,
                         onOpenHistory = sectionMenu.history,
                     )
+                }
+            }
+
+            if (state.cachedSourcePkgs.isNotEmpty()) {
+                item(key = "home_cached_catalog_notice") {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .testTag("home_cached_catalog_notice"),
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    t("Catalogue enregistré"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                val savedAt = state.catalogSnapshotAtMs
+                                Text(
+                                    if (savedAt > 0L) {
+                                        t("Certaines sources affichent leur dernière copie locale") + " · " +
+                                            DateUtils.getRelativeTimeSpanString(savedAt)
+                                    } else {
+                                        t("Certaines sources affichent leur dernière copie locale")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = { viewModel.loadRemote(force = true) },
+                                enabled = !state.loading,
+                            ) { Text(t("Actualiser")) }
+                        }
+                    }
                 }
             }
 

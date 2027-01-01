@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -616,11 +618,138 @@ fun DetailsScreen(
         DetailsTrackerSheet(viewModel = viewModel, onDismiss = { showTracking = false }, onOpenTrackers = onOpenTrackers)
     }
     // §serveur-principal : choix du serveur avant de lancer la lecture.
+    val serverResolutionEpisode by viewModel.serverResolutionEpisode.collectAsState()
+    serverResolutionEpisode?.let { episode ->
+        val emergingLinks = state.linksByEpisode[episode.id].orEmpty()
+        val progress = serverResolutionProgress(
+            emergingLinks,
+            state.streamVerificationByEpisode[episode.id].orEmpty(),
+        )
+        val phase = serverResolutionPhase(progress)
+        var elapsedSeconds by remember(episode.id) { mutableStateOf(0L) }
+        LaunchedEffect(episode.id) {
+            while (true) {
+                kotlinx.coroutines.delay(1_000L)
+                elapsedSeconds++
+            }
+        }
+        ModalBottomSheet(onDismissRequest = viewModel::cancelServerResolution) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                EsLoadingIndicator()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    t("Recherche des serveurs…"),
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${t(
+                        when (phase) {
+                            ServerResolutionPhase.EXTRACTION -> "1 · Extraction des serveurs"
+                            ServerResolutionPhase.VERIFICATION -> "2 · Vérification des flux"
+                            ServerResolutionPhase.READY -> "3 · Serveur prêt"
+                        },
+                    )} · ${elapsedSeconds}s",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                if (progress.isEmpty()) {
+                    Text(
+                        t("La source n'a encore annoncé aucun serveur. L'extraction continue."),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                progress.forEach { server ->
+                    val details = buildList {
+                        if (server.origins.isNotEmpty()) add(server.origins.take(2).joinToString(" · "))
+                        if (server.verified > 0) add("${server.verified} ${t("flux vérifié(s)")}")
+                        if (server.verifying > 0) add("${server.verifying} ${t("flux en vérification")}")
+                        if (server.extracted > 0) add("${server.extracted} ${t("lecteur(s) extrait(s)")}")
+                        if (server.rejected > 0) add("${server.rejected} ${t("flux rejeté(s)")}")
+                    }.joinToString(" · ")
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(server.server, softWrap = true) },
+                        supportingContent = { Text(details, softWrap = true) },
+                    )
+                }
+                TextButton(onClick = viewModel::cancelServerResolution) { Text(t("Annuler")) }
+            }
+        }
+    }
+
+    val declaredServerChoice by viewModel.declaredServerChoice.collectAsState()
+    declaredServerChoice?.let { request ->
+        var rememberChoice by remember(request) { mutableStateOf(false) }
+        ModalBottomSheet(onDismissRequest = viewModel::dismissDeclaredServerChoice) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t("Choisissez d'abord le serveur à résoudre. Les lecteurs apparaîtront ensuite plus vite."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                request.options.forEach { server ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = {
+                            Text(declaredServerDisplayName(server, request.options), softWrap = true)
+                        },
+                        supportingContent = {
+                            server.id.takeIf { it.isNotBlank() && !it.equals(server.name, true) }?.let { Text(it) }
+                        },
+                        modifier = Modifier
+                            .clickable { viewModel.chooseDeclaredServer(server, rememberChoice) }
+                            .testTag("declared_server_${server.id.ifBlank { server.name }}"),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { rememberChoice = !rememberChoice }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(checked = rememberChoice, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("Toujours utiliser ce serveur pour ce titre"))
+                }
+            }
+        }
+    }
+
     val serverChoice by viewModel.serverChoice.collectAsState()
     serverChoice?.let { request ->
         var rememberChoice by remember(request) { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { viewModel.dismissServerChoice() }) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
                 Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -631,10 +760,11 @@ fun DetailsScreen(
                 Spacer(Modifier.height(10.dp))
                 request.options.forEach { option ->
                     androidx.compose.material3.ListItem(
-                        headlineContent = { Text(option.server) },
+                        headlineContent = { Text(option.server, softWrap = true) },
                         supportingContent = {
                             val detail = buildList {
                                 add("${option.links.size} ${if (option.links.size > 1) t("liens") else t("lien")}")
+                                option.origins.take(2).forEach { add(it) }
                                 option.qualities.filterNot { it == "UNKNOWN" }.take(3).forEach { add(it) }
                             }.joinToString(" · ")
                             Text(detail)
@@ -659,9 +789,21 @@ fun DetailsScreen(
     }
     if (showMetadata) {
         ModalBottomSheet(onDismissRequest = { showMetadata = false }) {
-            Text(t("Métadonnées"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            MetadataCard(viewModel = viewModel, onOpenAccounts = onOpenTrackers)
-            Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(640.dp))
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    t("Métadonnées"),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                MetadataCard(viewModel = viewModel, onOpenAccounts = onOpenTrackers)
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
     downloadSheetEpisode?.let { ep ->

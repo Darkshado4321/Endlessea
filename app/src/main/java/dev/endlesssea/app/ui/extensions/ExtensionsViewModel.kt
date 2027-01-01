@@ -98,6 +98,8 @@ class ExtensionsViewModel @Inject constructor(
     fun clearLanguages() = prefs.clearExtLanguages()
     val autoUpdateExtensions = prefs.autoUpdateExtensions
     fun setAutoUpdateExtensions(v: Boolean) = prefs.setAutoUpdateExtensions(v)
+    val favoriteExtensions = prefs.favoriteExtensions
+    fun toggleFavoriteExtension(id: String) = prefs.toggleFavoriteExtension(id)
     val sourcePriority = prefs.sourcePriority
     val languagePriority = prefs.languagePriority
     val playbackPriorityOrder = prefs.playbackPriorityOrder

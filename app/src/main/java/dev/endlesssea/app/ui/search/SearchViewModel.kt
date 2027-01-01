@@ -37,6 +37,13 @@ internal fun isCurrentSearch(
     currentSource: String,
 ): Boolean = expectedGeneration == currentGeneration && expectedSource == currentSource
 
+/** Les exclusions concernent l'agrégation globale, jamais une source ouverte explicitement. */
+internal fun shouldSearchSource(sourceId: String, selectedSource: String, excluded: Set<String>): Boolean =
+    if (selectedSource == "ALL") sourceId !in excluded else sourceId == selectedSource
+
+/** Nettoie l'historique sans modifier le texte réellement envoyé aux extensions. */
+internal fun normalizedSubmittedQuery(raw: String): String = raw.trim().replace("\\s+".toRegex(), " ")
+
 data class SearchUiState(
     val query: String = "",
     val loading: Boolean = false,
@@ -83,6 +90,17 @@ class SearchViewModel @Inject constructor(
     val sourceItems: StateFlow<List<SearchSourceUi>> = _sourceItems
     fun toggleSearchSource(id: String) {
         prefs.toggleSearchExcluded(id)
+        rerunCurrentQuery()
+    }
+    fun enableAllSearchSources() {
+        prefs.setSearchExcluded(emptySet())
+        rerunCurrentQuery()
+    }
+    fun disableAllSearchSources() {
+        prefs.setSearchExcluded(_availableSources.value.mapTo(linkedSetOf()) { it.first })
+        rerunCurrentQuery()
+    }
+    private fun rerunCurrentQuery() {
         if (_uiState.value.query.isNotBlank()) {
             _uiState.value = _uiState.value.copy(loading = true)
             queryFlow.value = _uiState.value.query + " "
@@ -197,7 +215,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun submitQuery(query: String = _uiState.value.query) {
-        val clean = query.trim()
+        val clean = normalizedSubmittedQuery(query)
         if (clean.length < 2) return
         safeLaunch {
             searchHistoryDao.upsert(
@@ -288,17 +306,6 @@ class SearchViewModel @Inject constructor(
         generation: Long = searchGeneration.get(),
     ): Pair<List<SearchItemUi>, Map<String, String>> = coroutineScope {
         val trimmed = query.trim()
-        if (trimmed.length >= 2) {
-            launch {
-                searchHistoryDao.upsert(
-                    SearchHistoryEntity(
-                        query = trimmed,
-                        timestamp = System.currentTimeMillis(),
-                        profileId = prefs.activeProfileId.value,
-                    ),
-                )
-            }
-        }
         val results = mutableListOf<Triple<dev.endlesssea.extensions.api.model.SearchItem, String, String>>()
         val errors = mutableMapOf<String, String>()
 
@@ -314,9 +321,12 @@ class SearchViewModel @Inject constructor(
         }
 
         registry.enabledCatalogExtensions().bySourcePriority(prefs.sourcePriority.value)
-            // §recherche-sources : on saute les sources désactivées dans l'écran
-            .filter { (_, ext) -> ext.info.id !in prefs.searchExcluded.value }
-            .filter { (_, ext) -> sourceSnapshot == "ALL" || ext.info.id == sourceSnapshot }
+            // Les exclusions règlent uniquement la recherche « Toutes ».
+            // Une recherche ouverte depuis la page d'une extension doit rester
+            // utilisable même si cette source est masquée de l'agrégation.
+            .filter { (_, ext) ->
+                shouldSearchSource(ext.info.id, sourceSnapshot, prefs.searchExcluded.value)
+            }
             .map { (name, ext) ->
             async(kotlinx.coroutines.Dispatchers.IO) {
                 val startedAt = System.currentTimeMillis()

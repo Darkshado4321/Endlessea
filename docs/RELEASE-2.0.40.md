@@ -1,49 +1,48 @@
-# Endless Sea 2.0.40 — « Aucun serveur trouvé » : dire pourquoi
+# Endless Sea 2.0.40 — Navigation plus claire et lecture plus fiable
 
-## Le défaut
+Cette version rassemble la refonte de l’accueil, les améliorations de recherche et une résolution des serveurs beaucoup plus transparente.
 
-Quand une extension échouait, l'écran de la fiche affichait **« Aucun serveur
-trouvé pour cet épisode »** et rien d'autre. L'exception réelle — par exemple
-`cleanDisplayTitle is not defined`, une fonction absente du script livré —
-partait dans le journal, invisible pour l'utilisateur. Résultat : un défaut
-d'extension ressemblait exactement à un problème de réseau ou de site, et
-« Relancer la recherche » ne changeait rien quand l'instance fautive était déjà
-en mémoire ou que le disjoncteur « 3 échecs = 120 s » avait masqué la source.
+## Accueil
 
-## Le correctif
+- Le carrousel compact historique reste le style par défaut, sans bouton ajouté.
+- Nouvelles présentations de bannière séparées : Vitrine, Vitrine épurée et variantes intégrées aux cartes.
+- Nouveau rendu en verre directement appliqué au bas de la bannière.
+- Mouvement adapté au cycle de vie de l’application et au réglage de réduction des animations.
+- Cache du catalogue mieux expliqué, avec fraîcheur et provenance visibles.
 
-| Endroit | Changement |
-|---|---|
-| `DetailsState.linksErrorByEpisode` | la raison exacte de l'échec est mémorisée par épisode |
-| `DetailsViewModel.loadLinks` | la raison (message de l'exception, sinon son type) est posée quand aucun lien n'est sorti, et effacée au succès ou sur relance ; elle est aussi écrite dans le journal (`Details` / `aucun lien pour …`) |
-| `DetailsViewModel.reloadLinks` | « Relancer la recherche » jette l'instance en mémoire de l'extension (`registry.invalidate`) et remet le disjoncteur à zéro : un script corrigé entre-temps est réellement rechargé |
-| `DetailsScreen` | l'écran reçoit `linksErrorByEpisode[épisode]` au lieu du message global |
+## Recherche et catalogue
 
-Ce que l'utilisateur voit maintenant à la place du silence :
+- Recherche globale mieux isolée lors d’un changement de source : les anciennes réponses ne peuvent plus remplacer les nouvelles.
+- Normalisation multilingue améliorée, notamment pour les accents et les caractères Unicode décomposés.
+- Historique, réglages, fiches locales et catalogue d’extensions utilisent le même comportement de recherche.
+- Catalogue des extensions plus lisible, filtrable et utilisable pour gérer plusieurs sources.
 
-```
-erreur de script : cleanDisplayTitle is not defined
-[Relancer la recherche]
-```
+## Serveurs et lecture
 
-## Mesures faites côté extensions (même cause)
+- Le panneau de serveurs apparaît dès le début de la recherche au lieu de laisser un chargement vide.
+- Les serveurs annoncés par la source peuvent être choisis avant leur résolution complète.
+- Progression en trois étapes : extraction, vérification des flux, serveur prêt.
+- Temps écoulé et état de chaque flux affichés pendant la recherche.
+- Les domaines d’origine permettent de différencier des lecteurs portant le même nom, sans afficher les URL, chemins ou jetons.
+- Sondes réseau limitées à 5 secondes, avec quatre vérifications simultanées au maximum.
+- Les échecs réseau inconclusifs restent tentables par le lecteur au lieu d’être rejetés trop tôt.
+- Abyssplayer reste pris en charge par le lecteur intégré.
+- Les vidéos Abyss peuvent maintenant être téléchargées avec reprise, contrôle d’espace et déchiffrement à la volée.
 
-Deux copies de MovieBox étaient publiées ; la `0.1.0` appelait
-`cleanDisplayTitle(...)`, absent du fichier. Corrigé et vérifié au harnais
-(sonde `Range` + `ftyp`) :
+## Interface et accessibilité
 
-| Cas | Avant | Après |
-|---|---|---|
-| MovieBox, 3 fiches | partiel | **3 fiches, 3 liens, 3 vérifiés** |
-| fiche sans `?id=` | exception, 0 lien | **1 lien vérifié** |
-| 14 sources à helper manquant | 4 vides | **9 vérifiées** (dont adkami) |
+- Les feuilles de serveurs, de téléchargement et de métadonnées s’adaptent aux écrans compacts.
+- Défilement restauré lorsque le contenu ou la taille de police dépasse la hauteur disponible.
+- Noms de serveurs affichés sur plusieurs lignes sans mots comprimés.
+- Réglages et résultats mieux espacés et classés.
+- Les arcs et saisons suivent les regroupements fournis par la source.
 
-Canal Milly **v167** (131 vérifiées, MovieBox promu) et dépôt officiel **v269**
-(MovieBox `0.2.1`) : à synchroniser depuis Extensions pour en profiter.
+## APK optimisé
 
-## Reste ouvert
+L’APK principal est une construction `release` :
 
-- `SourceHealthMonitorTest.checkRotationBatch_…` reste instable (déjà relancé
-  deux fois en CI) : à rendre déterministe.
-- Les sources « en travaux » dont le catalogue est rendu côté navigateur
-  (22 sur 40 au dernier balayage) ne peuvent pas être réparées côté app.
+- réduction et optimisation R8 activées ;
+- ressources inutilisées supprimées ;
+- bibliothèques MPV volumineuses téléchargées uniquement à la demande ;
+- signature identique aux versions GitHub précédentes pour permettre une mise à jour directe ;
+- somme SHA-256 fournie avec la release.

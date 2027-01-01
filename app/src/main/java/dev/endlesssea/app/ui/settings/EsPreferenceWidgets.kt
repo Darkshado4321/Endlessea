@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +52,10 @@ internal fun PrefGroupHeader(title: String) {
             text = title,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                lineHeight = 20.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = true),
+            ),
         )
     }
 }
@@ -93,8 +97,11 @@ internal fun BasePrefRow(
                     text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = PrefsTitleFontSize,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = PrefsTitleFontSize,
+                        lineHeight = 22.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = true),
+                    ),
                 )
             }
             subcomponent?.invoke(this)
@@ -114,7 +121,10 @@ internal fun PrefSubtitle(text: String) {
     Text(
         modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
         text = text,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodySmall.copy(
+            lineHeight = 18.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = true),
+        ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,

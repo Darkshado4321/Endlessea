@@ -68,6 +68,8 @@ data class HomeRowUi(
      * sans liste d'extensions codée en dur. Voir [HomeSectionKind].
      */
     val kind: HomeSectionKind = HomeSectionKind.OTHER,
+    /** Horodatage conservé uniquement pour distinguer une rangée restaurée d'une rangée fraîche. */
+    val snapshotAtMs: Long = 0L,
 )
 
 data class HomeUiState(
@@ -83,6 +85,9 @@ data class HomeUiState(
     val sources: List<Triple<String, String, String?>> = emptyList(),
     val sourceFilter: String = "ALL",
     val pinned: List<SearchItemUi> = emptyList(),
+    /** Sources encore servies depuis le dernier instantané local. */
+    val cachedSourcePkgs: Set<String> = emptySet(),
+    val catalogSnapshotAtMs: Long = 0L,
 ) {
     val featured: List<SearchItemUi> get() {
         val base = sourceFeatured(remoteRows, sourceFilter, recent, localRows)
@@ -174,7 +179,9 @@ class HomeViewModel @Inject constructor(
             kotlinx.coroutines.flow.combine(prefs.hiddenSources, prefs.hideNsfwCatalog) { hidden, hideNsfw ->
                 hidden to hideNsfw
             }.drop(1).distinctUntilChanged().collect {
-                _uiState.update { st -> st.copy(remoteRows = emptyList()) }
+                _uiState.update { st ->
+                    st.copy(remoteRows = emptyList(), cachedSourcePkgs = emptySet(), catalogSnapshotAtMs = 0L)
+                }
                 HomeCatalogCache.write(context, emptyList())
                 publishSources()
                 loadRemote(force = true)
@@ -374,9 +381,21 @@ class HomeViewModel @Inject constructor(
         if (force) dev.endlesssea.app.ui.explore.CatalogPageCache.invalidate()
         val extensions = runCatching { registry.enabledCatalogExtensions() }.getOrDefault(emptyList())
             .bySourcePriority(prefs.sourcePriority.value)
-        _uiState.update { it.copy(extensionCount = extensions.size) }
+        val enabledIds = extensions.mapTo(linkedSetOf()) { (_, ext) -> ext.info.id }
+        _uiState.update { state ->
+            val keptRows = state.remoteRows.filter { it.sourcePkg in enabledIds }
+            state.copy(
+                extensionCount = extensions.size,
+                remoteRows = keptRows,
+                cachedSourcePkgs = state.cachedSourcePkgs intersect enabledIds,
+                catalogSnapshotAtMs = state.catalogSnapshotAtMs.takeIf { keptRows.isNotEmpty() } ?: 0L,
+            )
+        }
         if (extensions.isEmpty()) {
-            _uiState.update { it.copy(loading = false) }
+            HomeCatalogCache.write(context, emptyList())
+            _uiState.update {
+                it.copy(loading = false, remoteRows = emptyList(), cachedSourcePkgs = emptySet(), catalogSnapshotAtMs = 0L)
+            }
             return@safeLaunch
         }
         val (categories, itemCap) = homeBudget(extensions.size)
@@ -468,7 +487,12 @@ class HomeViewModel @Inject constructor(
             val merged = (state.remoteRows.filterNot { old ->
                 incoming.any { it.sourcePkg == old.sourcePkg && it.category == old.category }
             } + incoming).sortedBy { it.title }
-            state.copy(loading = false, remoteRows = merged)
+            val refreshedSources = incoming.mapTo(hashSetOf()) { it.sourcePkg }
+            state.copy(
+                loading = false,
+                remoteRows = merged,
+                cachedSourcePkgs = state.cachedSourcePkgs - refreshedSources,
+            )
         }
         HomeCatalogCache.write(context, _uiState.value.remoteRows)
     }
@@ -674,8 +698,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun restoreCachedRows() {
-        val cached = HomeCatalogCache.read(context)
-        if (cached.isEmpty()) return
-        _uiState.update { it.copy(loading = false, remoteRows = cached) }
+        val snapshot = HomeCatalogCache.readSnapshot(context)
+        if (snapshot.rows.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                loading = false,
+                remoteRows = snapshot.rows,
+                cachedSourcePkgs = snapshot.rows.mapTo(linkedSetOf()) { row -> row.sourcePkg },
+                catalogSnapshotAtMs = snapshot.savedAtMs,
+            )
+        }
     }
 }

@@ -1,6 +1,8 @@
 package dev.endlesssea.app.ui.details
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -83,7 +85,11 @@ internal fun MetadataCard(viewModel: DetailsViewModel, onOpenAccounts: () -> Uni
             onDismissRequest = { selection = null },
             title = { Text("Importer depuis $service ?") },
             text = {
-                Column {
+                Column(
+                    Modifier
+                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(480.dp))
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     Text(dev.endlesssea.app.i18n.t(hit.title), style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(

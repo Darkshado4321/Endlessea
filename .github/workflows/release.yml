@@ -35,7 +35,7 @@ jobs:
           test -f "docs/RELEASE-${VERSION}.md"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run unit tests and assemble optimized release APK
         run: >-
           ./gradlew
           :core:testDebugUnitTest
@@ -45,24 +45,21 @@ jobs:
           :player:testDebugUnitTest
           :extensions-loader:testDebugUnitTest
           :app:testDebugUnitTest
-          :app:assembleDebug
           :app:assembleRelease
           --no-daemon
 
-      - name: Prepare release assets
+      - name: Prepare optimized release asset
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          cp "$APK" "endless-sea-${VERSION}-debug.apk"
-          # L'APK de version est celui a installer : meme clef que la precedente
-          # et meme identifiant d'application, donc la mise a jour se pose par
-          # dessus. Le debug porte le suffixe .debug et s'installe a cote.
           REL="app/build/outputs/apk/release/app-release.apk"
+          MAPPING="app/build/outputs/mapping/release/mapping.txt"
           test -s "$REL"
+          # La présence du mapping confirme que R8/minify a réellement traité
+          # cette construction release ; shrinkResources est activé dans :app.
+          test -s "$MAPPING"
           cp "$REL" "endless-sea-${VERSION}.apk"
-          sha256sum "endless-sea-${VERSION}.apk" "endless-sea-${VERSION}-debug.apk" > SHA256SUMS.txt
+          sha256sum "endless-sea-${VERSION}.apk" > SHA256SUMS.txt
 
       - name: Create GitHub release
         env:
@@ -79,5 +76,4 @@ jobs:
             --notes-file "$NOTES" \
             --verify-tag \
             "endless-sea-${VERSION}.apk" \
-            "endless-sea-${VERSION}-debug.apk" \
             SHA256SUMS.txt

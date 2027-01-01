@@ -156,7 +156,7 @@ fun ExploreScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val activeHealth = if (source != "ALL") healthReports[source] else null
-                    if (activeHealth?.status == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
+                    if (dev.endlesssea.app.extensions.effectiveSourceHealthStatus(activeHealth) == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
                         GlassCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("explore_source_down_banner"),
                             cornerRadius = 18.dp,
@@ -165,7 +165,7 @@ fun ExploreScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                 Text(
-                                    t("Cette source est en panne (${activeHealth.detail}). Inutile d'insister pour le moment."),
+                                    t("Cette source est en panne (${activeHealth?.detail.orEmpty()}). Inutile d'insister pour le moment."),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.weight(1f),

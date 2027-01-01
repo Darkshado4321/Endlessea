@@ -404,6 +404,16 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val autoUpdateExtensions: StateFlow<Boolean> = _autoUpdateExtensions
     fun setAutoUpdateExtensions(v: Boolean) { p.edit().putBoolean("ext_auto_update", v).apply(); _autoUpdateExtensions.value = v }
 
+    private val _favoriteExtensions = MutableStateFlow(
+        p.getStringSet("favorite_extensions", emptySet())?.toSet() ?: emptySet(),
+    )
+    val favoriteExtensions: StateFlow<Set<String>> = _favoriteExtensions
+    fun toggleFavoriteExtension(id: String) {
+        val next = if (id in _favoriteExtensions.value) _favoriteExtensions.value - id else _favoriteExtensions.value + id
+        p.edit().putStringSet("favorite_extensions", next).apply()
+        _favoriteExtensions.value = next
+    }
+
     private val _hideFloatingBar = MutableStateFlow(p.getBoolean("hide_floating_bar", false))
     val hideFloatingBar: StateFlow<Boolean> = _hideFloatingBar
     fun setHideFloatingBar(v: Boolean) { p.edit().putBoolean("hide_floating_bar", v).apply(); _hideFloatingBar.value = v }
@@ -1091,8 +1101,12 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     val searchExcluded: StateFlow<Set<String>> = _searchExcluded
     fun toggleSearchExcluded(id: String) {
         val next = if (id in _searchExcluded.value) _searchExcluded.value - id else _searchExcluded.value + id
-        p.edit().putString("search_excluded", "[\"" + next.joinToString("\",\"") + "\"]").apply()
-        _searchExcluded.value = next
+        setSearchExcluded(next)
+    }
+    fun setSearchExcluded(ids: Set<String>) {
+        val clean = ids.filter(String::isNotBlank).toSortedSet()
+        p.edit().putString("search_excluded", "[\"" + clean.joinToString("\",\"") + "\"]").apply()
+        _searchExcluded.value = clean
     }
 
     /** §recherche-resultats : n'afficher que les résultats (sans en-têtes de source). */
@@ -2160,6 +2174,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         ).toSet()
         _hiddenSources.value = p.getStringSet("hidden_catalog_sources", emptySet())?.toSet() ?: emptySet()
         _autoUpdateExtensions.value = p.getBoolean("ext_auto_update", true)
+        _favoriteExtensions.value = p.getStringSet("favorite_extensions", emptySet())?.toSet() ?: emptySet()
         _preferredAudioLang.value = p.getString("pref_audio_lang", "auto") ?: "auto"
         _preferredPlaybackQuality.value = p.getString("playback_quality", "auto")?.takeIf { it in PLAYBACK_QUALITY_OPTIONS } ?: "auto"
         _customCategories.value = loadJsonStringList("lib_categories")

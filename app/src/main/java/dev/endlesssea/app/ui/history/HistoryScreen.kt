@@ -111,7 +111,17 @@ class HistoryViewModel @Inject constructor(
                         ?: dev.endlesssea.app.local.LocalNames.pretty(seriesId)
                 } else titleCache[id]?.first ?: id
             }
-        val posters = mediaIds.associateWith { titleCache[it]?.second }
+        val posters = rows.asSequence()
+            .map { it.mediaId }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .associateWith { id ->
+                if (id.startsWith("local:")) {
+                    dev.endlesssea.app.local.LocalVideos.seriesMeta[id.removePrefix("local:")]?.coverUri
+                } else {
+                    titleCache[id]?.second
+                }
+            }
         return Triple(rows, titles, posters)
     }
 
@@ -183,6 +193,17 @@ private fun formatRelativeClock(timestampMs: Long): String {
     if (timestampMs <= 0L) return ""
     val instant = java.time.Instant.ofEpochMilli(timestampMs).atZone(java.time.ZoneId.systemDefault())
     return instant.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM · HH:mm"))
+}
+
+/** Recherche d'historique tolérante aux accents, ponctuations et espaces. */
+internal fun normalizeHistorySearch(value: String): String =
+    dev.endlesssea.app.ui.search.normalizeSearchText(value)
+
+internal fun historyTextMatches(query: String, title: String, episodeLabel: String): Boolean {
+    val terms = normalizeHistorySearch(query).split(' ').filter(String::isNotBlank)
+    if (terms.isEmpty()) return true
+    val haystack = "${normalizeHistorySearch(title)} ${normalizeHistorySearch(episodeLabel)}"
+    return terms.all { it in haystack }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -267,11 +288,7 @@ fun HistoryScreen(
         if (query.isBlank()) {
             mapped
         } else {
-            val q = query.lowercase()
-            mapped.filter { item ->
-                item.title.lowercase().contains(q) ||
-                    item.episodeLabel.lowercase().contains(q)
-            }
+            mapped.filter { item -> historyTextMatches(query, item.title, item.episodeLabel) }
         }
     }
 
@@ -514,9 +531,9 @@ fun HistoryScreen(
                                 seriesSummary = if (groupMode == HistoryGroupMode.BY_SERIES) {
                                     "${item.episodeCount} ${t("épisode(s)")} · ${item.watchedCount} ${t("vu(s)")}"
                                 } else null,
-                                onOpen = if (entry.mediaId.isNotBlank() && !entry.mediaId.startsWith("local:")) {
-                                    { onMediaClick(entry.mediaId) }
-                                } else null,
+                                onOpen = entry.mediaId.takeIf { it.isNotBlank() }?.let { mediaId ->
+                                    { onMediaClick(mediaId) }
+                                },
                                 onDelete = { pending = "Supprimer cette entrée ?" to { viewModel.deleteEpisode(entry.episodeId) } },
                                 onDeleteSeries = if (entry.mediaId.isNotBlank()) {
                                     { pending = "Supprimer l'historique de cette série ?" to { viewModel.deleteMedia(entry.mediaId) } }
