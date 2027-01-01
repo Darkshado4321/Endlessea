@@ -360,7 +360,16 @@ internal fun EpisodesHeaderBlock(
                         )
                         seasons.forEach { num ->
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(episodeCatalog.seasonDisplayLabel(num)) },
+                                // §arc-count : le nombre d'episodes evite de croire
+                                // qu'un arc est vide ou tronque quand la source en
+                                // annonce 222 et que la tranche n'en montre que 25.
+                                text = {
+                                    val count = episodeCatalog.seasonCount(num)
+                                    Text(
+                                        if (count > 0) "${episodeCatalog.seasonDisplayLabel(num)} · $count ép."
+                                        else episodeCatalog.seasonDisplayLabel(num),
+                                    )
+                                },
                                 onClick = { seasonMenu = false; onSelectSeason(num) },
                             )
                         }
