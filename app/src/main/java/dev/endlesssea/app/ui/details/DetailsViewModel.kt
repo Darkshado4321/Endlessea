@@ -45,6 +45,8 @@ import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.flatMapLatest
 
+private const val LINK_RESOLUTION_TIMEOUT_MS = 35_000L
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
@@ -1457,6 +1459,9 @@ class DetailsViewModel @Inject constructor(
             val collected = cached.orEmpty().toMutableList()
             val verified = mutableListOf<VideoLink>()
             val probeJobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
+            // Évite qu'une source renvoyant des dizaines de qualités sature le
+            // DNS et les sockets du téléphone avant même le premier lecteur.
+            val probeGate = kotlinx.coroutines.sync.Semaphore(4)
             val callbackSent = java.util.concurrent.atomic.AtomicBoolean(false)
             val lock = Any()
             fun publishLinks() {
@@ -1489,31 +1494,31 @@ class DetailsViewModel @Inject constructor(
                 }
                 setVerification(link, StreamVerification.VERIFYING)
                 probeJobs += async(Dispatchers.IO) {
-                    val result = streamProbe.verify(link)
+                    val result = probeGate.withPermit { streamProbe.verify(link) }
                     if (linkGeneration[episode.id] != generation) return@async
-                    setVerification(link, if (result.verified) StreamVerification.VERIFIED else StreamVerification.REJECTED)
-                    if (result.verified) {
+                    setVerification(link, verificationStateAfterProbe(result))
+                    if (canAttemptPlayback(result)) {
                         val ready = synchronized(lock) {
-                            if (verified.none { it.url == link.url }) verified += link
-                            orderByLangPref(verified.toList())
+                            if (result.verified && verified.none { it.url == link.url }) verified += link
+                            orderByLangPref((verified + link).distinctBy { it.url })
                         }
-                        // La première preuve suffit pour démarrer. L'extraction et
-                        // les sondes déjà lancées continuent dans ce job et
-                        // enrichissent le cache pour les replis suivants.
+                        // Une preuve positive démarre immédiatement. Si la sonde
+                        // est seulement inconclusive (DNS/socket lente), on ne
+                        // bloque plus la lecture indéfiniment : le lecteur tente
+                        // le candidat et conserve ses propres replis.
                         if (callbackSent.compareAndSet(false, true)) {
                             withContext(Dispatchers.Main.immediate) { onDone(ready) }
                         }
-                        // Les candidats arrivés après l'ouverture restent
-                        // disponibles au lecteur pour son repli automatique.
                         dev.endlesssea.app.ui.player.PlayerLaunchStore.offerCandidates(
                             mediaId = mediaId,
                             episodeId = episode.id,
                             links = ready,
                         )
-                    } else {
+                    }
+                    if (!result.verified) {
                         dev.endlesssea.core.diag.EsLog.e(
                             "StreamProbe", extensionId,
-                            "Candidat extrait mais non vérifié",
+                            if (result.conclusive) "Candidat extrait mais rejeté" else "Sonde lente ou inconclusive",
                             safeStreamDiagnostic(link, result),
                             recoverable = true,
                         )
@@ -1521,10 +1526,11 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             cached.orEmpty().forEach(::register)
+            var extractionTimedOut = false
             val failure = runCatching {
                 dev.endlesssea.app.withCaptchaRetry {
                     withContext(Dispatchers.IO) {
-                        withTimeoutOrNull(90_000) {
+                        val completed = withTimeoutOrNull(LINK_RESOLUTION_TIMEOUT_MS) {
                             registry.instance(extensionId)
                                 .linksFlowCompat(
                                     LinkRequest(episode = episode, mediaId = mediaId),
@@ -1532,7 +1538,9 @@ class DetailsViewModel @Inject constructor(
                                     allowNsfw = sourceNsfw,
                                 )
                                 .collect(::register)
-                        }
+                            true
+                        } ?: false
+                        extractionTimedOut = !completed
                     }
                 }
             }.exceptionOrNull()
@@ -1582,6 +1590,8 @@ class DetailsViewModel @Inject constructor(
             if (linkGeneration[episode.id] != generation) return@safeLaunch
             val finalLinks = synchronized(lock) { orderByLangPref(collected.toList()) }
             val finalVerified = synchronized(lock) { orderByLangPref(verified.toList()) }
+            val finalStates = _uiState.value.streamVerificationByEpisode[episode.id].orEmpty()
+            val finalAttemptable = finalLinks.filter { finalStates[it.url] != StreamVerification.REJECTED }
             analytics.recordUsage(
                 extensionId = extensionId,
                 action = dev.endlesssea.core.analytics.ExtensionUsageAction.EXTRACTION,
@@ -1600,6 +1610,7 @@ class DetailsViewModel @Inject constructor(
                             failure != null -> "Lecture impossible : " +
                                 (failure.message?.replace(Regex("https?://\\S+"), "[url]")?.take(120)
                                     ?: failure::class.java.simpleName)
+                            extractionTimedOut -> "La source met trop de temps à résoudre ses serveurs. Réessayez ou choisissez une autre source."
                             else -> "Cette source n'a renvoyé aucun serveur pour cet épisode"
                         },
                     )
@@ -1609,13 +1620,15 @@ class DetailsViewModel @Inject constructor(
                     it.copy(
                         linksLoadingEpisode = if (it.linksLoadingEpisode == episode.id) null else it.linksLoadingEpisode,
                         linksByEpisode = it.linksByEpisode + (episode.id to finalLinks),
-                        message = if (finalVerified.isEmpty()) {
-                            "${finalLinks.size} lien(s) extrait(s), mais aucun flux n'a répondu à la vérification"
-                        } else it.message,
+                        message = when {
+                            finalVerified.isNotEmpty() -> it.message
+                            finalAttemptable.isNotEmpty() -> "Vérification réseau lente · tentative directe dans le lecteur"
+                            else -> "${finalLinks.size} lien(s) extrait(s), mais aucun flux n'a répondu à la vérification"
+                        },
                     )
                 }
                 if (finalVerified.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalVerified)
-                else if (finalVerified.isEmpty() && finalLinks.none(::isProbeableStream)) onDone(finalLinks)
+                else if (finalAttemptable.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalAttemptable)
             }
         }
     }

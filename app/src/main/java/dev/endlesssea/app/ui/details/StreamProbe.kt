@@ -18,6 +18,8 @@ data class StreamProbeResult(
     val verified: Boolean,
     val httpCode: Int? = null,
     val reason: String,
+    /** Faux quand le réseau n'a pas répondu assez vite : le lecteur peut encore tenter le flux. */
+    val conclusive: Boolean = true,
 )
 
 /**
@@ -26,6 +28,10 @@ data class StreamProbeResult(
  * diagnostic : les signatures, cookies et jetons restent confidentiels.
  */
 class StreamProbe(private val http: OkHttpClient) {
+    private companion object {
+        const val PROBE_TIMEOUT_MS = 5_000L
+    }
+
     suspend fun verify(link: VideoLink): StreamProbeResult = withContext(Dispatchers.IO) {
         if (!link.url.startsWith("https://", ignoreCase = true) &&
             !link.url.startsWith("http://", ignoreCase = true)
@@ -42,8 +48,12 @@ class StreamProbe(private val http: OkHttpClient) {
         }.build()
 
         try {
-            withTimeout(8_000L) {
-                http.newCall(request).execute().use { response ->
+            withTimeout(PROBE_TIMEOUT_MS + 500L) {
+                val call = http.newCall(request)
+                // `execute()` est bloquant : un timeout coroutine seul ne peut
+                // pas interrompre une résolution DNS ou une socket lente.
+                call.timeout().timeout(PROBE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                call.execute().use { response ->
                     ensureActive()
                     val code = response.code
                     if (code !in 200..299) {
@@ -71,15 +81,25 @@ class StreamProbe(private val http: OkHttpClient) {
                     )
                 }
             }
+        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+            StreamProbeResult(false, reason = "délai dépassé", conclusive = false)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: IOException) {
-            StreamProbeResult(false, reason = error.javaClass.simpleName)
+            StreamProbeResult(false, reason = error.javaClass.simpleName, conclusive = false)
         } catch (error: Exception) {
-            StreamProbeResult(false, reason = error.javaClass.simpleName)
+            StreamProbeResult(false, reason = error.javaClass.simpleName, conclusive = false)
         }
     }
 }
+
+internal fun verificationStateAfterProbe(result: StreamProbeResult): StreamVerification = when {
+    result.verified -> StreamVerification.VERIFIED
+    result.conclusive -> StreamVerification.REJECTED
+    else -> StreamVerification.EXTRACTED
+}
+
+internal fun canAttemptPlayback(result: StreamProbeResult): Boolean = result.verified || !result.conclusive
 
 internal fun isProbeableStream(link: VideoLink): Boolean = when (link.streamType) {
     StreamType.HLS, StreamType.DASH, StreamType.DIRECT_FILE -> true
