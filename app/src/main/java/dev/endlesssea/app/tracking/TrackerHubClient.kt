@@ -1,5 +1,6 @@
 package dev.endlesssea.app.tracking
 
+import dev.endlesssea.core.net.readBoundedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -131,7 +132,7 @@ class TrackerHubClient(private val http: OkHttpClient) {
             .header("Accept", "application/json")
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
         return http.newCall(builder.build()).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = response.body?.readBoundedText(TRACKER_BODY_MAX_BYTES).orEmpty()
             if (!response.isSuccessful) error("AniList HTTP ${response.code}")
             body
         }
@@ -157,13 +158,15 @@ class TrackerHubClient(private val http: OkHttpClient) {
         val builder = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Accept", "application/json, application/rss+xml, */*")
         if (!bearer.isNullOrBlank()) builder.header("Authorization", "Bearer $bearer")
         return http.newCall(builder.build()).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = response.body?.readBoundedText(TRACKER_BODY_MAX_BYTES).orEmpty()
             if (!response.isSuccessful) error("HTTP ${response.code}")
             body
         }
     }
 
     private companion object {
+        // AniList/MAL/Jikan/RSS : quelques centaines de Kio en pratique.
+        const val TRACKER_BODY_MAX_BYTES = 8L * 1024 * 1024
         const val USER_AGENT = "EndlessSea/2.0 (+https://github.com/Darkshado4321/Endlessea)"
         val WEEK_QUERY = """
             query (${'$'}start: Int, ${'$'}end: Int, ${'$'}page: Int) {

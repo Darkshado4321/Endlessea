@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ internal fun ExtensionBrowseHeader(
     extensionName: String,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -53,7 +55,7 @@ internal fun ExtensionBrowseHeader(
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 .clickable(onClick = onBack)
@@ -70,7 +72,7 @@ internal fun ExtensionBrowseHeader(
         Row(
             Modifier
                 .weight(1f)
-                .height(44.dp)
+                .height(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .clickable(onClick = onOpenSearch)
@@ -92,6 +94,15 @@ internal fun ExtensionBrowseHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                .clickable(onClick = onOpenSettings)
+                .testTag("extension_browse_settings"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Settings, t("Paramètres de l'extension"), modifier = Modifier.size(20.dp))
         }
     }
 }

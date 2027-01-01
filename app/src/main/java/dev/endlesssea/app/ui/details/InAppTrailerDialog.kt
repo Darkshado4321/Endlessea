@@ -310,7 +310,7 @@ fun InAppTrailerDialog(
                                 else Modifier.aspectRatio(16f / 9f),
                             )
                             .padding(horizontal = if (expanded) 8.dp else 12.dp)
-                            // Pas de .clip() ici : découper en coins arrondis
+                            // Pas de.clip ici : découper en coins arrondis
                             // force Compose à composer ce sous-arbre dans un
                             // tampon hors écran, ce qu'une surface vidéo
                             // (WebView HTML5 ou SurfaceView d'ExoPlayer) ne

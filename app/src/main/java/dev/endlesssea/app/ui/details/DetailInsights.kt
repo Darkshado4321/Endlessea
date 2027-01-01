@@ -23,6 +23,11 @@ import java.net.URLEncoder
 /** Identification, score and filler that work without a tracker account. */
 class DetailInsights(private val http: OkHttpClient, private val context: Context) {
     val people = MutableStateFlow(TitlePeople())
+    /**
+     * §restes-t2 (ES-055) : relations + recommandations parsées de la
+     * même réponse AniList que [people] — aucun appel réseau ajouté.
+     */
+    val related = MutableStateFlow<List<DetailsRelatedTitle>>(emptyList())
     val filler = MutableStateFlow<Map<Int, String>>(emptyMap())
     val local = MutableStateFlow<LocalTitle?>(null)
     val note = MutableStateFlow<String?>(null)
@@ -30,6 +35,7 @@ class DetailInsights(private val http: OkHttpClient, private val context: Contex
     fun forget(mediaId: String) {
         forgetLocalFollow(context, mediaId)
         local.value = null
+        related.value = emptyList()
     }
 
     suspend fun refresh(mediaId: String, title: String, force: Boolean = false) = withContext(Dispatchers.IO) {
@@ -50,7 +56,13 @@ class DetailInsights(private val http: OkHttpClient, private val context: Contex
             return
         }
         note.value = "Suivi local sans compte : ${match.title}"
-        people.value = runCatching { parseTitlePeople(postAniList(peopleQuery(match.anilistId))) }.getOrDefault(TitlePeople(error = "Personnages indisponibles"))
+        val body = runCatching { postAniList(peopleQuery(match.anilistId)) }.getOrNull()
+        people.value = body?.let {
+            runCatching { parseTitlePeople(it) }
+                .getOrDefault(TitlePeople(error = "Personnages indisponibles"))
+        } ?: TitlePeople(error = "Personnages indisponibles")
+        related.value = body?.let { DetailsSimilar.parseAniListRelated(it) }
+            ?: emptyList()
         filler.value = runCatching { cachedFiller(match) }.getOrDefault(emptyMap())
     }
 
@@ -127,7 +139,9 @@ private fun searchQuery(title: String): String {
     return "query { Page(perPage: 5) { media(search: \"$safe\", type: ANIME) { id title { romaji english native } episodes } } }"
 }
 
-private fun peopleQuery(id: Int) = """query { Media(id: $id, type: ANIME) { id characters(perPage: 8, sort: ROLE) { edges { role node { name { full } image { medium } } voiceActors(language: JAPANESE) { name { full } } } } staff(perPage: 6) { edges { role node { name { full } } } } relations { edges { relationType node { id type title { romaji english } } } } } }"""
+// Même requête qu'avant, champs bornés en plus pour ES-055 : couverture/
+// année/note des relations et recommandations (8 max). Aucun appel ajouté.
+private fun peopleQuery(id: Int) = """query { Media(id: $id, type: ANIME) { id characters(perPage: 8, sort: ROLE) { edges { role node { name { full } image { medium } } voiceActors(language: JAPANESE) { name { full } } } } staff(perPage: 6) { edges { role node { name { full } } } } relations { edges { relationType node { id type format seasonYear averageScore coverImage { large } title { romaji english } } } } recommendations(perPage: 8, sort: RATING_DESC) { nodes { mediaRecommendation { id type format seasonYear averageScore coverImage { large } title { romaji english } } } } } }"""
 
 fun fillerShowUrl(title: String): String = "https://www.animefillerlist.com/shows/" + URLEncoder.encode(title, "UTF-8")
 

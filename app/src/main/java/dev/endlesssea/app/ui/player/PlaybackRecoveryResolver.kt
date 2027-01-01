@@ -25,9 +25,8 @@ import dev.endlesssea.extensions.loader.SharedExtractorRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 internal data class RestoredPlayback(
@@ -54,7 +53,7 @@ class PlaybackRecoveryResolver @Inject constructor(
         return RestoredPlayback(links = links, queue = queue, queueIndex = index)
     }
 
-    /** Resolve one episode at the moment it is needed; provider URLs are never persisted. */
+    /** Resolve one episode at the moment it is needed ; provider URLs are never persisted. */
     internal suspend fun resolveLinks(mediaId: String, episodeId: String): List<VideoLink> {
         require(mediaId.isNotBlank() && episodeId.isNotBlank()) { "Identité de lecture manquante" }
 
@@ -71,39 +70,60 @@ class PlaybackRecoveryResolver @Inject constructor(
         val episode = row.toEpisode()
         val extensionId = mediaId.substringBefore(':').takeIf(String::isNotBlank)
             ?: error("Source vidéo introuvable pour cette fiche.")
-        val extension = withContext(Dispatchers.IO) { extensionRegistry.instance(extensionId) }
+        val extension = try {
+            withContext(Dispatchers.IO) { extensionRegistry.instance(extensionId) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Extension désinstallée/désactivée depuis la mise en pause :
+            // message actionnable plutôt que l'exception brute du chargeur.
+            error("La source de cette fiche n'est plus disponible (${error.message ?: extensionId}). Rouvrez la fiche pour choisir une autre source.")
+        }
         val sourceNsfw = runCatching { extension.info.nsfw || extensionRegistry.isNsfw(extensionId) }.getOrDefault(false)
-        val links = withTimeout(90_000L) {
+        // Collecte bornée mais partielle : un flux qui émet un premier lien
+        // puis traîne à vérifier les autres ne doit pas tout perdre au
+        // timeout — on joue ce qui est déjà arrivé.
+        val collected = mutableListOf<VideoLink>()
+        val completed = withTimeoutOrNull(90_000L) {
             withContext(Dispatchers.IO) {
                 extension.linksFlowCompat(
                     LinkRequest(episode = episode, mediaId = mediaId),
                     sharedExtractors = sharedExtractors,
                     allowNsfw = sourceNsfw,
-                ).toList()
+                ).collect { collected += it }
             }
+            true
         }
+        val links = if (completed == true || collected.isNotEmpty()) collected.toList() else emptyList()
         val effectiveLinks = if (links.isNotEmpty()) {
             links
         } else {
             val media = mediaDao.byId(mediaId)
+            // Repli borné lui aussi : sans borne, une reprise pouvait
+            // rester sur l'écran de chargement indéfiniment.
             val fallback = media?.title?.takeIf { it.isNotBlank() }?.let { title ->
-                sharedExtractors.resolveMissingResources(
-                    sourceExtId = extensionId,
-                    request = dev.endlesssea.extensions.api.model.MissingResourceRequest(
-                        title = title,
-                        year = media.year,
-                        episodeNumber = episode.number.takeIf { it.isFinite() },
-                        season = episode.season,
-                        needed = setOf(dev.endlesssea.extensions.api.model.ResourceKind.STREAM),
-                        hintUrl = episode.data ?: episode.id,
-                    ),
-                    allowNsfw = sourceNsfw,
-                )?.links.orEmpty()
+                withTimeoutOrNull(45_000L) {
+                    sharedExtractors.resolveMissingResources(
+                        sourceExtId = extensionId,
+                        request = dev.endlesssea.extensions.api.model.MissingResourceRequest(
+                            title = title,
+                            year = media.year,
+                            episodeNumber = episode.number.takeIf { it.isFinite() },
+                            season = episode.season,
+                            needed = setOf(dev.endlesssea.extensions.api.model.ResourceKind.STREAM),
+                            hintUrl = episode.data ?: episode.id,
+                        ),
+                        allowNsfw = sourceNsfw,
+                    )?.links.orEmpty()
+                }.orEmpty()
             }.orEmpty()
             if (fallback.isNotEmpty()) sharedExtractors.expandLinks(fallback, allowNsfw = sourceNsfw) else emptyList()
         }
         check(effectiveLinks.isNotEmpty()) { "La source n'a fourni aucun lien pour « ${episode.title ?: episodeId} »." }
-        return orderByPreferredAudio(effectiveLinks, mediaId)
+        // Déduplication : le repli automatique ne doit pas réessayer la
+        // même URL sous plusieurs étiquettes de serveur.
+        val deduped = effectiveLinks.distinctBy { Triple(it.url, it.audioLang, it.quality) }
+        return orderByPreferredAudio(deduped, mediaId)
     }
 
     private suspend fun rebuildQueue(state: PlaybackRecoveryState): Pair<List<PlayerLaunchStore.QueueItem>, Int> {

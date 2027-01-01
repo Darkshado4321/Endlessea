@@ -65,6 +65,37 @@ class ManifestParserTest {
     }
 
     @Test
+    fun `une extension peut declarer un hote websocket secondaire`() {
+        val m = ManifestParser.parseManifest(
+            """
+            {
+              "id": "org.example.ws", "name": "WS", "version": 1,
+              "versionName": "1.0", "apiVersion": 1,
+              "permissions": ["INTERNET", "WEBSOCKET"],
+              "networkHosts": ["search.example.org"]
+            }
+            """.trimIndent(),
+        )
+        assertThat(m.permissions).contains("WEBSOCKET")
+        assertThat(m.networkHosts).containsExactly("search.example.org")
+        assertThat(ManifestParser.validateManifest(m)).isNull()
+    }
+
+    @Test
+    fun `un hote websocket invalide est refuse`() {
+        val m = ManifestParser.parseManifest(
+            """
+            {
+              "id": "org.example.ws", "name": "WS", "version": 1,
+              "versionName": "1.0", "apiVersion": 1,
+              "permissions": ["WEBSOCKET"], "networkHosts": ["https://example.org/path"]
+            }
+            """.trimIndent(),
+        )
+        assertThat(ManifestParser.validateManifest(m)).contains("hôte réseau")
+    }
+
+    @Test
     fun `un champ inconnu est ignore, jamais fatal`() {
         val m = ManifestParser.parseManifest(
             """
@@ -131,6 +162,36 @@ class ManifestParserTest {
         assertThat(deux.apkUrl).endsWith("deux.json")
         assertThat(deux.languages).containsExactly("fr")
         assertThat(deux.nsfw).isFalse()
+    }
+
+    @Test
+    fun `le canal et la date de validation sont conserves par le parseur tolerant`() {
+        val index = ManifestParser.parseRepoIndexTolerant(
+            """
+            {
+              "name": "Stable", "url": "https://repo.example.org/index.json",
+              "channel": "stable", "verifiedAt": "2026-10-04",
+              "extensions": []
+            }
+            """.trimIndent(),
+        ).index
+        assertThat(index.channel).isEqualTo("STABLE")
+        assertThat(index.verifiedAt).isEqualTo("2026-10-04")
+    }
+
+    @Test
+    fun `un canal inconnu devient communautaire et une date invalide est retiree`() {
+        val index = ManifestParser.parseRepoIndexTolerant(
+            """
+            {
+              "name": "Divers", "url": "https://repo.example.org/index.json",
+              "channel": "magique", "verifiedAt": "hier",
+              "extensions": []
+            }
+            """.trimIndent(),
+        ).index
+        assertThat(index.channel).isEqualTo("COMMUNITY")
+        assertThat(index.verifiedAt).isNull()
     }
 
     @Test

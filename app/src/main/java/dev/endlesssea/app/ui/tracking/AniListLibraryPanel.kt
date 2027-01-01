@@ -32,7 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +56,7 @@ internal fun AniListLibraryPanel(
     onFindSource: (String) -> Unit,
     model: AniListLibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val state by model.state.collectAsState()
+    val state by model.state.collectAsStateWithLifecycle()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, model) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -72,6 +72,10 @@ internal fun AniListLibraryPanel(
     var matching by remember(state.account, state.service) { mutableStateOf(false) }
     var targetQuery by remember(state.account, state.service) { mutableStateOf("") }
     var target by remember(state.account, state.service) { mutableStateOf<SearchItemUi?>(null) }
+    val selectedLinks = state.linked[selected?.id].orEmpty()
+    var visibleSelectedLinks by remember(selected?.id, selectedLinks.size) {
+        mutableStateOf(minOf(4, selectedLinks.size))
+    }
 
     if (state.account == null) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -142,6 +146,7 @@ internal fun AniListLibraryPanel(
                 modifier = Modifier.padding(24.dp),
             )
         }
+        val cardResolution = dev.endlesssea.app.ui.components.rememberEsCardResolution()
         LazyVerticalGrid(
             GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth()),
             contentPadding = PaddingValues(16.dp),
@@ -160,6 +165,7 @@ internal fun AniListLibraryPanel(
                         remoteStatusLabel(entry.status),
                     ).joinToString(" · "),
                     originLabel = if (isLinked) t("Lié") else null,
+                    resolution = cardResolution,
                 )
             }
         }
@@ -188,7 +194,7 @@ internal fun AniListLibraryPanel(
                         OutlinedTextField(
                             value = targetQuery,
                             onValueChange = { targetQuery = it },
-                            label = { Text(t("Rechercher dans ma liste")) },
+                            label = { Text(t("Filtrer · ma liste")) },
                             singleLine = true,
                         )
                         LazyColumn(Modifier.heightIn(max = 260.dp)) {
@@ -204,9 +210,21 @@ internal fun AniListLibraryPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        state.linked[entry.id].orEmpty().forEach { id ->
+                        selectedLinks.take(visibleSelectedLinks).forEach { id ->
                             TextButton(onClick = { selected = null; onMediaClick(id) }) {
                                 Text(t("Ouvrir la fiche associée"))
+                            }
+                        }
+                        if (visibleSelectedLinks < selectedLinks.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleSelectedLinks = (visibleSelectedLinks + 4)
+                                        .coerceAtMost(selectedLinks.size)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${selectedLinks.size - visibleSelectedLinks})")
                             }
                         }
                         TextButton(onClick = { matching = true; targetQuery = entry.title }) {

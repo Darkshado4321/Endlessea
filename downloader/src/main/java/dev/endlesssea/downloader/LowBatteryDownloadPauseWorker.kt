@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /**
- * Shared weak-reference bridge so :downloader WorkManager workers can coordinate
+ * Shared weak-reference bridge so:downloader WorkManager workers can coordinate
  * with the app-injected [DownloadEngine] singleton without circular Hilt deps.
  */
 object DownloadWorkerBridge {

@@ -29,8 +29,8 @@ object FileNames {
             .replace(WHITESPACE, " ")
 
     /**
-     * Default: "{title} - S{season:00}E{episode:00} [{quality}][{lang}].{ext}"
-     * Tokens: {title} {year} {season:00} {episode:00} {quality} {lang} {ext} {server}
+     * Default : "{title} - S{season:00}E{episode:00} [{quality}][{lang}].{ext}"
+     * Tokens : {title} {year} {season:00} {episode:00} {quality} {lang} {ext} {server}
      */
     fun render(template: String, tokens: Map<String, String>): String {
         var out = template
@@ -49,7 +49,7 @@ object FileNames {
         return out
     }
 
-    /** Stable, readable names for other players; never invent a season for a film. */
+    /** Stable, readable names for other players ; never invent a season for a film. */
     fun videoName(title: String, movie: Boolean, year: Int?, season: Int?, episode: Float,
         episodeTitle: String?, quality: String, language: String, extension: String): String {
         val base = sanitize(title, 65)

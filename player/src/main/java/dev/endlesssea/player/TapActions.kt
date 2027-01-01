@@ -3,7 +3,7 @@ package dev.endlesssea.player
 /**
  * §gestes-lecteur : actions assignables à un appui.
  *
- * Transposé de `SingleActionGesture` / `LongPressAction` d'AniZen, mais limité
+ * Transposé de `SingleActionGesture` / `LongPressAction` d'la référence, mais limité
  * aux actions que notre lecteur sait réellement exécuter : aucune entrée ici
  * n'est décorative. L'identifiant texte est la valeur stockée en préférence.
  */

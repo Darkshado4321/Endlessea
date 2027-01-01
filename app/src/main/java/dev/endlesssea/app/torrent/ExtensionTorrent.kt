@@ -1,7 +1,9 @@
 package dev.endlesssea.app.torrent
 
 import android.content.Context
+import dev.endlesssea.core.net.readBoundedBytes
 import dev.endlesssea.app.net.MobileData
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
 import java.io.File
@@ -21,6 +23,17 @@ object ExtensionTorrent {
 
     /** @return false si le réseau Wi-Fi requis ou les données mobiles torrent sont bloqués. */
     fun start(context: Context, url: String, title: String): Boolean {
+        // §chantier-M : même refus qu'au service, avant le moindre appel
+        // (le.torrent distant était récupéré hors intercepteur).
+        if (MobileData.strictOffline(context)) {
+            TorrentHub.update(
+                TorrentProgress(
+                    error = "Mode hors-ligne strict : torrent non démarré. " +
+                        "Désactivez-le dans Téléchargements pour reprendre.",
+                ),
+            )
+            return false
+        }
         if (!MobileData.allowed(context)) return false
         val sp = context.getSharedPreferences(MobileData.PREF_FILE, Context.MODE_PRIVATE)
         val allowMobile = sp.getBoolean(MobileData.PREF_KEY, false) &&
@@ -35,8 +48,23 @@ object ExtensionTorrent {
                     runCatching {
                         val dest = File(app.getExternalFilesDir(null), "torrents/extension-${clean.hashCode()}.torrent")
                         dest.parentFile?.mkdirs()
-                        dest.writeBytes(URL(clean).openStream().use { it.readBytes() })
+                        // Borné comme parseTorrent (8 Mio) avec délais :
+                        // avant, readBytes sans plafond ni timeout.
+                        val connection = URL(clean).openConnection().apply {
+                            connectTimeout = 15_000
+                            readTimeout = 20_000
+                        }
+                        val bytes = connection.getInputStream().use {
+                            readBoundedBytes(it, TorrentLimits.TORRENT_FILE_MAX_BYTES)
+                        }
+                        dest.writeBytes(bytes)
                         TorrentService.start(app, null, dest.absolutePath, allowMobile)
+                    }.onFailure { err ->
+                        // Échec visible au journal (expurgé : pas d'URL).
+                        EsLog.w("Torrent", "ExtensionTorrent", "Fichier .torrent non récupéré", err.javaClass.simpleName)
+                        TorrentHub.update(
+                            TorrentProgress(error = "Fichier .torrent non récupéré (${err.javaClass.simpleName})."),
+                        )
                     }
                 }
             }

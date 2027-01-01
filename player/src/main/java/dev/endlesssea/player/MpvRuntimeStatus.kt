@@ -1,5 +1,9 @@
 package dev.endlesssea.player
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 /**
  * §image — état réel du moteur mpv, source unique.
  *
@@ -24,8 +28,16 @@ object MpvRuntimeStatus {
         /** Les bibliothèques natives ne sont pas installées. */
         NATIVES_MISSING,
 
+        /** Natifs présents sur le disque mais refusés au chargement
+         *  (architecture, dépendance manquante) : les annoncer « absents »
+         *  envoyait l'utilisateur re-télécharger pour rien. */
+        NATIVES_UNLOADABLE,
+
         /** Natifs présents, mais le moteur n'est pas initialisé. */
         NOT_INITIALIZED,
+
+        /** L'initialisation a échoué : repli Media3, pas de nouvel essai aveugle. */
+        INIT_FAILED,
     }
 
     @Volatile
@@ -34,16 +46,58 @@ object MpvRuntimeStatus {
     @Volatile
     private var initialized: Boolean = false
 
+    @Volatile
+    private var initFailed: Boolean = false
+
+    @Volatile
+    private var nativesUnloadable: Boolean = false
+
+    /**
+     * État observable (chantier G) : sans lui, les écrans lisaient un
+     * instantané figé à la composition et continuaient d'annoncer l'ancien
+     * état après téléchargement des natifs ou échec d'initialisation.
+     */
+    private val _state = MutableStateFlow(Reason.NATIVES_MISSING)
+    val state: StateFlow<Reason> = _state.asStateFlow()
+
+    private fun publish() {
+        _state.value = reason
+    }
+
     /** Posé par l'installateur de natifs mpv. */
     fun markNativesPresent(present: Boolean) {
         nativesPresent = present
-        if (!present) initialized = false
+        if (present) nativesUnloadable = false
+        if (!present) {
+            initialized = false
+            initFailed = false
+        }
+        publish()
+    }
+
+    /** Posé par le pont quand les.so installés refusent de se charger. */
+    fun markNativesUnloadable() {
+        nativesPresent = false
+        nativesUnloadable = true
+        initialized = false
+        publish()
     }
 
     /** Posé par le pont une fois `MPVLib.init` réussi. */
     fun markInitialized(value: Boolean) {
         initialized = value
+        if (value) initFailed = false
+        publish()
     }
+
+    /** Posé par le pont quand `create`/`init` échoue : repli Media3 visible. */
+    fun markInitFailed() {
+        initialized = false
+        initFailed = true
+        publish()
+    }
+
+    val hasInitFailed: Boolean get() = initFailed
 
     /** Vrai seulement si les réglages d'image ont réellement un effet. */
     val isActive: Boolean get() = nativesPresent && initialized
@@ -51,6 +105,8 @@ object MpvRuntimeStatus {
     val reason: Reason
         get() = when {
             isActive -> Reason.ACTIVE
+            initFailed -> Reason.INIT_FAILED
+            nativesUnloadable -> Reason.NATIVES_UNLOADABLE
             !nativesPresent -> Reason.NATIVES_MISSING
             else -> Reason.NOT_INITIALIZED
         }
@@ -60,15 +116,37 @@ object MpvRuntimeStatus {
         Reason.ACTIVE -> ""
         Reason.NATIVES_MISSING ->
             "Ces réglages exigent le moteur mpv, dont les bibliothèques ne sont pas installées. " +
-                "Ils resteront sans effet tant qu'il n'est pas actif."
+                "La lecture est assurée par Media3 ; ils resteront sans effet tant que mpv n'est pas actif."
         Reason.NOT_INITIALIZED ->
             "Ces réglages exigent le moteur mpv, qui n'est pas actif sur cette lecture. " +
-                "Ils resteront sans effet jusqu'à son activation."
+                "La lecture est assurée par Media3 ; ils resteront sans effet jusqu'à son activation."
+        Reason.INIT_FAILED ->
+            "Le moteur mpv n'a pas pu démarrer sur cet appareil. " +
+                "La lecture continue avec Media3 ; ces réglages resteront sans effet."
+        Reason.NATIVES_UNLOADABLE ->
+            "Les bibliothèques mpv sont installées mais refusent de se charger sur cet appareil. " +
+                "La lecture est assurée par Media3 ; ces réglages resteront sans effet."
     }
+
+    /** Phrase positive quand mpv joue réellement (explanation reste vide
+     *  dans ce cas, pour les écrans qui ne montrent que les blocages). */
+    fun activeExplanation(): String =
+        if (isActive) "Moteur réel : libmpv actif, ses réglages s'appliquent."
+        else explanation()
+
+    /**
+     * Phrase de repli à afficher quand mpv était attendu mais que Media3
+     * assure la lecture. Vide quand mpv est actif : rien à annoncer.
+     */
+    fun fallbackNotice(reason: Reason = this.reason): String =
+        if (reason == Reason.ACTIVE) "" else explanation(reason)
 
     /** Remet l'état à zéro — réservé aux tests. */
     internal fun resetForTests() {
         nativesPresent = false
         initialized = false
+        initFailed = false
+        nativesUnloadable = false
+        publish()
     }
 }

@@ -17,12 +17,31 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
+
+internal fun downloadsSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "method"
+    "storage" in tag || "connections" in tag || "wifi" in tag || "mobile_data" in tag || "data_saver" in tag || "battery_opt" in tag -> "storage"
+    "speed" in tag || "clean" in tag -> "automation"
+    else -> "network"
+}
+
+internal fun librarySettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "activity"
+    "merge_local" in tag || "local_history" in tag || "hidden_files" in tag || "resume" in tag -> "local"
+    "history" in tag || "stats" in tag || "genre" in tag -> "activity"
+    "profile" in tag -> "profiles"
+    else -> "services"
+}
 
 @Composable
 internal fun DownloadsSettingsContent(
@@ -30,14 +49,103 @@ internal fun DownloadsSettingsContent(
     state: SettingsUiState,
     onPickStorage: () -> Unit,
     onOpenConnections: () -> Unit,
+    onOpenPersonalServer: () -> Unit = {},
 ) {
-    val batteryOpt by viewModel.batteryOptimization.collectAsState()
-    val allowMobile by viewModel.allowMobileData.collectAsState()
-    val speedLimit by viewModel.downloadSpeedLimitKb.collectAsState()
-    val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsState()
-    val customDns by viewModel.customDohUrl.collectAsState()
+    val batteryOpt by viewModel.batteryOptimization.collectAsStateWithLifecycle()
+    val allowMobile by viewModel.allowMobileData.collectAsStateWithLifecycle()
+    val speedLimit by viewModel.downloadSpeedLimitKb.collectAsStateWithLifecycle()
+    val autoCleanDays by viewModel.downloadAutoCleanDays.collectAsStateWithLifecycle()
+    val customDns by viewModel.customDohUrl.collectAsStateWithLifecycle()
+    val highlightedSetting = LocalSettingsHighlight.current
+    var downloadsPart by remember {
+        mutableStateOf(downloadsSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { downloadsPart = downloadsSettingsPartForHighlight(it) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "method" to "Méthode",
+                "storage" to "Stockage",
+                "automation" to "Débit & entretien",
+                "network" to "Réseau",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = downloadsPart == id,
+                    onClick = { downloadsPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("downloads_settings_part_$id"),
+                )
+            }
+        }
+
+        if (downloadsPart == "method") {
+        // §tranche14-O : méthode de téléchargement par défaut, branchée
+        // sur le même store que les feuilles de choix.
+        SettingsSectionTitle("Méthode de téléchargement")
+        SettingsGlassCard {
+            val methodContext = androidx.compose.ui.platform.LocalContext.current
+            var methodPref by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    dev.endlesssea.app.downloads.ExternalDownloadStore
+                        .methodPreference(methodContext),
+                )
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    t("Que faire quand vous touchez Télécharger sur un épisode ?"),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.ASK to
+                            "Toujours demander",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.INTERNAL to
+                            "Dans EndlessSea",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.SYSTEM to
+                            "Gestionnaire Android",
+                        dev.endlesssea.app.downloads.DownloadMethodPreference.OTHER_APP to
+                            "Autre application",
+                    ).forEach { (pref, label) ->
+                        FilterChip(
+                            selected = methodPref == pref,
+                            onClick = {
+                                methodPref = pref
+                                dev.endlesssea.app.downloads.ExternalDownloadStore
+                                    .setMethodPreference(methodContext, pref)
+                            },
+                            label = { Text(t(label), maxLines = 1, softWrap = false) },
+                            modifier = Modifier.testTag("download_method_${pref.id}"),
+                        )
+                    }
+                }
+                Text(
+                    t(
+                        "Le bouton ⋯ d'un épisode rouvre toujours le choix. " +
+                            "Les segments, le débit et les heures creuses ci-dessous " +
+                            "ne concernent que les téléchargements dans EndlessSea : " +
+                            "le gestionnaire Android et les autres applications " +
+                            "gardent leurs propres règles.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        }
+
+        if (downloadsPart == "storage") {
         SettingsSectionTitle("Stockage & file d'attente")
         SettingsGlassCard {
             SettingsActionRow(
@@ -78,6 +186,7 @@ internal fun DownloadsSettingsContent(
                 title = "Wi-Fi uniquement",
                 subtitle = "Suspendre la file sur données mobiles",
                 checked = state.wifiOnly,
+                tag = "downloads_wifi_only_switch",
                 onCheckedChange = viewModel::setWifiOnly,
             )
             SettingsDivider()
@@ -85,6 +194,7 @@ internal fun DownloadsSettingsContent(
                 title = "Autoriser les données mobiles",
                 subtitle = "Permet les téléchargements manuels, torrents et mises à jour sur réseau facturé",
                 checked = allowMobile,
+                tag = "downloads_mobile_data_switch",
                 onCheckedChange = viewModel::setAllowMobileData,
             )
             SettingsDivider()
@@ -92,6 +202,7 @@ internal fun DownloadsSettingsContent(
                 title = "Économie de données",
                 subtitle = "Une seule connexion par fichier pour ménager la bande passante",
                 checked = state.dataSaver,
+                tag = "downloads_data_saver_switch",
                 onCheckedChange = viewModel::setDataSaver,
             )
             SettingsDivider()
@@ -99,6 +210,7 @@ internal fun DownloadsSettingsContent(
                 title = "Optimisation batterie",
                 subtitle = "Moins de travail au démarrage et pas de réveil inutile",
                 checked = batteryOpt,
+                tag = "downloads_battery_opt_switch",
                 onCheckedChange = viewModel::setBatteryOptimization,
             )
         }
@@ -108,11 +220,18 @@ internal fun DownloadsSettingsContent(
             activeStorageUri = state.storageUri,
             onStorageAuthorized = { uri -> viewModel.onStorageChosen(uri) },
         )
+        }
 
+        if (downloadsPart == "automation") {
         SettingsSectionTitle("Débit & nettoyage automatique")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Limite de bande passante"), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    t("Téléchargements dans EndlessSea uniquement."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     if (speedLimit == 0) t("Illimité — toute la connexion disponible.")
                     else "Plafonné à ${if (speedLimit >= 1024) "${speedLimit / 1024} Mo/s" else "$speedLimit Ko/s"}",
@@ -167,7 +286,9 @@ internal fun DownloadsSettingsContent(
                 }
             }
         }
+        }
 
+        if (downloadsPart == "network") {
         SettingsSectionTitle("Réseau & DNS-over-HTTPS (DoH)")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,6 +335,8 @@ internal fun DownloadsSettingsContent(
             }
         }
         NetworkAndSharesSettingsSection(viewModel)
+        PersonalServerCard(viewModel, onOpenPersonalServer)
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -226,16 +349,49 @@ internal fun LibrarySettingsContent(
     onOpenStatistics: () -> Unit,
     onOpenGenres: () -> Unit,
 ) {
-    val mergeLocal by viewModel.mergeLocalLibrary.collectAsState()
-    val localHistory by viewModel.localInHistory.collectAsState()
-    val hiddenFiles by viewModel.showHiddenFiles.collectAsState()
-    val resumePrompt by viewModel.resumePrompt.collectAsState()
-    val autoMark by viewModel.autoMarkWatched.collectAsState()
-    val enrichTmdb by viewModel.enrichWithTmdb.collectAsState()
-    val airingNotifs by viewModel.airingNotifications.collectAsState()
-    val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsState()
+    val mergeLocal by viewModel.mergeLocalLibrary.collectAsStateWithLifecycle()
+    val localHistory by viewModel.localInHistory.collectAsStateWithLifecycle()
+    val hiddenFiles by viewModel.showHiddenFiles.collectAsStateWithLifecycle()
+    val resumePrompt by viewModel.resumePrompt.collectAsStateWithLifecycle()
+    val autoMark by viewModel.autoMarkWatched.collectAsStateWithLifecycle()
+    val enrichTmdb by viewModel.enrichWithTmdb.collectAsStateWithLifecycle()
+    val airingNotifs by viewModel.airingNotifications.collectAsStateWithLifecycle()
+    val autoUpdateExt by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
+    val highlightedSetting = LocalSettingsHighlight.current
+    var libraryPart by remember {
+        mutableStateOf(librarySettingsPartForHighlight(highlightedSetting))
+    }
+    var visibleExtensionSettings by remember(state.extWithSettings.size) {
+        mutableStateOf(minOf(8, state.extWithSettings.size))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { libraryPart = librarySettingsPartForHighlight(it) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "activity" to "Activité",
+                "local" to "Fichiers locaux",
+                "services" to "Services & intégrations",
+                "profiles" to "Profils",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = libraryPart == id,
+                    onClick = { libraryPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("library_settings_part_$id"),
+                )
+            }
+        }
+
+        if (libraryPart == "activity") {
         SettingsSectionTitle("Activité & statistiques")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -264,7 +420,9 @@ internal fun LibrarySettingsContent(
                 onClick = onOpenGenres,
             )
         }
+        }
 
+        if (libraryPart == "local") {
         SettingsSectionTitle("Fusion locale & en ligne")
         SettingsGlassCard {
             SettingsSwitchRow(
@@ -279,6 +437,7 @@ internal fun LibrarySettingsContent(
                 title = "Fichiers locaux dans l'historique",
                 subtitle = "Les vidéos du téléphone apparaissent dans « Reprendre la lecture »",
                 checked = localHistory,
+                tag = "settings_local_history_switch",
                 onCheckedChange = viewModel::setLocalInHistory,
             )
             SettingsDivider()
@@ -286,6 +445,7 @@ internal fun LibrarySettingsContent(
                 title = "Afficher les fichiers cachés",
                 subtitle = "Inclut les fichiers et dossiers commençant par un point",
                 checked = hiddenFiles,
+                tag = "settings_hidden_files_switch",
                 onCheckedChange = viewModel::setShowHiddenFiles,
             )
             SettingsDivider()
@@ -293,16 +453,20 @@ internal fun LibrarySettingsContent(
                 title = "Proposer la reprise sur la fiche",
                 subtitle = "Affiche un bandeau Reprendre quand une progression existe",
                 checked = resumePrompt,
+                tag = "settings_resume_prompt_switch",
                 onCheckedChange = viewModel::setResumePrompt,
             )
         }
+        }
 
+        if (libraryPart == "services") {
         SettingsSectionTitle("Métadonnées, suivi & extensions")
         SettingsGlassCard {
             SettingsSwitchRow(
                 title = "Compléter les fiches avec TMDB",
                 subtitle = "Affiches HD, bannières, synopsis et bandes-annonces enrichies",
                 checked = enrichTmdb,
+                tag = "settings_enrich_tmdb_switch",
                 onCheckedChange = viewModel::setEnrichWithTmdb,
             )
             SettingsDivider()
@@ -310,6 +474,7 @@ internal fun LibrarySettingsContent(
                 title = "Marquer automatiquement les épisodes vus",
                 subtitle = "Synchronise votre progression vers les trackers connectés",
                 checked = autoMark,
+                tag = "settings_auto_mark_watched_switch",
                 onCheckedChange = viewModel::setAutoMarkWatched,
             )
             SettingsDivider()
@@ -317,6 +482,7 @@ internal fun LibrarySettingsContent(
                 title = "Alertes de sortie d'épisodes",
                 subtitle = "Notification locale lorsqu'un nouvel épisode suivi est diffusé",
                 checked = airingNotifs,
+                tag = "settings_airing_notifications_switch",
                 onCheckedChange = viewModel::setAiringNotifications,
             )
             SettingsDivider()
@@ -324,14 +490,22 @@ internal fun LibrarySettingsContent(
                 title = "Mise à jour auto des extensions",
                 subtitle = "Met à jour les extensions installées en arrière-plan sur Wi-Fi",
                 checked = autoUpdateExt,
+                tag = "settings_library_ext_update_switch",
                 onCheckedChange = viewModel::setAutoUpdateExtensions,
             )
         }
 
+        NotificationsSettingsCard()
+
+        WidgetsSettingsCard()
+
+        IntegrationOptInsCard(viewModel)
+
         if (state.extWithSettings.isNotEmpty()) {
             SettingsSectionTitle("Options rapides par source")
             SettingsGlassCard {
-                state.extWithSettings.forEachIndexed { index, (pkg, name) ->
+                state.extWithSettings.take(visibleExtensionSettings)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsActionRow(
                         title = name,
@@ -339,7 +513,26 @@ internal fun LibrarySettingsContent(
                         onClick = { viewModel.openExtSettings(pkg, name) },
                     )
                 }
+                if (visibleExtensionSettings < state.extWithSettings.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.extWithSettings.size - visibleExtensionSettings})",
+                        subtitle = t("Charger les options rapides suivantes"),
+                        tag = "library_extension_settings_show_more",
+                        onClick = {
+                            visibleExtensionSettings =
+                                (visibleExtensionSettings + 8)
+                                    .coerceAtMost(state.extWithSettings.size)
+                        },
+                    )
+                }
             }
+        }
+        }
+
+        if (libraryPart == "profiles") {
+            dev.endlesssea.app.profiles.ProfilePanel(scrollable = false)
         }
         Spacer(Modifier.height(12.dp))
     }

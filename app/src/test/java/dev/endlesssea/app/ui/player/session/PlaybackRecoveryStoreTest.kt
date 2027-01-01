@@ -16,7 +16,11 @@ class PlaybackRecoveryStoreTest {
 
         assertEquals(state, store.read())
         assertEquals(
-            setOf("player.recovery.media_id", "player.recovery.episode_id", "player.recovery.title", "player.recovery.position_ms"),
+            setOf(
+                "player.recovery.media_id", "player.recovery.episode_id",
+                "player.recovery.title", "player.recovery.position_ms",
+                "player.recovery.queue_snapshot", "player.recovery.speed",
+            ),
             handle.keys(),
         )
     }

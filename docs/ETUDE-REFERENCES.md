@@ -1,5 +1,16 @@
 # Étude des applications de référence
 
+> **Statut actualisé le 4 octobre 2026 — document historique, partiellement périmé.**
+> L'audit actuel de CloudStream, Kototoro et AniZen est consigné dans
+> `docs/CLOUDSTREAM-KOTOTORO-ANIZEN-AUDIT.md`, avec les révisions exactes et la
+> comparaison anti-doublon. L'état réel du code et le plan en vigueur sont dans le dépôt de travail
+> `reports/02-code-audit.md`, `reports/03-ui-architecture.md` et
+> `reports/04-matrice-plan.md` (matrice d'écarts + phases P0–P8), résumés
+> dans `docs/ETAT-ET-PLAN.md`. Plusieurs écarts listés ci-dessous sont déjà
+> corrigés dans le code 2.0.29 ; ne pas les réimplémenter sans revérifier
+> dans le code. Périmètre permanent : anime, films, séries, **sans manga**.
+> Aucune release tant que l'ensemble du chantier n'est pas terminé.
+
 Document de travail pour la refonte d'Endlessea. Il répond à la première
 consigne du cahier des charges : **lire le code des autres applications** avant
 d'écrire le nôtre.
@@ -15,7 +26,8 @@ effective du code source cloné ; les autres sont encore à faire.
 |---|---|---|---|---|
 | Kotatsu | `KotatsuApp/Kotatsu` | Kotlin / Android natif | **Directement** | ✅ captchas |
 | Kotatsu Redo | `kotatsu-redo/kotatsu-redo` (branche `devel`) | Kotlin | **Directement** | ✅ survol |
-| Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | ✅ recherche |
+| Kototoro | `Kototoro-app/Kototoro` (branche `devel`) | Kotlin / Compose | **Directement** | ✅ audit complet |
+| Cloudstream | `recloudstream/cloudstream` | Kotlin | **Directement** | ✅ audit complet |
 | Aniyomi | `aniyomiorg/aniyomi` | Kotlin | **Directement** | ✅ file de téléchargement |
 | Nuvio | `tapframe/NuvioStreaming` | **Compose Multiplatform / Kotlin** | **Directement** | ✅ sections d'accueil |
 | AniZen | `salmanbappi/AniZen` | Kotlin | **Directement** | ✅ reprise après échec réseau |

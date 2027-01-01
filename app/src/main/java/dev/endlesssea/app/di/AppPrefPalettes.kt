@@ -52,6 +52,29 @@ object AppPrefPalettes {
         "safran"     to 0xFF8A6214,
     )
 
+    /**
+     * §chantier-C — teinte du verre effectivement appliquée.
+     *
+     * `glass_variant` existait depuis la 2.0.29 (collectée dans
+     * MainActivity, transportée par les profils d'interface) sans
+     * jamais teinter quoi que ce soit ni être réglable : fantôme.
+     * Règle : une variante nommée connue gagne ; « auto » (défaut) ou
+     * inconnu retombe sur l'accent si le lien accent↔verre est actif,
+     * sinon aucune teinte (verre neutre, comportement d'avant).
+     */
+    fun resolveGlassTint(
+        variant: String?,
+        accentLinkedToGlass: Boolean,
+        accentArgb: Long,
+    ): Long? {
+        val named = variant?.trim()?.lowercase()
+            ?.let { GLASS_VARIANTS[it] }
+        if (named != null) {
+            return (named as Number).toLong() or 0xFF000000L
+        }
+        return if (accentLinkedToGlass) accentArgb else null
+    }
+
     val GLASS_VARIANT_LABELS = mapOf(
         "ocean" to "Océan", "emeraude" to "Émeraude", "rubis" to "Rubis",
         "amethyste" to "Améthyste", "ambre" to "Ambre", "ardoise" to "Ardoise",
@@ -153,9 +176,18 @@ object AppPrefPalettes {
      * Les anciens identifiants restent reconnus pour migrer les sauvegardes.
      */
     val PLAYER_THEMES = linkedMapOf(
-        "modern" to Pair(0xFF73B7FFL, "Streaming moderne"),
         "cinema" to Pair(0xFF73B7FFL, "Essentiel"),
         "epure" to Pair(0xFF9AD0A8L, "Épuré"),
+        // Tranche 3 (P4, ES-092) : thèmes lecteur supplémentaires.
+        "minimal_gestes" to Pair(0xFFB8C4D8L, "Minimal gestes"),
+        "pro" to Pair(0xFFFFC46BL, "Pro"),
+        "liquide_verre" to Pair(0xFF8FE3FFL, "Liquide verre"),
+        "tv_focus" to Pair(0xFFC5A3FFL, "TV focus"),
+        // Tranche 14 (chantier J) : habillages lecteur supplémentaires,
+        // couleurs d'aperçu proposées par le chantier.
+        "cinematique" to Pair(0xFF8CD3FAL, "Cinématique"),
+        "minimal" to Pair(0xFFB8C4D8L, "Minimal"),
+        "gestes" to Pair(0xFF9AD0A8L, "Gestes"),
     )
     private val LEGACY_PLAYER_THEME_IDS = setOf(
         "default", "zen", "orbit", "compactbar", "neonframe", "split", "floating",
@@ -164,13 +196,13 @@ object AppPrefPalettes {
     fun isKnownPlayerTheme(id: String): Boolean =
         PLAYER_THEMES.containsKey(id) || id in LEGACY_PLAYER_THEME_IDS
 
-    /**
-     * Les anciens identifiants d'habillage retirés retombent sur le lecteur moderne.
-     * Avant, cette fonction rendait "cinema" quoi qu'il arrive : la
-     * preference existait mais aucune autre valeur ne pouvait survivre.
-     */
-    fun migratePlayerTheme(old: String?): String =
-        if (old != null && PLAYER_THEMES.containsKey(old)) old else "modern"
+    /** Les anciens identifiants gardent leur équivalent Essentiel ; un choix
+     * absent ou réellement inconnu retombe sur le thème Épuré par défaut. */
+    fun migratePlayerTheme(old: String?): String = when {
+        old != null && PLAYER_THEMES.containsKey(old) -> old
+        old != null && old in LEGACY_PLAYER_THEME_IDS -> "cinema"
+        else -> "epure"
+    }
 
     /** Styles de carte média proposés dans la page Interface. */
     val CARD_STYLES = listOf("portrait", "exotic", "minimal_exotic", "modern", "list", "cover")

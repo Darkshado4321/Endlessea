@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.local.LocalMediaType
 import dev.endlesssea.app.local.SeriesSkipMarkers
 import dev.endlesssea.app.ui.details.DetailsViewModel
@@ -22,7 +23,7 @@ internal fun LocalDetailsTools(
     library: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
     val folder = details.localFolder ?: return
-    val state by details.uiState.collectAsState()
+    val state by details.uiState.collectAsStateWithLifecycle()
     val media = state.details
     val seriesMeta = library.folderMetadata(folder)
     val coverPicker = androidx.activity.compose.rememberLauncherForActivityResult(

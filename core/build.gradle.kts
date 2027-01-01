@@ -34,9 +34,7 @@ dependencies {
     api(project(":extensions-api"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    // `api` : EsAbyss.ouvrir expose OkHttpClient dans sa signature (les autres
-    // modules ne doivent pas avoir à déclarer okhttp pour l'appeler).
-    api(libs.squareup.okhttp)
+    implementation(libs.squareup.okhttp)
     implementation(libs.squareup.okhttp.logging)
     implementation(libs.squareup.okhttp.urlconnection) // JavaNetCookieJar (CAPTCHA/cookies WebView)
     implementation(libs.squareup.okhttp.dnsoverhttps) // §9 : DNS sur HTTPS avec repli système

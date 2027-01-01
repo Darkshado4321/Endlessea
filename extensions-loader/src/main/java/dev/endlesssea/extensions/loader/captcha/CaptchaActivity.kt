@@ -54,7 +54,7 @@ class CaptchaActivity : Activity() {
             "WebView",
             "Captcha",
             "Délai de chargement dépassé (${LOAD_TIMEOUT_MS / 1000} s)",
-            details = "url=${pageUrl.substringBefore('?')}",
+            details = "hôte=${hostOf(pageUrl)}",
         )
         showError(
             "La page met trop de temps à répondre (timeout).\n\n" +
@@ -71,10 +71,26 @@ class CaptchaActivity : Activity() {
             val json = org.json.JSONObject(
                 intent.getStringExtra(CaptchaContract.EXTRA_HEADERS_JSON).orEmpty().ifBlank { "{}" },
             )
-            json.keys().asSequence().associateWith { key -> json.optString(key) }
+            val rawHeaders = json.keys().asSequence().associateWith { key -> json.optString(key) }
                 .filterValues { it.isNotBlank() }
-                .filterKeys { !it.equals("Cookie", true) && !it.equals("User-Agent", true) }
+                // Jamais de cookie/authorization transmis à la page de défi :
+                // elle peut rediriger vers un tiers.
+                .filterKeys {
+                    !it.equals("Cookie", true) && !it.equals("User-Agent", true) &&
+                        !it.equals("Authorization", true)
+                }
+            dev.endlesssea.extensions.api.captcha.CaptchaChallenge
+                .sanitized(pageUrl, rawHeaders).headers
         }.getOrDefault(emptyMap())
+
+        // §chantier-E : l'URL vient d'une extension. Seuls http(s) sont
+        // chargeables — file:// ou javascript : n'ont rien à faire ici.
+        if (!pageUrl.startsWith("https://", true) && !pageUrl.startsWith("http://", true)) {
+            EsLog.e("WebView", "Captcha", "URL de vérification refusée (schéma non http(s))", "annulé")
+            setResult(CaptchaContract.RESULT_CANCELLED)
+            finish()
+            return
+        }
 
         CookieManager.getInstance().setAcceptCookie(true)
 
@@ -134,6 +150,17 @@ class CaptchaActivity : Activity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = true
             userAgentString = dev.endlesssea.core.net.HttpClients.USER_AGENT
+            // Durcissement : la page de défi est un site tiers.
+            allowFileAccess = false
+            allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -167,7 +194,7 @@ class CaptchaActivity : Activity() {
                     val state = parseDomInspection(raw)
                     when {
                         state.isBlankPage -> {
-                            EsLog.w("WebView", "Captcha", "Page vide détectée", "url=${url.substringBefore('?')}")
+                            EsLog.w("WebView", "Captcha", "Page vide détectée", "hôte=${hostOf(url)}")
                             showError("La page affichée est vide. Vérifie ta connexion puis appuie sur Réessayer.")
                         }
                         !state.hasChallenge -> {
@@ -189,7 +216,7 @@ class CaptchaActivity : Activity() {
                     EsLog.e(
                         "WebView", "Captcha",
                         "Chargement échoué : ${error?.description ?: "?"}",
-                        details = "url=${request.url}",
+                        details = "hôte=${hostOf(request.url.toString())}",
                     )
                     showError(
                         "La page n'a pas pu être chargée.\n\n${error?.description ?: "Erreur réseau inconnue"}\n\n" +
@@ -203,7 +230,7 @@ class CaptchaActivity : Activity() {
                 cancelTimeout()
                 EsLog.e(
                     "WebView", "Captcha", "Erreur SSL : ${error?.primaryError ?: "?"}",
-                    details = "url=${error?.url}",
+                    details = "hôte=${hostOf(error?.url?.toString().orEmpty())}",
                 )
                 AlertDialog.Builder(this@CaptchaActivity)
                     .setTitle("Certificat non fiable")
@@ -292,6 +319,9 @@ class CaptchaActivity : Activity() {
         val isBlankPage: Boolean,
         val hasChallenge: Boolean,
     )
+
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: "inconnu"
 
     companion object {
         private const val KEY_PAGE_URL = "es_captcha_page_url"

@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.details
 
 import dev.endlesssea.core.util.FileNames
+import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.data.db.EpisodeEntity
 import dev.endlesssea.data.db.MediaEntity
 import dev.endlesssea.extensions.api.model.AudioLang
@@ -12,6 +13,31 @@ import dev.endlesssea.extensions.api.model.StreamType
 import dev.endlesssea.extensions.api.model.VideoLink
 import org.json.JSONArray
 import org.json.JSONObject
+
+
+internal fun logMetadataImportEvent(
+    service: String, message: String, mediaId: String, remoteId: String, fields: Set<String>? = null,
+) = EsLog.i(
+    "MetadataImport", service, message,
+    "media=$mediaId remote=$remoteId" + (fields?.let { " fields=${it.sorted()}" } ?: ""),
+)
+
+internal fun logMetadataImportFailure(
+    service: String, mediaId: String, remoteId: String, fields: Set<String>, error: Throwable,
+) = EsLog.e(
+    category = "MetadataImport", component = service,
+    message = error.message ?: error.javaClass.simpleName,
+    details = "media=$mediaId remote=$remoteId fields=${fields.sorted()}\n" +
+        error.stackTraceToString().take(500),
+)
+
+/**
+ * Decode les identifiants historiques sans faire echouer un import si une
+ * ancienne version (ou une extension) a stocke une valeur vide/malformee.
+ */
+internal fun mutableExternalIds(raw: String?): JSONObject = runCatching {
+    raw?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+}.getOrElse { JSONObject() }
 
 internal fun extensionForStream(link: VideoLink): String = when (link.streamType) {
     StreamType.HLS -> ".ts"

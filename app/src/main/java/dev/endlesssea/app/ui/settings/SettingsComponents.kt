@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.endlesssea.app.ui.settings
 
 import androidx.compose.animation.animateColorAsState
@@ -6,6 +8,9 @@ import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +40,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +58,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -57,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.glass
+import dev.endlesssea.app.max13f.esHeading
 import dev.endlesssea.app.ui.motion.motionClickable
 import dev.endlesssea.extensions.api.model.ExtensionSetting
 
@@ -70,7 +85,8 @@ internal fun SettingsSectionTitle(title: String) {
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
+            .esHeading(),
     )
 }
 
@@ -112,6 +128,11 @@ internal fun SettingsExpandableCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    role = Role.Button
+                    contentDescription = t(title) + ". " + t(subtitle)
+                    stateDescription = t(if (expanded) "Développé" else "Réduit")
+                }
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag("${tag}_header"),
@@ -157,12 +178,21 @@ internal fun SettingsCategoryDoor(
     title: String,
     subtitle: String,
     badge: String? = null,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_door_$tag")
+            .semantics {
+                role = Role.Button
+                this.selected = selected
+                contentDescription = listOfNotNull(
+                    t(title), t(subtitle), badge,
+                    if (selected) t("Catégorie ouverte") else null,
+                ).joinToString(". ")
+            }
             .glass(cornerRadius = 18.dp)
             .motionClickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
@@ -184,20 +214,19 @@ internal fun SettingsCategoryDoor(
             ) {
                 Icon(
                     icon,
-                    contentDescription = t(title),
+                    // Décorative : le titre est déjà lu par la porte entière.
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         t(title),
-                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -213,8 +242,6 @@ internal fun SettingsCategoryDoor(
                             Text(
                                 badge,
                                 style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -229,20 +256,11 @@ internal fun SettingsCategoryDoor(
                 )
             }
             Spacer(Modifier.width(6.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(38.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = t("Ouvrir"),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -252,7 +270,7 @@ internal fun SettingsCategoryDoor(
  *
  * §surlignage-recherche : un resultat de recherche ouvrait la bonne page,
  * puis abandonnait l'utilisateur devant une liste longue, a lui de retrouver
- * la ligne a l'oeil. Cloudstream fait clignoter brievement la ligne visee ;
+ * la ligne a l'oeil. la référence fait clignoter brievement la ligne visee ;
  * on reprend ce principe. Le tag transite par un CompositionLocal plutot que
  * par un parametre, pour que les neuf sections en profitent sans toucher a
  * aucune d'elles : seules les deux lignes partagees ci-dessous le lisent.
@@ -268,12 +286,14 @@ private fun highlightBackground(tag: String?): Color {
     val wanted = LocalSettingsHighlight.current
     val isTarget = tag != null && tag == wanted
     val lit = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+    // ES-164 : mouvement réduit = surlignage statique, aucun clignotement.
+    val motion = dev.endlesssea.app.ui.motion.LocalAppMotion.current
     val color by animateColorAsState(
         targetValue = if (isTarget) lit else Color.Transparent,
-        animationSpec = if (isTarget) {
-            repeatable(5, tween(200), RepeatMode.Reverse)
-        } else {
-            tween(200)
+        animationSpec = when {
+            !motion.enabled -> tween(0)
+            isTarget -> repeatable(5, tween(200), RepeatMode.Reverse)
+            else -> tween(200)
         },
         label = "settingsHighlight",
     )
@@ -293,6 +313,11 @@ internal fun SettingsActionRow(
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .background(highlight)
+            .semantics {
+                role = Role.Button
+                contentDescription = listOfNotNull(t(title), subtitle?.let { t(it) })
+                    .joinToString(". ")
+            }
             .motionClickable(onClick = onClick)
             .sizeIn(minHeight = 56.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -338,7 +363,18 @@ internal fun SettingsSwitchRow(
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .background(highlight)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            // Un seul arrêt D-pad/TalkBack pour toute la ligne (avant : la
+            // ligne ET l'interrupteur étaient focalisables séparément).
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .semantics {
+                contentDescription = t(title) + ". " + t(subtitle)
+                stateDescription = t(if (checked) "Activé" else "Désactivé")
+            }
             .sizeIn(minHeight = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -358,7 +394,7 @@ internal fun SettingsSwitchRow(
             )
         }
         Spacer(Modifier.width(10.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -404,15 +440,11 @@ internal fun GenreManagerDialog(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.width(40.dp)) {
-                                IconButton(
-                                    onClick = { viewModel.moveGenre(genre.id, -1) },
-                                    modifier = Modifier.size(40.dp),
-                                ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = t("Monter")) }
-                                IconButton(
-                                    onClick = { viewModel.moveGenre(genre.id, +1) },
-                                    modifier = Modifier.size(40.dp),
-                                ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre")) }
+                            IconButton(onClick = { viewModel.moveGenre(genre.id, -1) }) {
+                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = t("Monter"))
+                            }
+                            IconButton(onClick = { viewModel.moveGenre(genre.id, +1) }) {
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = t("Descendre"))
                             }
                             Column(
                                 Modifier
@@ -423,8 +455,6 @@ internal fun GenreManagerDialog(
                                     t(genre.name),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     "${if (genre.visible) "visible" else "masqué"} · #${genre.position}",
@@ -436,10 +466,7 @@ internal fun GenreManagerDialog(
                                 checked = genre.visible,
                                 onCheckedChange = { viewModel.toggleGenre(genre.id, it) },
                             )
-                            IconButton(
-                                onClick = { viewModel.deleteGenre(genre.id) },
-                                modifier = Modifier.size(40.dp),
-                            ) {
+                            IconButton(onClick = { viewModel.deleteGenre(genre.id) }) {
                                 Icon(
                                     Icons.Filled.Clear,
                                     contentDescription = t("Supprimer"),
@@ -481,14 +508,32 @@ internal fun ExtensionSettingsDialog(
     editing: ExtSettingsUi,
     onSave: (pkg: String, key: String, value: String) -> Unit,
     onDismiss: () -> Unit,
+    onReset: (pkg: String) -> Unit = {},
 ) {
+    var visibleSettingsCount by remember(editing.pkg, editing.entries.size) {
+        mutableStateOf(minOf(8, editing.entries.size))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(t("Fermer")) } },
         title = { Text("${t("Réglages")} — ${editing.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                editing.entries.forEach { entry ->
+            Column(
+                modifier = Modifier
+                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(440.dp))
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                var lastCategory = ""
+                editing.entries.take(visibleSettingsCount).forEach { entry ->
+                    if (entry.category.isNotBlank() && entry.category != lastCategory) {
+                        lastCategory = entry.category
+                        Text(
+                            t(entry.category),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     when {
                         entry.type == ExtensionSetting.Type.SWITCH -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -519,14 +564,95 @@ internal fun ExtensionSettingsDialog(
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    entry.options.forEach { opt ->
-                                        FilterChip(
-                                            selected = entry.value == opt,
-                                            onClick = { onSave(editing.pkg, entry.key, opt) },
-                                            label = { Text(opt, maxLines = 1, softWrap = false) },
+                                ProgressiveSettingOptions(
+                                    entry.options,
+                                    preferred = setOf(entry.value),
+                                ) { opt ->
+                                    FilterChip(
+                                        selected = entry.value == opt,
+                                        onClick = { onSave(editing.pkg, entry.key, opt) },
+                                        label = { Text(opt, maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
+                        }
+                        entry.type == ExtensionSetting.Type.SLIDER -> {
+                            val lo = minOf(entry.minValue, entry.maxValue)
+                            val hi = maxOf(entry.minValue, entry.maxValue)
+                            val numeric = entry.value.toFloatOrNull()
+                                ?.coerceIn(lo, hi) ?: lo
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(
+                                    t(entry.title) + " : " +
+                                        if (numeric == numeric.toLong().toFloat()) {
+                                            numeric.toLong().toString()
+                                        } else {
+                                            "%.1f".format(numeric)
+                                        },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                entry.summary?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Slider(
+                                    value = numeric,
+                                    onValueChange = { value ->
+                                        val step = entry.stepValue.takeIf { it > 0f } ?: 1f
+                                        val clean = (lo + kotlin.math.round(
+                                            (value - lo) / step,
+                                        ) * step).coerceIn(lo, hi)
+                                        onSave(
+                                            editing.pkg, entry.key,
+                                            if (clean == clean.toLong().toFloat()) {
+                                                clean.toLong().toString()
+                                            } else {
+                                                clean.toString()
+                                            },
                                         )
-                                    }
+                                    },
+                                    valueRange = lo..hi,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        entry.type == ExtensionSetting.Type.MULTI_LIST &&
+                            entry.options.isNotEmpty() -> {
+                            val selected = entry.value.split(',')
+                                .map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(t(entry.title), style = MaterialTheme.typography.bodyLarge)
+                                entry.summary?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                ProgressiveSettingOptions(
+                                    entry.options,
+                                    preferred = selected,
+                                ) { opt ->
+                                    FilterChip(
+                                        selected = opt in selected,
+                                        onClick = {
+                                            val next = if (opt in selected) {
+                                                selected - opt
+                                            } else {
+                                                selected + opt
+                                            }
+                                            onSave(
+                                                editing.pkg, entry.key,
+                                                entry.options.filter { it in next }
+                                                    .joinToString(","),
+                                            )
+                                        },
+                                        label = { Text(opt, maxLines = 1, softWrap = false) },
+                                    )
                                 }
                             }
                         }
@@ -554,6 +680,29 @@ internal fun ExtensionSettingsDialog(
                         }
                     }
                 }
+                if (visibleSettingsCount < editing.entries.size) {
+                    TextButton(
+                        onClick = {
+                            visibleSettingsCount =
+                                (visibleSettingsCount + 8).coerceAtMost(editing.entries.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("settings_extension_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") + " (${editing.entries.size - visibleSettingsCount})")
+                    }
+                }
+                if (editing.entries.any { it.type == ExtensionSetting.Type.PASSWORD }) {
+                    Text(
+                        t("Les champs masqués sont des secrets : ils restent sur cet appareil, ne les partagez pas."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onReset(editing.pkg) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(t("Réinitialiser les réglages de cette extension")) }
                 Text(
                     t("Pris en compte par la source à la prochaine ouverture de catalogue."),
                     style = MaterialTheme.typography.bodySmall,
@@ -564,11 +713,45 @@ internal fun ExtensionSettingsDialog(
     )
 }
 
+@Composable
+private fun ProgressiveSettingOptions(
+    options: List<String>,
+    preferred: Set<String>,
+    content: @Composable (String) -> Unit,
+) {
+    var visibleCount by remember(options) { mutableStateOf(minOf(12, options.size)) }
+    val orderedOptions = remember(options, preferred) {
+        options.sortedByDescending { it in preferred }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (option in orderedOptions.take(visibleCount)) {
+                content(option)
+            }
+        }
+        if (visibleCount < orderedOptions.size) {
+            TextButton(
+                onClick = {
+                    visibleCount = (visibleCount + 12).coerceAtMost(orderedOptions.size)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(t("Afficher la suite") + " (${orderedOptions.size - visibleCount})")
+            }
+        }
+    }
+}
+
+/**
+ * Correspondance requête/champs, sans accents, tous les mots requis.
+ * Délègue à la normalisation partagée du catalogue (une seule règle).
+ */
 internal fun matchesSettingsQuery(query: String, vararg fields: String): Boolean {
-    if (query.isBlank()) return true
-    fun norm(v: String) = java.text.Normalizer.normalize(v, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .lowercase()
-    val q = norm(query)
-    return fields.any { norm(it).contains(q) }
+    val tokens = settingsTokens(query)
+    if (tokens.isEmpty()) return true
+    val haystack = normalizeSettingsText(fields.joinToString(" "))
+    return tokens.all { it in haystack }
 }

@@ -19,7 +19,9 @@ internal fun parsePlayerScriptCommand(cmd: String): PlayerScriptAction {
     return when {
         normalized.startsWith("seek ") -> {
             val sec = normalized.removePrefix("seek ").trim().toIntOrNull()
-            if (sec != null) PlayerScriptAction.Seek(sec) else PlayerScriptAction.Unknown(cmd)
+            // Borné : un seek absurde ne doit pas déborder en millisecondes.
+            if (sec != null) PlayerScriptAction.Seek(sec.coerceIn(-86_400, 86_400))
+            else PlayerScriptAction.Unknown(cmd)
         }
         normalized.startsWith("speed ") -> {
             val spd = normalized.removePrefix("speed ").trim().toFloatOrNull()
@@ -42,20 +44,27 @@ internal fun buildMedia3Chapters(
     durationMs: Long,
 ): List<Media3ChapterSegment> {
     val out = mutableListOf<Media3ChapterSegment>()
+    // Segments assainis : fin après début, bornés à la durée connue —
+    // un chapitre au-delà de la fin faussait la barre de progression.
+    fun addChapter(title: String, startMs: Long, endMs: Long, category: String) {
+        val start = startMs.coerceAtLeast(0L)
+        var end = endMs.coerceAtLeast(start)
+        if (durationMs > 0L) {
+            if (start >= durationMs) return
+            end = end.coerceAtMost(durationMs)
+        }
+        if (end <= start) return
+        out += Media3ChapterSegment(title, start, end, category)
+    }
     skipSegments.forEach { seg ->
-        out += Media3ChapterSegment(
-            title = seg.type.label,
-            startMs = seg.startMs,
-            endMs = seg.endMs,
-            categoryLabel = seg.type.name,
-        )
+        addChapter(seg.type.label, seg.startMs, seg.endMs, seg.type.name)
     }
     if (introStartSec != null && introEndSec != null && out.none { it.categoryLabel == "INTRO" }) {
-        out += Media3ChapterSegment("Intro", introStartSec * 1000L, introEndSec * 1000L, "INTRO")
+        addChapter("Intro", introStartSec * 1000L, introEndSec * 1000L, "INTRO")
     }
     if (outroStartSec != null && out.none { it.categoryLabel == "CREDITS" || it.categoryLabel == "OUTRO" }) {
-        val dur = durationMs.coerceAtLeast(outroStartSec * 1000L + 90_000L)
-        out += Media3ChapterSegment("Outro / Crédits", outroStartSec * 1000L, dur, "OUTRO")
+        val end = if (durationMs > 0L) durationMs else outroStartSec * 1000L + 90_000L
+        addChapter("Outro / Crédits", outroStartSec * 1000L, end, "OUTRO")
     }
     return out.sortedBy { it.startMs }
 }

@@ -52,7 +52,7 @@ fun EndlessSeaTopBar(
     searchDescription: String = "Rechercher",
     menuDescription: String = "Menu",
     backDescription: String = "Retour",
-    settingsDescription: String = "Parametres",
+    settingsDescription: String = "Paramètres",
     iconTint: Color? = null,
 ) {
     GlassCard(

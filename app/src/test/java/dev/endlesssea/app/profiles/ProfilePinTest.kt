@@ -54,7 +54,34 @@ class ProfilePinTest {
         assertFalse(ProfilePin.isAcceptable("12"))
         assertFalse(ProfilePin.isAcceptable("12a4"))
         assertFalse(ProfilePin.isAcceptable(""))
-        assertTrue(ProfilePin.isAcceptable("1234"))
-        assertTrue(ProfilePin.isAcceptable("12345678"))
+        // §max13g : les codes devinables sont refusés à la création.
+        assertFalse(ProfilePin.isAcceptable("1234"))
+        assertFalse(ProfilePin.isAcceptable("12345678"))
+        assertFalse(ProfilePin.isAcceptable("1998"))
+        assertTrue(ProfilePin.isAcceptable("4821"))
+        assertTrue(ProfilePin.isAcceptable("739201"))
+    }
+
+    @Test
+    fun legacyHashStillVerifiesAndNewHashIsVersioned() {
+        // Ancien format : empreinte brute à 120 000 itérations, sans préfixe.
+        // Recréé ici avec l'ancien algorithme pour prouver la compatibilité.
+        val salt = ProfilePin.newSalt()
+        val spec = javax.crypto.spec.PBEKeySpec(
+            "4821".toCharArray(),
+            java.util.Base64.getDecoder().decode(salt),
+            120_000,
+            256,
+        )
+        val legacy = java.util.Base64.getEncoder().encodeToString(
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded,
+        )
+        assertTrue(ProfilePin.verify("4821", legacy, salt))
+        assertTrue(ProfilePin.needsUpgrade(legacy))
+        val fresh = ProfilePin.create("4821")
+        assertTrue(fresh.hash.startsWith("v2:600000:"))
+        assertFalse(ProfilePin.needsUpgrade(fresh.hash))
+        assertTrue(ProfilePin.verify("4821", fresh.hash, fresh.salt))
     }
 }

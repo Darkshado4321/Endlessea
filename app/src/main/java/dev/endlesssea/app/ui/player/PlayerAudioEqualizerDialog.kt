@@ -47,9 +47,9 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 /**
- * Audio Tracks vs Boost & Equalizer Settings Dialog cleanly separated into two Material 3 tabs:
- *  - Tab 0: "Pistes audio" (active selected state chip + checkmark badge per track + quick sync)
- *  - Tab 1: "Boost & Égaliseur" (LoudnessEnhancer + 7-Band EQ + DRC + Spatializer + Pitch correction)
+ * Audio Tracks vs Boost & Equalizer Settings Dialog cleanly separated into two Material 3 tabs :
+ *  - Tab 0 : "Pistes audio" (active selected state chip + checkmark badge per track + quick sync)
+ *  - Tab 1 : "Boost & Égaliseur" (LoudnessEnhancer + 7-Band EQ + DRC + Spatializer + Pitch correction)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +72,12 @@ internal fun PlayerAudioEqualizerDialog(
     val audioDelayMs by viewModel.audioDelayMs.collectAsState()
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    val selectedAudioIndex = audioTracks.indexOfFirst { it.selected }
+    var visibleAudioTracks by remember(audioTracks.size, selectedAudioIndex) {
+        mutableIntStateOf(
+            maxOf(12, selectedAudioIndex + 1).coerceAtMost(audioTracks.size),
+        )
+    }
 
     val bandsToShow = if (eqPresetId == EqPreset.CUSTOM.id) {
         customBands
@@ -164,7 +170,7 @@ internal fun PlayerAudioEqualizerDialog(
                     }
                 }
 
-                // Clean two-tab switcher: Pistes audio vs Boost & Égaliseur
+                // Clean two-tab switcher : Pistes audio vs Boost & Égaliseur
                 PrimaryTabRow(selectedTabIndex = selectedTab) {
                     Tab(
                         selected = selectedTab == 0,
@@ -210,7 +216,7 @@ internal fun PlayerAudioEqualizerDialog(
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                audioTracks.forEach { track ->
+                                audioTracks.take(visibleAudioTracks).forEach { track ->
                                     val label = listOfNotNull(
                                         track.label.ifBlank { null },
                                         track.language?.uppercase(),
@@ -305,6 +311,19 @@ internal fun PlayerAudioEqualizerDialog(
                                         }
                                     }
                                 }
+                                if (visibleAudioTracks < audioTracks.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleAudioTracks =
+                                                (visibleAudioTracks + 12)
+                                                    .coerceAtMost(audioTracks.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("player_audio_tracks_show_more"),
+                                    ) {
+                                        Text("Afficher la suite (${audioTracks.size - visibleAudioTracks})")
+                                    }
+                                }
                             }
                         }
 
@@ -346,7 +365,7 @@ internal fun PlayerAudioEqualizerDialog(
                             }
                         }
                     } else {
-                        // Tab 1: LoudnessEnhancer Boost Card
+                        // Tab 1 : LoudnessEnhancer Boost Card
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -377,7 +396,7 @@ internal fun PlayerAudioEqualizerDialog(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "LoudnessEnhancer Media3 (+0.0 à +6.0 dB)",
+                                            text = "LoudnessEnhancer (+0.0 à +6.0 dB)",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

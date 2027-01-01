@@ -15,9 +15,26 @@
 // =====================================================================
 
 const ES = (function () {
+  // ATTENTION — cette chaine doit rester IDENTIQUE a
+  // HttpClients.USER_AGENT (core/net/HttpClients.kt:20).
+  //
+  // Deux raisons, verifiees dans le code de l'application :
+  //
+  // 1. Elle est de toute facon imposee. L'intercepteur de
+  //    HttpClients.baseBuilder() (l.89-95) fait `.header("User-Agent", ua)`,
+  //    ce qui REMPLACE l'en-tete pose par l'extension. Annoncer ici un
+  //    Chrome Windows etait donc un mensonge : le reseau voyait un Chrome
+  //    Android. Les extensions qui adaptent leur analyse a l'agent — vostfree
+  //    sert deux gabarits differents — etaient trompees par ES.UA.
+  //
+  // 2. Cloudflare lie son cookie `cf_clearance` a l'agent. L'ecran de
+  //    resolution (CaptchaActivity.kt:120) ouvre son WebView avec
+  //    HttpClients.USER_AGENT. Si les requetes suivantes annoncaient un autre
+  //    agent, le cookie obtenu serait refuse et la resolution tournerait en
+  //    boucle jusqu'a abandon.
   const CHROME_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-    "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36";
+    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 EndlessSea/0.33";
 
   // ---------------------------------------------------------------
   // En-tetes : HttpHelper posait systematiquement l'UA Chrome et le
@@ -51,6 +68,80 @@ const ES = (function () {
       // selecteur mort. console.log est route vers Diagnostics depuis 2.0.4.
       log("GET " + (res.code || 0) + " " + body.length + "o " + url);
       return body;
+    },
+
+    /**
+     * Comme `get`, mais ARME le WebView anti-Cloudflare quand le site
+     * sert un defi.
+     *
+     * Pourquoi cette voie separee existe : `get` passe par `getFull`,
+     * qui rend le corps quel que soit le code. C'est volontaire (voir
+     * le commentaire ci-dessus), mais cela a un effet de bord : le pont
+     * natif ne leve plus `CaptchaRequired`, donc `withCaptchaRetry` ne
+     * se declenche jamais et l'ecran de resolution ne s'ouvre pas. Un
+     * site derriere « Just a moment… » rend alors un catalogue vide en
+     * silence.
+     *
+     * Ici on rend d'abord la main a `getFull` pour inspecter la reponse.
+     * Si elle ressemble a un defi Cloudflare, on REJOUE la requete par
+     * le pont brut `http.get`, qui lui leve bien l'exception attendue —
+     * l'application ouvre alors le WebView, l'utilisateur passe le defi,
+     * et le cookie obtenu sert aux appels suivants.
+     *
+     * A n'utiliser que sur les sites connus pour etre proteges : la
+     * requete est jouee deux fois dans le pire des cas.
+     */
+    /**
+     * Vrai quand l'erreur est une demande de verification humaine.
+     *
+     * Une extension NE DOIT PAS avaler cette erreur-la. Les try/catch qui
+     * entourent un chargement de catalogue sont la pour survivre a un site
+     * qui change de gabarit ; s'ils attrapent aussi le defi Cloudflare, le
+     * WebView de verification ne s'ouvre jamais et l'utilisateur ne voit
+     * qu'un catalogue vide. Constate sur l'appareil avec hqporner :
+     * « catalogue indisponible : SourceException$CaptchaRequired ».
+     */
+    isChallenge(e) {
+      return /verification required|CaptchaRequired/i.test(String((e && e.message) || e || ""));
+    },
+
+    async getOrChallenge(url, referer, extra) {
+      const res = await this.getFull(url, referer, extra);
+      const body = res.body || "";
+      const code = res.code || 0;
+      log("GET " + code + " " + body.length + "o " + url);
+
+      // On escalade sur TOUT 403/503, pas seulement sur un defi reconnu.
+      //
+      // Raison, constatee sur coflix : le blocage renvoie une page
+      // « 403 Access denied » de 1680 octets SANS aucun des marqueurs
+      // Cloudflare (ni « just a moment », ni __cf_chl, ni l'en-tete
+      // cf-mitigated) — c'est un refus par adresse IP ou par agent, pas
+      // un defi JavaScript. L'ancienne condition ne le reconnaissait pas,
+      // rendait ce corps de refus comme s'il s'agissait de la page, et
+      // l'utilisateur voyait un catalogue vide sans le moindre message.
+      //
+      // Passer par le pont brut est le bon reflexe dans les deux cas : il
+      // leve CaptchaRequired sur 403, ce qui ouvre le WebView. Celui-ci
+      // resout le defi quand c'en est un, et dans le cas d'un refus pur
+      // il etablit une vraie session de navigateur (cookies + agent reels)
+      // qui passe souvent la ou la requete nue echoue. S'il echoue aussi,
+      // l'utilisateur recoit une erreur explicite au lieu du silence.
+      //
+      // C'est d'ailleurs la politique du pont natif lui-meme
+      // (JsProviderEngine.kt:401-420), qui leve sur TOUT 403.
+      const isChallenge =
+        /just a moment|cf-browser-verification|__cf_chl|challenge-platform|cf-mitigated/i.test(
+          body
+        );
+      if (code !== 403 && code !== 503) return body;
+
+      log(
+        (isChallenge ? "défi Cloudflare" : "refus HTTP " + code) +
+          " sur " + url + " — passage par le WebView"
+      );
+      // Le pont brut leve CaptchaRequired sur 403/503+cloudflare.
+      return await http.get(url, JSON.stringify(headers(referer, extra)));
     },
 
     /** Reponse complete { code, finalUrl, headers, body }. */
@@ -241,7 +332,11 @@ const ES = (function () {
   }
 
   async function resolveAll(urls, referer) {
-    const uniq = [...new Set((urls || []).filter(Boolean))];
+    // Une chaine seule est acceptee autant qu'un tableau. Sans cela
+    // `resolveAll("https://…")` levait « .filter is not a function », erreur
+    // avalee par le `try/catch` des extensions : aucun serveur, aucun message.
+    const list = Array.isArray(urls) ? urls : urls ? [urls] : [];
+    const uniq = [...new Set(list.filter(Boolean))];
     const lists = await Promise.all(uniq.map((u) => resolveEmbed(u, referer)));
     const out = [];
     const seen = new Set();
@@ -359,15 +454,45 @@ const ES = (function () {
 
   const QUALITIES = ["Q360", "Q480", "Q720", "Q1080", "Q1440", "Q4K", "UNKNOWN"];
 
+  // Hauteurs de l'enum Kotlin `Quality` (Dtos.kt:13). On ne peut PAS y
+  // ajouter Q240 ou Q144 : le nom serait inconnu cote natif.
+  const QUALITY_PIXELS = {
+    Q360: 360, Q480: 480, Q720: 720, Q1440: 1440, Q1080: 1080, Q4K: 2160,
+  };
+
+  /**
+   * Reproduit `Quality.fromLabel` : on retient la valeur la PLUS PROCHE
+   * en nombre de lignes, au lieu de n'accepter que des correspondances
+   * exactes.
+   *
+   * L'ancienne version rendait UNKNOWN des que le libelle sortait de la
+   * liste — un flux 240p ou 144p devenait donc « ? ». Trier les serveurs
+   * sur ce libelle placait alors le 240p devant le 1080p.
+   */
   function quality(label) {
     const s = String(label ?? "");
     if (/2160|4k/i.test(s)) return "Q4K";
-    if (/1440/.test(s)) return "Q1440";
-    if (/1080/.test(s)) return "Q1080";
-    if (/720/.test(s)) return "Q720";
-    if (/480/.test(s)) return "Q480";
-    if (/360/.test(s)) return "Q360";
-    return "UNKNOWN";
+
+    // On vise une hauteur de video : 3 ou 4 chiffres suivis d'un « p »,
+    // sinon le premier nombre plausible. Sans cette precaution, un
+    // horodatage ou un identifiant dans l'adresse serait pris pour une
+    // definition.
+    const m = s.match(/(\d{3,4})\s*p\b/i) || s.match(/\b(\d{3,4})\b/);
+    if (!m) return "UNKNOWN";
+
+    const px = parseInt(m[1], 10);
+    if (!Number.isFinite(px) || px < 100 || px > 4320) return "UNKNOWN";
+
+    let best = "UNKNOWN";
+    let gap = Infinity;
+    for (const k in QUALITY_PIXELS) {
+      const d = Math.abs(QUALITY_PIXELS[k] - px);
+      if (d < gap) {
+        gap = d;
+        best = k;
+      }
+    }
+    return best;
   }
 
   function log(msg) {

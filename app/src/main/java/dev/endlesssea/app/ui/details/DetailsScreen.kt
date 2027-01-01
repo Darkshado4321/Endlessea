@@ -1,13 +1,13 @@
 package dev.endlesssea.app.ui.details
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,15 +28,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
@@ -47,7 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,10 +60,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -75,8 +81,22 @@ import dev.endlesssea.app.ui.player.PlayConfirm
 import dev.endlesssea.app.ui.player.PlayerActivity
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.MediaType
+import dev.endlesssea.app.max13a.DetailsProgressCard
+import dev.endlesssea.app.max13a.DetailsProgressLogic
+import dev.endlesssea.app.max13a.Max13aPrefs
+import dev.endlesssea.app.max13a.rememberMax13aBool
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/**
+ * Fiche titre, enveloppée dans la palette d'affiche (tranche 14-M,
+ * hook du chantier J) : extraction bornée hors fil UI, publication
+ * locale et déclaration au thème global. Remplace l'ancien
+ * `CoverThemeController.FollowCover` (même ownerId, même pile) ;
+ * l'image est la bannière si elle existe, sinon l'affiche.
+ * Activation = réglage existant « Thème suivant l'affiche »,
+ * intensité = réglage global Apparence (0 = aucune teinte).
+ * Historique/collections : pas d'enveloppe, aucune affiche unique
+ * ne doit teinter tout l'écran (point non sûr, assumé).
+ */
 @Composable
 fun DetailsScreen(
     mediaId: String,
@@ -84,11 +104,61 @@ fun DetailsScreen(
     onDownloadQueued: () -> Unit,
     onOpenTrackers: () -> Unit = {},
     onSearchRelated: (String) -> Unit = {},
+    onOpenMedia: (String) -> Unit = {},
     onOpenExtension: (String) -> Unit = {},
     viewModel: DetailsViewModel = hiltViewModel(),
     autoResume: Boolean = false,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val followCoverTheme by viewModel.followCoverTheme.collectAsStateWithLifecycle()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val animationsEnabled by viewModel.enableAnimation.collectAsStateWithLifecycle()
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (themeConfig.themeMode) {
+        dev.endlesssea.app.di.AppPrefs.THEME_LIGHT -> false
+        dev.endlesssea.app.di.AppPrefs.THEME_DARK,
+        dev.endlesssea.app.di.AppPrefs.THEME_AMOLED -> true
+        else -> systemDark
+    }
+    dev.endlesssea.app.ui.theme.PosterPaletteScope(
+        ownerId = "details/$mediaId",
+        imageUrl = state.details?.bannerUrl ?: state.details?.posterUrl,
+        enabled = followCoverTheme,
+        intensity = themeConfig.posterColorIntensity,
+        dark = dark,
+        amoled = themeConfig.themeMode ==
+            dev.endlesssea.app.di.AppPrefs.THEME_AMOLED,
+        animationsEnabled = animationsEnabled,
+    ) {
+        DetailsScreenContent(
+            mediaId = mediaId,
+            onBack = onBack,
+            onDownloadQueued = onDownloadQueued,
+            onOpenTrackers = onOpenTrackers,
+            onSearchRelated = onSearchRelated,
+            onOpenMedia = onOpenMedia,
+            onOpenExtension = onOpenExtension,
+            viewModel = viewModel,
+            autoResume = autoResume,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun DetailsScreenContent(
+    mediaId: String,
+    onBack: () -> Unit,
+    onDownloadQueued: () -> Unit,
+    onOpenTrackers: () -> Unit = {},
+    onSearchRelated: (String) -> Unit = {},
+    /** Ouvre la fiche d'un titre déjà connu localement (similaires). */
+    onOpenMedia: (String) -> Unit = {},
+    onOpenExtension: (String) -> Unit = {},
+    viewModel: DetailsViewModel = hiltViewModel(),
+    autoResume: Boolean = false,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     // §verre-dynamique : on publie la banniere du titre affiche pour que le
     // fond en verre puisse la reprendre (uniquement si l'option est active,
@@ -98,17 +168,25 @@ fun DetailsScreen(
             state.details?.bannerUrl ?: state.details?.posterUrl,
         )
     }
-    val sourceName by viewModel.sourceNameState.collectAsState()
-    val watchedIds by viewModel.watchedEpisodeIds.collectAsState()
-    val filler by viewModel.insights.filler.collectAsState()
-    val extras by viewModel.titleExtras.collectAsState()
-    val privateOn by viewModel.privatePlayback.collectAsState()
-    val linked by viewModel.trackerLink.collectAsState()
-    val usePosterColor by viewModel.usePosterColor.collectAsState()
-    val followCoverTheme by viewModel.followCoverTheme.collectAsState()
-    val scheduleStartHour by viewModel.scheduleStartHour.collectAsState()
-    val scheduleEndHour by viewModel.scheduleEndHour.collectAsState()
-    val scheduleHoursLabel = "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
+    val sourceName by viewModel.sourceNameState.collectAsStateWithLifecycle()
+    val watchedIds by viewModel.watchedEpisodeIds.collectAsStateWithLifecycle()
+    val filler by viewModel.insights.filler.collectAsStateWithLifecycle()
+    val relatedTitles by viewModel.insights.related.collectAsStateWithLifecycle()
+    val localSimilar by viewModel.localSimilar.collectAsStateWithLifecycle()
+    val sourceRelated = remember(state.details?.related, state.details?.id) {
+        DetailsSimilar.sourceRelated(
+            state.details?.related.orEmpty(), viewModel.extensionPackage(),
+        )
+    }
+    val similarTitles = remember(sourceRelated, relatedTitles, localSimilar) {
+        DetailsSimilar.merge(sourceRelated, relatedTitles, localSimilar)
+    }
+    val extras by viewModel.titleExtras.collectAsStateWithLifecycle()
+    // §max13-A : bilan de progression opt-in (paramètres de la fiche).
+    val (detailsProgressOn, _) = rememberMax13aBool(Max13aPrefs.KEY_DETAILS_PROGRESS)
+    val privateOn by viewModel.privatePlayback.collectAsStateWithLifecycle()
+    val linked by viewModel.trackerLink.collectAsStateWithLifecycle()
+    val usePosterColor by viewModel.usePosterColor.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var localTool by remember { mutableStateOf<String?>(null) }
@@ -117,6 +195,13 @@ fun DetailsScreen(
     val snackbar = remember { SnackbarHostState() }
     var downloadSheetEpisode by remember { mutableStateOf<Episode?>(null) }
     var serverOrderDialog by remember { mutableStateOf(false) }
+    val scheduleHoursLabel = if (downloadSheetEpisode != null || serverOrderDialog) {
+        val scheduleStartHour by viewModel.scheduleStartHour.collectAsStateWithLifecycle()
+        val scheduleEndHour by viewModel.scheduleEndHour.collectAsStateWithLifecycle()
+        "${"%02d".format(scheduleStartHour)}h–${"%02d".format(scheduleEndHour)}h"
+    } else {
+        ""
+    }
     var batchSelectionSeed by remember { mutableStateOf<Set<String>?>(null) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var selectedLang by remember { mutableStateOf<String?>(null) }
@@ -124,6 +209,14 @@ fun DetailsScreen(
     var episodeSelectionMode by remember(mediaId) { mutableStateOf(false) }
     var selectedEpisodeIds by remember(mediaId) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+    // §chantier-K : mode d'affichage des épisodes choisi sur la fiche,
+    // persisté localement (aucun réglage existant déplacé ni perdu).
+    val episodeViewPrefs = remember(context) {
+        context.getSharedPreferences("details_episode_view", Context.MODE_PRIVATE)
+    }
+    var episodeViewModeId by rememberSaveable {
+        mutableStateOf(episodeViewPrefs.getString("mode", null))
+    }
     var episodeQuery by rememberSaveable { mutableStateOf("") }
     var episodeSearchOpen by rememberSaveable { mutableStateOf(false) }
     var seasonListOpen by remember { mutableStateOf(false) }
@@ -134,7 +227,6 @@ fun DetailsScreen(
     var refreshing by remember { mutableStateOf(false) }
     var extrasOpen by remember { mutableStateOf(false) }
     var inAppExtraPlay by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var shareDraft by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<DeviceFileUi?>(null) }
 
     LaunchedEffect(state.message) {
@@ -161,12 +253,8 @@ fun DetailsScreen(
         }
     }
 
-    val episodeCatalog = remember(state.episodes, state.details?.seasons, state.details?.title) {
-        buildEpisodeCatalog(
-            episodes = state.episodes,
-            seasonNames = state.details?.seasons?.associate { it.number to it.name }.orEmpty(),
-            mediaTitle = state.details?.title,
-        )
+    val episodeCatalog = remember(state.episodes, state.details?.seasons) {
+        buildEpisodeCatalog(state.episodes, state.details?.seasons?.associate { it.number to it.name }.orEmpty())
     }
     var seasonChosen by remember(mediaId) { mutableStateOf(false) }
     var langChosen by remember(mediaId) { mutableStateOf(false) }
@@ -181,12 +269,16 @@ fun DetailsScreen(
     val effectiveLang = when {
         seasonLangs.size < 2 -> null
         langChosen -> selectedLang
-        else -> seasonLangs.first().first
+        else -> null
+    }
+    LaunchedEffect(state.episodes, state.deviceFiles, movieNow) {
+        val downloaded = state.deviceFiles.mapNotNull { it.episodeId }.toSet()
+        if (state.episodes.isNotEmpty() && downloaded.isNotEmpty() && state.episodes.all { it.id in downloaded }) offlineOnly = true
     }
     val episodesShown = remember(episodeCatalog, effectiveLang, effectiveSeason, episodeQuery, offlineOnly, state.deviceFiles) {
         val offline = state.deviceFiles.mapNotNull { it.episodeId }.toSet()
         episodeCatalog.filter(effectiveLang, effectiveSeason).filter { ep ->
-            (!offlineOnly || ep.id in offline) &&
+            (if (offlineOnly) ep.id in offline else ep.id !in offline) &&
                 matchesEpisodeSearch(episodeQuery, ep.number.takeIf { it.isFinite() }?.toString()?.toDoubleOrNull(), ep.title)
         }
     }
@@ -220,15 +312,9 @@ fun DetailsScreen(
     }
 
     var posterGlowExtract by remember { mutableStateOf<Color?>(null) }
-    // §3 : cette fiche declare sa couverture. La pile de CoverThemeController
-    // fait revenir le theme de l'ecran precedent quand on la quitte ; la
-    // porte « followCoverTheme » est posee ici, donc rien n'est empile tant
-    // que l'option est eteinte.
-    dev.endlesssea.app.ui.theme.CoverThemeController.FollowCover(
-        ownerId = "details/$mediaId",
-        imageUrl = state.details?.posterUrl,
-        enabled = followCoverTheme,
-    )
+    // Tranche 14-M : la déclaration de couverture est faite par
+    // PosterPaletteScope dans l'enveloppe DetailsScreen (même ownerId) ;
+    // ne pas la déclarer une seconde fois ici.
     LaunchedEffect(state.details?.posterUrl, usePosterColor) {
         posterGlowExtract = if (usePosterColor) extractPosterColor(context, state.details?.posterUrl) else null
     }
@@ -236,36 +322,522 @@ fun DetailsScreen(
 
     var selectedDetailTab by rememberSaveable(mediaId) { mutableStateOf(0) }
     var categoryPickerOpen by remember { mutableStateOf(false) }
+    val configuredDetailsParams = dev.endlesssea.app.ui.config.LocalUiConfig.current.params["details"].orEmpty()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val twoPaneTablet = maxWidth >= 840.dp
-        val detailsSkin by viewModel.detailsSkin.collectAsState()
-        DetailsHeroBackdrop(details = state.details, posterGlow = posterGlow, skin = detailsSkin)
+        val detailsSkin by viewModel.detailsSkin.collectAsStateWithLifecycle()
+        // Variante et params depuis le document UI ; sinon skin legacy
+        // et blocs par défaut, rendu actuel exact. Les axes mélangeables
+        // (tranche 14) dérivent de la variante, params en surcharge.
+        val uiConfig = dev.endlesssea.app.ui.config.LocalUiConfig.current
+        val detailsVariant = DetailsVariant.resolve(uiConfig.choices["details"], detailsSkin)
+        val detailsParams = configuredDetailsParams
+        val axes = DetailsVariant.axes(detailsVariant, detailsParams)
+        val twoPaneTablet = when (axes.layoutStyle) {
+            "single" -> false
+            "two_pane", "side_panel" -> maxWidth >= 600.dp
+            else -> maxWidth >= 840.dp
+        }
+        // Info, Épisodes et Votre espace restent des destinations distinctes.
+        val infoBlocks = DetailsVariant.orderedBlocks(
+            DetailsVariant.INFO_BLOCKS, detailsParams["block_order"], detailsParams["block_hidden"],
+        ).let { blocks ->
+            // Bilan de progression opt-in affiché : pas de doublon
+            // avec le bloc progression de l'onglet info.
+            if (detailsProgressOn) blocks - "progress" else blocks
+        }
+        val extraBlocks = DetailsVariant.orderedBlocks(
+            DetailsVariant.EXTRA_BLOCKS,
+            DetailsVariant.extraBlockOrderParam(detailsVariant, detailsParams),
+            detailsParams["block_hidden"],
+        )
+        // Anti-spoiler épisodes : copie d'affichage seulement, les
+        // actions gardent l'épisode original (id/data inchangés).
+        fun displayEpisode(ep: Episode): Episode {
+            val (hideTitle, hideImage) = DetailsVariant.spoilerMask(
+                axes.antiSpoilerEpisodes, watched = ep.id in watchedIds,
+            )
+            if (!hideTitle && !hideImage) return ep
+            return ep.copy(
+                title = if (hideTitle) null else ep.title,
+                thumbnailUrl = if (hideImage) null else ep.thumbnailUrl,
+            )
+        }
+        val episodeDensity = DetailsVariant.episodeDensity(detailsParams["episode_density"])
+        // §chantier-K : choix local d'abord, param document en valeur
+        // initiale, liste historique par défaut.
+        val episodeViewMode = DetailsVariant.episodeViewMode(
+            episodeViewModeId ?: detailsParams["episode_view"],
+        )
+        val episodePaneWidthDp = if (twoPaneTablet) maxWidth.value * 0.55f else maxWidth.value
+        DetailsHeroBackdrop(
+            details = state.details,
+            posterGlow = posterGlow,
+            skin = detailsVariant,
+            // Explicites seulement : sans param, fond historique de la
+            // variante ; avec param, effet sur tous les fonds.
+            blurDp = detailsParams["backdrop_blur"]?.let {
+                DetailsVariant.backdropBlurDp(it)
+            },
+            backdropAlpha = detailsParams["backdrop_alpha"]?.let {
+                DetailsVariant.backdropAlpha(it)
+            },
+            axes = axes,
+        )
 
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { refreshing = true; viewModel.load(keepVisible = true).invokeOnCompletion { refreshing = false } },
             modifier = Modifier.fillMaxSize(),
         ) {
-            fun LazyListScope.emitHeroAndInfoItems() {
+            fun LazyListScope.emitInfoItems(personalOnly: Boolean = false) {
+                if (!personalOnly) item {
+                    DetailsInfoTabContent(
+                        state = state,
+                        watchedCount = watchedIds.size,
+                        sourceName = sourceName,
+                        isLocal = viewModel.isLocal,
+                        extras = extras,
+                        onOpenExtension = {
+                            onOpenExtension(viewModel.extensionPackage())
+                        },
+                        onGenreClick = onSearchRelated,
+                        blocks = infoBlocks,
+                        axes = axes,
+                    )
+                }
+                // §tranche15-C : fil du titre, récap, notes, suites
+                // manquées, sub/dub, file, couleur d'affiche vérifiée.
+                item(key = "details_surfaces") {
+                    val surfacesContext = LocalContext.current
+                    var surfacesRefresh by remember(mediaId) { mutableStateOf(0) }
+                    val homeSectionPrefs by viewModel.homeSectionPrefs
+                        .collectAsStateWithLifecycle()
+                    val lastWatchedAtMs by viewModel.lastWatchedAtMs
+                        .collectAsStateWithLifecycle()
+                    val lastProgress by viewModel.lastEpisodeProgress
+                        .collectAsStateWithLifecycle()
+                    val detailsTitle = state.details?.title ?: mediaId
+                    val episodeTotal = state.episodes
+                        .map { (it.season ?: 0) to it.number }.distinct().size
+                        .takeIf { it > 0 }
+                    val noteCount = remember(mediaId, surfacesRefresh) {
+                        dev.endlesssea.app.crossapp.TitleNotes.forTitle(
+                            dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                .notes(surfacesContext),
+                            mediaId,
+                        ).size
+                    }
+                    val collectionNames = remember(homeSectionPrefs, mediaId) {
+                        dev.endlesssea.app.ui.home.HomeCollections
+                            .collections(homeSectionPrefs)
+                            .filter { collection ->
+                                collection.items.any { it.id == mediaId }
+                            }
+                            .map { it.name }
+                    }
+                    val queued = remember(mediaId, surfacesRefresh) {
+                        dev.endlesssea.app.ui.surfaces.SurfacesStore
+                            .isQueued(surfacesContext, mediaId)
+                    }
+                    Column {
+                        // Les outils personnels étaient tous affichés les uns
+                        // sous les autres dès l'ouverture de la fiche (fil,
+                        // file à suivre, sub/dub, preuve couleur, notes…). Cela
+                        // surchargeait fortement l'écran principal. Ils restent
+                        // tous disponibles, mais derrière un résumé unique.
+                        if (personalOnly) {
+                            FrostedDetailCard(
+                                Modifier.fillMaxWidth(),
+                                cornerRadius = 22.dp,
+                                contentPadding = PaddingValues(16.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            t("Votre espace"),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DetailsGlassPalette.SoftText,
+                                        )
+                                        Text(
+                                            t("Progression, collections et notes"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DetailsGlassPalette.MutedText,
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.setPrivatePlayback(!privateOn) }) {
+                                        Icon(
+                                            if (privateOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            t("Lecture privée"),
+                                            tint = if (privateOn) DetailsGlassPalette.SkyAccent else DetailsGlassPalette.SoftText,
+                                        )
+                                    }
+                                    state.details?.url?.takeIf { it.startsWith("http") }?.let { url ->
+                                        IconButton(onClick = { openExternal(context, url) }) {
+                                            Icon(Icons.Filled.Public, t("Ouvrir dans le navigateur"))
+                                        }
+                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(
+                                        "${watchedIds.size}/${episodeTotal ?: "?"} ${t("vus")}",
+                                        "${noteCount} ${t("notes")}",
+                                        "${collectionNames.size} ${t("collections")}",
+                                        if (queued) t("Dans la file") else t("Hors file"),
+                                    ).forEach { label ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = DetailsGlassPalette.InnerCardBg,
+                                            border = BorderStroke(1.dp, DetailsGlassPalette.Border),
+                                        ) {
+                                            Text(
+                                                label,
+                                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        if (personalOnly) {
+                        dev.endlesssea.app.ui.surfaces.TitleThreadCard(
+                            thread = dev.endlesssea.app.ui.surfaces.SurfacesLogic.titleThread(
+                                watchedCount = watchedIds.size,
+                                episodeCount = episodeTotal,
+                                favorite = state.favorite,
+                                inLibrary = state.inLibrary,
+                                status = state.libraryStatus,
+                                noteCount = noteCount,
+                                inQueue = queued,
+                                collectionNames = collectionNames,
+                            ),
+                            recapFacts = if (lastWatchedAtMs > 0L) {
+                                dev.endlesssea.app.inedit.WhereWasIFacts(
+                                    title = detailsTitle,
+                                    lastEpisodeLabel = state.resumeLabel,
+                                    episodeProgress = lastProgress,
+                                    lastWatchedAtMs = lastWatchedAtMs,
+                                    nextEpisodeLabel = null, // pas de donnée fiable distincte
+                                    episodesLeft = dev.endlesssea.app.ui.surfaces
+                                        .SurfacesLogic.exactUnseen(
+                                            episodeTotal, watchedIds.size,
+                                        ),
+                                    userNotes = dev.endlesssea.app.crossapp.TitleNotes
+                                        .forTitle(
+                                            dev.endlesssea.app.ui.surfaces
+                                                .SurfacesStore.notes(surfacesContext),
+                                            mediaId,
+                                        ).take(3).map { it.text },
+                                )
+                            } else null,
+                        )
+                        // File « À suivre » depuis la fiche.
+                        dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                            title = "File à suivre",
+                            subtitle = if (queued) t("Prêt pour la prochaine séance") else null,
+                            testTag = "details_queue_card",
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                dev.endlesssea.app.ui.components.EsToggleButton(
+                                    label = t("Mettre en file"),
+                                    selected = queued,
+                                    selectedLabel = t("Dans ma file"),
+                                    onClick = {
+                                        if (queued) {
+                                            val queue = dev.endlesssea.app.ui.surfaces
+                                                .SurfacesStore.queue(surfacesContext)
+                                            dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                                .saveQueue(
+                                                    surfacesContext,
+                                                    queue.copy(
+                                                        entries = queue.entries
+                                                            .filterNot { it.titleId == mediaId },
+                                                    ),
+                                                )
+                                        } else {
+                                            dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                                .enqueue(
+                                                    surfacesContext,
+                                                    dev.endlesssea.app.crossapp.QueueEntry(
+                                                        id = "queue:$mediaId",
+                                                        titleId = mediaId,
+                                                        title = detailsTitle,
+                                                        episodeLabel = state.resumeLabel,
+                                                        addedAtMs = System.currentTimeMillis(),
+                                                        origin = "details",
+                                                    ),
+                                                )
+                                        }
+                                        surfacesRefresh += 1
+                                    },
+                                )
+                            }
+                        }
+                        // Sub / dub séparés, depuis les langues réelles des épisodes.
+                        val subCount = episodeCatalog.slots.count {
+                            it.language?.id?.startsWith("vost") == true || it.language?.id == "vo"
+                        }
+                        val dubCount = episodeCatalog.slots.count {
+                            it.language?.id in setOf("vf", "vfq", "multi")
+                        }
+                        if (subCount > 0 || dubCount > 0) {
+                            val etat = dev.endlesssea.app.refplus.SubDubSuivi.EtatSerie(
+                                episodesSub = subCount,
+                                episodesDub = dubCount,
+                                dubPartiel = dubCount in 1 until subCount,
+                                enCours = state.details?.status?.name
+                                    ?.contains("cours", ignoreCase = true) == true,
+                            )
+                            var preferDub by remember(mediaId) {
+                                mutableStateOf(
+                                    dev.endlesssea.app.ui.surfaces.SurfacesStore.bool(
+                                        surfacesContext, "prefer_dub:$mediaId",
+                                    ),
+                                )
+                            }
+                            dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                                title = "Versions sous-titrée et doublée",
+                                subtitle = listOfNotNull(
+                                    "Sous-titré : $subCount épisode(s)",
+                                    "Doublé : $dubCount épisode(s)",
+                                    dev.endlesssea.app.refplus.SubDubSuivi
+                                        .libelleRetard(etat),
+                                    "Étiquette : " + when (
+                                        dev.endlesssea.app.refplus.SubDubSuivi.etiquette(etat)
+                                    ) {
+                                        dev.endlesssea.app.refplus.SubDubSuivi
+                                            .EtiquetteAudio.DUAL -> "les deux versions"
+                                        dev.endlesssea.app.refplus.SubDubSuivi
+                                            .EtiquetteAudio.DUB -> "doublée"
+                                        dev.endlesssea.app.refplus.SubDubSuivi
+                                            .EtiquetteAudio.SUB -> "sous-titrée"
+                                        else -> "inconnue"
+                                    },
+                                ).joinToString(" · "),
+                                testTag = "details_sub_dub",
+                            ) {
+                                dev.endlesssea.app.ui.components.EsToggleButton(
+                                    label = t("Je préfère le doublage"),
+                                    selected = preferDub,
+                                    selectedLabel = t("Doublage préféré"),
+                                    onClick = {
+                                        preferDub = !preferDub
+                                        dev.endlesssea.app.ui.surfaces.SurfacesStore
+                                            .setBool(
+                                                surfacesContext,
+                                                "prefer_dub:$mediaId", preferDub,
+                                            )
+                                    },
+                                )
+                                val visible = dev.endlesssea.app.refplus.SubDubSuivi
+                                    .visibleDansContinuer(
+                                        etat, watchedIds.size, preferDub,
+                                        System.currentTimeMillis(),
+                                    )
+                                Text(
+                                    t(
+                                        if (visible) {
+                                            "Ce titre reste visible dans « À suivre » avec votre préférence."
+                                        } else {
+                                            "Avec votre préférence, ce titre attendra le prochain doublage pour réapparaître dans « À suivre »."
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        // Suites et histoires manquées (titre terminé).
+                        val completedHere = state.libraryStatus == "COMPLETED" ||
+                            (episodeTotal != null && watchedIds.size >= episodeTotal)
+                        if (completedHere && similarTitles.isNotEmpty()) {
+                            fun relationOf(raw: String) = when (raw.uppercase()) {
+                                "SEQUEL" -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.SUITE
+                                "PREQUEL" -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.PREQUELLE
+                                "SIDE_STORY" -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.HISTOIRE_PARALLELE
+                                "SPIN_OFF" -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.SPIN_OFF
+                                "ALTERNATIVE", "ADAPTATION" ->
+                                    dev.endlesssea.app.refplus.SuitesManquees
+                                        .Relation.ADAPTATION
+                                "CHARACTER" -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.PERSONNAGE
+                                else -> dev.endlesssea.app.refplus.SuitesManquees
+                                    .Relation.AUTRE
+                            }
+                            val titres = listOf(
+                                dev.endlesssea.app.refplus.SuitesManquees.Titre(
+                                    id = mediaId,
+                                    nom = detailsTitle,
+                                    statut = dev.endlesssea.app.refplus.SuitesManquees
+                                        .Statut.TERMINE,
+                                    relations = similarTitles.map {
+                                        relationOf(it.relationType) to
+                                            (it.localMediaId ?: "related:${it.title}")
+                                    },
+                                ),
+                            ) + similarTitles.map {
+                                dev.endlesssea.app.refplus.SuitesManquees.Titre(
+                                    id = it.localMediaId ?: "related:${it.title}",
+                                    nom = it.title,
+                                    statut = if (it.localMediaId != null) {
+                                        dev.endlesssea.app.refplus.SuitesManquees
+                                            .Statut.EN_COURS
+                                    } else {
+                                        dev.endlesssea.app.refplus.SuitesManquees
+                                            .Statut.ABSENT
+                                    },
+                                    popularite = ((it.rating ?: 0.0) * 10).toInt(),
+                                )
+                            }
+                            val suites = dev.endlesssea.app.refplus.SuitesManquees
+                                .propositions(titres, suites = true)
+                            val histoires = dev.endlesssea.app.refplus.SuitesManquees
+                                .propositions(titres, suites = false)
+                            val propositions = suites + histoires
+                            var visiblePropositions by remember(propositions.size) {
+                                mutableStateOf(minOf(8, propositions.size))
+                            }
+                            if (propositions.isNotEmpty()) {
+                                dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                                    title = "Suites et histoires manquées",
+                                    subtitle = "Vous avez terminé ce titre : voici ce qui le prolonge et que vous n'avez pas encore.",
+                                    testTag = "details_missing_sequels",
+                                ) {
+                                    propositions.take(visiblePropositions).forEach { proposition ->
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    proposition.nom,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                Text(
+                                                    t(proposition.explication),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme
+                                                        .onSurfaceVariant,
+                                                )
+                                            }
+                                            dev.endlesssea.app.ui.components.EsButton(
+                                                label = t("Chercher"),
+                                                onClick = { onSearchRelated(proposition.nom) },
+                                                role = dev.endlesssea.app.ui.components
+                                                    .EsButtonRole.Secondary,
+                                            )
+                                        }
+                                    }
+                                    if (visiblePropositions < propositions.size) {
+                                        dev.endlesssea.app.ui.components.EsButton(
+                                            label = t("Afficher la suite") +
+                                                " (${propositions.size - visiblePropositions})",
+                                            onClick = {
+                                                visiblePropositions = (visiblePropositions + 8)
+                                                    .coerceAtMost(propositions.size)
+                                            },
+                                            role = dev.endlesssea.app.ui.components
+                                                .EsButtonRole.Ghost,
+                                            modifier = Modifier.fillMaxWidth()
+                                                .testTag("details_missing_sequels_show_more"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        // Couleur par affiche : preuve de contraste visible.
+                        val posterSpec = dev.endlesssea.app.ui.theme
+                            .LocalPosterPalette.current
+                        if (posterSpec != null) {
+                            dev.endlesssea.app.ui.surfaces.SurfacesCard(
+                                title = "Couleurs de l'affiche",
+                                subtitle = "Palette tirée de cette affiche, contrastes vérifiés par calcul.",
+                                testTag = "details_poster_color_proof",
+                            ) {
+                                dev.endlesssea.app.ui.surfaces
+                                    .PosterContrastProof(posterSpec)
+                            }
+                        }
+                        dev.endlesssea.app.ui.surfaces.TitleNotesCard(
+                            mediaId = mediaId,
+                            title = detailsTitle,
+                            onNotesChanged = { surfacesRefresh += 1 },
+                        )
+                        }
+                    }
+                }
+                if (!personalOnly) item {
+                    DetailsExtrasTabContent(
+                        details = state.details,
+                        extras = extras,
+                        deviceFiles = if (viewModel.isLocal) {
+                            emptyList()
+                        } else {
+                            state.deviceFiles
+                        },
+                        onPlayTrailer = { url, label ->
+                            inAppExtraPlay = url to label
+                        },
+                        onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
+                        onDownloadThemes = viewModel::enqueueThemeSongs,
+                        onPlayDeviceFile = { f ->
+                            viewModel.playDeviceFile(f, launchPlayer())
+                        },
+                        onDeleteDeviceFile = { f -> deleteCandidate = f },
+                        onOpenCharacter = viewModel::openCharacter,
+                        blocks = extraBlocks,
+                        similar = similarTitles,
+                        onOpenSimilar = { item ->
+                            val directId = item.sourceMediaId ?: item.localMediaId
+                            if (directId != null) onOpenMedia(directId)
+                            else onSearchRelated(item.title)
+                        },
+                        axes = axes,
+                    )
+                }
+            }
+
+            fun LazyListScope.emitHeroAndInfoItems(includeInfo: Boolean = true) {
                 item {
                     DetailsFloatingTopBar(
                         isLocal = viewModel.isLocal,
                         mediaId = mediaId,
-                        detailsUrl = state.details?.url,
                         hasTrackerLink = linked != null,
-                        privateOn = privateOn,
                         onBack = onBack,
+                        onShare = {
+                            val title = state.details?.title ?: "EndlessSea"
+                            val shared = sharePlainText(
+                                context, t("Partager la fiche"),
+                                shareDraftText(title, mediaId, state.details?.url),
+                            )
+                            if (!shared) Toast.makeText(context, t("Aucune application de partage disponible"), Toast.LENGTH_SHORT).show()
+                        },
                         onOpenTracking = { showTracking = true },
-                        onTogglePrivate = { viewModel.setPrivatePlayback(!privateOn) },
                         onOpenParams = { showParams = true },
-                        onShare = { shareDraft = shareDraftText(state.details?.title ?: "EndlessSea", mediaId, state.details?.url) },
-                        onOpenBrowser = { url -> openExternal(context, url) },
                     )
                 }
 
                 item {
-                    DetailsHeroHeader(state = state, posterGlow = posterGlow, isLocal = viewModel.isLocal)
+                    DetailsHeroHeader(
+                        state = state, posterGlow = posterGlow,
+                        isLocal = viewModel.isLocal, skin = detailsVariant,
+                        axes = axes,
+                    )
                 }
 
                 if (state.loading && state.details == null) {
@@ -297,56 +869,63 @@ fun DetailsScreen(
                                 if (state.inLibrary) viewModel.toggleLibrary(state.details?.type?.name ?: "ANIME")
                                 else categoryPickerOpen = true
                             },
-                            onShowMetadata = { showMetadata = true },
-                            onShowTracking = { showTracking = true },
                             onToggleFavorite = viewModel::toggleFavorite,
-                            onOpenParams = { showParams = true },
                             onPlayMain = {
                                 if (state.resumeEpisodeId != null) viewModel.playResume(onReady = launchPlayer())
                                 else playTarget?.let { viewModel.playEpisode(it, onReady = launchPlayer()) }
                             },
-                            onBatchDownload = {
-                                batchSelectionSeed = episodeCatalog.filter(effectiveLang, effectiveSeason).map { it.id }.toSet()
-                                serverOrderDialog = true
-                            },
                             onSearchSources = { state.details?.title?.let(onSearchRelated) },
+                            axes = axes,
                         )
                     }
-                    if (twoPaneTablet || selectedDetailTab == 0) {
-                        item {
-                            val playTarget = state.episodes.firstOrNull { it.id == state.resumeEpisodeId } ?: state.episodes.firstOrNull()
-                            val trailerLabel = t("Bande-annonce")
-                            DetailsInfoTabContent(
-                                state = state,
-                                watchedCount = watchedIds.size,
-                                sourceName = sourceName,
-                                isLocal = viewModel.isLocal,
-                                extras = extras,
-                                onPlayMain = {
-                                    if (state.resumeEpisodeId != null) viewModel.playResume(onReady = launchPlayer())
-                                    else playTarget?.let { viewModel.playEpisode(it, onReady = launchPlayer()) }
-                                },
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onOpenTracking = { showTracking = true },
-                                onOpenParams = { showParams = true },
-                                onOpenTrailer = { url -> inAppExtraPlay = url to trailerLabel },
-                                onOpenExtras = { extrasOpen = true },
-                                onOpenExtension = { onOpenExtension(viewModel.extensionPackage()) },
+                    if (!twoPaneTablet && axes.tabStyle != "floating") {
+                        item(key = "details_top_tabs") {
+                            DetailsTopTabs(
+                                selectedTab = selectedDetailTab,
+                                onSelectTab = { selectedDetailTab = it },
+                                overviewLabels =
+                                    axes.tabStyle == "overview_episodes",
                             )
                         }
-                        item {
-                            DetailsExtrasTabContent(
-                                details = state.details,
-                                extras = extras,
-                                deviceFiles = if (viewModel.isLocal) emptyList() else state.deviceFiles,
-                                onPlayTrailer = { url, label -> inAppExtraPlay = url to label },
-                                onDownloadExtra = { l, u -> viewModel.enqueueExtra(l, u) },
-                                onDownloadThemes = viewModel::enqueueThemeSongs,
-                                onPlayDeviceFile = { f -> viewModel.playDeviceFile(f, launchPlayer()) },
-                                onDeleteDeviceFile = { f -> deleteCandidate = f },
-                                onOpenCharacter = viewModel::openCharacter,
-                            )
+                    }
+                    if (detailsProgressOn && state.episodes.isNotEmpty()) {
+                        item(key = "details_max13a_progress") {
+                            val summary = remember(state.episodes, watchedIds, state.details?.durationMin) {
+                                val durations = state.episodes.mapNotNull { ep ->
+                                    ep.durationMs?.takeIf { it > 0L }?.div(60_000L)
+                                }.ifEmpty {
+                                    listOfNotNull(
+                                        state.details?.durationMin?.toLong()
+                                            ?.takeIf { it > 0L },
+                                    )
+                                }
+                                DetailsProgressLogic.summarize(
+                                    episodeIds = state.episodes.map { it.id },
+                                    watchedIds = watchedIds,
+                                    knownDurationsMinutes = durations,
+                                )
+                            }
+                            summary?.let { sum ->
+                                val nextEp = sum.nextUnwatchedIndex
+                                    ?.let { state.episodes.getOrNull(it) }
+                                DetailsProgressCard(
+                                    summary = sum,
+                                    nextEpisodeLabel = nextEp?.let { ep ->
+                                        val num = if (ep.number.isFinite()) {
+                                            ep.number.toInt().toString()
+                                        } else "?"
+                                        "Épisode $num" +
+                                            (ep.title?.takeIf { it.isNotBlank() }
+                                                ?.let { " · $it" } ?: "")
+                                    },
+                                )
+                            }
                         }
+                    }
+                    if (includeInfo &&
+                        (twoPaneTablet || selectedDetailTab == 0)
+                    ) {
+                        emitInfoItems()
                     }
                 }
             }
@@ -417,13 +996,15 @@ fun DetailsScreen(
                     }
 
                     if (movieEpisodes.isNotEmpty()) {
-                        item {
-                            Text(t("Film"), style = MaterialTheme.typography.titleSmall, color = DetailsGlassPalette.SkyAccent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                        }
-                        items(movieEpisodes, key = { "movie-" + it.id }) { ep ->
+                        val movieKeys = dev.endlesssea.app.ui.components.EsSurfaceLogic
+                            .stableLazyKeys(movieEpisodes.map { it.id }, prefix = "movie")
+                        itemsIndexed(
+                            movieEpisodes,
+                            key = { index, _ -> movieKeys[index] },
+                        ) { _, ep ->
                             val df = viewModel.downloadedFor(ep.id)
                             EpisodeRowCard(
-                                episode = ep,
+                                episode = displayEpisode(ep),
                                 loading = state.linksLoadingEpisode == ep.id,
                                 onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
                                 downloaded = df?.managedDownload == true,
@@ -437,7 +1018,9 @@ fun DetailsScreen(
                                     if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
                                 },
                                 isMovie = true,
+                                mediaId = mediaId,
                                 langBadge = episodeLangBadge(ep),
+                                density = episodeDensity,
                                 mediaTitle = state.details?.title,
                                 selectionMode = episodeSelectionMode,
                                 selected = ep.id in selectedEpisodeIds,
@@ -447,10 +1030,83 @@ fun DetailsScreen(
                         }
                     }
 
-                    items(serieEpisodes, key = { it.id }) { ep ->
+                    if (episodeViewMode.isTile) {
+                        // §chantier-K : grille/cases/couverture — rangées de
+                        // tuiles dans la même LazyColumn (clés stables par
+                        // premier épisode de rangée, sélection inchangée).
+                        val columns = DetailsVariant.episodeColumns(
+                            episodeViewMode, episodePaneWidthDp,
+                        )
+                        val rows = DetailsVariant.episodeRows(serieEpisodes, columns)
+                        val rowKeys = dev.endlesssea.app.ui.components.EsSurfaceLogic
+                            .stableLazyKeys(
+                                rows.map { it.firstOrNull()?.id.orEmpty() },
+                                prefix = "ep-row",
+                            )
+                        itemsIndexed(rows, key = { index, _ -> rowKeys[index] }) { _, row ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                row.forEach { ep ->
+                                    val df = viewModel.downloadedFor(ep.id)
+                                    Box(Modifier.weight(1f)) {
+                                        EpisodeTileCard(
+                                            episode = displayEpisode(ep),
+                                            mode = episodeViewMode,
+                                            loading = state.linksLoadingEpisode == ep.id,
+                                            onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
+                                            downloaded = df?.managedDownload == true,
+                                            watched = ep.id in watchedIds,
+                                            localVideo = viewModel.isLocal ||
+                                                (df != null && !df.managedDownload),
+                                            localThumbUri = df?.targetUri,
+                                            canDownload = !viewModel.isLocal,
+                                            localVideoBytes = df?.sizeBytes ?: 0L,
+                                            onEdit = if (viewModel.isLocal) {
+                                                ({ localTool = "episode:${ep.id}" })
+                                            } else {
+                                                null
+                                            },
+                                            onDownload = {
+                                                if (df != null && df.managedDownload) {
+                                                    deleteCandidate = df
+                                                } else if (!viewModel.isLocal) {
+                                                    downloadSheetEpisode = ep
+                                                }
+                                            },
+                                            langBadge = episodeLangBadge(ep),
+                                            mediaId = mediaId,
+                                            selectionMode = episodeSelectionMode,
+                                            selected = ep.id in selectedEpisodeIds,
+                                            onSelectionToggle = {
+                                                selectedEpisodeIds = selectionAfterTap(
+                                                    (movieEpisodes + serieEpisodes).map { it.id },
+                                                    selectedEpisodeIds, ep.id,
+                                                )
+                                            },
+                                            onLongSelect = {
+                                                episodeSelectionMode = true
+                                                selectedEpisodeIds = selectedEpisodeIds + ep.id
+                                            },
+                                        )
+                                    }
+                                }
+                                repeat(columns - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        val episodeKeys = dev.endlesssea.app.ui.components.EsSurfaceLogic
+                            .stableLazyKeys(serieEpisodes.map { it.id }, prefix = "ep")
+                        itemsIndexed(
+                            serieEpisodes,
+                            key = { index, _ -> episodeKeys[index] },
+                        ) { _, ep ->
                         val df = viewModel.downloadedFor(ep.id)
                         EpisodeRowCard(
-                            episode = ep,
+                            episode = displayEpisode(ep),
                             loading = state.linksLoadingEpisode == ep.id,
                             onPlay = { viewModel.openEpisode(ep, launchPlayer()) {} },
                             downloaded = df?.managedDownload == true,
@@ -464,6 +1120,14 @@ fun DetailsScreen(
                                 if (df != null && df.managedDownload) deleteCandidate = df else if (!viewModel.isLocal) downloadSheetEpisode = ep
                             },
                             langBadge = episodeLangBadge(ep),
+                            mediaId = mediaId,
+                            density = if (episodeViewMode ==
+                                DetailsVariant.EpisodeViewMode.COMPACT
+                            ) {
+                                DetailsVariant.EpisodeDensity.COMPACT
+                            } else {
+                                episodeDensity
+                            },
                             selectionMode = episodeSelectionMode,
                             selected = ep.id in selectedEpisodeIds,
                             onSelectionToggle = { selectedEpisodeIds = selectionAfterTap((movieEpisodes + serieEpisodes).map { it.id }, selectedEpisodeIds, ep.id) },
@@ -473,6 +1137,7 @@ fun DetailsScreen(
                                 ep.number.takeIf { it.isFinite() }?.toInt()?.let { fillerLabel(filler[it]) },
                             ).joinToString(" · ").ifBlank { null },
                         )
+                        }
                     }
 
                     // §episodes-en-continu : certaines sources ne servent qu'un
@@ -513,7 +1178,9 @@ fun DetailsScreen(
             if (twoPaneTablet) {
                 Row(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier.weight(0.45f).fillMaxHeight(),
+                        modifier = Modifier.weight(
+                            if (axes.layoutStyle == "side_panel") 0.38f else 0.45f,
+                        ).fillMaxHeight().esFocusRestorer(),
                         contentPadding = PaddingValues(bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -523,7 +1190,9 @@ fun DetailsScreen(
                         }
                     }
                     LazyColumn(
-                        modifier = Modifier.weight(0.55f).fillMaxHeight().statusBarsPadding(),
+                        modifier = Modifier.weight(
+                            if (axes.layoutStyle == "side_panel") 0.62f else 0.55f,
+                        ).fillMaxHeight().statusBarsPadding().esFocusRestorer(),
                         contentPadding = PaddingValues(top = 12.dp, bottom = if (episodeSelectionMode) 176.dp else 48.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -532,13 +1201,21 @@ fun DetailsScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = if (episodeSelectionMode) 176.dp else 112.dp),
+                    modifier = Modifier.esFocusRestorer(),
+                    contentPadding = PaddingValues(
+                        bottom = when {
+                            episodeSelectionMode -> 176.dp
+                            axes.tabStyle == "floating" -> 144.dp
+                            else -> 48.dp
+                        },
+                    ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     emitHeroAndInfoItems()
                     if (state.details != null || !state.loading) {
-                        if (selectedDetailTab == 1) {
-                            emitEpisodesItems()
+                        when (selectedDetailTab) {
+                            1 -> emitEpisodesItems()
+                            2 -> emitInfoItems(personalOnly = true)
                         }
                         state.error?.let { err ->
                             item { Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
@@ -562,7 +1239,7 @@ fun DetailsScreen(
                 onDeleteSelected = { confirmBulkDelete = true },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        } else if (!twoPaneTablet) {
+        } else if (!twoPaneTablet && axes.tabStyle == "floating") {
             DetailsBottomFloatingTabs(
                 selectedTab = selectedDetailTab,
                 onSelectTab = { selectedDetailTab = it },
@@ -578,7 +1255,7 @@ fun DetailsScreen(
         )
     }
 
-    val characterProfile by viewModel.characterProfile.collectAsState()
+    val characterProfile by viewModel.characterProfile.collectAsStateWithLifecycle()
     characterProfile?.let { profile ->
         CharacterSheet(
             profile = profile,
@@ -592,7 +1269,7 @@ fun DetailsScreen(
     }
 
     if (categoryPickerOpen) {
-        val cats by viewModel.customCategories.collectAsState()
+        val cats by viewModel.customCategories.collectAsStateWithLifecycle()
         CategoryPickerDialog(
             categories = cats,
             initiallySelected = remember(categoryPickerOpen) { viewModel.categoriesOfThisTitle() },
@@ -612,144 +1289,22 @@ fun DetailsScreen(
             onOpenMetadataLookup = { showMetadata = true },
             onOpenServerOrder = { serverOrderDialog = true },
             onOpenLocalTool = { mode -> localTool = mode },
+            episodeViewMode = DetailsVariant.episodeViewMode(episodeViewModeId ?: configuredDetailsParams["episode_view"]),
+            onEpisodeViewModeChange = { chosen ->
+                episodeViewModeId = chosen.id
+                episodeViewPrefs.edit().putString("mode", chosen.id).apply()
+            },
         )
     }
     if (showTracking) {
         DetailsTrackerSheet(viewModel = viewModel, onDismiss = { showTracking = false }, onOpenTrackers = onOpenTrackers)
     }
     // §serveur-principal : choix du serveur avant de lancer la lecture.
-    val serverResolutionEpisode by viewModel.serverResolutionEpisode.collectAsState()
-    serverResolutionEpisode?.let { episode ->
-        val emergingLinks = state.linksByEpisode[episode.id].orEmpty()
-        val progress = serverResolutionProgress(
-            emergingLinks,
-            state.streamVerificationByEpisode[episode.id].orEmpty(),
-        )
-        val phase = serverResolutionPhase(progress)
-        var elapsedSeconds by remember(episode.id) { mutableStateOf(0L) }
-        LaunchedEffect(episode.id) {
-            while (true) {
-                kotlinx.coroutines.delay(1_000L)
-                elapsedSeconds++
-            }
-        }
-        ModalBottomSheet(onDismissRequest = viewModel::cancelServerResolution) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                EsLoadingIndicator()
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    t("Recherche des serveurs…"),
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "${t(
-                        when (phase) {
-                            ServerResolutionPhase.EXTRACTION -> "1 · Extraction des serveurs"
-                            ServerResolutionPhase.VERIFICATION -> "2 · Vérification des flux"
-                            ServerResolutionPhase.READY -> "3 · Serveur prêt"
-                        },
-                    )} · ${elapsedSeconds}s",
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                if (progress.isEmpty()) {
-                    Text(
-                        t("La source n'a encore annoncé aucun serveur. L'extraction continue."),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                progress.forEach { server ->
-                    val details = buildList {
-                        if (server.origins.isNotEmpty()) add(server.origins.take(2).joinToString(" · "))
-                        if (server.verified > 0) add("${server.verified} ${t("flux vérifié(s)")}")
-                        if (server.verifying > 0) add("${server.verifying} ${t("flux en vérification")}")
-                        if (server.extracted > 0) add("${server.extracted} ${t("lecteur(s) extrait(s)")}")
-                        if (server.rejected > 0) add("${server.rejected} ${t("flux rejeté(s)")}")
-                    }.joinToString(" · ")
-                    androidx.compose.material3.ListItem(
-                        headlineContent = { Text(server.server, softWrap = true) },
-                        supportingContent = { Text(details, softWrap = true) },
-                    )
-                }
-                TextButton(onClick = viewModel::cancelServerResolution) { Text(t("Annuler")) }
-            }
-        }
-    }
-
-    val declaredServerChoice by viewModel.declaredServerChoice.collectAsState()
-    declaredServerChoice?.let { request ->
-        var rememberChoice by remember(request) { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = viewModel::dismissDeclaredServerChoice) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    t("Choisissez d'abord le serveur à résoudre. Les lecteurs apparaîtront ensuite plus vite."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                request.options.forEach { server ->
-                    androidx.compose.material3.ListItem(
-                        headlineContent = {
-                            Text(declaredServerDisplayName(server, request.options), softWrap = true)
-                        },
-                        supportingContent = {
-                            server.id.takeIf { it.isNotBlank() && !it.equals(server.name, true) }?.let { Text(it) }
-                        },
-                        modifier = Modifier
-                            .clickable { viewModel.chooseDeclaredServer(server, rememberChoice) }
-                            .testTag("declared_server_${server.id.ifBlank { server.name }}"),
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.fillMaxWidth().clickable { rememberChoice = !rememberChoice }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(checked = rememberChoice, onCheckedChange = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(t("Toujours utiliser ce serveur pour ce titre"))
-                }
-            }
-        }
-    }
-
-    val serverChoice by viewModel.serverChoice.collectAsState()
+    val serverChoice by viewModel.serverChoice.collectAsStateWithLifecycle()
     serverChoice?.let { request ->
         var rememberChoice by remember(request) { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { viewModel.dismissServerChoice() }) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(560.dp))
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -760,11 +1315,10 @@ fun DetailsScreen(
                 Spacer(Modifier.height(10.dp))
                 request.options.forEach { option ->
                     androidx.compose.material3.ListItem(
-                        headlineContent = { Text(option.server, softWrap = true) },
+                        headlineContent = { Text(option.server) },
                         supportingContent = {
                             val detail = buildList {
                                 add("${option.links.size} ${if (option.links.size > 1) t("liens") else t("lien")}")
-                                option.origins.take(2).forEach { add(it) }
                                 option.qualities.filterNot { it == "UNKNOWN" }.take(3).forEach { add(it) }
                             }.joinToString(" · ")
                             Text(detail)
@@ -789,21 +1343,9 @@ fun DetailsScreen(
     }
     if (showMetadata) {
         ModalBottomSheet(onDismissRequest = { showMetadata = false }) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(640.dp))
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    t("Métadonnées"),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-                MetadataCard(viewModel = viewModel, onOpenAccounts = onOpenTrackers)
-                Spacer(Modifier.height(24.dp))
-            }
+            Text(t("Métadonnées"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            MetadataCard(viewModel = viewModel, onOpenAccounts = onOpenTrackers)
+            Spacer(Modifier.height(24.dp))
         }
     }
     downloadSheetEpisode?.let { ep ->
@@ -815,21 +1357,23 @@ fun DetailsScreen(
             links = state.linksByEpisode[ep.id].orEmpty(),
             verification = state.streamVerificationByEpisode[ep.id].orEmpty(),
             isLoading = state.linksLoadingEpisode == ep.id,
-            errorMessage = state.linksErrorByEpisode[ep.id] ?: state.message,
+            errorMessage = state.message,
             scheduleHoursLabel = scheduleHoursLabel,
             onDismiss = { downloadSheetEpisode = null },
             onReload = { viewModel.reloadLinks(ep) },
             onEnqueue = { link, offPeak -> viewModel.enqueue(ep, link, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
             onEnqueueAllAudio = { offPeak -> viewModel.enqueueAllAudio(ep, scheduleOffPeak = offPeak); downloadSheetEpisode = null; onDownloadQueued() },
             onDownloadSubtitle = { link, track -> viewModel.downloadEpisodeSubtitle(epTitle, track, link.headers) },
+            // §tranche14-O : clé anti-doublon commune fiche/carte.
+            mediaId = mediaId,
         )
     }
     if (serverOrderDialog) {
-        val scanProgress by viewModel.batchScanProgress.collectAsState()
-        val storedOrder by viewModel.serverOrder.collectAsState()
-        val storedRanks by viewModel.serverRanks.collectAsState()
-        val downloadCriteria by viewModel.downloadPriorityOrder.collectAsState()
-        val preferDirect by viewModel.preferDirectDownload.collectAsState()
+        val scanProgress by viewModel.batchScanProgress.collectAsStateWithLifecycle()
+        val storedOrder by viewModel.serverOrder.collectAsStateWithLifecycle()
+        val storedRanks by viewModel.serverRanks.collectAsStateWithLifecycle()
+        val downloadCriteria by viewModel.downloadPriorityOrder.collectAsStateWithLifecycle()
+        val preferDirect by viewModel.preferDirectDownload.collectAsStateWithLifecycle()
         DownloadAllSheet(
             sourceName = sourceName,
             movie = movieNow,
@@ -896,31 +1440,6 @@ fun DetailsScreen(
             text = { Text(f.label) },
             confirmButton = { Button(onClick = { viewModel.deleteDeviceFile(f); deleteCandidate = null }) { Text(t("Supprimer")) } },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text(t("Annuler")) } },
-        )
-    }
-    shareDraft?.let { draft ->
-        val copiedLabel = t("Lien copié")
-        val shareChooserTitle = t("Partager")
-        AlertDialog(
-            onDismissRequest = { shareDraft = null },
-            title = { Text(shareChooserTitle) },
-            text = {
-                Column {
-                    Text(draft, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("EndlessSea", draft))
-                        Toast.makeText(context, copiedLabel, Toast.LENGTH_SHORT).show()
-                    }) { Text(t("Copier le lien")) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, draft) }, shareChooserTitle)) }
-                    shareDraft = null
-                }) { Text(t("Envoyer")) }
-            },
-            dismissButton = { TextButton(onClick = { shareDraft = null }) { Text(t("Fermer")) } },
         )
     }
     if (extrasOpen) {

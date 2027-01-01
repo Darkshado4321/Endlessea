@@ -218,7 +218,7 @@ class DataPersistenceAndBackupTest {
 
         val json = backupRepo.exportJson(
             mapOf(
-                "theme_mode" to "dark",
+                "theme_mode" to 2,
                 "sub_font_size" to 22,
                 "player_auto_skip" to true,
             ),
@@ -250,13 +250,17 @@ class DataPersistenceAndBackupTest {
 
         var restoredPrefs: Map<String, Any?> = emptyMap()
         var restoredMergeFlag = true
-        backupRepo.restore(json, merge = false) { prefsMap, mergeFlag ->
-            restoredPrefs = prefsMap
-            restoredMergeFlag = mergeFlag
-        }.getOrThrow()
+        backupRepo.restore(
+            json,
+            merge = false,
+            onRestorePrefs = { prefsMap, mergeFlag, _ ->
+                restoredPrefs = prefsMap
+                restoredMergeFlag = mergeFlag
+            },
+        ).getOrThrow()
 
         assertThat(restoredMergeFlag).isFalse()
-        assertThat(restoredPrefs["theme_mode"]).isEqualTo("dark")
+        assertThat(restoredPrefs["theme_mode"]).isEqualTo(2)
         assertThat(db.mediaDao().byId(mediaId)?.customTitle).isEqualTo("Sousou no Frieren")
         assertThat(db.episodeDao().all()).hasSize(2)
         assertThat(db.trackerDao().allLinks().single().remoteId).isEqualTo("154587")

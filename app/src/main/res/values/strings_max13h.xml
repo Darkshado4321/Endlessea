@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- §chantier H : nouvelles références, idées fermées transposées, inédites transverses. -->
+<resources>
+    <string name="max13h_section_title">Regards inédits (local, opt-in)</string>
+    <string name="max13h_section_desc">Calculés sur cet appareil à partir de vos données locales. Rien n\'est envoyé, rien ne démarre seul.</string>
+    <string name="max13h_enable">Activer ces regards</string>
+    <string name="max13h_preview">Aperçu avec des données d\'exemple</string>
+    <string name="max13h_preview_badge">Aperçu — données d\'exemple, pas les vôtres</string>
+    <string name="max13h_gentle_goal">Objectif doux</string>
+    <string name="max13h_seasonal_rhythm">Votre rythme par saison</string>
+    <string name="max13h_constancy">Constance sans culpabilité</string>
+    <string name="max13h_library_balance">Équilibre de bibliothèque</string>
+    <string name="max13h_genre_constellation">Constellation de genres</string>
+    <string name="max13h_spaced_resume">Reprise après une pause</string>
+    <string name="max13h_storage_forecast">Prévision de stockage honnête</string>
+    <string name="max13h_download_health">Santé des téléchargements expliquée</string>
+    <string name="max13h_no_data">Pas encore assez de données locales pour ce regard.</string>
+</resources>

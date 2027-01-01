@@ -14,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.endlesssea.core.diag.DiagnosticRedactor
 import dev.endlesssea.core.diag.EsLog
 import dev.endlesssea.core.net.HttpClients
 import kotlinx.coroutines.CompletableDeferred
@@ -313,7 +314,7 @@ object HeadlessStreamSniffer {
             val resolved = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: chooseBestStream(captured.toList())
             if (resolved == null) {
                 // Hôte seulement : le chemin peut porter un jeton.
-                EsLog.w("Sniffer", "HeadlessStreamSniffer", "Aucun flux détecté (timeout ou embed vide)", safeLogUrl(pageUrl))
+                EsLog.w("Sniffer", "HeadlessStreamSniffer", "Aucun flux détecté (timeout ou embed vide)", DiagnosticRedactor.redactMessage(pageUrl))
             }
             resolved
         } catch (t: Throwable) {
@@ -453,12 +454,6 @@ object HeadlessStreamSniffer {
         val host = uri.host ?: return@runCatching null
         "$scheme://$host"
     }.getOrNull()
-
-    private fun safeLogUrl(url: String): String = runCatching {
-        val parsed = android.net.Uri.parse(url)
-        val host = parsed.host.orEmpty()
-        if (host.isBlank()) "adresse distante" else parsed.scheme.orEmpty() + "://" + host
-    }.getOrDefault("adresse distante")
 
     private fun isHttpUrl(url: String): Boolean =
         url.startsWith("http://", true) || url.startsWith("https://", true)

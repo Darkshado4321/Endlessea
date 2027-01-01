@@ -81,7 +81,7 @@ class SourceHealthMonitorTest {
             listOf(
                 ExtensionEntity("src.ok", "Source OK", 1, "1.0", 1),
                 ExtensionEntity("src.nolinks", "Source Sans Liens", 1, "1.0", 1),
-                ExtensionEntity("src.down", "Source En Panne", 1, "1.0", 1),
+                ExtensionEntity("src.empty", "Source Sans Résultat", 1, "1.0", 1),
             ),
         )
 
@@ -89,9 +89,9 @@ class SourceHealthMonitorTest {
         val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
 
         val registry = mock(ExtensionRegistry::class.java)
-        `when`(registry.transientInstance("src.ok")).thenReturn(stubExt("src.ok", "Source OK", listOf(item), listOf(link)))
-        `when`(registry.transientInstance("src.nolinks")).thenReturn(stubExt("src.nolinks", "Source Sans Liens", listOf(item), emptyList()))
-        `when`(registry.transientInstance("src.down")).thenReturn(stubExt("src.down", "Source En Panne", emptyList(), emptyList()))
+        `when`(registry.instance("src.ok")).thenReturn(stubExt("src.ok", "Source OK", listOf(item), listOf(link)))
+        `when`(registry.instance("src.nolinks")).thenReturn(stubExt("src.nolinks", "Source Sans Liens", listOf(item), emptyList()))
+        `when`(registry.instance("src.empty")).thenReturn(stubExt("src.empty", "Source Sans Résultat", emptyList(), emptyList()))
 
         val monitor = SourceHealthMonitor(dao, registry, context)
         monitor.checkAllEnabled()
@@ -105,13 +105,16 @@ class SourceHealthMonitorTest {
         assertThat(reports["src.nolinks"]?.searchOk).isTrue()
         assertThat(reports["src.nolinks"]?.linksCount).isEqualTo(0)
 
-        assertThat(reports["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
-        assertThat(reports["src.down"]?.searchOk).isFalse()
+        // Une source joignable mais vide pour la requête synthétique ne doit
+        // pas être déclarée en panne ni ouvrir son circuit.
+        assertThat(reports["src.empty"]?.status).isEqualTo(SourceHealthStatus.DEGRADED)
+        assertThat(reports["src.empty"]?.searchOk).isFalse()
+        assertThat(monitor.statsFor("src.empty")?.failCount).isEqualTo(0)
 
         // Verify persisted reports are reloaded on new instance
         val reloaded = SourceHealthMonitor(dao, registry, context)
         assertThat(reloaded.reports.value["src.ok"]?.status).isEqualTo(SourceHealthStatus.HEALTHY)
-        assertThat(reloaded.reports.value["src.down"]?.status).isEqualTo(SourceHealthStatus.DOWN)
+        assertThat(reloaded.reports.value["src.empty"]?.status).isEqualTo(SourceHealthStatus.DEGRADED)
     }
 
     @Test
@@ -126,10 +129,10 @@ class SourceHealthMonitorTest {
 
         val item = SearchItem(id = "id1", title = "Anime One", url = "https://src.example/anime-1", type = MediaType.ANIME)
         val link = VideoLink("https://cdn.example/master.m3u8", StreamType.HLS, Quality.Q1080, "CDN")
-        val linkCalls = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val linkCalls = mutableMapOf<String, Int>()
         val registry = mock(ExtensionRegistry::class.java)
         entities.forEach { e ->
-            `when`(registry.transientInstance(e.pkg)).thenReturn(
+            `when`(registry.instance(e.pkg)).thenReturn(
                 object : EsExtension {
                     override val info = ExtensionInfo(e.pkg, e.name, 1, 1, listOf("fr"), setOf(MediaType.ANIME), emptySet())
                     override suspend fun search(query: String, page: Int, filters: FilterSet) = PagedResult(listOf(item), page, false)

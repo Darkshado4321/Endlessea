@@ -59,7 +59,8 @@ internal fun SourcePriorityDialog(
     onSaveCriteria: (List<String>, List<String>, Boolean) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit,
 ) {
-    var activeSection by remember { mutableStateOf("criteria") }
+    // Ouvert depuis « Priorité des sources » : on montre d'abord les sources.
+    var activeSection by remember { mutableStateOf("sources") }
     var sourcesOrder by remember(sources, order) {
         mutableStateOf(sources.sortedBy { (id, name) ->
             val index = order.indexOfFirst { it.equals(id, true) || it.equals(name, true) }
@@ -68,6 +69,8 @@ internal fun SourcePriorityDialog(
     }
     var languageOrder by remember(languages) { mutableStateOf(languages) }
     var customLangInput by remember { mutableStateOf("") }
+    var visibleSources by remember(sources.size) { mutableStateOf(minOf(10, sources.size)) }
+    var visibleLanguages by remember(languages.size) { mutableStateOf(minOf(10, languages.size)) }
     var playbackCriteria by remember(playbackCriteriaIds) {
         mutableStateOf(PriorityCriterion.decode(playbackCriteriaIds, PriorityCriterion.DEFAULT_PLAYBACK))
     }
@@ -79,7 +82,7 @@ internal fun SourcePriorityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Priorités vidéo")) },
+        title = { Text(t("Priorité des sources")) },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Row(
@@ -87,8 +90,8 @@ internal fun SourcePriorityDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
-                        "criteria" to "Critères",
                         "sources" to "Sources",
+                        "criteria" to "Critères vidéo",
                         "langs" to "Langues",
                     ).forEach { (id, label) ->
                         FilterChip(
@@ -167,7 +170,7 @@ internal fun SourcePriorityDialog(
 
                         "sources" -> {
                             Text(
-                                t("Ordre global des extensions essayées en premier."),
+                                t("Les sources du haut sont essayées en premier. Utilisez les flèches pour réordonner, puis Enregistrer."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -178,13 +181,29 @@ internal fun SourcePriorityDialog(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             } else {
-                                sourcesOrder.forEachIndexed { index, (_, name) ->
-                                    ReorderablePriorityRow(
-                                        index = index,
-                                        total = sourcesOrder.size,
-                                        label = name,
-                                        onMove = { delta -> sourcesOrder = sourcesOrder.moved(index, delta) },
-                                    )
+                                sourcesOrder.take(visibleSources)
+                                    .forEachIndexed { index, (_, name) ->
+                                        ReorderablePriorityRow(
+                                            index = index,
+                                            total = sourcesOrder.size,
+                                            label = name,
+                                            onMove = {
+                                                delta -> sourcesOrder = sourcesOrder.moved(index, delta)
+                                            },
+                                        )
+                                    }
+                                if (visibleSources < sourcesOrder.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleSources = (visibleSources + 10)
+                                                .coerceAtMost(sourcesOrder.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("priority_sources_show_more"),
+                                    ) {
+                                        Text(t("Afficher la suite") +
+                                            " (${sourcesOrder.size - visibleSources})")
+                                    }
                                 }
                             }
                         }
@@ -233,21 +252,34 @@ internal fun SourcePriorityDialog(
                                         )
                                     }
                             }
-                            languageOrder.forEachIndexed { index, name ->
+                            languageOrder.take(visibleLanguages).forEachIndexed { index, name ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
                                     Text(name, modifier = Modifier.weight(1f), maxLines = 1)
                                     IconButton(onClick = { languageOrder = languageOrder.moved(index, -1) }, enabled = index > 0) {
-                                        Icon(Icons.Filled.KeyboardArrowUp, t("Monter"))
+                                        Icon(Icons.Filled.KeyboardArrowUp, t("Monter") + " " + name)
                                     }
                                     IconButton(onClick = { languageOrder = languageOrder.moved(index, 1) }, enabled = index < languageOrder.lastIndex) {
-                                        Icon(Icons.Filled.KeyboardArrowDown, t("Descendre"))
+                                        Icon(Icons.Filled.KeyboardArrowDown, t("Descendre") + " " + name)
                                     }
                                     if (languageOrder.size > 1 && name !in setOf("VF", "VOSTFR", "MULTI", "VO", "OTHER")) {
                                         IconButton(onClick = { languageOrder = languageOrder.filterNot { it == name } }) {
-                                            Icon(Icons.Filled.Close, t("Retirer"))
+                                            Icon(Icons.Filled.Close, t("Retirer") + " " + name)
                                         }
                                     }
+                                }
+                            }
+                            if (visibleLanguages < languageOrder.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleLanguages = (visibleLanguages + 10)
+                                            .coerceAtMost(languageOrder.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("priority_languages_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") +
+                                        " (${languageOrder.size - visibleLanguages})")
                                 }
                             }
                         }
@@ -290,10 +322,10 @@ private fun ReorderablePriorityRow(
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = { onMove(-1) }, enabled = index > 0) {
-            Icon(Icons.Filled.KeyboardArrowUp, t("Monter"))
+            Icon(Icons.Filled.KeyboardArrowUp, t("Monter") + " " + label)
         }
         IconButton(onClick = { onMove(1) }, enabled = index < total - 1) {
-            Icon(Icons.Filled.KeyboardArrowDown, t("Descendre"))
+            Icon(Icons.Filled.KeyboardArrowDown, t("Descendre") + " " + label)
         }
     }
 }

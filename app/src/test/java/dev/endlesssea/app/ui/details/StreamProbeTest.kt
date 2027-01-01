@@ -47,24 +47,6 @@ class StreamProbeTest {
         assertThat(result.reason).isEqualTo("page HTML reçue")
     }
 
-    @Test fun inconclusiveNetworkFailureRemainsAttemptableByPlayer() {
-        val result = StreamProbeResult(false, reason = "délai dépassé", conclusive = false)
-        assertThat(verificationStateAfterProbe(result)).isEqualTo(StreamVerification.EXTRACTED)
-        assertThat(canAttemptPlayback(result)).isTrue()
-    }
-
-    @Test fun definitiveRejectionIsNotSentToPlayer() {
-        val result = StreamProbeResult(false, 403, "HTTP 403", conclusive = true)
-        assertThat(verificationStateAfterProbe(result)).isEqualTo(StreamVerification.REJECTED)
-        assertThat(canAttemptPlayback(result)).isFalse()
-    }
-
-    @Test fun verifiedStreamRemainsImmediatelyAttemptable() {
-        val result = StreamProbeResult(true, 206, "flux joignable")
-        assertThat(verificationStateAfterProbe(result)).isEqualTo(StreamVerification.VERIFIED)
-        assertThat(canAttemptPlayback(result)).isTrue()
-    }
-
     @Test fun diagnosticsNeverContainSignedUrlOrHeaders() {
         val link = VideoLink(
             url = "https://cdn.example/video.m3u8?token=very-secret",

@@ -4,7 +4,7 @@ package dev.endlesssea.app.ui.details
  * §épisodes — étiquettes des tranches d'épisodes.
  *
  * Le découpage par tranches existait déjà (`EpisodeRangeChips`), mais ses
- * étiquettes étaient calculées sur la **position dans la liste** :
+ * étiquettes étaient calculées sur la **position dans la liste**:
  * `idx * 25 + 1` à `(idx + 1) * 25`. Elles coïncident avec la réalité
  * seulement si les épisodes sont numérotés 1, 2, 3… sans trou.
  *

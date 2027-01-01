@@ -16,6 +16,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import dev.endlesssea.app.ui.focus.esFocusRing
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
@@ -36,8 +41,14 @@ fun SectionMenuButton(icon: ImageVector? = null, home: Boolean = false) {
         Box(
             Modifier
                 .size(48.dp)
+                .esFocusRing(cornerDp = 24f)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer)
+                .semantics {
+                    role = Role.Button
+                    contentDescription =
+                        "Menu : historique, extensions, comptes et paramètres"
+                }
                 .testTag("section_menu_button")
                 .clickable { expanded = true },
             contentAlignment = Alignment.Center,
@@ -56,18 +67,20 @@ fun SectionMenuButton(icon: ImageVector? = null, home: Boolean = false) {
                 }
                 Image(
                     painterResource(actions.logo),
-                    "Menu : calendrier, paramètres, extensions et comptes",
+                    "Menu : historique, extensions, comptes et paramètres",
                     Modifier.size(40.dp),
                     colorFilter = filtre,
                 )
             }
-            else Icon(icon ?: Icons.Default.MoreVert, "Menu : calendrier, paramètres, extensions et comptes", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            else Icon(icon ?: Icons.Default.MoreVert, "Menu : historique, extensions, comptes et paramètres", tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
+        // §tranche14-H (doublon D-02) : menu logo allégé — plus de
+        // deuxième navigation complète. Pour vous, Statistiques et
+        // Calendrier restent accessibles par les onglets/Explorer ;
+        // Historique, Extensions, Comptes & suivi et Paramètres sont
+        // les accès sans onglet permanent garanti.
         DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Pour vous"), maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) }, onClick = { expanded = false; actions.suggestions() })
             DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Historique"), maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.History, null) }, onClick = { expanded = false; actions.history() })
-            DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Statistiques"), maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.BarChart, null) }, onClick = { expanded = false; actions.statistics() })
-            DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Calendrier"), maxLines = 1, softWrap = false) }, leadingIcon = { Icon(Icons.Default.DateRange, null) }, onClick = { expanded = false; actions.calendar() })
             DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Paramètres")) }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { expanded = false; actions.settings() })
             DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Extensions")) }, leadingIcon = { Icon(Icons.Default.Extension, null) }, onClick = { expanded = false; actions.extensions() })
             DropdownMenuItem(text = { Text(dev.endlesssea.app.i18n.t("Comptes & suivi")) }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) }, onClick = { expanded = false; actions.trackers() })

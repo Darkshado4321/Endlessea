@@ -57,6 +57,8 @@ object CatalogPageCache {
         val key = "$extensionId|${request.category}|${request.page}|$configurationFingerprint"
         val now = System.currentTimeMillis()
         val job = mutex.withLock {
+            // §audit-13b : borne mémoire (entrées expirées purgées).
+            entries.entries.removeAll { (_, e) -> !e.job.isActive && now - e.at >= TTL_MS }
             val existing = entries[key]
             // Un appel encore actif est partage meme s'il est vieux : le
             // relancer ne ferait que doubler la charge.
@@ -68,7 +70,15 @@ object CatalogPageCache {
                 started
             }
         }
-        return runCatching { job.await() }.getOrNull()
+        val result = runCatching { job.await() }.getOrNull()
+        if (result == null) {
+            // §audit-13b : un échec n'est pas mis en cache 90 s ; le
+            // prochain appel réessaie vraiment.
+            mutex.withLock {
+                if (entries[key]?.job === job) entries.remove(key)
+            }
+        }
+        return result
     }
 
     /** Vide la memoire : utilise par le bouton « rafraichir ». */

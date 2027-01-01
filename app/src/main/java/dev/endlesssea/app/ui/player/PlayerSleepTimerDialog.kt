@@ -2,6 +2,8 @@ package dev.endlesssea.app.ui.player
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -41,7 +46,9 @@ internal fun PlayerSleepTimerDialog(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
@@ -122,7 +129,8 @@ internal fun PlayerSleepTimerDialog(
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.testTag("player_sleep_countdown_text"),
+                                    modifier = Modifier.testTag("player_sleep_countdown_text")
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                                 Text(
                                     text = "Temps restant",
@@ -147,22 +155,25 @@ internal fun PlayerSleepTimerDialog(
                     FilterChip(
                         selected = !sleepState.active,
                         onClick = { viewModel.cancelSleep() },
+                        enabled = sleepState.active,
                         label = { Text("Arrêt") },
-                        modifier = Modifier.testTag("player_sleep_chip_0"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("player_sleep_chip_0"),
                     )
                     listOf(15, 30, 45, 60, 90).forEach { min ->
                         FilterChip(
                             selected = sleepState.active && !sleepState.stopAtEndOfItem && sleepState.durationMinutes == min,
                             onClick = { viewModel.scheduleSleep(min) },
                             label = { Text("$min min") },
-                            modifier = Modifier.testTag("player_sleep_chip_$min"),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sleep_chip_$min"),
                         )
                     }
                     FilterChip(
                         selected = sleepState.stopAtEndOfItem,
                         onClick = { viewModel.scheduleSleepEndOfEpisode() },
                         label = { Text("Fin d'épisode") },
-                        modifier = Modifier.testTag("player_sleep_chip_eoe"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("player_sleep_chip_eoe"),
                     )
                 }
             }

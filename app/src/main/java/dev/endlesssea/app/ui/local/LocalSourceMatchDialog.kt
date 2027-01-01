@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.ui.library.LocalVideoUi
 
 @Composable
@@ -18,7 +19,7 @@ internal fun LocalSourceMatchDialog(
     onDismiss: () -> Unit, onApplied: () -> Unit,
     model: LocalSourceMatchViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val state by model.state.collectAsState()
+    val state by model.state.collectAsStateWithLifecycle()
     DisposableEffect(folder) { onDispose { model.dismiss() } }
     var query by remember(folder) { mutableStateOf(initialTitle) }
     var fallbackSeason by remember(state.preview?.hit) { mutableStateOf<Int?>(null) }
@@ -41,7 +42,7 @@ internal fun LocalSourceMatchDialog(
                         items(state.hits, key = { it.source + ":" + it.item.url }) { hit ->
                             TextButton(enabled = !state.busy, onClick = { model.preview(hit) }) {
                                 dev.endlesssea.app.SafeAsyncImage(url = hit.item.posterUrl, contentDescription = null,
-                                    modifier = Modifier.width(44.dp).height(62.dp))
+                                    modifier = Modifier.width(44.dp).height(62.dp), targetWidthDp = 44f, targetHeightDp = 62f)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(dev.endlesssea.app.i18n.t(hit.item.title))
                                     Text(listOfNotNull(hit.sourceName, hit.item.year?.toString(), hit.item.type.name).joinToString(" · "),

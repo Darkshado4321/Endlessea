@@ -60,7 +60,7 @@ Stremio-compatible (`/manifest.json`, `/catalog`, `/meta`, `/stream`, `/subtitle
 | `entryClass` | string | ✅ (.esx) | Fully-qualified class implementing `EsExtension` |
 | `permissions` | string[] | ✅ (may be `[]`) | See §6 |
 | `capabilities` | object | ➖ | `{ "search": true, "servers": true, "subtitles": true, "downloads": true, "auth": false }` |
-| `sourceUrl` | url | ➖ | Extension's source repository (open-source encouraged) |
+| `sourceUrl` | url (HTTPS) | ➖ | Site served by the extension (cookie domain bound, pasted-link recognition) |
 | `nsfw` | bool | ➖ default `false` | Content flag |
 | `sha256` | string | repo-level | In repo index; verified at install/update |
 
@@ -133,3 +133,29 @@ Each transition is persisted in `ExtensionEntity` (doc 09), with `lastError` for
 |---|---|---|---|
 | `demo.archiveorg` | compiled Kotlin | Public-domain/CC films via Internet Archive `advancedsearch` + `metadata` APIs | ✅ Archive.org ToS-compliant API |
 | `demo.staticjson` | declarative JSON | Blender open movies (Big Buck Bunny, Sintel, Tears of Steel, Elephants Dream) + sample subtitles | ✅ CC-BY / CC0 sample assets |
+
+## 10. Native formats only, tolerant index, pinned origin (chantier E)
+
+- Only EndlessSea-native flavors load: `.js` (sandboxed QuickJS), `.json`
+  (declarative, no code), `.esx` (compiled). Foreign extension formats
+  (CloudStream, Aniyomi, Stremio, …) are **not** supported, and media types
+  outside anime/movies/series are rejected visibly at index and manifest
+  validation — never relabelled.
+- Repository indexes are parsed entry by entry: one broken entry is dropped
+  with a visible reason, the rest stays usable. Index and package URLs must
+  be HTTPS (localhost excepted for development); redirects downgrading to
+  cleartext are refused. `sha256` is mandatory and verified; the package id
+  must match the index entry id.
+- Optional index fields: `sourceUrl` (site served), `capabilities`
+  (absent = undeclared, not "everything supported"), `nsfw`, index-level
+  `version`. Unknown permissions and non-HTTPS optional URLs are dropped,
+  not promised.
+- Auto-update only follows the repository the extension was installed from
+  (pinned origin). A different repository publishing the same id never
+  silently replaces an installed extension.
+- The signing-certificate digest (`.esx`) is returned at install
+  (`InstallResult.Success.certSha256`) and must be persisted; a pinned
+  signer that changes — or becomes unreadable — rejects the update.
+- No repository, source or content ships enabled by default beyond the
+  historical first-run seed; nothing is sent anywhere (no telemetry):
+  health statistics are local only.

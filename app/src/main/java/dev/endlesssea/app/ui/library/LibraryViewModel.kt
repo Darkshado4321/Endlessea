@@ -26,7 +26,7 @@ import javax.inject.Inject
 data class LibraryUiState(
     val category: String = "FAV",
     val items: List<SearchItemUi> = emptyList(),
-    /** Stable workspace navigation; compatible with existing stored category identifiers. */
+    /** Stable workspace navigation ; compatible with existing stored category identifiers. */
     val navigation: LibraryNavigation = LibraryNavigation.restore(),
     /** Filtre watchlist §29 : ALL ou un statut de suivi. */
     val filterStatus: String = "ALL",
@@ -52,6 +52,8 @@ data class LibraryUiState(
     val sourceFilter: String = "ALL",
     /** ALL · WATCHING · COMPLETED — état de visionnage (onglets de la grille). */
     val watchFilter: String = "ALL",
+    /** §p6 : dernier visionnage par média (tri « dernier vu », catégories dynamiques). */
+    val lastWatchedById: Map<String, Long> = emptyMap(),
 ) {
     val onDeviceOnly: Boolean get() = navigation.onDeviceOnly
     val localMode: Boolean get() = navigation.area == LibraryArea.FOLDERS
@@ -155,7 +157,7 @@ data class LocalVideoUi(
     val introStartSec: Int? = null,
     val introEndSec: Int? = null,
     val outroStartSec: Int? = null,
-    /** Explicit per-episode values; null means the series-level value is inherited. */
+    /** Explicit per-episode values ; null means the series-level value is inherited. */
     val episodeIntroStartSec: Int? = null,
     val episodeIntroEndSec: Int? = null,
     val episodeOutroStartSec: Int? = null,
@@ -200,7 +202,19 @@ class LibraryViewModel @Inject constructor(
     private val prefs: dev.endlesssea.app.di.AppPrefs,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val savedStateHandle: androidx.lifecycle.SavedStateHandle,
+    private val trackerDao: dev.endlesssea.data.db.TrackerDao,
+    private val profileRepository: dev.endlesssea.app.profiles.ProfileRepository,
 ) : ViewModel() {
+
+    /** §p6 : profil actif (tris/vues/verrous cloisonnés, accent, enfant). */
+    val activeProfileId: StateFlow<String> = prefs.activeProfileId
+    val activeProfile = profileRepository.observeActiveProfile()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun profileExtras(profileId: String) = profileRepository.extras(profileId)
+
+    /** Vérification du PIN pour le verrou de catégorie (ES-221). */
+    fun profileRepositoryForLock() = profileRepository
 
     val localHistory = prefs.activeProfileId
         .flatMapLatest { historyDao.observeAll(it) }
@@ -215,6 +229,7 @@ class LibraryViewModel @Inject constructor(
         )
 
     val forYouPlace = prefs.forYouPlace
+    val dynamicCategoriesEnabled = prefs.dynamicCategoriesEnabled
 
     fun markLocalFolderWatched(folderUri: String, files: List<LocalVideoUi>) = safeLaunch {
         historyDao.upsertAll(files.map { file ->
@@ -289,6 +304,22 @@ class LibraryViewModel @Inject constructor(
                             posterUrl = media.customCoverUri ?: media.posterUrl,
                             bannerUrl = media.bannerUrl,
                             subtitle = media.type,
+                            rating = media.rating,
+                            year = media.year,
+                            statusLabel = libraryStatusLabel(entry.status),
+                            addedAt = entry.addedAt,
+                            // §audit-13b : genres/type/source/langues
+                            // existaient en base mais n'étaient jamais
+                            // portés par les cartes : recherche genre:,
+                            // catégories dynamiques et tris étaient aveugles.
+                            genres = jsonStrings(media.genresJson),
+                            type = runCatching {
+                                dev.endlesssea.extensions.api.model.MediaType.valueOf(media.type)
+                            }.getOrNull(),
+                            sourcePkg = media.extensionId,
+                            audioLangs = jsonStrings(media.languagesJson),
+                            episodeCount = media.episodeCount,
+                            favorite = entry.favorite,
                         )
                     }
                 }.take(12)
@@ -301,6 +332,20 @@ class LibraryViewModel @Inject constructor(
                             posterUrl = media.customCoverUri ?: media.posterUrl,
                             bannerUrl = media.bannerUrl,
                             subtitle = media.type,
+                            rating = media.rating,
+                            year = media.year,
+                            statusLabel = libraryStatusLabel(entry.status),
+                            addedAt = entry.addedAt,
+                            // §audit-13b : genres/type/source/langues
+                            // existaient en base mais n'étaient jamais
+                            // portés par les cartes : recherche genre:,
+                            // catégories dynamiques et tris étaient aveugles.
+                            genres = jsonStrings(media.genresJson),
+                            type = runCatching {
+                                dev.endlesssea.extensions.api.model.MediaType.valueOf(media.type)
+                            }.getOrNull(),
+                            sourcePkg = media.extensionId,
+                            audioLangs = jsonStrings(media.languagesJson),
                         )
                     }
                 }
@@ -367,6 +412,47 @@ class LibraryViewModel @Inject constructor(
             )
         }
         _uiState.value = _uiState.value.copy(continueWatching = cards)
+        publishWidgetSnapshot(cards)
+    }
+
+    /**
+     * §p6-widgets : instantané borné pour Reprendre / Nouveaux épisodes.
+     * Profil avec PIN ou enfant = aucun titre publié (PIN respecté).
+     */
+    private suspend fun publishWidgetSnapshot(cards: List<ContinueCardUi>) {
+        runCatching {
+            val profileId = prefs.activeProfileId.value
+            val profile = profileRepository.profile(profileId)
+            val extras = profileRepository.extras(profileId)
+            val protectedProfile =
+                profile?.pinHash?.isNotEmpty() == true || extras.child
+            val snapshot = dev.endlesssea.app.appwidget.WidgetSnapshot.Snapshot(
+                profileId = profileId,
+                profileName = profile?.name.orEmpty(),
+                protectedProfile = protectedProfile,
+                resume = cards.map { card ->
+                    dev.endlesssea.app.appwidget.WidgetSnapshot.ResumeItem(
+                        mediaId = card.mediaId,
+                        title = card.title,
+                        detail = card.remainingLabel,
+                        progressPercent = (card.progress * 100).toInt().coerceIn(0, 100),
+                    )
+                },
+                newEpisodes = _uiState.value.items
+                    .filter { (it.unseenCount ?: 0) > 0 }
+                    .sortedByDescending { it.unseenCount ?: 0 }
+                    .map { item ->
+                        dev.endlesssea.app.appwidget.WidgetSnapshot.NewEpisodeItem(
+                            mediaId = item.id,
+                            title = item.title,
+                            unseenCount = item.unseenCount ?: 0,
+                        )
+                    },
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            dev.endlesssea.app.appwidget.WidgetSnapshot.publish(context, snapshot)
+            dev.endlesssea.app.appwidget.WatchNextPublisher.publish(context, snapshot)
+        }
     }
 
     /** Étiquette courte « il y a 2 h / hier / 3 j ». */
@@ -446,7 +532,7 @@ class LibraryViewModel @Inject constructor(
         )
     }
 
-    /** One entry point for the new library shell; the DAOs retain their existing identifiers. */
+    /** One entry point for the new library shell ; the DAOs retain their existing identifiers. */
     fun navigate(destination: String) = updateNavigation(_uiState.value.navigation.select(destination))
 
     fun openArea(area: LibraryArea) = updateNavigation(_uiState.value.navigation.open(area))
@@ -478,22 +564,57 @@ class LibraryViewModel @Inject constructor(
      */
     fun cleanNow(onResult: (String) -> Unit) {
         val days = prefs.downloadAutoCleanDays.value
-        val cutoff = if (days <= 0) 0L
-        else System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
+        // §audit-13b CRITIQUE : délai « jamais » (0) supprimait TOUS les
+        // téléchargements terminés (cutoff = MAX_VALUE) depuis un bouton
+        // libellé « Vérifier / calculer l'espace ». Sans délai : bilan
+        // seul, aucune suppression.
+        if (days <= 0) {
+            viewModelScope.launch {
+                val message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val tasks = downloadsDao.completedOlderThan(Long.MAX_VALUE)
+                        val bytes = tasks.sumOf { it.totalBytes }
+                        "aucun délai : rien supprimé · ${tasks.size} fichier(s) · " +
+                            dev.endlesssea.app.local.LocalVideos.humanSize(bytes)
+                    }.getOrDefault("aucun délai : rien supprimé")
+                }
+                onResult(message)
+            }
+            return
+        }
+        val cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
         // La suppression touche la base et le ContentResolver : elle ne doit
         // jamais se faire sur le fil principal (un runBlocking figeait l'écran
         // le temps du balayage).
         viewModelScope.launch {
             val message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    val tasks = downloadsDao.completedOlderThan(if (cutoff == 0L) Long.MAX_VALUE else cutoff)
+                    val pinned = dev.endlesssea.app.max13d.Max13dStore
+                        .readPinnedIds(context)
+                    val tasks = downloadsDao.completedOlderThan(cutoff)
+                        .filter { it.id !in pinned }
                     var bytes = 0L
                     var freed = 0
                     tasks.forEach { task ->
-                        val ok = runCatching {
-                            context.contentResolver.delete(android.net.Uri.parse(task.targetUri), null, null) > 0
-                        }.getOrDefault(false)
-                        if (ok) {
+                        val uris = listOf(task.targetUri) +
+                            dev.endlesssea.core.subtitle
+                                .decodeSidecars(task.subtitlesJson).map { it.url }
+                        var allDeleted = true
+                        uris.distinct().forEach { raw ->
+                            val uri = android.net.Uri.parse(raw)
+                            val ok = runCatching {
+                                when (uri.scheme) {
+                                    "content" -> context.contentResolver
+                                        .delete(uri, null, null) > 0
+                                    "file" -> java.io.File(uri.path ?: raw)
+                                        .let { !it.exists() || it.delete() }
+                                    else -> true
+                                }
+                            }.getOrDefault(false)
+                            if (!ok) allDeleted = false
+                        }
+                        if (allDeleted) {
+                            downloadsDao.delete(task.id)
                             bytes += task.totalBytes
                             freed++
                         }
@@ -579,11 +700,26 @@ class LibraryViewModel @Inject constructor(
         }
         _uiState.value = _uiState.value.copy(
             category = category.value,
-            items = shown.map { it.copy(progress = watchProgressFor(it.id)) },
+            lastWatchedById = historyRows.groupBy { it.mediaId }
+                .mapValues { (_, rows) -> rows.maxOf { it.updatedAt } },
+            items = shown.map { item ->
+                // Non-vus exacts depuis les stats locales déjà chargées :
+                // total connu seulement, jamais estimé.
+                val stat = rawStats[item.id]
+                item.copy(
+                    progress = watchProgressFor(item.id),
+                    // §tranche15-C : non-vus exacts seulement si le total
+                    // d'épisodes est connu. Avant, « total » = lignes
+                    // d'historique : un titre commencé affichait ses
+                    // épisodes entamés non terminés comme « à voir ».
+                    unseenCount = dev.endlesssea.app.ui.surfaces.SurfacesLogic
+                        .exactUnseen(item.episodeCount, stat?.watchedCount ?: 0),
+                )
+            },
         )
     }
 
-    /** Voir [WatchProgress] : logique sortie d'ici pour etre testable. */
+    /** Voir [WatchProgress]: logique sortie d'ici pour etre testable. */
     private fun watchProgressFor(mediaId: String): Float? =
         WatchProgress.forMedia(historyRows, mediaId)
 
@@ -662,7 +798,19 @@ class LibraryViewModel @Inject constructor(
 
     fun scanLocal(): kotlinx.coroutines.Job {
         scanJob?.cancel()
-        return safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        // §chantier-M : un échec de scan ne laisse plus « Analyse en
+        // cours… » pour toujours — état libéré, cause dite, liste
+        // précédente conservée.
+        return safeLaunch(
+            kotlinx.coroutines.Dispatchers.IO,
+            onError = {
+                _uiState.value = _uiState.value.copy(
+                    localScanning = false,
+                    localScanLabel = "Analyse interrompue : dossiers " +
+                        "inaccessibles. Vérifiez les autorisations, puis réessayez.",
+                )
+            },
+        ) {
         // §stockage-public : le dossier de stockage (téléchargements + localanime,
         // arborescence par série) est TOUJOURS scanné, en plus des dossiers ajoutés.
         val dirs = (
@@ -804,7 +952,7 @@ class LibraryViewModel @Inject constructor(
         } finally { durationPending.remove(uri) }
     }
 
-    /** Persists only episode-owned markers; empty marker fields inherit the series defaults. */
+    /** Persists only episode-owned markers ; empty marker fields inherit the series defaults. */
     fun saveLocalMeta(
         uri: String, title: String?, coverUri: String?,
         introStartSec: Int? = null, introEndSec: Int? = null, outroStartSec: Int? = null,
@@ -878,7 +1026,7 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    /** Saves series defaults separately; explicit episode overrides are never rewritten. */
+    /** Saves series defaults separately ; explicit episode overrides are never rewritten. */
     fun saveFolderMeta(
         parentUri: String, coverUri: String?,
         introStartSec: Int? = null, introEndSec: Int? = null, outroStartSec: Int? = null,
@@ -1132,6 +1280,125 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    // ------------------------------------------------ §p6 migration de source
+
+    data class MigrationCandidate(
+        val mediaId: String,
+        val title: String,
+        val sourceLabel: String,
+        val planSummary: String,
+    )
+
+    /**
+     * Candidats de migration : autres fiches locales du même titre
+     * normalisé (sources déjà présentes uniquement, aucune recherche
+     * réseau, aucune nouvelle source), avec aperçu du plan.
+     */
+    suspend fun migrationCandidates(mediaId: String): List<MigrationCandidate> {
+        val profileId = prefs.activeProfileId.value
+        val origin = mediaDao.byId(mediaId) ?: return emptyList()
+        val originKey = dev.endlesssea.data.backup.ForeignBackupImport
+            .titleKey(origin.customTitle ?: origin.title)
+        val fromEpisodes = episodeDao.ofMedia(mediaId).first()
+        val fromLibrary = libraryDao.byMediaId(profileId, mediaId)
+        val fromLink = trackerDao.link(mediaId)
+        val downloads = downloadsDao.completedForMedia(mediaId).size
+        // §balayage-I : candidats bornés en SQL (clé de titre indexée +
+        // titres personnalisés) ; le filtrage exact ci-dessous est inchangé.
+        return mediaDao.migrationCandidatesBounded(origin.titleKey)
+            .filter { candidate ->
+                candidate.id != mediaId &&
+                    dev.endlesssea.data.backup.ForeignBackupImport.titleKey(
+                        candidate.customTitle ?: candidate.title,
+                    ) == originKey
+            }
+            .map { candidate ->
+                val plan = SourceMigration.plan(
+                    fromMediaId = mediaId,
+                    toMediaId = candidate.id,
+                    profileId = profileId,
+                    fromEpisodes = fromEpisodes,
+                    toEpisodes = episodeDao.ofMedia(candidate.id).first(),
+                    history = historyRows,
+                    fromLibrary = fromLibrary,
+                    toLibrary = libraryDao.byMediaId(profileId, candidate.id),
+                    fromTrackerLink = fromLink,
+                    toTrackerLink = trackerDao.link(candidate.id),
+                    downloadsCount = downloads,
+                )
+                MigrationCandidate(
+                    mediaId = candidate.id,
+                    title = candidate.customTitle ?: candidate.title,
+                    sourceLabel = candidate.extensionId,
+                    planSummary = plan.summary(),
+                )
+            }
+    }
+
+    /**
+     * Exécute la migration choisie : progression copiée (épisodes appariés),
+     * bibliothèque et catégories suivent, suivi déplacé si sans conflit,
+     * téléchargements signalés non déplacés, ancienne entrée retirée
+     * seulement après copie. Rend le compte rendu à afficher.
+     */
+    fun migrateSource(fromMediaId: String, toMediaId: String, onResult: (String) -> Unit) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val message = runCatching {
+                val profileId = prefs.activeProfileId.value
+                val plan = SourceMigration.plan(
+                    fromMediaId = fromMediaId,
+                    toMediaId = toMediaId,
+                    profileId = profileId,
+                    fromEpisodes = episodeDao.ofMedia(fromMediaId).first(),
+                    toEpisodes = episodeDao.ofMedia(toMediaId).first(),
+                    history = historyDao.all(profileId),
+                    fromLibrary = libraryDao.byMediaId(profileId, fromMediaId),
+                    toLibrary = libraryDao.byMediaId(profileId, toMediaId),
+                    fromTrackerLink = trackerDao.link(fromMediaId),
+                    toTrackerLink = trackerDao.link(toMediaId),
+                    downloadsCount = downloadsDao.completedForMedia(fromMediaId).size,
+                )
+                if (plan.historyToCopy.isNotEmpty()) {
+                    // Ne jamais écraser une progression cible plus avancée.
+                    val existing = historyDao.all(profileId)
+                        .filter { it.mediaId == toMediaId }
+                        .associateBy { it.episodeId }
+                    val toWrite = plan.historyToCopy.filter { row ->
+                        val current = existing[row.episodeId]
+                        current == null || row.updatedAt > current.updatedAt ||
+                            (row.watched && !current.watched)
+                    }
+                    if (toWrite.isNotEmpty()) historyDao.upsertAll(toWrite)
+                }
+                plan.libraryEntry?.let { libraryDao.upsert(it) }
+                prefs.customCategories.value.forEach { name ->
+                    val members = prefs.categoryItems(name)
+                    if (fromMediaId in members) {
+                        prefs.setCategoryItems(
+                            name,
+                            SourceMigration.remapCategoryMembers(
+                                members, fromMediaId, toMediaId,
+                            ),
+                        )
+                    }
+                }
+                plan.trackerLinkToMove?.let { moved ->
+                    trackerDao.upsertLink(moved)
+                    trackerDao.deleteLink(fromMediaId)
+                }
+                if (plan.libraryEntry != null) {
+                    libraryDao.remove(profileId, fromMediaId)
+                }
+                "Migration terminée : " + plan.summary()
+            }.getOrElse { error ->
+                "Migration impossible : ${error.message ?: "erreur inconnue"}"
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onResult(message)
+            }
+        }
+    }
+
     /**
      * §suppression-bibliotheque : retire un titre de la bibliotheque.
      *
@@ -1140,6 +1407,60 @@ class LibraryViewModel @Inject constructor(
      * touches : retirer une fiche d'une etagere ne doit pas effacer ce que
      * l'utilisateur possede.
      */
+    /** Liste JSON de chaînes tolérante (genres/langues en base). */
+    private fun jsonStrings(json: String): List<String> = runCatching {
+        val array = org.json.JSONArray(json)
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf { v -> v.isNotBlank() } }
+    }.getOrDefault(emptyList())
+
+    /** §tranche15-C : actions en lot sur la sélection bibliothèque. */
+    fun bulkSetFavorite(mediaIds: Collection<String>, favorite: Boolean) {
+        if (mediaIds.isEmpty()) return
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val profileId = prefs.activeProfileId.value
+            mediaIds.forEach { mediaId ->
+                libraryDao.byMediaId(profileId, mediaId)?.let { entry ->
+                    libraryDao.upsert(entry.copy(favorite = favorite))
+                }
+            }
+            applyFilter()
+        }
+    }
+
+    fun bulkSetStatus(mediaIds: Collection<String>, status: String) {
+        if (mediaIds.isEmpty()) return
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val profileId = prefs.activeProfileId.value
+            mediaIds.forEach { mediaId -> libraryDao.setStatus(profileId, mediaId, status) }
+            applyFilter()
+        }
+    }
+
+    fun bulkRemoveFromLibrary(mediaIds: Collection<String>) {
+        if (mediaIds.isEmpty()) return
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            val profileId = prefs.activeProfileId.value
+            mediaIds.forEach { mediaId -> libraryDao.remove(profileId, mediaId) }
+            rawItems = rawItems.filterNot { it.id in mediaIds }
+            applyFilter()
+        }
+    }
+
+    /** Restaure des entrées retirées en lot (annulation). */
+    fun bulkRestoreLibrary(entries: List<dev.endlesssea.data.db.LibraryEntity>) {
+        if (entries.isEmpty()) return
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            libraryDao.upsertAll(entries)
+            applyFilter()
+        }
+    }
+
+    suspend fun libraryEntriesFor(mediaIds: Collection<String>):
+        List<dev.endlesssea.data.db.LibraryEntity> {
+        val profileId = prefs.activeProfileId.value
+        return mediaIds.mapNotNull { libraryDao.byMediaId(profileId, it) }
+    }
+
     fun removeFromLibrary(mediaId: String) {
         safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
             libraryDao.remove(prefs.activeProfileId.value, mediaId)
@@ -1147,4 +1468,13 @@ class LibraryViewModel @Inject constructor(
             applyFilter()
         }
     }
+}
+
+/** Libellé de statut watchlist pour les badges/tris (données locales). */
+internal fun libraryStatusLabel(status: String): String? = when (status) {
+    "WISHLIST" -> "À regarder"
+    "WATCHING" -> "En cours"
+    "COMPLETED" -> "Terminé"
+    "DROPPED" -> "Abandonné"
+    else -> null
 }

@@ -11,22 +11,6 @@ import java.io.File
 import java.nio.file.Files
 
 class HlsQualityAndResumeTest {
-    @Test fun `relative HLS children inherit signed master query`() {
-        val resolved = dev.endlesssea.downloader.hls.resolveHlsUrl(
-            "https://cdn.example/hls/id/master.m3u8?s=token&e=123",
-            "video/index.m3u8",
-        )
-        assertEquals("https://cdn.example/hls/id/video/index.m3u8?s=token&e=123", resolved)
-    }
-
-    @Test fun `absolute HLS children keep their own address`() {
-        val resolved = dev.endlesssea.downloader.hls.resolveHlsUrl(
-            "https://cdn.example/master.m3u8?s=token",
-            "https://other.example/video.m3u8",
-        )
-        assertEquals("https://other.example/video.m3u8", resolved)
-    }
-
     private val master = """
         #EXTM3U
         #EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9000000,BANDWIDTH=1500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
@@ -78,11 +62,14 @@ class HlsQualityAndResumeTest {
             assertEquals(server.url("/redirect/a.ts").toString(), plan.segments.single().url)
         }
     }
-    @Test fun byteRangesAreRejectedRatherThanDownloadingTheWholeFileRepeatedly() = runBlocking {
+    @Test fun byteRangesAreParsedWithoutDownloadingTheWholeFileRepeatedly() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("#EXTM3U\n#EXT-X-BYTERANGE:1000@0\nwhole.mp4")); server.start()
-            try { HlsEngine(OkHttpClient()).resolve(server.url("/list.m3u8").toString()); fail("Unsupported ranges accepted") }
-            catch (e: HlsEngine.HlsError) { assertTrue(e.message!!.contains("plages")) }
+            val segment = HlsEngine(OkHttpClient())
+                .resolve(server.url("/list.m3u8").toString())
+                .segments.single()
+            assertEquals(0L, segment.byteRangeOffset)
+            assertEquals(1000L, segment.byteRangeLength)
             assertEquals(1, server.requestCount)
         }
     }

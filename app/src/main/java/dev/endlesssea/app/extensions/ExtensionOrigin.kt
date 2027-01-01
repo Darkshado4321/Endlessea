@@ -15,7 +15,10 @@ object ExtensionOrigin {
         val page = githubPage(repoUrl)
         return when {
             page != null -> "Dépôt GitHub · $who · $page"
-            !repoUrl.isNullOrBlank() -> "Dépôt · $who · $repoUrl"
+            // Sans query/fragment : un jeton dans l'URL du dépôt ne doit
+            // pas finir dans un libellé affichable/exportable.
+            !repoUrl.isNullOrBlank() ->
+                "Dépôt · $who · ${repoUrl.substringBefore('?').substringBefore('#')}"
             else -> "Fichier local · bac à sable · $who"
         }
     }

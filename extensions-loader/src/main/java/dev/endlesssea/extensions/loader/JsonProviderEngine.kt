@@ -165,8 +165,13 @@ class JsonProviderEngine(
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val regexCache = ConcurrentHashMap<String, Regex>()
 
-    private fun compiledRegex(pattern: String): Regex =
-        regexCache.getOrPut(pattern) { Regex(pattern) }
+    private fun compiledRegex(pattern: String): Regex {
+        // Borné : un manifeste déclaratif ne doit pas faire compiler des
+        // milliers de motifs ni un motif géant.
+        require(pattern.length <= 2000) { "motif d'extraction trop long" }
+        if (regexCache.size > 64) regexCache.clear()
+        return regexCache.getOrPut(pattern) { Regex(pattern) }
+    }
 
     /** Builds a runtime [EsExtension] from a rules JSON document. */
     fun fromJson(raw: String): EsExtension {
@@ -178,7 +183,7 @@ class JsonProviderEngine(
         private val rules: Rules,
         private val http: ExtensionHttpClient,
         private val regexLookup: (String) -> Regex,
-    ) : EsExtension {
+    ) : EsExtension, NoMissingResourcesSupport {
 
         override val info = dev.endlesssea.extensions.api.model.ExtensionInfo(
             id = rules.manifest.id,
@@ -206,7 +211,7 @@ class JsonProviderEngine(
                 override val name: String = rule.name
                 override val mainUrl: String = rule.host
                 override val hosts: List<String> = (listOf(rule.host) + rule.hosts).distinct()
-                override val priority: Int = rule.priority
+                override val priority: Int = rule.priority.coerceIn(-1000, 1000)
                 override val requiresReferer: Boolean = rule.requiresReferer
 
                 override suspend fun getUrl(
@@ -232,7 +237,7 @@ class JsonProviderEngine(
                         rule = linksRule,
                         serverName = rule.name,
                         subs = subs,
-                    ).distinctBy { it.url }
+                    ).distinctBy { EngineGuards.linkDedupKey(it) }
                     found.forEach(callback)
                     return found
                 }
@@ -272,7 +277,8 @@ class JsonProviderEngine(
             val doc = Jsoup.parse(res.body, res.finalUrl.ifBlank { rules.manifest.baseUrl })
             val items = parseSearchItems(doc, rule)
             if (items.isEmpty() && page == 1 && rules.catalog.isEmpty()) {
-                EsLog.w("JsonExt", info.id, "Recherche JSON sans correspondance", "items='${rule.items}' pour '$query'")
+                // Pas de requête dans le journal (vie privée, sources adultes).
+                EsLog.w("JsonExt", info.id, "Recherche JSON sans correspondance", "items='${rule.items}'")
                 throw SourceException.NoResults
             }
             val hasNext = rule.nextPage?.let { doc.selectFirstChain(it) != null } ?: items.isNotEmpty()
@@ -283,7 +289,7 @@ class JsonProviderEngine(
             val static = rules.catalog.firstOrNull { it.id == url || it.title == url }
             if (static != null) return static.toDetails()
             val rule = rules.details ?: run {
-                EsLog.e("JsonExt", info.id, "Bloc 'details' manquant dans le manifeste JSON", url.take(120))
+                EsLog.e("JsonExt", info.id, "Bloc 'details' manquant dans le manifeste JSON", "règle absente")
                 throw SourceException.ParseError("Règle 'details' manquante dans ${info.name}")
             }
             val res = get(url, referer = rules.manifest.baseUrl.ifBlank { null })
@@ -335,7 +341,7 @@ class JsonProviderEngine(
 
             val seenEpisodeData = linkedSetOf<String>()
             val episodes = rule.episodes?.let { sel ->
-                doc.selectChain(sel).mapIndexedNotNull { i, el ->
+                doc.selectChain(sel).take(2000).mapIndexedNotNull { i, el ->
                     val epData = el.absUrlOrAttr(rule.episodeUrl) ?: el.absUrl("href").takeIf { it.isNotBlank() }
                         ?: return@mapIndexedNotNull null
                     if (!seenEpisodeData.add(epData)) return@mapIndexedNotNull null
@@ -360,7 +366,7 @@ class JsonProviderEngine(
             } ?: emptyList()
 
             val servers = rules.links?.servers?.let { sel ->
-                doc.selectChain(sel).mapIndexedNotNull { idx, el ->
+                doc.selectChain(sel).take(64).mapIndexedNotNull { idx, el ->
                     val sUrl = el.absUrlOrAttr(rules.links.serverUrl)
                         ?: el.absUrl("data-url").ifBlank { el.absUrl("data-src") }.ifBlank { el.absUrl("href") }
                     val sName = rules.links.serverName?.let { el.selectFirstChain(it)?.text()?.trim() }
@@ -383,7 +389,7 @@ class JsonProviderEngine(
                 seasons = if (episodes.isEmpty()) emptyList() else listOf(Season(1, "Saison 1", episodes)),
                 servers = servers,
             ).apply {
-                rating = parsedRating
+                rating = parsedRating?.takeIf { it.isFinite() && it in 0.0..10.0 }
                 trailerUrl = rule.trailer?.let { doc.selectFirstChain(it)?.absUrlOrAttr("@src") }
             }
         }
@@ -453,11 +459,12 @@ class JsonProviderEngine(
             )
 
             val deduplicated = foundLinks
-                .filter { it.url.isNotBlank() }
-                .distinctBy { it.url }
+                .filter { EngineGuards.isHttpUrl(it.url) || it.url.startsWith("magnet:", true) }
+                .distinctBy { EngineGuards.linkDedupKey(it) }
+                .take(128)
 
             if (deduplicated.isEmpty()) {
-                EsLog.w("JsonExt", info.id, "Aucun flux vidéo extrait", "ep=${episodePageUrl.take(100)}")
+                EsLog.w("JsonExt", info.id, "Aucun flux vidéo extrait", "aucun serveur n'a rendu de lien")
                 throw SourceException.VideoUnavailable("no stream resolved")
             }
             return deduplicated
@@ -466,7 +473,7 @@ class JsonProviderEngine(
         // ------------------------------------------------- parsing helpers
 
         private fun parseSearchItems(doc: Document, rule: SearchRule): List<SearchItem> =
-            doc.selectChain(rule.items).mapNotNull { el ->
+            doc.selectChain(rule.items).take(200).mapNotNull { el ->
                 val titleEl = el.selectFirstChain(rule.title)
                 val title = HtmlEntities.decode(
                     titleEl?.text()?.trim()?.takeIf { it.isNotBlank() }
@@ -492,7 +499,9 @@ class JsonProviderEngine(
                     posterUrl = rule.poster?.let { extractImageUrl(el, it) },
                     type = runCatching { MediaType.valueOf(rule.type ?: "OTHER") }.getOrDefault(MediaType.OTHER),
                     year = year,
-                ).also { it.rating = rating }
+                ).also {
+                    it.rating = rating?.takeIf { r -> r.isFinite() && r in 0.0..10.0 }
+                }
             }
 
         private fun extractLinksFromResponse(
@@ -569,21 +578,41 @@ class JsonProviderEngine(
             extraHeaders: Map<String, String>,
         ): VideoLink {
             val streamType = detectStreamType(url)
-            val headers = buildMap {
+            val headers = EngineGuards.sanitizeHeaders(buildMap {
                 putAll(rules.manifest.headers)
                 putAll(extraHeaders)
                 if (referer.isNotBlank() && keys.none { it.equals("Referer", true) }) {
                     put("Referer", referer)
                 }
+            })
+            // Qualité : indice explicite, sinon motif dans le nom de fichier
+            // (« film-720p.mp4 ») — Quality.fromLabel sur l'URL entière ne
+            // trouvait jamais rien.
+            val fileName = url.substringBefore('?').substringAfterLast('/')
+            val quality = Quality.fromLabel(qualityHint).let { hinted ->
+                if (hinted != Quality.UNKNOWN) {
+                    hinted
+                } else {
+                    Regex("""(?i)(?:^|[-_. ])(360|480|720|1080|1440|2160)p?(?:[-_. ]|$)""")
+                        .find(fileName)?.groupValues?.getOrNull(1)
+                        ?.let { Quality.fromLabel(it) } ?: Quality.UNKNOWN
+                }
             }
             return VideoLink(
                 url = url,
                 streamType = streamType,
-                quality = Quality.fromLabel(qualityHint ?: url),
-                server = server,
+                quality = quality,
+                server = server.take(120),
                 headers = headers,
-                subtitles = subs,
-            )
+                subtitles = subs.take(32),
+            ).also { link ->
+                link.mimeType = when {
+                    fileName.endsWith(".mp4", true) -> "video/mp4"
+                    fileName.endsWith(".webm", true) -> "video/webm"
+                    fileName.endsWith(".mkv", true) -> "video/x-matroska"
+                    else -> null
+                }
+            }
         }
 
         // ------------------------------------------------- network & DOM utils
@@ -607,19 +636,34 @@ class JsonProviderEngine(
                     }
                     throw SourceException.NetworkError(e)
                 }
-                val looksLikeCaptcha = res.code == 403 ||
-                    (res.code == 503 && (
-                        res.body.contains("cloudflare", ignoreCase = true) ||
-                            res.body.contains("cf-chl", ignoreCase = true) ||
-                            res.body.contains("captcha", ignoreCase = true) ||
-                            res.headers.keys.any { it.equals("cf-mitigated", ignoreCase = true) }
-                        ))
-                if (looksLikeCaptcha || res.code == 503) {
+                // §chantier-E : avant, tout 403 et tout 503 devenaient un
+                // captcha (le retry 5xx ne servait jamais) et un 429 final
+                // devenait « source indisponible ». Même règle que le pont JS.
+                val head = res.body.take(20_000).lowercase()
+                val looksLikeCaptcha = (res.code == 403 || res.code == 503) && (
+                    res.headers.keys.any { it.equals("cf-mitigated", ignoreCase = true) } ||
+                        "cf-chl" in head || "turnstile" in head ||
+                        "hcaptcha" in head || "recaptcha" in head ||
+                        ("cloudflare" in head && "challenge" in head)
+                    )
+                if (looksLikeCaptcha) {
                     throw SourceException.CaptchaRequired(res.finalUrl.ifBlank { url })
                 }
                 if ((res.code == 429 || res.code in 500..599) && attempt < 3) {
-                    delay(400L * attempt)
+                    val retryAfter = EngineGuards.retryAfterMs(
+                        res.headers.entries
+                            .firstOrNull { it.key.equals("Retry-After", true) }?.value,
+                        System.currentTimeMillis(),
+                    )
+                    delay(retryAfter?.coerceAtMost(5_000L) ?: (400L * attempt))
                     continue
+                }
+                if (res.code == 429) {
+                    throw SourceException.RateLimited(
+                        res.headers.entries
+                            .firstOrNull { it.key.equals("Retry-After", true) }?.value
+                            ?.toLongOrNull()?.coerceIn(1L, 3600L)?.toInt(),
+                    )
                 }
                 if (res.code !in 200..299) {
                     throw SourceException.SourceUnavailable(res.code)
@@ -638,7 +682,12 @@ class JsonProviderEngine(
             for (part in chain.split("||")) {
                 val sel = part.trim()
                 if (sel.isEmpty()) continue
-                val found = select(sel)
+                // Sélecteur invalide : essayer le repli suivant plutôt que
+                // faire échouer toute la page.
+                val found = runCatching { select(sel) }.getOrElse {
+                    EsLog.e("JsonExt", info.id, "sélecteur CSS invalide", sel.take(120), recoverable = true)
+                    emptyList()
+                }
                 if (found.isNotEmpty()) return found
             }
             return emptyList()
@@ -648,7 +697,10 @@ class JsonProviderEngine(
             for (part in chain.split("||")) {
                 val sel = part.trim()
                 if (sel.isEmpty()) continue
-                val found = selectFirst(sel)
+                val found = runCatching { selectFirst(sel) }.getOrElse {
+                    EsLog.e("JsonExt", info.id, "sélecteur CSS invalide", sel.take(120), recoverable = true)
+                    null
+                }
                 if (found != null) return found
             }
             return null
@@ -758,11 +810,16 @@ class JsonProviderEngine(
         private fun detectStreamType(url: String): StreamType {
             val clean = url.substringBefore('?').substringBefore('#').lowercase()
             return when {
-                clean.endsWith(".m3u8") || url.contains(".m3u8?", true) -> StreamType.HLS
-                clean.endsWith(".mpd") || url.contains(".mpd?", true) -> StreamType.DASH
-                clean.endsWith(".mp4") || clean.endsWith(".mkv") || clean.endsWith(".webm") -> StreamType.DIRECT_FILE
-                clean.startsWith("magnet:") || clean.endsWith(".torrent") -> StreamType.TORRENT
-                else -> StreamType.DIRECT_FILE
+                clean.endsWith(".m3u8") -> StreamType.HLS
+                clean.endsWith(".mpd") -> StreamType.DASH
+                clean.endsWith(".mp4") || clean.endsWith(".mkv") ||
+                    clean.endsWith(".webm") || clean.endsWith(".mov") ||
+                    clean.endsWith(".ts") -> StreamType.DIRECT_FILE
+                url.startsWith("magnet:", true) || clean.endsWith(".torrent") -> StreamType.TORRENT
+                // Une page lecteur n'est pas un fichier : EMBED laisse les
+                // extracteurs partagés la résoudre au lieu d'envoyer une
+                // page HTML au lecteur vidéo.
+                else -> StreamType.EMBED
             }
         }
 
@@ -779,7 +836,7 @@ class JsonProviderEngine(
                 clean.endsWith(".ass") -> SubtitleFormat.ASS
                 clean.endsWith(".ssa") -> SubtitleFormat.SSA
                 clean.endsWith(".vtt") -> SubtitleFormat.VTT
-                else -> SubtitleFormat.VTT
+                else -> SubtitleFormat.UNKNOWN
             }
         }
 
@@ -807,14 +864,15 @@ class JsonProviderEngine(
 
         private fun StreamEntry.toVideoLink() = VideoLink(
             url = url,
-            server = server,
+            server = server.take(120),
             quality = Quality.fromLabel(quality),
-            streamType = runCatching { StreamType.valueOf(streamType) }.getOrDefault(StreamType.DIRECT_FILE),
-            subtitles = subtitles.map {
+            streamType = StreamType.fromDeclaredOrInfer(streamType, url),
+            subtitles = subtitles.take(32).map {
                 SubtitleTrack(
                     it.url,
-                    it.lang,
-                    format = runCatching { SubtitleFormat.valueOf(it.format) }.getOrDefault(SubtitleFormat.VTT),
+                    it.lang.take(16),
+                    format = runCatching { SubtitleFormat.valueOf(it.format.uppercase()) }
+                        .getOrDefault(SubtitleFormat.UNKNOWN),
                 )
             },
         )

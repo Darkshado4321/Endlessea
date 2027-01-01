@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ES-160 : bannière Android TV (320x180), dessin original : mer nocturne,
+     lune et vagues. Aucun asset repris des références. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0B1D33"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#12365E"
+        android:pathData="M0,110 C60,86 110,132 170,108 C230,84 280,124 320,104 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#1B4F82"
+        android:pathData="M0,136 C55,114 115,154 175,132 C235,110 285,146 320,130 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#2E7FB8"
+        android:pathData="M0,158 C60,140 120,172 180,154 C240,136 290,164 320,152 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#F4E9C8"
+        android:pathData="M252,26 a26,26 0 1,0 0.001,0 M266,18 a21,21 0 1,0 0.001,0"
+        android:fillType="evenOdd" />
+    <path
+        android:fillColor="#DCEEFF"
+        android:pathData="M52,44 l3,7 7,1 -5,5 1,7 -6,-3 -6,3 1,-7 -5,-5 7,-1 Z" />
+    <path
+        android:fillColor="#DCEEFF"
+        android:pathData="M112,30 l2,5 5,1 -4,3 1,5 -4,-2 -4,2 1,-5 -4,-3 5,-1 Z" />
+    <path
+        android:fillColor="#DCEEFF"
+        android:pathData="M176,52 l2,5 5,1 -4,3 1,5 -4,-2 -4,2 1,-5 -4,-3 5,-1 Z" />
+</vector>

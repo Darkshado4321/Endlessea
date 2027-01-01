@@ -46,28 +46,26 @@ data class EsResponse(
 )
 
 /**
- * App-provided HTTP gateway: UA/cookies per extension, polite timeouts & retries,
+ * App-provided HTTP gateway : UA/cookies per extension, polite timeouts & retries,
  * permission enforcement (INTERNET), per-extension traffic journal.
  */
 interface ExtensionHttpClient {
     suspend fun execute(request: EsRequest): EsResponse
 
     /**
-     * Loads a page in the host rendering engine before returning its live DOM.
-     * Hosts without a renderer keep binary compatibility by falling back to [execute].
+     * Échange WebSocket borné : ouvre la socket, envoie un message et rend les
+     * premières réponses textuelles. L'implémentation par défaut préserve la
+     * compatibilité des hôtes/tests qui ne proposent que HTTP.
      */
-    suspend fun render(request: EsRequest, waitMs: Long = DEFAULT_RENDER_WAIT_MS): EsResponse =
-        execute(request)
+    suspend fun webSocketOnce(
+        url: String,
+        message: String,
+        headers: Map<String, String> = emptyMap(),
+        maxMessages: Int = 1,
+    ): List<String> = throw UnsupportedOperationException("WebSocket non pris en charge")
 
     /** Current persisted cookies for this extension (post-CAPTCHA sessions, spec §3). */
     fun dumpCookies(host: String): Map<String, String>
 
-    /** Persists simple name/value cookies in the host's shared WebView/HTTP jar. */
-    fun setCookies(host: String, cookies: Map<String, String>): Boolean = false
-
     val userAgent: String
-
-    companion object {
-        const val DEFAULT_RENDER_WAIT_MS = 4_000L
-    }
 }

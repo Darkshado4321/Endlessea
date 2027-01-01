@@ -39,6 +39,17 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Schémas Room exportés disponibles pour MigrationTestHelper (tests
+// instrumentés de migration). Le schéma 16 sera généré à la première
+// compilation (exportSchema = true) et devra être commité tel quel ;
+// les schémas 11 à 15 n'ont jamais été exportés, les migrations
+// correspondantes ne sont donc pas testables rétroactivement par cet outil.
+android {
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+}
+
 dependencies {
     api(project(":core"))
     api(libs.bundles.room)   // RoomDatabase/DAO types leak into :app by design

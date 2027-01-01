@@ -55,7 +55,7 @@ import dev.endlesssea.app.search.AdvancedDiscoveryFilter
 import dev.endlesssea.app.search.AdvancedDiscoveryHit
 import dev.endlesssea.app.search.AdvancedSearchHelper
 import dev.endlesssea.app.ui.components.EsLoadingIndicator
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsTonalCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,7 +79,7 @@ internal fun SearchDiscoveryDialog(
                 },
                 modifier = Modifier.testTag("search_discovery_apply"),
             ) {
-                Text(t("Explorer AniList"))
+                Text(t("Lancer la découverte"))
             }
         },
         dismissButton = {
@@ -196,11 +196,12 @@ internal fun SearchDiscoveryDialog(
 internal fun SearchDiscoveryResultsStrip(
     loading: Boolean,
     hits: List<AdvancedDiscoveryHit>,
+    message: String? = null,
     onSelectTitle: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    if (!loading && hits.isEmpty()) return
-    GlassCard(
+    if (!loading && hits.isEmpty() && message == null) return
+    EsTonalCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
@@ -217,7 +218,7 @@ internal fun SearchDiscoveryResultsStrip(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Text(
-                        "${t("Découverte AniList")} (${hits.size})",
+                        "${t("Découverte")} (${hits.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -229,10 +230,16 @@ internal fun SearchDiscoveryResultsStrip(
             }
             if (loading) {
                 EsLoadingIndicator(Modifier.padding(vertical = 8.dp))
+            } else if (hits.isEmpty() && message != null) {
+                Text(
+                    t(message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(hits, key = { it.anilistId }) { hit ->
-                        GlassCard(
+                        EsTonalCard(
                             modifier = Modifier
                                 .width(132.dp)
                                 .clickable { onSelectTitle(hit.title) }

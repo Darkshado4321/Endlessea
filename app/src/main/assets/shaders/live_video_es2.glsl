@@ -11,7 +11,7 @@ uniform sampler2D uTexSampler;
 uniform float uTexelW, uTexelH, uInputW, uInputH, uOutputW, uOutputH, uScaleRatio;
 uniform float uBrightness, uSaturation, uHue;
 uniform float uContrast, uGamma, uTemperature, uSharpness;
-uniform float uDebandStrength, uDebandThreshold, uDebandGrain;
+uniform float uDebandStrength, uDebandThreshold, uDebandGrain, uDebandRange;
 uniform float uHdrToneMapMode, uHdrBoost, uAstraShadowWeight, uAstraExposure, uGamutMode;
 uniform float uAnime4kMode, uAnime4kStrength, uFxMode, uBloomStrength, uScanlines, uVignette;
 varying vec2 vTexSamplingCoord;
@@ -53,8 +53,10 @@ vec3 sampleSharpUpscaled(vec2 uv) {
 }
 
 vec3 applyDeband(vec2 uv, vec3 base) {
-    float rOuter = 2.6 * uDebandStrength;
-    float rInner = 1.25 * uDebandStrength;
+    // Portee utilisateur (1..64, defaut 16) : rayon d'echantillonnage.
+    float rangeScale = clamp(uDebandRange / 16.0, 0.25, 4.0);
+    float rOuter = 2.6 * uDebandStrength * rangeScale;
+    float rInner = 1.25 * uDebandStrength * rangeScale;
     vec3 s1 = texture2D(uTexSampler, uv + vec2( uTexelW * rOuter,  uTexelH * rOuter * 0.45)).rgb;
     vec3 s2 = texture2D(uTexSampler, uv + vec2(-uTexelW * rOuter,  uTexelH * rOuter * 0.45)).rgb;
     vec3 s3 = texture2D(uTexSampler, uv + vec2( uTexelW * rOuter * 0.45, -uTexelH * rOuter)).rgb;
@@ -106,10 +108,12 @@ vec3 applyAnime4K(vec2 uv, vec3 c, int mode) {
     float gain = clamp(uAnime4kStrength, 0.35, 1.65) * (1.0 + 0.25 * clamp(uScaleRatio - 1.0, 0.0, 1.5));
     vec3 res = c;
 
-    if (mode == 3 || mode == 6) {
-        // C / C+: denoise flat cel regions first while keeping ink crisp
+    if (mode == 3 || mode == 5 || mode == 6) {
+        // C / B+ / C+ : denoise flat cel regions first while keeping ink
+        // crisp. B+ (5) etait auparavant identique a A+ (4), au pixel pres.
         float flatMask = 1.0 - smoothstep(0.025, 0.16, grad);
-        res = mix(res, avg8, flatMask * (mode == 6 ? 0.62 : 0.42) * min(gain, 1.3));
+        float denoiseAmt = (mode == 6) ? 0.62 : ((mode == 5) ? 0.30 : 0.42);
+        res = mix(res, avg8, flatMask * denoiseAmt * min(gain, 1.3));
     }
 
     // Dark line thinning & anti-ringing clamp
@@ -157,6 +161,10 @@ vec3 applyHdrToneMap(vec3 col) {
         float mc = max(max(abs(chroma.r), abs(chroma.g)), abs(chroma.b));
         float comp = 1.0 / (1.0 + 0.25 * max(0.0, mc - 0.65));
         lin = vec3(y) + chroma * comp;
+    } else if (gMode == 2) {
+        // Clip : borne franchement chaque canal (avant, aucune branche :
+        // le reglage ne faisait rien).
+        lin = clamp(lin, 0.0, 1.0);
     } else if (gMode == 3) {
         float y = luma(lin);
         lin = mix(lin, vec3(y), smoothstep(0.65, 1.0, y) * 0.28);

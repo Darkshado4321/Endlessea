@@ -20,7 +20,9 @@ data class AppUpdateInfo(
     val name: String,           // titre de la release
     val notes: String,          // changelog Markdown
     val apkUrl: String?,        // asset .apk direct (browser_download_url)
-    val apkFileName: String? = null,
+    // §sécurité : lien vers SHA256SUMS.txt de la release. Vérification
+    // d'intégrité de l'APK téléchargé avant installation (le README
+    // recommande déjà la vérification manuelle — l'app le fait automatiquement).
     val sha256SumsUrl: String? = null,
 )
 
@@ -55,46 +57,37 @@ class UpdateChecker @Inject constructor(
                 val body = res.body?.string() ?: return@withContext null
                 val json = JSONObject(body)
                 val assets = json.optJSONArray("assets")
-                // On prend le premier .apk NON « debug » : la release publie les
+                // On prend le premier.apk NON « debug » : la release publie les
                 // deux, et le debug fait 37 Mo contre 12 pour la version
                 // normale. Prendre le premier venu servait le mauvais fichier.
                 var apkUrl: String? = null
-                var apkFileName: String? = null
                 var fallbackApkUrl: String? = null
-                var fallbackApkFileName: String? = null
-                var sha256SumsUrl: String? = null
+                var sumsUrl: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val name = asset.optString("name", "")
                         val url = asset.optString("browser_download_url", null) ?: continue
                         if (name.equals("SHA256SUMS.txt", ignoreCase = true)) {
-                            sha256SumsUrl = url
+                            sumsUrl = url
                             continue
                         }
-                        if (!name.endsWith(".apk", ignoreCase = true)) continue
+                        if (!name.endsWith(".apk")) continue
                         if (name.contains("debug", ignoreCase = true)) {
-                            if (fallbackApkUrl == null) {
-                                fallbackApkUrl = url
-                                fallbackApkFileName = name
-                            }
-                        } else if (apkUrl == null) {
+                            if (fallbackApkUrl == null) fallbackApkUrl = url
+                        } else {
                             apkUrl = url
-                            apkFileName = name
+                            break
                         }
                     }
                 }
-                if (apkUrl == null) {
-                    apkUrl = fallbackApkUrl
-                    apkFileName = fallbackApkFileName
-                }
+                if (apkUrl == null) apkUrl = fallbackApkUrl
                 AppUpdateInfo(
                     tag = json.optString("tag_name", ""),
                     name = json.optString("name", ""),
                     notes = json.optString("body", ""),
                     apkUrl = apkUrl,
-                    apkFileName = apkFileName,
-                    sha256SumsUrl = sha256SumsUrl,
+                    sha256SumsUrl = sumsUrl,
                 )
             }
         }.getOrNull()
@@ -195,33 +188,20 @@ object AppUpdateInstaller {
                         error("Téléchargement incomplet (${doneTotal / 1024}/${total / 1024} Ko)")
                     }
                 }
-                // Vérifie automatiquement l'empreinte publiée avec la release.
-                // Les anciennes releases sans SHA256SUMS restent compatibles.
+                // ---- §sécurité : vérification d'intégrité SHA-256 (SHA256SUMS.txt)
                 info.sha256SumsUrl?.let { sumsUrl ->
-                    val assetName = info.apkFileName
-                        ?: error("Le nom de l'APK publié est absent : vérification impossible.")
-                    val sums = http.newCall(
-                        Request.Builder()
-                            .url(sumsUrl)
-                            .header("User-Agent", "EndlessSea")
-                            .header("Accept", "text/plain")
-                            .build(),
-                    ).execute().use { response ->
-                        if (!response.isSuccessful) error("SHA256SUMS.txt : HTTP ${response.code}")
-                        val source = response.body?.source()
-                            ?: error("SHA256SUMS.txt : réponse vide")
-                        val maxBytes = 256L * 1024L
-                        if (source.request(maxBytes + 1L)) {
-                            error("SHA256SUMS.txt dépasse 256 Kio")
+                    val expected = expectedApkSha256(http, sumsUrl, target.name)
+                    if (expected != null) {
+                        val actual = sha256Of(target)
+                        if (!actual.equals(expected, ignoreCase = true)) {
+                            target.delete()
+                            error("L'empreinte SHA-256 de la mise à jour ne correspond pas à celle publiée par la release — fichier refusé.")
                         }
-                        source.readUtf8()
-                    }
-                    val expected = expectedSha256FromSums(sums, assetName)
-                        ?: error("SHA256SUMS.txt ne contient pas l'APK $assetName.")
-                    val actual = sha256Of(target)
-                    if (!actual.equals(expected, ignoreCase = true)) {
-                        target.delete()
-                        error("L'empreinte SHA-256 de la mise à jour est invalide : fichier refusé.")
+                    } else {
+                        dev.endlesssea.core.diag.EsLog.w(
+                            "Update", "Installer",
+                            "SHA256SUMS.txt disponible mais aucune entrée pour ${target.name}",
+                        )
                     }
                 }
                 // ---- Validation §5 : magic bytes APK (ZIP : « PK ») + package attendu
@@ -253,35 +233,55 @@ object AppUpdateInstaller {
             }
         }
 
-    private fun sha256Of(file: File): String {
+    /** Empreinte SHA-256 d'un fichier (lecture par flux, sans tout matérialiser). */
+    private fun sha256Of(file: File): String = runCatching {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered(65_536).use { input ->
-            val buffer = ByteArray(65_536)
+            val buf = ByteArray(65_536)
             while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrDefault("")
 
-    internal fun expectedSha256FromSums(raw: String, fileName: String): String? {
+    /**
+     * Lit `SHA256SUMS.txt` et retourne l'empreinte attendue pour [fileName].
+     * Accepte les formats `<hash>  <nom>` (GNU coreutils) et `<nom>  <hash>`.
+     * `null` si le fichier est introuvable ou n'a pas d'entrée correspondante.
+     */
+    private fun expectedApkSha256(
+        http: OkHttpClient,
+        sumsUrl: String,
+        fileName: String,
+    ): String? {
+        val raw = runCatching {
+            http.newCall(
+                Request.Builder()
+                    .url(sumsUrl)
+                    .header("User-Agent", "EndlessSea")
+                    .header("Accept", "text/plain, */*")
+                    .build(),
+            ).execute().use { it.body?.string() ?: "" }
+        }.getOrDefault("")
         val hex = Regex("^[0-9a-fA-F]{64}$")
-        return raw.lineSequence().mapNotNull { line ->
-            val clean = line.trim()
-            if (clean.length < 66) return@mapNotNull null
-            val first = clean.take(64)
-            if (hex.matches(first)) {
-                val listedName = clean.drop(64).trim().removePrefix("*")
-                if (listedName == fileName) first.lowercase() else null
-            } else {
-                val parts = clean.split(Regex("\\s+"), limit = 2)
-                if (parts.size == 2 && parts[0] == fileName && hex.matches(parts[1])) {
-                    parts[1].lowercase()
+        return raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .mapNotNull { line ->
+                val parts = line.split(Regex("\\s+")).filter { it.isNotBlank() }
+                if (parts.size >= 2) {
+                    val (a, b) = Pair(parts[0], parts[1])
+                    when {
+                        a.matches(hex) && b.equals(fileName, true) -> a.lowercase()
+                        b.matches(hex) && a.equals(fileName, true) -> b.lowercase()
+                        else -> null
+                    }
                 } else null
             }
-        }.firstOrNull()
+            .firstOrNull()
     }
 
     /**

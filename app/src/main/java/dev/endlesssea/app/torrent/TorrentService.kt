@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import dev.endlesssea.core.diag.DiagnosticRedactor
 import dev.endlesssea.app.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -57,12 +57,32 @@ class TorrentService : Service() {
     }
 
     private fun startDownload(intent: Intent) {
+        // §chantier-M : un torrent parle à des pairs publics (DHT, trackers,
+        // sockets directs) — aucun ne passe par l'intercepteur OkHttp. En
+        // hors-ligne strict, refus net et visible plutôt qu'un contournement.
+        if (dev.endlesssea.app.net.MobileData.strictOffline(this)) {
+            TorrentHub.update(
+                TorrentProgress(
+                    phase = "Arrêté",
+                    error = "Mode hors-ligne strict : torrent non démarré. " +
+                        "Désactivez-le dans Téléchargements pour reprendre.",
+                ),
+            )
+            stopForeground(STOP_FOREGROUND_DETACH)
+            stopSelf()
+            return
+        }
+        // Annuler aussi la session : annuler le seul job laissait l'ancien
+        // téléchargement écrire dans le même dossier que le nouveau.
+        TorrentHub.session?.cancel()
         job?.cancel()
         val allowMobile = intent.getBooleanExtra(EXTRA_MOBILE, false)
         val magnet = intent.getStringExtra(EXTRA_MAGNET)
         val path = intent.getStringExtra(EXTRA_FILE)
         job = scope.launch {
-            val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+            // Client partagé : intercepteur hors-ligne strict, cookies, DNS.
+            val http = dev.endlesssea.core.net.HttpClients.baseBuilder()
+                .callTimeout(30, TimeUnit.SECONDS).build()
             val dest = File(getExternalFilesDir(null), "torrents").apply { mkdirs() }
             val session = TorrentSession(http, dest)
             TorrentHub.session = session
@@ -72,7 +92,13 @@ class TorrentService : Service() {
                         TorrentHub.update(TorrentProgress(phase = "Recherche des métadonnées du magnet"))
                         resolveMagnet(http, magnet) { TorrentHub.update(it) }
                     }
-                    !path.isNullOrBlank() -> parseTorrent(File(path).readBytes())
+                    !path.isNullOrBlank() -> {
+                        val file = File(path)
+                        if (file.length() > TorrentLimits.TORRENT_FILE_MAX_BYTES) {
+                            error("Fichier torrent trop volumineux")
+                        }
+                        parseTorrent(file.readBytes())
+                    }
                     else -> error("Aucun torrent fourni")
                 }
                 val preferred = magnet?.let { runCatching { parseMagnet(it).fileIndex }.getOrNull() }
@@ -84,12 +110,12 @@ class TorrentService : Service() {
                     isNetworkAllowed = { allowMobile || isWifi(this@TorrentService) },
                 ) { progress ->
                     TorrentHub.update(progress)
-                    val label = progress.error ?: "${progress.phase} · ${percent(progress)}"
+                    val label = if (progress.error != null) "Torrent en pause ou en échec — ouvre EndlessSea" else "${progress.phase} · ${percent(progress)}"
                     val manager = getSystemService(NotificationManager::class.java)
                     manager.notify(NOTIF, note(label))
                 }
             } catch (e: Exception) {
-                TorrentHub.update(TorrentProgress(error = e.message ?: "Torrent impossible"))
+                TorrentHub.update(TorrentProgress(error = DiagnosticRedactor.redactMessage(e.message).ifBlank { "Torrent impossible" }))
             } finally {
                 stopForeground(STOP_FOREGROUND_DETACH)
                 stopSelf()

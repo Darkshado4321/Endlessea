@@ -141,7 +141,9 @@ object ShaderLibrary {
             Purpose.SHARPEN to 3,
             Purpose.CUSTOM to 4,
         )
-        return ids.mapNotNull(::byId).sortedBy { rank[it.purpose] ?: 99 }
+        // distinct : un id en double dans les préférences exécutait le
+        // même shader deux fois dans la chaîne.
+        return ids.distinct().mapNotNull(::byId).sortedBy { rank[it.purpose] ?: 99 }
     }
 
     /**
@@ -151,7 +153,7 @@ object ShaderLibrary {
      * comprend pas pourquoi son choix ne tient pas.
      */
     fun conflicts(ids: Collection<String>): List<Pair<Entry, Entry>> {
-        val chosen = ids.mapNotNull(::byId)
+        val chosen = ids.distinct().mapNotNull(::byId)
         val out = mutableListOf<Pair<Entry, Entry>>()
         for (i in chosen.indices) {
             for (j in i + 1 until chosen.size) {
@@ -169,11 +171,14 @@ object ShaderLibrary {
      * de qualité.
      */
     fun totalFullscreenPasses(ids: Collection<String>, scaleRatio: Float): Float {
+        // Un ratio NaN/négatif (surface pas encore mesurée) donnait un
+        // coût NaN affiché tel quel dans les réglages.
+        val safeRatio = if (scaleRatio.isFinite()) scaleRatio.coerceIn(0.25f, 8f) else 1f
         var total = 0f
         for (e in inExecutionOrder(ids)) {
             // Une passe rendue à la résolution d'entrée coûte, relativement
             // à l'écran, l'inverse du facteur d'agrandissement.
-            val perPass = if (e.outputScale >= 2f) 1f else (1f / maxOf(1f, scaleRatio * scaleRatio))
+            val perPass = if (e.outputScale >= 2f) 1f else (1f / maxOf(1f, safeRatio * safeRatio))
             total += e.passes * maxOf(perPass, 0.25f)
         }
         return total

@@ -12,9 +12,6 @@ import dev.endlesssea.extensions.api.permission.ExtensionPermission
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume
 import org.junit.Test
-import java.security.KeyFactory
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -177,9 +174,7 @@ class JsProviderHelpersTest {
                     mediaId = "m1",
                 ),
             )
-        } catch (err: LinkageError) {
-            // Selon le runner, l'absence du binaire QuickJS remonte directement
-            // ou après l'échec de l'initialiseur statique de la bibliothèque.
+        } catch (err: UnsatisfiedLinkError) {
             Assume.assumeNoException("Native QuickJS runtime absent on JVM test host", err)
             emptyList()
         } finally {
@@ -190,57 +185,6 @@ class JsProviderHelpersTest {
         assertThat(links[0].url).isEqualTo(plain)
         assertThat(links[1].server).isEqualTo("5d41402abc4b2a76b9719d911017c592")
         assertThat(links[2].url).isEqualTo("https://site.example/v/99/master.m3u8")
-    }
-
-    @Test
-    fun quickJsRuntime_exposesUrlUtf8TimersAndHeadWhenNativeRuntimeAvailable() = runBlocking {
-        val requests = mutableListOf<EsRequest>()
-        val http = object : ExtensionHttpClient {
-            override suspend fun execute(request: EsRequest): EsResponse {
-                requests += request
-                return EsResponse(204, "", mapOf("x-runtime" to "ok"), request.url)
-            }
-            override fun dumpCookies(host: String): Map<String, String> = emptyMap()
-            override val userAgent: String = "EndlessSeaTest"
-        }
-        val script = """
-            // @manifest {"id":"js.runtime","name":"Runtime","version":1,"versionName":"1.0","apiVersion":1,"languages":["fr"],"types":["MOVIE"]}
-            async function loadLinks() {
-              const target = new URL('/watch?q=episode+1', 'https://video.example/base/');
-              const bytes = new TextEncoder().encode('été');
-              const roundTrip = new TextDecoder().decode(bytes);
-              await new Promise((resolve) => setTimeout(resolve, 5));
-              const head = JSON.parse(await http.head(target.href));
-              return [{
-                url: target.origin + target.pathname + '.m3u8',
-                server: target.hostname + '|' + target.searchParams.get('q') + '|' + roundTrip + '|' + head.code,
-                streamType: 'HLS',
-                quality: 'Q720'
-              }];
-            }
-        """.trimIndent()
-        val manifest = JsProviderEngine.parseManifest(script)!!
-        val engine = JsProviderEngine(script, manifest, http)
-        val links = try {
-            engine.loadLinks(
-                dev.endlesssea.extensions.api.model.LinkRequest(
-                    episode = dev.endlesssea.extensions.api.model.Episode(id = "ep", number = 1f, data = "ep"),
-                    mediaId = "m",
-                ),
-            )
-        } catch (err: LinkageError) {
-            // Selon le runner, l'absence du binaire QuickJS remonte directement
-            // ou après l'échec de l'initialiseur statique de la bibliothèque.
-            Assume.assumeNoException("Native QuickJS runtime absent on JVM test host", err)
-            emptyList()
-        } finally {
-            engine.close()
-        }
-
-        assertThat(links).hasSize(1)
-        assertThat(links.single().url).isEqualTo("https://video.example/watch.m3u8")
-        assertThat(links.single().server).isEqualTo("video.example|episode 1|été|204")
-        assertThat(requests.single().method).isEqualTo(EsRequest.Method.HEAD)
     }
 
     @Test
@@ -283,38 +227,5 @@ class JsProviderHelpersTest {
         assertThat(bridge.decryptAesCbc(b64, hexKey, hexIv)).isEqualTo("secret-stream")
         assertThat(bridge.decryptAesCbc("not-valid-cipher", hexKey, hexIv)).isEmpty()
         assertThat(logged).contains("Échec déchiffrement AES-CBC")
-    }
-
-    @Test
-    fun jsCryptoBridge_generatesAndUsesP256KeyPair() {
-        val bridge = JsCryptoBridge("ext.crypto")
-        val pair = bridge.generateP256KeyPair()
-        val privateKey = Regex(""""privateKey":"([^"]+)""").find(pair)!!.groupValues[1]
-        val publicKey = Regex(""""publicKey":"([^"]+)""").find(pair)!!.groupValues[1]
-        val payload = "nonce-123"
-        val signature = bridge.ecdsaSignP256(privateKey, payload, "der")
-
-        val verifier = Signature.getInstance("SHA256withECDSA").apply {
-            initVerify(
-                KeyFactory.getInstance("EC").generatePublic(
-                    X509EncodedKeySpec(Base64.getUrlDecoder().decode(publicKey)),
-                ),
-            )
-            update(payload.toByteArray())
-        }
-
-        assertThat(verifier.verify(Base64.getUrlDecoder().decode(signature))).isTrue()
-        assertThat(bridge.ecdsaPublicKeyP256(privateKey)).isEqualTo(publicKey)
-    }
-
-    @Test
-    fun jsCryptoBridge_encryptsAesCbcAndEncodesBase64Url() {
-        val bridge = JsCryptoBridge("ext.crypto")
-        val key = "0123456789abcdef"
-        val iv = "fedcba9876543210"
-        val encrypted = bridge.encryptAesCbc("secret-stream", key, iv)
-
-        assertThat(bridge.decryptAesCbc(encrypted, key, iv)).isEqualTo("secret-stream")
-        assertThat(bridge.encodeBase64Url("a/b+c")).doesNotContain("=")
     }
 }

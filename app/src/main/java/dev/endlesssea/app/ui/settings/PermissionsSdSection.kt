@@ -119,6 +119,7 @@ fun PermissionsAndSdContent(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var refreshTick by remember { mutableIntStateOf(0) }
+    var visibleSafFolders by remember { mutableIntStateOf(8) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -374,7 +375,10 @@ fun PermissionsAndSdContent(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    snapshot.safFolders.forEach { grant ->
+                    val orderedSafFolders = snapshot.safFolders.sortedByDescending {
+                        it.uriString == activeStorageUri
+                    }
+                    orderedSafFolders.take(visibleSafFolders).forEach { grant ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -405,6 +409,19 @@ fun PermissionsAndSdContent(
                             } else if (grant.uriString == activeStorageUri) {
                                 StatusChip(granted = true, grantedLabel = t("Actif"), missingLabel = "")
                             }
+                        }
+                    }
+                    if (visibleSafFolders < orderedSafFolders.size) {
+                        TextButton(
+                            onClick = {
+                                visibleSafFolders =
+                                    (visibleSafFolders + 8).coerceAtMost(orderedSafFolders.size)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("permissions_saf_folders_show_more"),
+                        ) {
+                            Text(t("Afficher la suite") +
+                                " (${orderedSafFolders.size - visibleSafFolders})")
                         }
                     }
                 }

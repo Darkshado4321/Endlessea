@@ -3,8 +3,6 @@ package dev.endlesssea.core.diag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -12,7 +10,9 @@ import java.util.Locale
  *
  * - anneau mémoire (300 entrées) : ne grossit jamais indéfiniment ;
  * - **rien de sensible** n'est admis ici : appelants, PAS de mots de passe,
- *   tokens, cookies, clés API, contenus de pages ;
+ *   tokens, cookies, clés API, contenus de pages. Défense en profondeur
+ *   (ES-169) : chaque entrée est en outre expurgée à l'ingestion par
+ *   [DiagnosticRedactor], et les exports le sont à nouveau ;
  * - lectures thread-safe depuis n'importe quel thread + StateFlow temps réel pour l'UI.
  */
 object EsLog {
@@ -26,7 +26,7 @@ object EsLog {
         val recoverable: Boolean = true,
     ) {
         fun format(): String {
-            val ts = SimpleDateFormat("dd/MM HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
+            val ts = DateFormats.format(timestamp, "dd/MM HH:mm:ss", Locale.FRANCE)
             return "[$ts] [$category/$component] $message" +
                 if (details.isBlank()) "" else "\n    $details"
         }
@@ -48,8 +48,8 @@ object EsLog {
                     timestamp = System.currentTimeMillis(),
                     category = category,
                     component = component,
-                    message = message.take(200),
-                    details = details.take(4000),
+                    message = DiagnosticRedactor.redact(message).take(200),
+                    details = DiagnosticRedactor.redact(details).take(4000),
                     recoverable = recoverable,
                 ),
             )
@@ -76,14 +76,14 @@ object EsLog {
         _entriesFlow.value = emptyList()
     }
 
-    /** Export texte rapide (copier/partager). */
-    fun export(): String = buildString {
+    /** Export texte rapide (copier/partager), expurgé (ES-169). */
+    fun export(): String = DiagnosticRedactor.redact(buildString {
         val current = entries()
         appendLine("EndlessSea — journal d'erreurs (${current.size} entrées)")
-        appendLine("Exporté le ${SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.FRANCE).format(Date())}")
+        appendLine("Exporté le ${DateFormats.formatNow("dd/MM/yyyy HH:mm:ss", Locale.FRANCE)}")
         appendLine()
         current.forEach { appendLine(it.format()) }
-    }
+    })
 
     /** Export complet (.txt) incluant appareil, diagnostic d'installation, plantages et journaux. */
     fun exportReport(
@@ -91,11 +91,11 @@ object EsLog {
         deviceSummary: String,
         crashTrace: String? = null,
         installDiagnostics: String? = null,
-    ): String = buildString {
+    ): String = DiagnosticRedactor.redact(buildString {
         val current = entries()
         appendLine("============================================================")
         appendLine("ENDLESS SEA — RAPPORT DIAGNOSTIC COMPLET (.txt)")
-        appendLine("Exporté le : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+        appendLine("Exporté le : ${DateFormats.formatNow("yyyy-MM-dd HH:mm:ss Z", Locale.US)}")
         appendLine("Version app : $appVersion")
         appendLine("============================================================")
         appendLine()
@@ -118,7 +118,7 @@ object EsLog {
         } else {
             current.forEach { appendLine(it.format()) }
         }
-    }
+    })
 
     private fun <T> ArrayDeque<T>.removeFirstOrNullIfFull() {
         if (size >= MAX_ENTRIES) removeFirstOrNull()

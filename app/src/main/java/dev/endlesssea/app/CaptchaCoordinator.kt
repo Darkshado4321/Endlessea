@@ -28,6 +28,7 @@ object CaptchaCoordinator {
     @Volatile
     private var starter: ((Intent) -> Unit)? = null
     private var pending: CompletableDeferred<Boolean>? = null
+    @Volatile private var lastChallenge: SourceException.CaptchaRequired? = null
 
     /** Permet à l'utilisateur de désactiver l'ouverture automatique intrusive de WebView. */
     @Volatile
@@ -81,8 +82,23 @@ object CaptchaCoordinator {
     @Volatile
     var notifier: ((SourceException.CaptchaRequired) -> Unit)? = null
 
+    /** Ouvre explicitement le dernier défi, sans politique automatique ni tentative invisible. */
+    fun openLastChallengeManually(): Boolean {
+        val challenge = lastChallenge ?: return false
+        val launch = starter ?: return false
+        launch(Intent().apply {
+            setClassName("dev.endlesssea.app", "dev.endlesssea.extensions.loader.captcha.CaptchaActivity")
+            putExtra(CaptchaContract.EXTRA_PAGE_URL, challenge.pageUrl)
+            putExtra(CaptchaContract.EXTRA_HEADERS_JSON, JSONObject(challenge.headers).toString())
+        })
+        return true
+    }
+
+    fun hasPendingManualChallenge(): Boolean = lastChallenge != null
+
     suspend fun solve(challenge: SourceException.CaptchaRequired): Boolean = gate.withLock {
-        // §captcha : modele Kotatsu — on tente d'abord la resolution
+        lastChallenge = challenge
+        // §captcha : modele la référence — on tente d'abord la resolution
         // invisible. Beaucoup de protections se passent toutes seules, et
         // afficher une page que l'utilisateur n'a pas demandee est le
         // comportement que cette section du cahier demande de supprimer.

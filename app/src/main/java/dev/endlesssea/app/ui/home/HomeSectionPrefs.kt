@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * §accueil — préférences utilisateur par rangée d'accueil.
  *
- * Modèle repris de Nuvio (`HomeCatalogSettingsRepository`), qui sépare
+ * Modèle repris de la référence (`HomeCatalogSettingsRepository`), qui sépare
  * nettement deux choses :
  *
  *  - la **définition** d'une rangée, recalculée à chaque démarrage à partir
@@ -72,6 +72,57 @@ object HomeSectionPrefs {
     /** Rangées autorisées à alimenter le carrousel de tête. */
     fun heroSources(rows: List<HomeRowUi>, prefs: Map<String, HomeSectionPref>): List<HomeRowUi> =
         rows.filter { prefs[keyOf(it)]?.heroSource ?: true }
+
+    /** Nombre maximal de sources distinctes alimentant la bannière de tête. */
+    const val MAX_HERO_SOURCES = 2
+
+    /**
+     * Rangées qui alimentent réellement la bannière « à la une » (ES-031).
+     *
+     * Ordre et masquage de l'utilisateur appliqués d'abord ([apply]), puis
+     * seules les rangées `heroSource` sont retenues, et au plus
+     * [MAX_HERO_SOURCES] sources distinctes — les premières dans l'ordre
+     * choisi. Sans ce plafond, la bannière mélangeait toutes les sources
+     * et le réglage par rangée n'avait aucun effet observable. Plusieurs
+     * catégories d'une même source comptent pour une source.
+     */
+    fun heroRows(
+        rows: List<HomeRowUi>,
+        prefs: Map<String, HomeSectionPref>,
+        maxSources: Int = MAX_HERO_SOURCES,
+    ): List<HomeRowUi> {
+        val cap = maxSources.coerceAtLeast(0)
+        if (cap == 0) return emptyList()
+        val sources = LinkedHashSet<String>()
+        return heroSources(apply(rows, prefs), prefs).filter { row ->
+            when {
+                row.sourcePkg in sources -> true
+                sources.size < cap -> {
+                    sources += row.sourcePkg
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    /**
+     * Active/désactive une rangée comme source de bannière, en préservant
+     * ses autres préférences (titre, ordre, visibilité).
+     */
+    fun withHeroSource(
+        prefs: Map<String, HomeSectionPref>,
+        key: String,
+        enabled: Boolean,
+    ): Map<String, HomeSectionPref> {
+        val current = prefs[key] ?: HomeSectionPref(key = key)
+        return prefs + (key to current.copy(heroSource = enabled))
+    }
+
+    /** Titre personnalisé borné ; vide = retour au titre d'origine. */
+    fun sanitizeTitle(title: String): String = title.trim().take(MAX_CUSTOM_TITLE)
+
+    const val MAX_CUSTOM_TITLE = 80
 
     /**
      * Réordonne : déplace la rangée [key] à la position [targetIndex] dans la

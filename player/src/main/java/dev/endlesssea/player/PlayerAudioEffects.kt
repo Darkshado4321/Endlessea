@@ -21,7 +21,7 @@ enum class AudioVisualizerStyle(val id: String, val label: String) {
     }
 }
 
-/** 7 bands: 31Hz, 62Hz, 125Hz, 250Hz, 500Hz, 1kHz, 4kHz (in dB, range -15..+15). */
+/** 7 bands : 31Hz, 62Hz, 125Hz, 250Hz, 500Hz, 1kHz, 4kHz (in dB, range -15..+15). */
 enum class EqPreset(val id: String, val label: String, val bandsDb: List<Float>) {
     FLAT("flat", "Plat (Neutre)", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f)),
     ANIME("anime", "Anime / OST", listOf(2.5f, 2f, 0.5f, 1.5f, 3f, 3.5f, 2.5f)),
@@ -58,8 +58,10 @@ data class DynamicTonePadConfig(
     fun toBandOffsetsDb(): List<Float> {
         if (!enabled) return List(7) { 0f }
         val gain = if (focused) 6.5f else 4.2f
-        val cx = x.coerceIn(-1f, 1f)
-        val cy = y.coerceIn(-1f, 1f)
+        // coerceIn laisse passer NaN : un réglage corrompu ne doit pas
+        // produire des gains NaN envoyés à l'égaliseur.
+        val cx = if (x.isFinite()) x.coerceIn(-1f, 1f) else 0f
+        val cy = if (y.isFinite()) y.coerceIn(-1f, 1f) else 0f
         val sub = (-cy * 0.85f - cx * 0.25f) * gain
         val low = (-cy * 0.65f - cx * 0.15f) * gain
         val lowMid = (-cy * 0.25f + cx * 0.10f) * gain
@@ -87,7 +89,7 @@ data class AutoEqProfile(
         fun searchUrl(modelQuery: String): String =
             "https://aeq.timschneeberger.me/?q=" + URLEncoder.encode(modelQuery.trim(), "UTF-8")
 
-        /** Parses either AutoEq ParametricEQ text (`Filter N: ON PK Fc ... Gain ... dB`) or JSON array. */
+        /** Parses either AutoEq ParametricEQ text (`Filter N : ON PK Fc... Gain... dB`) or JSON array. */
         fun parse(raw: String, fallbackName: String = "AutoEq importé"): AutoEqProfile? {
             val trimmed = raw.trim()
             if (trimmed.isBlank()) return null
@@ -96,18 +98,18 @@ data class AutoEqProfile(
                     val o = JSONObject(trimmed)
                     val arr = o.optJSONArray("bands") ?: o.optJSONArray("gains")
                     val gains = if (arr != null && arr.length() >= 7) {
-                        (0 until 7).map { arr.optDouble(it, 0.0).toFloat().coerceIn(-15f, 15f) }
+                        (0 until 7).map { arr.optDouble(it, 0.0).toFloat().takeIf { v -> v.isFinite() }?.coerceIn(-15f, 15f) ?: 0f }
                     } else List(7) { 0f }
                     AutoEqProfile(
                         id = "custom_${fallbackName.hashCode()}",
                         name = o.optString("name").ifBlank { fallbackName },
-                        preampDb = o.optDouble("preamp", 0.0).toFloat(),
+                        preampDb = o.optDouble("preamp", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(-15f, 15f) ?: 0f,
                         bandsDb = gains,
                     )
                 }.getOrNull()
             }
             val preamp = Regex("""Preamp:\s*(-?\d+(?:\.\d+)?)\s*dB""", RegexOption.IGNORE_CASE)
-                .find(trimmed)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+                .find(trimmed)?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(-15f, 15f) ?: 0f
             val filters = Regex("""Filter\s+\d+:\s+ON\s+\w+\s+Fc\s+(\d+)\s*Hz\s+Gain\s+(-?\d+(?:\.\d+)?)\s*dB""", RegexOption.IGNORE_CASE)
                 .findAll(trimmed)
                 .mapNotNull { m ->
@@ -117,8 +119,12 @@ data class AutoEqProfile(
                 }.toList()
             if (filters.isEmpty()) return null
             val bins = EqPreset.BAND_FREQUENCIES_HZ.map { targetHz ->
-                val nearby = filters.minByOrNull { kotlin.math.abs(it.first - targetHz) }
-                (nearby?.second ?: 0f).coerceIn(-15f, 15f)
+                val nearby = filters.filter { (fc, _) ->
+                    fc > 0 && maxOf(fc, targetHz).toFloat() / minOf(fc, targetHz) <= 1.6f
+                }
+                if (nearby.isEmpty()) 0f
+                else (nearby.sumOf { it.second.toDouble() } / nearby.size)
+                    .toFloat().coerceIn(-15f, 15f)
             }
             return AutoEqProfile("custom_${trimmed.hashCode()}", fallbackName, preamp, bins)
         }
@@ -146,7 +152,8 @@ data class AudioProcessingConfig(
         val pad = tonePad.toBandOffsetsDb()
         val aeq = autoEq?.bandsDb ?: List(7) { 0f }
         return (0 until 7).map { i ->
-            (base.getOrElse(i) { 0f } + pad[i] + aeq.getOrElse(i) { 0f }).coerceIn(-15f, 15f)
+            val sum = base.getOrElse(i) { 0f } + pad[i] + aeq.getOrElse(i) { 0f }
+            if (sum.isFinite()) sum.coerceIn(-15f, 15f) else 0f
         }
     }
 }
@@ -159,6 +166,15 @@ class PlayerAudioEffectsController {
     private var dynamics: DynamicsProcessing? = null
     private var lastConfig: AudioProcessingConfig = AudioProcessingConfig()
 
+    /**
+     * Dernier échec d'effet, lisible par l'interface : avant, un effet
+     * refusé par l'appareil ne laissait qu'une ligne de journal et le
+     * réglage semblait appliqué sans l'être.
+     */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     fun attach(audioSessionId: Int, config: AudioProcessingConfig = lastConfig) {
         if (audioSessionId <= 0) return
         if (currentSessionId != audioSessionId) {
@@ -170,6 +186,7 @@ class PlayerAudioEffectsController {
 
     fun apply(config: AudioProcessingConfig) {
         lastConfig = config
+        lastError = null
         val session = currentSessionId
         if (session <= 0) return
 
@@ -179,10 +196,18 @@ class PlayerAudioEffectsController {
             val preamp = config.autoEq?.preampDb ?: 0f
             val boostGain = 2000.0 * kotlin.math.log10(config.boostPercent.coerceIn(100, 200) / 100.0)
             val preampMb = (preamp * 100f).toInt()
-            val totalMb = (boostGain + preampMb).toInt().coerceAtLeast(0)
+            // Le préampli AutoEq est le plus souvent négatif : le borner
+            // à 0 et n'activer l'effet que sur boost le rendait inopérant
+            // (courbe EQ appliquée sans sa compensation, saturation).
+            val totalMb = (boostGain + preampMb).toInt().coerceIn(-1_500, 2_000)
             loudness?.setTargetGain(totalMb)
-            loudness?.enabled = config.boostPercent > 100 || preamp > 0f
+            loudness?.enabled = totalMb != 0
         }.onFailure { err ->
+            lastError = "LoudnessEnhancer indisponible : " + (err.message ?: err.javaClass.simpleName)
+            // Ne pas garder un effet cassé : la prochaine application
+            // doit pouvoir le recréer (changement de sortie, session).
+            runCatching { loudness?.release() }
+            loudness = null
             EsLog.e("Player", "AudioEffects", "LoudnessEnhancer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
@@ -210,6 +235,11 @@ class PlayerAudioEffectsController {
                 }
             }
         }.onFailure { err ->
+            lastError = "Equalizer indisponible : " + (err.message ?: err.javaClass.simpleName)
+            // Ne pas garder un effet cassé : la prochaine application
+            // doit pouvoir le recréer (changement de sortie, session).
+            runCatching { equalizer?.release() }
+            equalizer = null
             EsLog.e("Player", "AudioEffects", "Equalizer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
@@ -223,6 +253,11 @@ class PlayerAudioEffectsController {
                 }
             }
         }.onFailure { err ->
+            lastError = "Virtualizer indisponible : " + (err.message ?: err.javaClass.simpleName)
+            // Ne pas garder un effet cassé : la prochaine application
+            // doit pouvoir le recréer (changement de sortie, session).
+            runCatching { virtualizer?.release() }
+            virtualizer = null
             EsLog.e("Player", "AudioEffects", "Virtualizer indisponible", err.message ?: err.javaClass.simpleName)
         }
 
@@ -244,7 +279,12 @@ class PlayerAudioEffectsController {
                     dynamics?.enabled = config.drcEnabled
                 }
             }.onFailure { err ->
-                EsLog.e("Player", "AudioEffects", "DynamicsProcessing indisponible", err.message ?: err.javaClass.simpleName)
+                lastError = "DynamicsProcessing indisponible : " + (err.message ?: err.javaClass.simpleName)
+            // Ne pas garder un effet cassé : la prochaine application
+            // doit pouvoir le recréer (changement de sortie, session).
+            runCatching { dynamics?.release() }
+            dynamics = null
+            EsLog.e("Player", "AudioEffects", "DynamicsProcessing indisponible", err.message ?: err.javaClass.simpleName)
             }
         }
     }

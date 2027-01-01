@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13f_position_row">Row %1$d of %2$d, item %3$d of %4$d</string>
+    <string name="max13f_material_reduced">Visual effects automatically reduced for this device</string>
+    <string name="max13f_material_minimal">Minimal visual effects for this device</string>
+    <string name="max13f_long_press_menu">Hold OK to open the menu</string>
+    <string name="max13f_edge_reached">End of list</string>
+</resources>

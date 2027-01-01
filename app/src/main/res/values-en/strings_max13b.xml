@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13b_understood">Search “%1$s”</string>
+    <string name="max13b_rescue_title">Try instead</string>
+    <string name="max13b_cluster">Group duplicates (%1$d)</string>
+    <string name="max13b_cluster_preview">Same title, one card; sources are listed under the title. Long-press: other sources.</string>
+    <string name="max13b_clear_filters">Clear filters</string>
+    <string name="max13b_all_letters">All</string>
+    <string name="max13b_health_title">Library health</string>
+    <string name="max13b_health_preview">Local audit of %1$d titles: duplicates, missing posters, stalled titles. Nothing is changed automatically.</string>
+    <string name="max13b_show">Show</string>
+    <string name="max13b_hide">Hide</string>
+</resources>

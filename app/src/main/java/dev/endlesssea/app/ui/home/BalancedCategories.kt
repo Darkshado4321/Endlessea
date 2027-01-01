@@ -23,7 +23,7 @@ fun balancedCategories(categories: List<HomeCategory>, limit: Int): List<HomeCat
             // « live-tv » doit rester une chaîne en direct, pas être classée série.
             Regex("""\b(live|direct|chaine|chaîne)s?\b""").containsMatchIn(text) -> "live"
             Regex("""\b(series?|serie|série|tv|show)s?\b""").containsMatchIn(text) -> "series"
-            Regex("""\b(anime|animation|manga)s?\b""").containsMatchIn(text) -> "anime"
+            Regex("""\b(anime|animation)s?\b""").containsMatchIn(text) -> "anime"
             Regex("""\b(film|movie|cinema|cinéma)s?\b""").containsMatchIn(text) -> "movies"
             else -> "other"
         }

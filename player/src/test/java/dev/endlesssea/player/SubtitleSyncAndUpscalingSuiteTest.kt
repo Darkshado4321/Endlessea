@@ -169,7 +169,8 @@ class SubtitleSyncAndUpscalingSuiteTest {
         """.trimIndent()
 
         val sanitized = GlslSanitizer.sanitizeForAndroid(shader)
-        assertThat(sanitized).startsWith("precision highp float;")
+        assertThat(sanitized).startsWith("#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;")
+        assertThat(sanitized).contains("#else\nprecision mediump float;\n#endif")
         assertThat(sanitized).contains("max(vec3(0.5), vec3(0.0))")
         assertThat(sanitized).contains("pow(max(vec3(0.5), vec3(0.0)), vec3(2.0))")
         assertThat(sanitized).contains("min(pow(px, 2.0), 1.0)")

@@ -36,7 +36,10 @@ class ProfileRepositoryTest {
             .allowMainThreadQueries()
             .build()
         prefs = AppPrefs(ctx)
-        repo = ProfileRepository(db.profileDao(), prefs)
+        repo = ProfileRepository(
+            db.profileDao(), prefs, db.libraryDao(), db.watchHistoryDao(),
+            db.searchHistoryDao(), db.skipDao(), ctx,
+        )
     }
 
     @After
@@ -107,6 +110,67 @@ class ProfileRepositoryTest {
         repo.clearPin(kids.id)
         assertFalse(repo.hasPin(kids.id))
         assertFalse(repo.checkPin(kids.id, "4821"))
+    }
+
+    @Test
+    fun deleteCascadesWithoutOrphans(): Unit = runBlocking {
+        repo.ensureSeeded()
+        val guest = repo.create("Invité")
+        db.libraryDao().upsert(
+            dev.endlesssea.data.db.LibraryEntity(
+                mediaId = "ext:m", category = "ANIME", profileId = guest.id,
+            ),
+        )
+        db.watchHistoryDao().upsert(
+            dev.endlesssea.data.db.WatchHistoryEntity(
+                episodeId = "ext:m:E1", mediaId = "ext:m",
+                positionMs = 10, durationMs = 100, profileId = guest.id,
+            ),
+        )
+        db.searchHistoryDao().upsert(
+            dev.endlesssea.data.db.SearchHistoryEntity(
+                query = "test", profileId = guest.id,
+            ),
+        )
+        // Données du profil par défaut : intactes après la cascade.
+        db.libraryDao().upsert(
+            dev.endlesssea.data.db.LibraryEntity(
+                mediaId = "ext:m", category = "ANIME",
+                profileId = ProfileEntity.DEFAULT_ID,
+            ),
+        )
+        val preview = repo.deletionPreview(guest.id)
+        assertEquals(1, preview.libraryCount)
+        assertEquals(1, preview.historyCount)
+        assertEquals(1, preview.searchCount)
+
+        val report = repo.delete(guest.id)
+        assertEquals(3, report?.total)
+        assertNull(repo.profile(guest.id))
+        assertTrue(db.libraryDao().all(guest.id).isEmpty())
+        assertTrue(db.watchHistoryDao().all(guest.id).isEmpty())
+        assertTrue(db.searchHistoryDao().all(guest.id).isEmpty())
+        assertEquals(1, db.libraryDao().all(ProfileEntity.DEFAULT_ID).size)
+    }
+
+    @Test
+    fun profileCapAndChildRestrictions(): Unit = runBlocking {
+        repo.ensureSeeded()
+        val child = repo.createOrNull("Enfants", child = true)
+        assertNotNull(child)
+        assertTrue(repo.extras(child!!.id).child)
+        assertEquals(
+            DownloadsVisibility.HIDDEN,
+            repo.extras(child.id).downloadsVisibility,
+        )
+        // NSFW refusé pour un enfant, même demandé explicitement.
+        repo.setNsfwAllowed(child.id, true)
+        assertFalse(repo.profile(child.id)?.nsfwAllowed ?: true)
+        assertFalse(repo.effectiveNsfwAllowed(child.id))
+
+        repeat(ProfilePolicy.MAX_PROFILES - 2) { repo.create("Profil $it") }
+        assertEquals(ProfilePolicy.MAX_PROFILES, repo.profiles().size)
+        assertNull(repo.createOrNull("Un de trop"))
     }
 
     @Test

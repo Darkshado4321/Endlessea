@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,7 +93,7 @@ internal fun SeasonPosterRow(
     posterOf: (Int?) -> String?,
     onSelect: (Int?) -> Unit,
 ) {
-    val shapeKind by UiTuning.seasonPosterShape.collectAsState()
+    val shapeKind by UiTuning.seasonPosterShape.collectAsStateWithLifecycle()
     val shape = posterShapeOf(shapeKind)
     val aspect = posterAspectOf(shapeKind)
     LazyRow(
@@ -108,7 +108,7 @@ internal fun SeasonPosterRow(
                 selected == season,
                 if (wide) RoundedCornerShape(14.dp) else shape,
                 if (wide) 16f / 9f else aspect,
-                if (wide) 196.dp else 128.dp,
+                if (wide) 176.dp else 116.dp,
             ) { onSelect(season) }
         }
         if (showAll) {
@@ -120,7 +120,7 @@ internal fun SeasonPosterRow(
                     selected == null,
                     if (wide) RoundedCornerShape(14.dp) else shape,
                     if (wide) 16f / 9f else aspect,
-                    if (wide) 196.dp else 128.dp,
+                    if (wide) 176.dp else 116.dp,
                 ) { onSelect(null) }
             }
         }
@@ -137,11 +137,13 @@ private fun SeasonPosterCard(
     cardWidth: androidx.compose.ui.unit.Dp = if (aspect > 1.2f) 196.dp else 128.dp,
     onClick: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .width(cardWidth)
-            .clickable(onClick = onClick),
+    androidx.compose.material3.Surface(
+        modifier = Modifier.width(cardWidth).clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = DetailsGlassPalette.CardBg,
+        border = androidx.compose.foundation.BorderStroke(1.dp, DetailsGlassPalette.Border),
     ) {
+    Column(Modifier.padding(7.dp)) {
         Box(
             Modifier
                 .aspectRatio(aspect)
@@ -167,5 +169,6 @@ private fun SeasonPosterCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
     }
 }

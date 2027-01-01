@@ -8,7 +8,7 @@ import androidx.navigation.NavHostController
  *
  * Each bottom-bar tab owns an isolated nested navigation graph (`branch/<tab>`)
  * with its own start destination (`<tab>/root`) and branch-scoped child routes
- * (`<tab>/details/{id}`, `<tab>/exploreSource/{pkg}`, ...). Switching tabs saves
+ * (`<tab>/details/{id}`, `<tab>/exploreSource/{pkg}`,...). Switching tabs saves
  * and restores each branch's own back stack independently without cross-tab collisions.
  */
 object NavigationBranches {
@@ -18,6 +18,20 @@ object NavigationBranches {
     fun branchRoute(tabRoute: String): String {
         val safe = if (tabRoute in KNOWN_TABS) tabRoute else Screen.Home.route
         return "branch/$safe"
+    }
+
+    /**
+     * §es-044 : hôte de deep link `endlesssea://<hôte>` -> onglet, ou null
+     * si inconnu/malformé (sans effet). Aucun paramètre n'est lu : un lien
+     * externe ne peut ouvrir qu'un écran, jamais un contenu ni une action.
+     */
+    fun tabForDeepLinkHost(host: String?): String? = when (host?.lowercase()) {
+        "home" -> Screen.Home.route
+        "search" -> Screen.Search.route
+        "library" -> Screen.Library.route
+        "downloads" -> Screen.Downloads.route
+        "agenda" -> Screen.Agenda.route
+        else -> null
     }
 
     fun rootRoute(tabRoute: String): String {

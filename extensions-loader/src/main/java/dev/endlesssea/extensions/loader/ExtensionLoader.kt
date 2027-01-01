@@ -8,27 +8,35 @@ import dev.endlesssea.extensions.api.EsRequest
 import dev.endlesssea.extensions.api.EsResponse
 import dev.endlesssea.extensions.api.ExtensionContext
 import dev.endlesssea.extensions.api.ExtensionHttpClient
-import dev.endlesssea.extensions.api.RenderedFetcher
 import dev.endlesssea.extensions.api.manifest.ExtensionManifest
 import dev.endlesssea.extensions.api.manifest.ManifestParser
 import dev.endlesssea.extensions.api.model.API_VERSION
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Installs, verifies and instantiates extensions (docs/en/04).
  *
- * Containers supported:
+ * Containers supported :
  *  - `.js` = sandboxed JavaScript provider (executed via [JsProviderEngine] / QuickJS)
  *  - `.esx` = APK-shaped zip (`classes.dex` + `assets/extension.json`, or `assets/provider.json`)
  *  - `.json` = declarative JSON provider (executed via [JsonProviderEngine], zero code execution)
@@ -40,9 +48,8 @@ class ExtensionLoader(
     /** Réglages utilisateur par extension : (id extension) -> map clé/valeur. */
     private val settingsProvider: (String) -> Map<String, String> = { emptyMap() },
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker? = null,
-    private val renderedFetcher: RenderedFetcher? = null,
 ) {
-    private val sharedHttpFacade: HttpFacade by lazy { HttpFacade(http, renderedFetcher) }
+    private val sharedHttpFacade: HttpFacade by lazy { HttpFacade(http) }
 
     /** Façade HTTP partagée réutilisant le pool OkHttp/TLS/HTTP2 global de l'application. */
     val sharedHttpClient: ExtensionHttpClient get() = sharedHttpFacade
@@ -54,7 +61,16 @@ class ExtensionLoader(
     var sharedExtractorHosts: (suspend () -> List<String>)? = null
 
     sealed interface InstallResult {
-        data class Success(val extension: EsExtension, val manifest: ExtensionManifest) : InstallResult
+        /**
+         * [certSha256]: empreinte du certificat signataire (.esx), à
+         * persister pour épingler les mises à jour. Avant, elle n'était
+         * jamais remontée : l'épinglage promis ne pouvait pas s'amorcer.
+         */
+        data class Success(
+            val extension: EsExtension,
+            val manifest: ExtensionManifest,
+            val certSha256: String? = null,
+        ) : InstallResult
         data class Rejected(val reason: String) : InstallResult
     }
 
@@ -82,10 +98,18 @@ class ExtensionLoader(
             return reject(reason)
         }
 
+        // §corpus-J : l'empreinte est obligatoire depuis un dépôt — avant,
+        // une empreinte vide désactivait silencieusement la vérification.
+        if (!SHA256_HEX.matches(expectedSha256.trim())) {
+            return@withContext recordFail(extensionIdHint, "empreinte SHA-256 absente ou invalide dans l'index")
+        }
+        if (!ManifestParser.isHttpsOrLocalhost(url)) {
+            return@withContext recordFail(extensionIdHint, "adresse de paquet non HTTPS refusée")
+        }
         val bytes = downloadWithRetry(url)
             ?: return@withContext recordFail(extensionIdHint, "téléchargement impossible après plusieurs essais")
         val digest = sha256(bytes)
-        if (expectedSha256.isNotBlank() && !digest.equals(expectedSha256, ignoreCase = true)) {
+        if (!digest.equals(expectedSha256.trim(), ignoreCase = true)) {
             return@withContext recordFail(extensionIdHint, "checksum mismatch")
         }
 
@@ -104,18 +128,44 @@ class ExtensionLoader(
         }
         val (manifest, cert) = parsedPkg
 
+        ManifestParser.validateManifest(manifest)?.let { problem ->
+            tmp.delete()
+            return@withContext recordFail(extensionIdHint, problem)
+        }
+        // §corpus-J : le paquet téléchargé doit être celui que l'index
+        // annonçait — sinon un dépôt peut substituer une autre extension
+        // (autre nom, autre drapeau NSFW) sous l'entrée affichée.
+        if (extensionIdHint != null && manifest.id != extensionIdHint) {
+            tmp.delete()
+            return@withContext recordFail(
+                extensionIdHint,
+                "paquet substitué : l'index annonce $extensionIdHint, le fichier déclare ${manifest.id}",
+            )
+        }
         if (manifest.apiVersion != API_VERSION) {
             tmp.delete()
             return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} != $API_VERSION")
         }
-        if (pinnedCertSha256 != null && cert != null && !pinnedCertSha256.equals(cert, true)) {
+        // §chantier-E : avant, un paquet sans certificat lisible contournait
+        // l'épinglage (`cert != null` dans la condition). Épinglé = exigé.
+        if (pinnedCertSha256 != null && (cert == null || !pinnedCertSha256.equals(cert, true))) {
             tmp.delete()
-            return@withContext recordFail(manifest.id, "signer changed (reinstall intentionally)")
+            return@withContext recordFail(
+                manifest.id,
+                "signataire différent ou illisible (réinstallez volontairement pour accepter)",
+            )
         }
 
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
         val dest = File(destDir, "${manifest.id}.$ext")
-        if (dest.exists()) dest.delete()
+        // §corpus-J : réinstallation même version — on garde l'ancien fichier
+        // jusqu'à instanciation réussie, sinon un échec laissait une
+        // extension installée mais cassée.
+        val backup = File(destDir, "${manifest.id}.$ext.bak")
+        if (dest.exists()) {
+            backup.delete()
+            dest.renameTo(backup)
+        }
         if (!tmp.renameTo(dest)) {
             tmp.copyTo(dest, overwrite = true)
             tmp.delete()
@@ -124,15 +174,20 @@ class ExtensionLoader(
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
             onSuccess = {
+                backup.delete()
                 analytics?.recordInstall(
                     extensionId = manifest.id,
                     source = source,
                     success = true,
                     durationMs = System.currentTimeMillis() - startedMs,
                 )
-                InstallResult.Success(it, manifest)
+                InstallResult.Success(it, manifest, certSha256 = cert)
             },
-            onFailure = { recordFail(manifest.id, "load failed: ${it.javaClass.simpleName}", it) },
+            onFailure = {
+                dest.delete()
+                if (backup.exists()) backup.renameTo(dest)
+                recordFail(manifest.id, "load failed: ${it.javaClass.simpleName}", it)
+            },
         )
     }
 
@@ -161,8 +216,11 @@ class ExtensionLoader(
         if (parsedPkg == null) {
             return@withContext recordFail(null, inspectError ?: "paquet invalide (assets/extension.json ou manifeste JSON illisible)")
         }
-        val (manifest, _) = parsedPkg
+        val (manifest, cert) = parsedPkg
 
+        ManifestParser.validateManifest(manifest)?.let { problem ->
+            return@withContext recordFail(null, problem)
+        }
         if (manifest.apiVersion != API_VERSION) {
             return@withContext recordFail(manifest.id, "apiVersion ${manifest.apiVersion} ≠ $API_VERSION (extension incompatible avec cette version de l'app)")
         }
@@ -173,28 +231,60 @@ class ExtensionLoader(
         val ext = when { isJson -> "json"; isJs -> "js"; else -> "esx" }
         val destDir = File(storeDir, "${manifest.id}/${manifest.version}").apply { mkdirs() }
         val dest = File(destDir, "${manifest.id}.$ext")
+        // Même sauvegarde/restauration que l'installation depuis un dépôt :
+        // avant, le fichier local écrasait l'ancien avant instanciation et
+        // un échec laissait une extension installée mais cassée.
+        val backup = File(destDir, "${manifest.id}.$ext.bak")
         runCatching {
-            if (dest.exists()) dest.delete()
+            if (dest.exists()) {
+                backup.delete()
+                dest.renameTo(backup)
+            }
             src.copyTo(dest, overwrite = true)
             if (ext == "esx") dest.setReadOnly()
-        }.getOrElse { return@withContext recordFail(manifest.id, "copie impossible : ${it.javaClass.simpleName}", it) }
+        }.getOrElse {
+            if (backup.exists() && !dest.exists()) backup.renameTo(dest)
+            return@withContext recordFail(manifest.id, "copie impossible : ${it.javaClass.simpleName}", it)
+        }
 
         runCatching { instantiate(dest, manifest, locale) }.fold(
             onSuccess = {
+                backup.delete()
                 analytics?.recordInstall(
                     extensionId = manifest.id,
                     source = source,
                     success = true,
                     durationMs = System.currentTimeMillis() - startedMs,
                 )
-                InstallResult.Success(it, manifest)
+                InstallResult.Success(it, manifest, certSha256 = cert)
             },
-            onFailure = { recordFail(manifest.id, "chargement échoué : ${it.javaClass.simpleName}", it) },
+            onFailure = {
+                dest.delete()
+                if (backup.exists()) backup.renameTo(dest)
+                recordFail(manifest.id, "chargement échoué : ${it.javaClass.simpleName}", it)
+            },
         )
     }
 
     private suspend fun downloadWithRetry(url: String): ByteArray? {
+        var retryDelayMs = 350L
         repeat(3) { attempt ->
+            val result = try {
+                Result.success(downloadOnce(url) { retryDelayMs = it })
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            val bytes = result.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) return bytes
+            if (result.exceptionOrNull() is IllegalStateException) return null
+            if (attempt < 2) delay(retryDelayMs * (attempt + 1))
+        }
+        return null
+    }
+
+    private fun downloadOnce(url: String, onRetryAfter: (Long) -> Unit): ByteArray? {
             val result = runCatching {
                 http.newCall(
                     okhttp3.Request.Builder()
@@ -203,18 +293,24 @@ class ExtensionLoader(
                         .build(),
                 ).execute().use { res ->
                     when {
-                        res.isSuccessful -> res.body?.bytes()
-                        res.code == 429 || res.code in 500..599 -> null
+                        res.isSuccessful -> res.body?.byteStream()?.use { input ->
+                            dev.endlesssea.core.net.readBoundedBytes(
+                                input,
+                                dev.endlesssea.extensions.api.manifest.ManifestParser.MAX_PACKAGE_BYTES,
+                            )
+                        }
+                        res.code == 429 || res.code in 500..599 -> {
+                            EngineGuards.retryAfterMs(
+                                res.header("Retry-After"),
+                                System.currentTimeMillis(),
+                            )?.let { onRetryAfter(it.coerceAtMost(5_000L)) }
+                            null
+                        }
                         else -> throw IllegalStateException("HTTP ${res.code}")
                     }
                 }
             }
-            val bytes = result.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) return bytes
-            if (result.exceptionOrNull() is IllegalStateException) return null
-            if (attempt < 2) delay(350L * (attempt + 1))
-        }
-        return null
+            return result.getOrThrow()
     }
 
     private fun reject(reason: String): InstallResult.Rejected {
@@ -224,7 +320,17 @@ class ExtensionLoader(
 
     /** Re-instantiates a previously installed extension (fast path, no network). */
     fun instantiate(pkgFile: File, manifest: ExtensionManifest, locale: String): EsExtension {
-        val httpFacade = sharedHttpFacade
+        // §chantier-E : façade liée au manifeste — permission INTERNET
+        // réellement appliquée et cookies bornés au domaine déclaré, y
+        // compris pour les extensions compilées (avant : façade partagée,
+        // `dumpCookies` de n'importe quel hôte).
+        val httpFacade = HttpFacade(
+            http,
+            internetAllowed = manifest.permissions.any { it.equals("INTERNET", true) },
+            webSocketAllowed = manifest.permissions.any { it.equals("WEBSOCKET", true) },
+            cookieDomain = manifest.sourceUrl?.let { EngineGuards.normalizedHost(it) },
+            secondaryHosts = manifest.networkHosts.map { it.lowercase().removePrefix("*.") }.toSet(),
+        )
         if (pkgFile.extension.equals("js", ignoreCase = true)) {
             return JsProviderEngine(
                 scriptSource = pkgFile.readText(),
@@ -267,6 +373,9 @@ class ExtensionLoader(
      */
     fun inspectPackageDetailed(pkg: File): Pair<Pair<ExtensionManifest, String?>?, String?> {
         if (!pkg.exists()) return null to "Fichier d'extension introuvable : ${pkg.name}"
+        if (pkg.length() > dev.endlesssea.extensions.api.manifest.ManifestParser.MAX_PACKAGE_BYTES) {
+            return null to "Paquet trop volumineux (plafond 32 Mio)"
+        }
         val rawHead = runCatching { pkg.readBytes() }.getOrElse {
             val reason = "Lecture impossible (${it.javaClass.simpleName})"
             dev.endlesssea.core.diag.EsLog.e("Extension", "ExtensionLoader", reason, pkg.name)
@@ -350,7 +459,7 @@ class ExtensionLoader(
 
     /**
      * Reconnaît un script de provider : le fichier commence par du texte et porte
-     * la ligne de manifeste `// @manifest { ... }` attendue par le moteur JavaScript.
+     * la ligne de manifeste `// @manifest {... }` attendue par le moteur JavaScript.
      * On se limite au début du fichier pour ne pas lire un paquet entier.
      */
     private fun looksLikeJs(bytes: ByteArray): Boolean {
@@ -407,30 +516,51 @@ class ExtensionLoader(
      */
     private class HttpFacade(
         private val client: OkHttpClient,
-        private val renderedFetcher: RenderedFetcher?,
+        private val internetAllowed: Boolean = true,
+        private val webSocketAllowed: Boolean = false,
+        private val cookieDomain: String? = null,
+        private val secondaryHosts: Set<String> = emptySet(),
     ) : ExtensionHttpClient {
         override val userAgent: String = dev.endlesssea.core.net.HttpClients.USER_AGENT
 
         override suspend fun execute(request: EsRequest): EsResponse = withContext(Dispatchers.IO) {
+            if (!internetAllowed) {
+                throw IllegalStateException(
+                    "permission INTERNET non déclarée dans le manifeste de l'extension",
+                )
+            }
+            if (!EngineGuards.isHttpUrl(request.url)) {
+                throw IllegalStateException("adresse de requête invalide ou schéma non http(s)")
+            }
+            if ((request.body?.size ?: 0) > MAX_REQUEST_BODY_BYTES) {
+                throw IllegalStateException("corps de requête trop volumineux")
+            }
+            val cleanHeaders = EngineGuards.sanitizeHeaders(request.headers)
             val body = request.body?.let { okhttp3.RequestBody.create(null, it) }
-            val hasUa = request.headers.keys.any { it.equals("User-Agent", true) }
-            val hasAccept = request.headers.keys.any { it.equals("Accept", true) }
-            val hasLang = request.headers.keys.any { it.equals("Accept-Language", true) }
-            val req = okhttp3.Request.Builder().url(request.url)
+            val hasUa = cleanHeaders.keys.any { it.equals("User-Agent", true) }
+            val hasAccept = cleanHeaders.keys.any { it.equals("Accept", true) }
+            val hasLang = cleanHeaders.keys.any { it.equals("Accept-Language", true) }
+            val req = okhttp3.Request.Builder().url(request.url.trim())
                 .method(request.method.name, body)
                 .apply {
                     if (!hasUa) header("User-Agent", userAgent)
                     if (!hasAccept) header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                     if (!hasLang) header("Accept-Language", "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7")
-                    request.headers.forEach { (k, v) -> header(k, v) }
+                    cleanHeaders.forEach { (k, v) -> header(k, v) }
                 }
                 .build()
             val canRetry = request.method == EsRequest.Method.GET || request.method == EsRequest.Method.HEAD
             for (attempt in 1..3) {
                 try {
                     var retryNeeded = false
+                    var retryAfterMs: Long? = null
                     val result = client.newCall(req).execute().use { res ->
-                        val textBody = res.body?.string().orEmpty()
+                        // §corpus-J : page bornée — un hôte cassé/hostile ne
+                        // doit pas matérialiser des centaines de Mio en RAM
+                        // (le corpus parse ensuite cette chaîne en regex).
+                        val textBody = res.body?.byteStream()?.use { input ->
+                            dev.endlesssea.core.net.readBoundedText(input, MAX_PAGE_BYTES)
+                        }.orEmpty()
                         val isCfChallenge = res.code == 503 && (
                             textBody.contains("cloudflare", ignoreCase = true) ||
                                 textBody.contains("cf-chl", ignoreCase = true) ||
@@ -438,6 +568,10 @@ class ExtensionLoader(
                             )
                         if (canRetry && attempt < 3 && !isCfChallenge && (res.code == 429 || res.code in 500..504)) {
                             retryNeeded = true
+                            retryAfterMs = EngineGuards.retryAfterMs(
+                                res.header("Retry-After"),
+                                System.currentTimeMillis(),
+                            )?.coerceAtMost(5_000L)
                             return@use null
                         }
                         if (res.code >= 500) {
@@ -451,7 +585,7 @@ class ExtensionLoader(
                         )
                     }
                     if (result != null) return@withContext result
-                    if (retryNeeded) delay(350L * attempt)
+                    if (retryNeeded) delay(retryAfterMs ?: (350L * attempt))
                 } catch (e: IOException) {
                     if (canRetry && attempt < 3) {
                         delay(350L * attempt)
@@ -467,17 +601,96 @@ class ExtensionLoader(
             throw IOException("Requête extension échouée après 3 tentatives")
         }
 
-        override suspend fun render(request: EsRequest, waitMs: Long): EsResponse =
-            renderedFetcher?.render(request, waitMs) ?: execute(request)
+        override suspend fun webSocketOnce(
+            url: String,
+            message: String,
+            headers: Map<String, String>,
+            maxMessages: Int,
+        ): List<String> {
+            if (!internetAllowed || !webSocketAllowed) {
+                throw IllegalStateException("permission WEBSOCKET non déclarée")
+            }
+            if (message.toByteArray().size > MAX_WEBSOCKET_MESSAGE_BYTES) {
+                throw IllegalStateException("message WebSocket trop volumineux")
+            }
+            val uri = runCatching { java.net.URI(url.trim()) }.getOrNull()
+                ?: throw IllegalStateException("adresse WebSocket invalide")
+            val host = uri.host?.lowercase()?.removePrefix("www.")
+                ?: throw IllegalStateException("hôte WebSocket absent")
+            if (!uri.scheme.equals("wss", true)) {
+                throw IllegalStateException("seul le schéma wss est autorisé")
+            }
+            val allowed = cookieDomain?.let { EngineGuards.hostWithinDomain(host, it) } == true ||
+                secondaryHosts.any { EngineGuards.hostWithinDomain(host, it) }
+            if (!allowed) {
+                throw IllegalStateException("hôte WebSocket non déclaré dans networkHosts")
+            }
+            val wanted = maxMessages.coerceIn(1, MAX_WEBSOCKET_MESSAGES)
+            val cleanHeaders = EngineGuards.sanitizeHeaders(headers)
+            val request = Request.Builder().url(url.trim()).apply {
+                header("User-Agent", userAgent)
+                cleanHeaders.forEach { (key, value) -> header(key, value) }
+            }.build()
+            return withTimeout(12_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    val messages = mutableListOf<String>()
+                    val finished = AtomicBoolean(false)
+                    lateinit var socket: WebSocket
+                    fun complete(result: Result<List<String>>) {
+                        if (!finished.compareAndSet(false, true)) return
+                        if (continuation.isActive) {
+                            result.exceptionOrNull()?.let { continuation.resumeWithException(it) }
+                                ?: continuation.resume(result.getOrThrow())
+                        }
+                    }
+                    socket = client.newWebSocket(request, object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            if (!webSocket.send(message)) {
+                                complete(Result.failure(IOException("envoi WebSocket refusé")))
+                            }
+                        }
 
-        override fun dumpCookies(host: String): Map<String, String> =
-            dev.endlesssea.core.net.HttpClients.WebViewCookieJar.dump(host)
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (text.toByteArray().size <= MAX_WEBSOCKET_MESSAGE_BYTES) {
+                                messages += text
+                            }
+                            if (messages.size >= wanted) {
+                                webSocket.close(1000, "done")
+                                complete(Result.success(messages.toList()))
+                            }
+                        }
 
-        override fun setCookies(host: String, cookies: Map<String, String>): Boolean =
-            dev.endlesssea.core.net.HttpClients.WebViewCookieJar.set(host, cookies)
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            if (messages.isNotEmpty()) complete(Result.success(messages.toList()))
+                            else complete(Result.failure(IOException("WebSocket fermé sans réponse")))
+                        }
+
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            complete(Result.failure(t))
+                        }
+                    })
+                    continuation.invokeOnCancellation { runCatching { socket.cancel() } }
+                }
+            }
+        }
+
+        override fun dumpCookies(host: String): Map<String, String> {
+            // Façade partagée (extracteurs intégrés) : pas de domaine lié.
+            // Façade d'extension : cookies du seul domaine déclaré.
+            if (cookieDomain != null && !EngineGuards.hostWithinDomain(host, cookieDomain)) {
+                return emptyMap()
+            }
+            return dev.endlesssea.core.net.HttpClients.WebViewCookieJar.dump(host)
+        }
     }
 
     companion object {
+        private const val MAX_PAGE_BYTES: Long = 16L * 1024 * 1024
+        private const val MAX_REQUEST_BODY_BYTES: Int = 4 * 1024 * 1024
+        private const val MAX_WEBSOCKET_MESSAGE_BYTES: Int = 512 * 1024
+        private const val MAX_WEBSOCKET_MESSAGES: Int = 20
+        private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
+
         /** Ligne de manifeste obligatoire en tête d'un script de provider. */
         private val JS_MANIFEST_MARKER = Regex("""^\s*//\s*@manifest\s+\{""", RegexOption.MULTILINE)
         private val JS_BLOCK_MANIFEST_MARKER = Regex("""/\*\s*@manifest\s+\{""")

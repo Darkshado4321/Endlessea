@@ -23,8 +23,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground "dataSync" service hosting active downloads (docs/en/06 §8, doc 10 §1).
- * Starts on first active task, self-stops after idle; holds a partial wakelock only
- * while segments transfer. Actions: Pause / Resume / Cancel per notification.
+ * Starts on first active task, self-stops after idle ; holds a partial wakelock only
+ * while segments transfer. Actions : Pause / Resume / Cancel per notification.
  */
 class DownloadService : Service() {
 
@@ -91,11 +91,14 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                when (intent?.action) {
-                    null, ACTION_RESUME_ALL -> engine?.recoverQueue()
-                    ACTION_PAUSE -> intent.getStringExtra(EXTRA_TASK_ID)?.let { engine?.pause(it) }
-                    ACTION_RESUME -> intent.getStringExtra(EXTRA_TASK_ID)?.let { engine?.resume(it) }
-                    ACTION_CANCEL -> intent.getStringExtra(EXTRA_TASK_ID)?.let { engine?.cancel(it) }
+                val taskId = intent?.getStringExtra(EXTRA_TASK_ID)
+                when (DownloadServiceCommands.describe(intent?.action, taskId != null)) {
+                    "start", "resume-queue" -> engine?.recoverQueue()
+                    "pause" -> taskId?.let { engine?.pause(it) }
+                    "resume" -> taskId?.let { engine?.resume(it) }
+                    "cancel" -> taskId?.let { engine?.deleteTask(it) }
+                    "pause-all" -> engine?.pauseAllActive()
+                    else -> Unit
                 }
             }
         }
@@ -127,17 +130,33 @@ class DownloadService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_PROGRESS, "Téléchargements", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Progression des téléchargements en cours" },
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_RESULTS, "Résultats", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Téléchargements terminés ou en échec" },
+        )
+    }
+
+    /** §tranche15-B : toucher une notification ouvre l'application. */
+    private fun openAppIntent(): PendingIntent? {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            } ?: return null
+        return PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
     private fun ongoingNotification(text: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Endless Sea")
+            .setContentTitle("EndlessSea")
             .setContentText(text)
+            .setContentIntent(openAppIntent())
+            .setGroup("downloads")
             .setOngoing(true)
             .build()
 
@@ -159,9 +178,12 @@ class DownloadService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Téléchargement en cours")
             .setContentText(progressText(p, pct))
+            .setContentIntent(openAppIntent())
+            .setGroup("downloads")
             .setProgress(100, pct, p.totalBytes <= 0 && p.totalSegments <= 0)
             .setOngoing(true)
             .addAction(0, "Pause", actionIntent(ACTION_PAUSE, p.taskId))
+            .addAction(0, "Tout mettre en pause", actionIntent(ACTION_PAUSE_ALL, ""))
             .addAction(0, "Annuler", actionIntent(ACTION_CANCEL, p.taskId))
             .build()
         runCatching { getSystemService(NotificationManager::class.java).notify(ONGOING_ID, n) }
@@ -176,16 +198,25 @@ class DownloadService : Service() {
         }
     }
 
-    private fun resultNotification(n: DownloadNotice): Notification =
-        NotificationCompat.Builder(this, CHANNEL_RESULTS)
+    private fun resultNotification(n: DownloadNotice): Notification {
+        val builder = NotificationCompat.Builder(this, CHANNEL_RESULTS)
             .setSmallIcon(
                 if (n.ok) android.R.drawable.stat_sys_download_done
                 else android.R.drawable.stat_notify_error
             )
             .setContentTitle(n.title)
             .setContentText(n.message)
+            .setContentIntent(openAppIntent())
+            .setGroup("downloads")
             .setAutoCancel(true)
-            .build()
+        // §es-118 : un échec se relance depuis la notification (reprise
+        // au segment, lien expiré régénéré par le moteur si possible).
+        if (!n.ok && n.taskId.isNotBlank()) {
+            builder.addAction(0, "Reprendre", actionIntent(ACTION_RESUME, n.taskId))
+            builder.addAction(0, "Annuler", actionIntent(ACTION_CANCEL, n.taskId))
+        }
+        return builder.build()
+    }
 
     private fun actionIntent(action: String, taskId: String): PendingIntent =
         PendingIntent.getService(
@@ -203,6 +234,7 @@ class DownloadService : Service() {
         const val ACTION_PAUSE = DownloadServiceCommands.PAUSE
         const val ACTION_RESUME = DownloadServiceCommands.RESUME
         const val ACTION_CANCEL = DownloadServiceCommands.CANCEL
+        const val ACTION_PAUSE_ALL = DownloadServiceCommands.PAUSE_ALL
         /** §service : délai sans aucune tâche avant d'arrêter le service. */
         const val IDLE_STOP_MS = 45_000L
 
@@ -213,11 +245,11 @@ class DownloadService : Service() {
         const val NOTIFY_FLOOR_MS = 350L
 
         /**
-         * §plantage-2.0.9 : `ensureService()` est appele a CHAQUE operation de
+         * §plantage-2.0.9 : `ensureService` est appele a CHAQUE operation de
          * file (ajout, pause, reprise, priorite...). Un telechargement groupe
          * de 20 episodes declenchait donc 20 `startForegroundService` en
          * rafale. Sur Android 12 (realme/ColorOS) cette rafale fait rendre au
-         * systeme une `DeadSystemException` dans `handleServiceArgs` : elle
+         * systeme une `DeadSystemException` dans `handleServiceArgs`: elle
          * remonte depuis le framework, aucun `runCatching` applicatif ne peut
          * l'attraper, et l'application se ferme seule.
          *

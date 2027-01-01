@@ -32,7 +32,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,28 +62,27 @@ import dev.endlesssea.app.ui.search.SearchItemUi
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part: String = "layout") {
-    val enableAnimation by viewModel.enableAnimation.collectAsState()
-    val translucentNav by viewModel.translucentNav.collectAsState()
+    val enableAnimation by viewModel.enableAnimation.collectAsStateWithLifecycle()
+    val translucentNav by viewModel.translucentNav.collectAsStateWithLifecycle()
     val cardStyle = state.cardStyle
     val cardSpecJson = state.cardSpecJson
-    val historyStyle by viewModel.historyCardStyle.collectAsState()
-    val carouselStyle by viewModel.carouselStyle.collectAsState()
-    val carouselEnabled by viewModel.carouselEnabled.collectAsState()
-    val navStyle by viewModel.navBarStyle.collectAsState()
-    val glow by viewModel.glowMultiplier.collectAsState()
-    val radius by viewModel.radiusMultiplier.collectAsState()
-    val blur by viewModel.blurMultiplier.collectAsState()
-    val roundness by viewModel.cardRoundness.collectAsState()
-    val cardAnimation by viewModel.cardAnimation.collectAsState()
-    val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsState()
-    val autoTranslate by viewModel.autoTranslate.collectAsState()
+    val historyStyle by viewModel.historyCardStyle.collectAsStateWithLifecycle()
+    val carouselStyle by viewModel.carouselStyle.collectAsStateWithLifecycle()
+    val navStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
+    val glow by viewModel.glowMultiplier.collectAsStateWithLifecycle()
+    val radius by viewModel.radiusMultiplier.collectAsStateWithLifecycle()
+    val blur by viewModel.blurMultiplier.collectAsStateWithLifecycle()
+    val roundness by viewModel.cardRoundness.collectAsStateWithLifecycle()
+    val cardAnimation by viewModel.cardAnimation.collectAsStateWithLifecycle()
+    val showRowSourceIcons by viewModel.showRowSourceIcons.collectAsStateWithLifecycle()
+    val autoTranslate by viewModel.autoTranslate.collectAsStateWithLifecycle()
 
     var dialog by remember { mutableStateOf<String?>(null) }
 
-    val cardScale by viewModel.cardScale.collectAsState()
-    val cardGap by viewModel.cardGap.collectAsState()
-    val wifiPrefetch by viewModel.wifiPrefetch.collectAsState()
-    val pipEnabled by viewModel.pipEnabled.collectAsState()
+    val cardScale by viewModel.cardScale.collectAsStateWithLifecycle()
+    val cardGap by viewModel.cardGap.collectAsStateWithLifecycle()
+    val wifiPrefetch by viewModel.wifiPrefetch.collectAsStateWithLifecycle()
+    val pipEnabled by viewModel.pipEnabled.collectAsStateWithLifecycle()
     var jimaku by remember { mutableStateOf(viewModel.jimakuKey.value) }
 
     if (part == "playback") {
@@ -271,9 +270,9 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
         GroupCard {
             NavRow("", "Style des cartes", CARD_STYLE_LABELS[StyleFamilies.CARDS.normalize(cardStyle)].orEmpty()) { dialog = "card" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            val posterShape by viewModel.posterShape.collectAsState()
-            val seasonPosterShape by viewModel.seasonPosterShape.collectAsState()
-            val localPosterShape by viewModel.localPosterShape.collectAsState()
+            val posterShape by viewModel.posterShape.collectAsStateWithLifecycle()
+            val seasonPosterShape by viewModel.seasonPosterShape.collectAsStateWithLifecycle()
+            val localPosterShape by viewModel.localPosterShape.collectAsStateWithLifecycle()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PosterShapeRow("Catalogue", posterShape) { viewModel.setPosterShape(it) }
                 PosterShapeRow("Saisons", seasonPosterShape) { viewModel.setSeasonPosterShape(it) }
@@ -282,16 +281,11 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow("", "Cartes d'historique", HISTORY_LABELS[historyStyle] ?: "Affiche immersive") { dialog = "history" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            SwitchRow(
-                "", "Carrousel et bannière héro",
-                "Affiche la grande bannière de sélection sur l'accueil",
-                carouselEnabled, viewModel::setCarouselEnabled,
-            )
-            NavRow("", "Style de la bannière héro", CAROUSEL_LABELS[StyleFamilies.CAROUSEL.normalize(carouselStyle)].orEmpty()) { dialog = "carousel" }
+            NavRow("", "Carrousel d'accueil", CAROUSEL_LABELS[StyleFamilies.CAROUSEL.normalize(carouselStyle)].orEmpty()) { dialog = "carousel" }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §accueil : rattrapage des sections masquees depuis l'accueil.
             // Sans cet ecran, masquer une section serait irreversible.
-            val hiddenSections by viewModel.hiddenHomeSections.collectAsState()
+            val hiddenSections by viewModel.hiddenHomeSections.collectAsStateWithLifecycle()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(dev.endlesssea.app.i18n.t("Sections de l'accueil"), style = MaterialTheme.typography.bodyLarge)
                 if (hiddenSections.isEmpty()) {
@@ -323,25 +317,12 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            val forYouPlace by viewModel.forYouPlace.collectAsState()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text(dev.endlesssea.app.i18n.t("Pour vous"), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    dev.endlesssea.app.i18n.t("Afficher cette rangée dans la bibliothèque."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("library" to "Bibliothèque", "off" to "Masquer").forEach { (id, label) ->
-                        androidx.compose.material3.FilterChip(
-                            selected = forYouPlace == id,
-                            onClick = { viewModel.setForYouPlace(id) },
-                            label = { Text(dev.endlesssea.app.i18n.t(label), maxLines = 1, softWrap = false) },
-                        )
-                    }
-                }
-            }
+            // §chantier-C : le choix « Pour vous » (Bibliothèque/Masquer)
+            // a été retiré de cet écran : aucun rendu de la bibliothèque
+            // ne lisait `for_you_place` (seul un passthrough ViewModel
+            // existait), le contrôle promettait une rangée absente.
+            // La valeur stockée est conservée telle quelle ; ré-exposer
+            // exige d'abord la rangée réelle dans la bibliothèque.
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             NavRow(
                 "", "Style de la barre",
@@ -360,7 +341,7 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             // §bordures : « trop de bordures, et des bordures à l'intérieur »
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                val borders by viewModel.borderStrength.collectAsState()
+                val borders by viewModel.borderStrength.collectAsStateWithLifecycle()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(dev.endlesssea.app.i18n.t("Liserés des cartes"), style = MaterialTheme.typography.bodyLarge)
@@ -401,8 +382,10 @@ fun UiSettingsSection(viewModel: SettingsViewModel, state: SettingsUiState, part
             onClose = { dialog = null },
         )
         "carousel" -> ChoiceDialog(
-            title = "Style de la bannière héro",
-            preview = { CarouselPreview(carouselStyle) },
+            title = "Carrousel d'accueil",
+            // Les miniatures schématiques ne représentaient pas les nombreux
+            // carrousels réels. Les descriptions restent, sans faux aperçu.
+            preview = null,
             options = CAROUSEL_OPTIONS,
             selected = carouselStyle,
             onSelect = viewModel::setCarouselStyle,
@@ -626,50 +609,87 @@ private fun CardPreview() {
 
 @Composable
 private fun HistoryPreview(style: String) {
-    // Le réglage réutilise exactement le composant de l'écran Historique :
-    // dimensions, typographie, progression et variantes restent identiques.
-    dev.endlesssea.app.ui.history.HistoryEntryCard(
-        style = style,
-        title = dev.endlesssea.app.i18n.t("Sabito et Makomo"),
-        episode = dev.endlesssea.app.i18n.t("Épisode 3"),
-        poster = null,
-        position = "09:42",
-        duration = "22:10",
-        progress = 0.44f,
-        watched = false,
-        timeLabel = dev.endlesssea.app.i18n.t("Aujourd'hui · 18:30"),
-        seriesSummary = null,
-        onOpen = null,
-        onDelete = {},
-        onDeleteSeries = null,
-        showActions = false,
-    )
-}
-
-@Composable
-private fun CarouselPreview(style: String) {
-    val samples = listOf(
-        SearchItemUi(
-            id = "hero-preview",
-            title = "Demon Slayer",
-            subtitle = "Action · Aventure · Fantastique",
-            rating = 8.7,
-            year = 2026,
-            type = dev.endlesssea.extensions.api.model.MediaType.ANIME,
-        ),
-    )
-    when (style) {
-        "portrait" -> dev.endlesssea.app.ui.home.PortraitCarousel(samples, onClick = {})
-        "affiches" -> dev.endlesssea.app.ui.home.PosterPeekCarousel(samples, onClick = {})
-        else -> dev.endlesssea.app.ui.home.FeaturedBanner(
-            items = samples,
-            autoScroll = false,
-            style = style,
-            heightOverride = 280.dp,
-            onClick = {},
-            onPlay = {},
-            onAdd = {},
+    // §styles-historique : l'apercu montrait la meme ligne pour les trois
+    // styles, avec une simple teinte de fond differente. Il annoncait donc
+    // une mise en page qui n'etait pas celle appliquee. Chaque apercu
+    // reproduit maintenant la carte reelle.
+    val accent = MaterialTheme.colorScheme.primary
+    if (style == "bootiful") {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .padding(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(accent.copy(alpha = 0.35f)),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(0.45f)
+                        .height(3.dp)
+                        .background(accent),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                dev.endlesssea.app.i18n.t("Sabito et Makomo"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                dev.endlesssea.app.i18n.t("Épisode 3"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val frosted = style == "frosted"
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (frosted) {
+                    Color.White.copy(alpha = 0.10f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+            )
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 46.dp, height = 66.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.35f)),
         )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(dev.endlesssea.app.i18n.t("Sabito et Makomo"), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                dev.endlesssea.app.i18n.t("Épisode 3"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Box(Modifier.fillMaxWidth(0.45f).height(4.dp).background(accent))
+            }
+        }
     }
 }
 

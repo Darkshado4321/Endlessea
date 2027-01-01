@@ -13,9 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -34,9 +36,10 @@ internal fun PlayerSettingsContent(
     onOpenSpeedDialog: () -> Unit,
     onOpenSkipDialog: () -> Unit,
 ) {
-    val upscale by viewModel.upscaleTarget.collectAsState()
-    val a4k by viewModel.extra.anime4kMode.collectAsState()
-    val renderMode by viewModel.videoRender.collectAsState()
+    val upscale by viewModel.upscaleTarget.collectAsStateWithLifecycle()
+    val a4k by viewModel.extra.anime4kMode.collectAsStateWithLifecycle()
+    val renderMode by viewModel.videoRender.collectAsStateWithLifecycle()
+    val mediacodecEmbed by viewModel.mediacodecEmbed.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsGlassCard(modifier = Modifier.padding(horizontal = 16.dp)) {
             Row(
@@ -47,9 +50,20 @@ internal fun PlayerSettingsContent(
                     Text(t("Profil actif du lecteur"), style = MaterialTheme.typography.titleSmall)
                     Text(
                         buildList {
-                            add(if (renderMode == "surface") "Surface HDR" else "Texture GPU")
-                            add(if (upscale > 0) "Upscale ${upscale}p" else "Résolution native")
-                            if (a4k != "off") add("Anime4K $a4k")
+                            add(if (renderMode == "surface") "Surface (HDR natif, sans effets GPU)" else "Texture GPU")
+                            // §inventaire-F : en Surface ou MediaCodec intégré,
+                            // la chaîne OpenGL ne tourne pas (PlayerViewModel
+                            // shouldUseGpu) : ne pas annoncer upscale/Anime4K
+                            // comme actifs alors qu'ils sont neutralisés.
+                            val glActive = renderMode != "surface" && !mediacodecEmbed
+                            if (upscale > 0) {
+                                add(if (glActive) "Upscale ${upscale}p" else "Upscale ${upscale}p (inactif)")
+                            } else {
+                                add("Résolution native")
+                            }
+                            if (a4k != "off") {
+                                add(if (glActive) "Anime4K $a4k" else "Anime4K $a4k (inactif)")
+                            }
                             add("${state.defaultSpeed}×")
                         }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
@@ -67,7 +81,7 @@ internal fun PlayerSettingsContent(
         ) {
             listOf(
                 "lecture" to "Contrôles & Gestes",
-                "decodeur" to "Rendu & Décodeur",
+                "decodeur" to "Moteur & Décodeur",
                 "deband" to "Upscale & Deband",
                 "shaders" to "Shaders",
                 "hdr" to "HDR & Tone Map",
@@ -102,33 +116,44 @@ private fun PlayerControlsAndSkipPart(
     onOpenSpeedDialog: () -> Unit,
     onOpenSkipDialog: () -> Unit,
 ) {
-    val brightness by viewModel.playerScreenBrightness.collectAsState()
-    val mega by viewModel.megaSkipSeconds.collectAsState()
-    val autoSkipMarkers by viewModel.autoSkipMarkers.collectAsState()
-    val skipIntro by viewModel.skipAutoIntro.collectAsState()
-    val skipRecap by viewModel.skipAutoRecap.collectAsState()
-    val skipCredits by viewModel.skipAutoCredits.collectAsState()
-    val skipPreview by viewModel.skipAutoPreview.collectAsState()
-    val skipCountdown by viewModel.skipCountdown.collectAsState()
-    val pTheIntro by viewModel.skipProviderTheIntroDb.collectAsState()
-    val pIntroDb by viewModel.skipProviderIntroDb.collectAsState()
-    val pAniSkip by viewModel.skipProviderAniSkip.collectAsState()
-    val skipShowButton by viewModel.skipShowButton.collectAsState()
-    val skipButtons by viewModel.skipButtons.collectAsState(initial = emptyList())
-    val pinchZoom by viewModel.pinchZoom.collectAsState()
-    val swapVb by viewModel.swapVolumeBrightness.collectAsState()
-    val dtLeft by viewModel.doubleTapLeft.collectAsState()
-    val dtCenter by viewModel.doubleTapCenter.collectAsState()
-    val dtRight by viewModel.doubleTapRight.collectAsState()
-    val holdAction by viewModel.longPressAction.collectAsState()
-    val playerStats by viewModel.playerStats.collectAsState()
-    val orient by viewModel.playerOrientation.collectAsState()
-    val playConfirm by viewModel.playConfirm.collectAsState()
-    val privatePlay by viewModel.privatePlayback.collectAsState()
-    val megaSide by viewModel.megaSkipSide.collectAsState()
-    val thick by viewModel.progressThickness.collectAsState()
-    val rounded by viewModel.progressRounded.collectAsState()
+    var controlsPart by remember { mutableStateOf("behavior") }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            "behavior" to "Lecture",
+            "skip" to "Sauts",
+            "gestures" to "Gestes & barre",
+        ).forEach { (id, label) ->
+            FilterChip(
+                selected = controlsPart == id,
+                onClick = { controlsPart = id },
+                label = { Text(t(label), maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("player_controls_part_$id"),
+            )
+        }
+    }
+    when (controlsPart) {
+        "skip" -> PlayerSkipSettingsPart(viewModel, state, onOpenSkipDialog)
+        "gestures" -> PlayerGestureSettingsPart(viewModel)
+        else -> PlayerBehaviorSettingsPart(viewModel, state, onOpenSpeedDialog)
+    }
+}
 
+@Composable
+private fun PlayerBehaviorSettingsPart(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onOpenSpeedDialog: () -> Unit,
+) {
+    val brightness by viewModel.playerScreenBrightness.collectAsStateWithLifecycle()
+    val orient by viewModel.playerOrientation.collectAsStateWithLifecycle()
+    val playConfirm by viewModel.playConfirm.collectAsStateWithLifecycle()
+    val privatePlay by viewModel.privatePlayback.collectAsStateWithLifecycle()
     SettingsSectionTitle("Comportement & reprise")
     SettingsGlassCard {
         UiSettingsSection(viewModel, state, "playback")
@@ -140,7 +165,7 @@ private fun PlayerControlsAndSkipPart(
             onClick = onOpenSpeedDialog,
         )
         SettingsDivider()
-        SettingsSwitchRow(title = "Reprise automatique", subtitle = "Reprendre là où j'en étais", checked = state.autoResume, onCheckedChange = viewModel::setAutoResume)
+        SettingsSwitchRow(title = "Reprendre les téléchargements après coupure", subtitle = "Relance les téléchargements en pause quand les conditions reviennent. Ne concerne pas la reprise de lecture, toujours mémorisée.", checked = state.autoResume, onCheckedChange = viewModel::setAutoResume)
         SettingsDivider()
         SettingsSwitchRow(title = "Confirmer avant de lire", subtitle = "Demande confirmation avant de lancer une vidéo.", checked = playConfirm, onCheckedChange = viewModel::setPlayConfirm)
         SettingsDivider()
@@ -179,7 +204,26 @@ private fun PlayerControlsAndSkipPart(
             }
         }
     }
+}
 
+@Composable
+private fun PlayerSkipSettingsPart(
+    viewModel: SettingsViewModel,
+    state: SettingsUiState,
+    onOpenSkipDialog: () -> Unit,
+) {
+    val mega by viewModel.megaSkipSeconds.collectAsStateWithLifecycle()
+    val skipIntro by viewModel.skipAutoIntro.collectAsStateWithLifecycle()
+    val skipRecap by viewModel.skipAutoRecap.collectAsStateWithLifecycle()
+    val skipCredits by viewModel.skipAutoCredits.collectAsStateWithLifecycle()
+    val skipPreview by viewModel.skipAutoPreview.collectAsStateWithLifecycle()
+    val skipCountdown by viewModel.skipCountdown.collectAsStateWithLifecycle()
+    val pTheIntro by viewModel.skipProviderTheIntroDb.collectAsStateWithLifecycle()
+    val pIntroDb by viewModel.skipProviderIntroDb.collectAsStateWithLifecycle()
+    val pAniSkip by viewModel.skipProviderAniSkip.collectAsStateWithLifecycle()
+    val skipShowButton by viewModel.skipShowButton.collectAsStateWithLifecycle()
+    val skipButtons by viewModel.skipButtons.collectAsStateWithLifecycle(initialValue = emptyList())
+    val megaSide by viewModel.megaSkipSide.collectAsStateWithLifecycle()
     SettingsSectionTitle("MegaSkip & saut automatique (AniSkip / IntroDB)")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -205,8 +249,10 @@ private fun PlayerControlsAndSkipPart(
             }
         }
         SettingsDivider()
-        SettingsSwitchRow(title = "Passer automatiquement les intros", subtitle = "Saute seul les plages intro/générique marquées", checked = autoSkipMarkers, onCheckedChange = viewModel::setAutoSkipMarkers)
-        SettingsDivider()
+        // §inventaire-F : l'ancien interrupteur global auto_skip_markers
+        // était collecté dans l'état du lecteur mais jamais lu (seuls les
+        // quatre réglages par type ci-dessous décident, SkipSettings.autoFor).
+        // Retiré de l'UI, valeur stockée conservée.
         SettingsSwitchRow(title = "Sauter l'intro automatiquement", subtitle = "Intro détectée par TheIntroDB / IntroDB / AniSkip", checked = skipIntro, onCheckedChange = viewModel::setSkipAutoIntro)
         SettingsDivider()
         SettingsSwitchRow(title = "Sauter le récap automatiquement", subtitle = "Résumé de l'épisode précédent", checked = skipRecap, onCheckedChange = viewModel::setSkipAutoRecap)
@@ -242,7 +288,19 @@ private fun PlayerControlsAndSkipPart(
         SettingsDivider()
         SettingsActionRow(title = "Vider le cache des segments", subtitle = "Force une nouvelle recherche au prochain épisode", onClick = { viewModel.clearSkipCache() })
     }
+}
 
+@Composable
+private fun PlayerGestureSettingsPart(viewModel: SettingsViewModel) {
+    val pinchZoom by viewModel.pinchZoom.collectAsStateWithLifecycle()
+    val swapVb by viewModel.swapVolumeBrightness.collectAsStateWithLifecycle()
+    val dtLeft by viewModel.doubleTapLeft.collectAsStateWithLifecycle()
+    val dtCenter by viewModel.doubleTapCenter.collectAsStateWithLifecycle()
+    val dtRight by viewModel.doubleTapRight.collectAsStateWithLifecycle()
+    val holdAction by viewModel.longPressAction.collectAsStateWithLifecycle()
+    val playerStats by viewModel.playerStats.collectAsStateWithLifecycle()
+    val thick by viewModel.progressThickness.collectAsStateWithLifecycle()
+    val rounded by viewModel.progressRounded.collectAsStateWithLifecycle()
     SettingsSectionTitle("Gestes, barre & statistiques")
     SettingsGlassCard {
         SettingsSwitchRow(title = "Pincer pour zoomer", subtitle = "Zoom 1×–3× au pincement", checked = pinchZoom, onCheckedChange = viewModel::setPinchZoom)
@@ -333,7 +391,7 @@ private fun PlayerAudioAndSubtitlesPart(viewModel: SettingsViewModel, state: Set
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Langue audio préférée"), style = MaterialTheme.typography.bodyLarge)
             Text(
-                t("Trie les serveurs. Toutes laisse chaque langue disponible."),
+                t("Trie les serveurs. L'option Toutes garde chaque langue disponible."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -350,7 +408,7 @@ private fun PlayerAudioAndSubtitlesPart(viewModel: SettingsViewModel, state: Set
                 }
             }
             SettingsDivider()
-            Text(t("Compatibilité audio Media3 (décodeurs plateforme)"), style = MaterialTheme.typography.bodyLarge)
+            Text(t("Compatibilité audio du moteur intégré (décodeurs plateforme)"), style = MaterialTheme.typography.bodyLarge)
             audioCaps.forEach { cap ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(cap.label, style = MaterialTheme.typography.bodySmall)

@@ -11,8 +11,12 @@ package dev.endlesssea.player
  * Ce fichier leur donne un point d'entrée : un préréglage simple, que
  * l'utilisateur choisit par son effet et non par un nom de fichier.
  *
- * La chaîne n'est appliquée que sur le moteur mpv : Media3 n'a pas de
- * mécanisme de shaders utilisateur équivalent.
+ * La chaîne n'est appliquée que sur le moteur mpv. Or libmpv n'est
+ * jamais initialise dans la lecture actuelle (Media3), et aucun ecran
+ * ne propose ces presets : ils sont donc **inactifs**, pas un reglage
+ * sans effet a cocher. Les deux fichiers cinema_*.glsl sont en
+ * `HOOK LUMA`: les brancher tels quels sur la chaine Media3 RGB
+ * n'aiguiserait que le canal rouge. Voir [inactiveReason].
  */
 enum class RemasterPreset(
     val id: String,
@@ -57,7 +61,7 @@ enum class RemasterPreset(
 
         /**
          * Valeur de l'option mpv `glsl-shaders`, à partir des chemins des
-         * fichiers **déjà installés sur le disque** : libmpv ne sait pas lire
+         * fichiers **déjà installés sur le disque**: libmpv ne sait pas lire
          * dans les assets d'un APK, les fichiers doivent être recopiés.
          *
          * mpv sépare les shaders par `:`. Un chemin contenant ce caractère
@@ -70,6 +74,13 @@ enum class RemasterPreset(
          * Un appareil sans gpu-next ni Vulkan peine sur une chaîne complète.
          * On dégrade plutôt que de laisser l'image saccader.
          */
+        /** Pourquoi le preset ne peut pas agir, ou null s'il le peut. */
+        fun inactiveReason(mpvInitialized: Boolean, mediacodecEmbed: Boolean): String? = when {
+            mediacodecEmbed -> "MediaCodec embed court-circuite le rendu GPU"
+            !mpvInitialized -> "moteur libmpv inactif : lecture Media3, preset non applique"
+            else -> null
+        }
+
         fun effective(requested: RemasterPreset, gpuNext: Boolean, mediacodecEmbed: Boolean): RemasterPreset = when {
             // mediacodec_embed court-circuite le rendu GPU de mpv : aucun
             // shader utilisateur ne s'y applique, le promettre serait mentir.

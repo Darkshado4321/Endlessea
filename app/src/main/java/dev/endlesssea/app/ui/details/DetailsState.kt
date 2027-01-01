@@ -36,7 +36,7 @@ data class DetailsUiState(
     val canLoadMoreEpisodes: Boolean = false,
     /** Chargement de la page d'episodes suivante en cours. */
     val loadingMoreEpisodes: Boolean = false,
-    /** Derniere page d'episodes demandee (la page 1 vient de load()). */
+    /** Derniere page d'episodes demandee (la page 1 vient de load). */
     val episodesPage: Int = 1,
     val inLibrary: Boolean = false,
     val favorite: Boolean = false,
@@ -46,13 +46,6 @@ data class DetailsUiState(
     val linksByEpisode: Map<String, List<VideoLink>> = emptyMap(),
     /** Statut de chaque candidat : extrait n'implique jamais vérifié. Clé interne = URL. */
     val streamVerificationByEpisode: Map<String, Map<String, StreamVerification>> = emptyMap(),
-    /**
-     * §pas-de-serveur : raison exacte pour laquelle aucun lien n'est sorti pour
-     * cet épisode (erreur de script de l'extension, délai, captcha…). Sans elle,
-     * l'écran affichait « Aucun serveur trouvé » et l'utilisateur n'avait aucun
-     * moyen de savoir si c'était le réseau, le site ou l'extension.
-     */
-    val linksErrorByEpisode: Map<String, String> = emptyMap(),
     val linksLoadingEpisode: String? = null,
     /** « Tout télécharger » en cours (sélection auto meilleure qualité directe). */
     val batchRunning: Boolean = false,

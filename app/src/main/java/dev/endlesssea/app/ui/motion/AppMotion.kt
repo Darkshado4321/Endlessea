@@ -26,8 +26,24 @@ val LocalAppMotion = staticCompositionLocalOf { MotionPolicy(true, true) }
 fun AppMotionProvider(enabled: Boolean, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val resolver = ctx.contentResolver
-    val powerSave = remember(ctx) {
-        (ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+    // Chantier F : l'économie d'énergie était lue une seule fois —
+    // l'activer en cours de session ne coupait ni animations ni
+    // matériaux coûteux. État vivant via le broadcast système.
+    var powerSave by remember(ctx) {
+        mutableStateOf(
+            (ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true,
+        )
+    }
+    DisposableEffect(ctx) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                powerSave = (ctx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+            }
+        }
+        val registered = runCatching {
+            ctx.registerReceiver(receiver, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        }.isSuccess
+        onDispose { if (registered) runCatching { ctx.unregisterReceiver(receiver) } }
     }
     val owner = LocalLifecycleOwner.current
     fun systemScale() = runCatching { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
@@ -50,13 +66,13 @@ fun AppMotionProvider(enabled: Boolean, content: @Composable () -> Unit) {
             owner.lifecycle.removeObserver(lifecycle)
         }
     }
-    CompositionLocalProvider(LocalAppMotion provides MotionPolicy.resolve(enabled && !powerSave, scale, active), content = content)
+    CompositionLocalProvider(LocalAppMotion provides MotionPolicy.resolve(enabled, scale, active, powerSave), content = content)
 }
 
 /** Read the returned state in drawing/layer code, not at the screen root. */
 @Composable
-fun rememberMotionPhase(milliseconds: Int, resting: Float = 0f): State<Float> {
-    if (!LocalAppMotion.current.loop) return rememberUpdatedState(resting)
+fun rememberMotionPhase(milliseconds: Int, resting: Float = 0f, enabled: Boolean = true): State<Float> {
+    if (!enabled || !LocalAppMotion.current.loop) return rememberUpdatedState(resting)
     val transition = rememberInfiniteTransition(label = "ambientMotion")
     return transition.animateFloat(0f, 1f,
         animationSpec = infiniteRepeatable(tween(milliseconds, easing = LinearEasing)), label = "phase")

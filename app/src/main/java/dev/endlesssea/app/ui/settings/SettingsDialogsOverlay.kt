@@ -4,10 +4,9 @@ package dev.endlesssea.app.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -16,7 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,7 +23,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.player.CustomSkipDialog
-import dev.endlesssea.app.ui.components.glass
 import dev.endlesssea.app.update.UpdateProgressDialog
 
 @Composable
@@ -119,13 +117,11 @@ internal fun SettingsDialogsOverlay(
             title = { Text(t("Connexions")) },
             text = {
                 Column(
-                    Modifier
-                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(520.dp))
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(t("Segments par fichier"), style = MaterialTheme.typography.labelLarge)
-                    // §telechargements : c'est ICI que vivent les « 64 » d'AniZen
+                    // §telechargements : c'est ICI que vivent les « 64 » d'la référence
                     // (MAX_CONNS_PER_EPISODE = 64), et non dans le nombre de fichiers.
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,27 +197,16 @@ internal fun SettingsDialogsOverlay(
     }
 
     state.editingExt?.let { editing ->
-        ExtensionSettingsDialog(editing = editing, onSave = viewModel::saveExtSetting, onDismiss = viewModel::closeExtSettings)
+        ExtensionSettingsDialog(editing = editing, onSave = viewModel::saveExtSetting, onDismiss = viewModel::closeExtSettings, onReset = viewModel::resetExtSettings)
     }
 
     state.availableUpdate?.let { update ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUpdate() },
-            modifier = Modifier.glass(cornerRadius = 28.dp),
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             confirmButton = { Button(onClick = { viewModel.startUpdate(context) }) { Text(t("Télécharger ici")) } },
             dismissButton = { TextButton(onClick = { viewModel.dismissUpdate() }) { Text(t("Plus tard")) } },
             title = { Text("Mise à jour ${update.tag}") },
-            text = {
-                Column(
-                    Modifier.heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(420.dp)).verticalScroll(rememberScrollState()),
-                ) {
-                    Text(
-                        update.notes.ifBlank { "Nouvelle version disponible sur GitHub Releases." },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            },
+            text = { Text(update.notes.take(600).ifBlank { "Nouvelle version disponible sur GitHub Releases." }, style = MaterialTheme.typography.bodyMedium) },
         )
     }
 
@@ -246,7 +231,7 @@ internal fun SettingsDialogsOverlay(
     if (showGenreManager) GenreManagerDialog(state.genres, viewModel, onDismissGenres)
 
     if (showSkipDialog) {
-        val buttons by viewModel.skipButtons.collectAsState(initial = emptyList())
+        val buttons by viewModel.skipButtons.collectAsStateWithLifecycle(initialValue = emptyList())
         CustomSkipDialog(
             buttons = buttons,
             onAdd = { label, seconds -> viewModel.addSkipButton(label, seconds) },

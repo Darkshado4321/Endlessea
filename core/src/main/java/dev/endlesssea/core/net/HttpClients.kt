@@ -6,14 +6,13 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.logging.HttpLoggingInterceptor
 import java.net.CookieManager
 import java.net.CookiePolicy
 import java.util.concurrent.TimeUnit
 
 /**
- * Shared HTTP plumbing (docs/en/02). Extensions NEVER create their own OkHttp clients;
+ * Shared HTTP plumbing (docs/en/02). Extensions NEVER create their own OkHttp clients ;
  * the loader hands each extension an ExtensionHttpClient facade over this pool.
  */
 object HttpClients {
@@ -51,30 +50,12 @@ object HttpClients {
             runCatching { manager.flush() }
         }
 
-        /** Writes simple name/value cookies without allowing attribute injection. */
-        fun set(hostOrUrl: String, cookies: Map<String, String>): Boolean {
-            val url = normalizeCookieUrl(hostOrUrl) ?: return false
-            val manager = manager() ?: return false
-            if (cookies.isEmpty()) return true
-            val accepted = cookies.all { (name, value) ->
-                val cookie = runCatching {
-                    Cookie.Builder()
-                        .name(name)
-                        .value(value)
-                        .hostOnlyDomain(url.host)
-                        .path("/")
-                        .apply { if (url.isHttps) secure() }
-                        .build()
-                }.getOrNull() ?: return@all false
-                runCatching { manager.setCookie(url.toString(), cookie.toString()) }.isSuccess
-            }
-            if (accepted) runCatching { manager.flush() }
-            return accepted
-        }
-
         /** Cookies visibles pour le domaine, au format attendu par ExtensionHttpClient. */
         fun dump(hostOrUrl: String): Map<String, String> {
-            val base = normalizeCookieUrl(hostOrUrl)?.toString() ?: return emptyMap()
+            val base = when {
+                hostOrUrl.startsWith("http://") || hostOrUrl.startsWith("https://") -> hostOrUrl
+                else -> "https://${hostOrUrl.trim().trimEnd('/')}/"
+            }
             val header = runCatching { manager()?.getCookie(base) }.getOrNull().orEmpty()
             if (header.isBlank()) return emptyMap()
             return buildMap {
@@ -85,40 +66,46 @@ object HttpClients {
                 }
             }
         }
-
-        private fun normalizeCookieUrl(hostOrUrl: String): HttpUrl? {
-            val raw = hostOrUrl.trim()
-            if (raw.isBlank() || raw.any { it == '\r' || it == '\n' }) return null
-            val candidate = if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                raw
-            } else {
-                "https://${raw.trimEnd('/')}/"
-            }
-            return candidate.toHttpUrlOrNull()
-        }
     }
 
-    /** Base builder: polite defaults reused by app + per-extension clients. */
+    /** Base builder : polite defaults reused by app + per-extension clients. */
     fun baseBuilder(): OkHttpClient.Builder {
         // §serveurs-lents : OkHttp limite par défaut à 5 requêtes simultanées PAR HÔTE
         // (et 64 au total) — la résolution des serveurs d'un épisode, qui tape
         // souvent 10-20 URLs du même domaine, se retrouvait sérialisée. On élargit
-        // le dispatcher et le pool, et on échoue plus vite sur un hôte mort.
-        // §telechargements : l'utilisateur peut demander jusqu'a 64 telechargements
-        // simultanes, souvent servis par le MEME hote. Un plafond par hote de 32
-        // les aurait silencieusement serialises : le reglage aurait paru inerte.
+        // donc le dispatcher par rapport au défaut, sans retomber dans l'excès
+        // inverse : 256/64 laissait un même CDN recevoir 64 connexions, ce qui
+        // déclenche 429/bannissements (ES-111). 128 au total et 16 par hôte
+        // alignent le transport sur le plafond dur du moteur de téléchargement
+        // (MAX_PER_HOST_CONNECTIONS, segments compris, AIMD en plus) : aucun
+        // chemin — téléchargement, résolution, posters — ne peut submerger un
+        // hôte, et le réglage « 64 tâches » reste visible car les tâches se
+        // répartissent entre hôtes (file déclarative, DownloadQueue).
         val dispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 256
-            maxRequestsPerHost = 64
+            maxRequests = 128
+            maxRequestsPerHost = 16
         }
         val builder = OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectionPool(okhttp3.ConnectionPool(96, 5, TimeUnit.MINUTES))
+            .connectionPool(okhttp3.ConnectionPool(48, 5, TimeUnit.MINUTES))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .cookieJar(WebViewCookieJar)
+            // §es-117 : premier intercepteur — en hors-ligne strict, une
+            // requête non locale échoue immédiatement (avant DNS), avec un
+            // message explicite plutôt qu'un timeout. Couvre extensions,
+            // téléchargements, affiches et sondes : tous passent ici.
+            .addInterceptor { chain ->
+                val host = chain.request().url.host
+                if (StrictOffline.blocks(EsNet.strictOffline, host)) {
+                    throw java.io.IOException(
+                        OfflinePolicy.blockedMessage(chain.request().url.toString()),
+                    )
+                }
+                chain.proceed(chain.request())
+            }
             .addInterceptor { chain ->
                 val ua = EsNet.customUserAgent.trim().ifBlank { USER_AGENT }
                 chain.proceed(

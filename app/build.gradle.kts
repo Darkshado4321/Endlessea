@@ -5,6 +5,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.baselineprofile)
+}
+
+// ES-168 — Baseline Profile : aucun profil n'est inventé à la main.
+// Le profil de l'app sera généré sur appareil (voir baselineprofile/ et
+// le rapport 10-parts/E-startup.md) ; en attendant, ProfileInstaller
+// installe déjà les profils embarqués par les bibliothèques AndroidX.
+// automaticGenerationDuringBuild reste à false : un build ordinaire
+// (CI, zone compile) n'exige donc aucun appareil connecté.
+baselineProfile {
+    automaticGenerationDuringBuild = false
 }
 
 android {
@@ -15,8 +26,8 @@ android {
         applicationId = "dev.endlesssea.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 142
-        versionName = "2.0.42"
+        versionCode = 130
+        versionName = "2.0.30"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -39,9 +50,16 @@ android {
     }
     buildTypes {
         debug {
+            // La CI distribue cette variante : elle est donc optimisée comme
+            // une release, signée avec la clé de mise à jour hors magasin.
             signingConfig = signingConfigs.getByName("debugConfig")
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
         release {
             // Meme clef que le deboguage : distribution hors magasin, la clef
@@ -137,6 +155,16 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.workmanager.ktx)
     implementation(libs.androidx.documentfile)
+
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
+
+    // Dépendances directes explicites (chantier A) : le code de :app
+    // importe massivement kotlinx.coroutines et okhttp3 ; ils n'arrivaient
+    // que par transitivité (Coil/Media3/DataStore), ce qui casserait à la
+    // première montée de version qui les rendrait `implementation`.
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.squareup.okhttp)
 
     implementation(libs.dagger.hilt.android)
     ksp(libs.dagger.hilt.compiler)

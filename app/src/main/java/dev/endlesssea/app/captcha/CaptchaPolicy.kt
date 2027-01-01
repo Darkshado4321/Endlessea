@@ -3,7 +3,7 @@ package dev.endlesssea.app.captcha
 /**
  * §captcha — décide **comment** traiter un défi anti-bot.
  *
- * Modèle repris de Kotatsu, dont la règle tient en une phrase : on tente
+ * Modèle repris de la référence, dont la règle tient en une phrase : on tente
  * toujours de résoudre le défi dans une WebView **invisible**, et on ne
  * dérange l'utilisateur que si cela échoue — par une notification discrète,
  * jamais par une activité qui surgit par-dessus ce qu'il regarde.
@@ -19,7 +19,7 @@ package dev.endlesssea.app.captcha
  */
 object CaptchaPolicy {
 
-    /** Délai laissé à la résolution invisible, comme les 20 s de Kotatsu. */
+    /** Délai laissé à la résolution invisible, comme les 20 s de la référence. */
     const val HEADLESS_TIMEOUT_MS = 20_000L
 
     /** Ce qu'il faut faire d'un défi. */
@@ -82,7 +82,7 @@ object CaptchaPolicy {
     /**
      * Visibilité de la notification sur l'écran verrouillé.
      *
-     * Kotatsu masque le contenu quand la source est adulte : le nom du site
+     * la référence masque le contenu quand la source est adulte : le nom du site
      * ne doit pas s'afficher sur un écran verrouillé posé sur une table.
      */
     fun lockScreenVisibility(sourceIsNsfw: Boolean): Int =

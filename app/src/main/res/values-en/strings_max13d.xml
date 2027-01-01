@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- §max13d workstream D: downloads / offline. -->
+<resources>
+    <string name="max13d_title">Offline-ready</string>
+    <string name="max13d_subtitle">Local audit, quota, duplicates, trip pack and journal. Nothing is deleted without your confirmation; pinned items are protected.</string>
+    <string name="max13d_enable">Enable offline tools</string>
+    <string name="max13d_preview">Preview (sample data) — enable to audit your real downloads.</string>
+    <string name="max13d_score">Ready: %1$d%% · %2$d file(s) playable offline (%3$s)</string>
+    <string name="max13d_pending">Pending: %1$d · about %2$s remaining</string>
+    <string name="max13d_issue_missing_uri">%1$d finished item(s) with no local file found</string>
+    <string name="max13d_issue_partial">%1$d partial (.part) file(s), not playable</string>
+    <string name="max13d_issue_no_subs">%1$d without local subtitles</string>
+    <string name="max13d_issue_no_sha">%1$d without a SHA-256 fingerprint (integrity unverifiable)</string>
+    <string name="max13d_issue_stale">%1$d old item(s) to re-check (chosen expiry)</string>
+    <string name="max13d_issue_failed">%1$d failure(s) in the queue</string>
+    <string name="max13d_issue_storage">Not enough free space to finish the queue</string>
+    <string name="max13d_quota">Storage quota for finished downloads</string>
+    <string name="max13d_keep">Keep per series (most recent)</string>
+    <string name="max13d_stale">Flag finished downloads older than</string>
+    <string name="max13d_off">Off</string>
+    <string name="max13d_days">%1$dd</string>
+    <string name="max13d_propose_duplicates">Duplicates: %1$d file(s), %2$s reclaimable</string>
+    <string name="max13d_propose_quota">Over quota: %1$d file(s), %2$s reclaimable</string>
+    <string name="max13d_propose_keep">Beyond keep-N: %1$d file(s), %2$s reclaimable</string>
+    <string name="max13d_delete">Delete</string>
+    <string name="max13d_confirm_delete">Confirm deletion</string>
+    <string name="max13d_pin">Pin (protect)</string>
+    <string name="max13d_unpin">Unpin</string>
+    <string name="max13d_trip">Trip pack: queue budget</string>
+    <string name="max13d_trip_plan">%1$d download(s) fit the budget (%2$s), %3$d deferred.</string>
+    <string name="max13d_trip_apply">Move to front of queue</string>
+    <string name="max13d_preflight_ok">Resume possible: network and storage OK.</string>
+    <string name="max13d_preflight_blocked">Resume blocked: %1$s</string>
+    <string name="max13d_block_strict">strict offline is on</string>
+    <string name="max13d_block_network">no network</string>
+    <string name="max13d_block_wifi">Wi-Fi only is on, current network is mobile</string>
+    <string name="max13d_block_storage">not enough free storage</string>
+    <string name="max13d_block_nothing">nothing pending</string>
+    <string name="max13d_journal">Local journal</string>
+    <string name="max13d_journal_empty">No events yet.</string>
+    <string name="max13d_journal_clear">Clear journal</string>
+    <string name="max13d_inventory">Copy offline inventory</string>
+    <string name="max13d_inventory_copied">Inventory copied (local text, no private paths).</string>
+</resources>

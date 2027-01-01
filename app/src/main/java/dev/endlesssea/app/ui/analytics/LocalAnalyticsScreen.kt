@@ -29,8 +29,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,6 +42,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.max13h.DownloadHealthEngine
+import dev.endlesssea.app.max13h.StorageForecastEngine
+import dev.endlesssea.app.max13h.ui.DownloadHealthBlock
+import dev.endlesssea.app.max13h.ui.Max13hSection
+import dev.endlesssea.app.max13h.ui.StorageForecastBlock
 import dev.endlesssea.app.ui.components.EsLoadingIndicator
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.downloads.DownloadsViewModel
@@ -48,7 +56,8 @@ fun LocalAnalyticsScreen(
     onBack: () -> Unit,
     viewModel: LocalAnalyticsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var analyticsPart by remember { mutableStateOf("storage") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassCard(
@@ -104,6 +113,25 @@ fun LocalAnalyticsScreen(
             }
 
             Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    "storage" to "Stockage",
+                    "history" to "Téléchargements",
+                    "forecast" to "Prévisions",
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = analyticsPart == id,
+                        onClick = { analyticsPart = id },
+                        label = { Text(t(label), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag("analytics_part_$id"),
+                    )
+                }
+            }
+
+            if (analyticsPart == "storage") {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -156,7 +184,9 @@ fun LocalAnalyticsScreen(
                     )
                 }
             }
+            }
 
+            if (analyticsPart == "history") {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
@@ -257,6 +287,56 @@ fun LocalAnalyticsScreen(
                         }
                     }
                 }
+            }
+            }
+
+            if (analyticsPart == "forecast") {
+            // §chantier H : prévision de stockage honnête + santé des
+            // téléchargements expliquée, opt-in (défaut off), à partir des
+            // buckets et compteurs locaux réels ; aperçu étiqueté séparé.
+            Max13hSection { preview ->
+                if (preview) {
+                    StorageForecastBlock(
+                        StorageForecastEngine.forecast(
+                            dailyBytes = listOf(
+                                400_000_000L, 0L, 600_000_000L, 500_000_000L,
+                                0L, 700_000_000L, 450_000_000L,
+                            ),
+                            freeBytes = 20_000_000_000L,
+                        ),
+                    )
+                    DownloadHealthBlock(
+                        DownloadHealthEngine.analyse(92, listOf(18, 6, 4)),
+                    )
+                } else {
+                    StorageForecastBlock(
+                        StorageForecastEngine.forecast(
+                            // Buckets existants en Mo (Float) : conversion
+                            // explicite, l'estimation reste indicative.
+                            dailyBytes = state.trendBuckets.map {
+                                (it.totalMegabytes * 1024f * 1024f).toLong()
+                            },
+                            freeBytes = state.freeDeviceBytes,
+                        ),
+                    )
+                    DownloadHealthBlock(
+                        DownloadHealthEngine.analyse(
+                            successRatePct = state.successRatePct,
+                            serverCounts = state.topServers.map { it.count },
+                        ),
+                    )
+                    StorageForecastEngine.episodesPerGigabyte(
+                        completedEpisodes = state.totalCompletedCount,
+                        occupiedBytes = state.appUsedBytes,
+                    )?.let { ratio ->
+                        Text(
+                            "Efficacité : %.1f épisode(s) terminé(s) par Go occupé."
+                                .format(ratio),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
             }
 
             Spacer(Modifier.height(16.dp))

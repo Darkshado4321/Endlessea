@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- §max13-A accueil/fiche/historique. L'UI utilise t() (français source) ;
+     ces ressources documentent les libellés du chantier pour AAPT/traduction. -->
+<resources>
+    <string name="max13a_surprise">Surprends-moi</string>
+    <string name="max13a_not_for_me">Pas pour moi</string>
+    <string name="max13a_snooze_7d">Reporter 7 jours</string>
+    <string name="max13a_dedup_rows">Éviter les doublons entre rangées</string>
+    <string name="max13a_material">Matériau des cartes (accueil, fiche, historique)</string>
+    <string name="max13a_material_liquid">Liquid Glass</string>
+    <string name="max13a_material_frosted">Verre dépoli</string>
+    <string name="max13a_material_neon">Néon</string>
+    <string name="max13a_material_aurora">Aurora</string>
+    <string name="max13a_material_mesh">Mesh</string>
+    <string name="max13a_material_amoled">AMOLED</string>
+    <string name="max13a_material_contrast">Contraste net</string>
+    <string name="max13a_details_progress">Votre progression</string>
+    <string name="max13a_history_stats">Votre historique en chiffres</string>
+    <string name="max13a_undo_delete">Annuler la suppression</string>
+</resources>

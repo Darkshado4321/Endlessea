@@ -1,5 +1,7 @@
 package dev.endlesssea.app.torrent
 
+import dev.endlesssea.core.net.readBoundedBytes
+import dev.endlesssea.core.diag.DiagnosticRedactor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,6 +39,25 @@ data class TorrentProgress(
     val warnings: List<String> = emptyList(),
 )
 
+/**
+ * §fantomes (tranche 1) : reglages DHT/PEX de l'utilisateur, publies par
+ * NetworkDownloadPrefs (a la construction et a chaque changement).
+ *
+ * TorrentSession ne recoit ni Context ni preferences — son appelant,
+ * TorrentService, ne les lui transmet pas — donc la lecture passe par ce
+ * relais, sur le meme principe que les globales EsNet. AppPrefs (et donc
+ * NetworkDownloadPrefs) est construit des le demarrage de l'application,
+ * avant tout demarrage de session ; si ce n'etait pas le cas, les defauts
+ * true/true reproduisent exactement le comportement 2.0.29 (DHT et PEX
+ * toujours actifs). Un changement de reglage pendant une session en cours
+ * ne s'applique qu'a la session suivante : [TorrentSession.run] lit les
+ * valeurs une fois, au depart.
+ */
+object TorrentPeerDiscovery {
+    @Volatile var dhtEnabled: Boolean = true
+    @Volatile var pexEnabled: Boolean = true
+}
+
 class TorrentSession(private val http: OkHttpClient, private val destRoot: File) {
     private val cancelled = AtomicBoolean(false)
     private val peerId = ByteArray(20).also { id ->
@@ -44,6 +65,18 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         Random.nextBytes(id, 8, 20)
     }
     fun cancel() { cancelled.set(true) }
+
+    // Marqueur de reprise du dossier courant, écrit dès la première
+    // pièce validée (voir TorrentLogic.writeResumeMarker).
+    @Volatile private var resumeDir: File? = null
+    @Volatile private var resumeInfoHash: ByteArray? = null
+    private val resumeMarked = AtomicBoolean(false)
+
+    private fun markResumable() {
+        val dir = resumeDir ?: return
+        val hash = resumeInfoHash ?: return
+        if (resumeMarked.compareAndSet(false, true)) writeResumeMarker(dir, hash)
+    }
 
     suspend fun run(
         meta: TorrentMeta,
@@ -53,69 +86,118 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         isNetworkAllowed: () -> Boolean = { allowMobile || onWifi },
         enableProtocolEncryption: Boolean = true,
         enableUtp: Boolean = true,
-        enablePex: Boolean = true,
+        // Null (defaut) = suivre le reglage utilisateur publie dans
+        // TorrentPeerDiscovery ; un appelant peut toujours forcer.
+        enableDht: Boolean? = null,
+        enablePex: Boolean? = null,
         onProgress: (TorrentProgress) -> Unit,
     ) {
+        val dhtOn = enableDht ?: TorrentPeerDiscovery.dhtEnabled
+        val pexOn = enablePex ?: TorrentPeerDiscovery.pexEnabled
         if (!allowMobile && !onWifi || !isNetworkAllowed()) {
             onProgress(TorrentProgress(meta.name, error = "Hors Wi-Fi : le torrent est resté en pause pour limiter les données."))
-            return
-        }
-        if (destRoot.usableSpace < meta.totalLength + 32L * 1024 * 1024) {
-            onProgress(TorrentProgress(meta.name, error = "Espace insuffisant. Il faut le torrent plus 32 Mo de marge."))
             return
         }
         if (meta.totalLength > 512L * 1024 * 1024 * 1024) {
             onProgress(TorrentProgress(meta.name, error = "Torrent trop volumineux pour cette protection disque (512 Go)."))
             return
         }
-        val dir = File(destRoot, meta.name).apply { mkdirs() }
-        val warnings = suspiciousFiles(meta)
+        // Dossier par empreinte : deux torrents de même nom ne se
+        // détruisent plus mutuellement (voir torrentDirFor).
+        val dir = torrentDirFor(destRoot, meta).apply { mkdirs() }
+        resumeDir = dir
+        resumeInfoHash = meta.infoHash
+        // Espace requis net de ce qui est déjà alloué par une reprise :
+        // l'ancien contrôle exigeait la taille complète en plus des
+        // données déjà présentes et refusait des reprises légitimes.
+        val alreadyAllocated = meta.files.sumOf { torrentFile ->
+            val existing = torrentFile.path.fold(dir) { parent, part -> File(parent, safeTorrentName(part)) }
+            if (existing.isFile) minOf(existing.length(), torrentFile.length) else 0L
+        }
+        val stillNeeded = (meta.totalLength - alreadyAllocated).coerceAtLeast(0) + 32L * 1024 * 1024
+        if (destRoot.usableSpace in 1 until stillNeeded) {
+            onProgress(TorrentProgress(meta.name, error = "Espace insuffisant pour terminer ce torrent (plus 32 Mo de marge)."))
+            return
+        }
+        val warnings = suspiciousFiles(meta).toMutableList()
         onProgress(TorrentProgress(meta.name, "Préparation", 0, meta.totalLength, warnings = warnings))
         val files = openFiles(dir, meta)
         var keep = false
         try {
-            if (tryWebSeeds(meta, files, isNetworkAllowed, onProgress)) {
+            // §reprise d'abord : ce qui est déjà valide sur le disque est
+            // recensé AVANT tout web-seed. Avant, un web-seed réécrivait
+            // le fichier depuis zéro (et le tronquait en cas d'échec),
+            // détruisant une reprise pourtant valide.
+            val picker = PiecePicker(meta.pieceCount)
+            val resumed = resumeFromDisk(meta, files, picker, onProgress, warnings)
+            if (picker.complete()) {
                 keep = true
                 finish(meta, dir, files, warnings, preferredFileIndex, onProgress)
                 return
             }
-            val peers = discoverPeers(meta, onProgress)
+            if (resumed == 0L && tryWebSeeds(meta, files, isNetworkAllowed, onProgress)) {
+                keep = true
+                finish(meta, dir, files, warnings, preferredFileIndex, onProgress)
+                return
+            }
+            val discovery = discoverPeers(meta, dhtOn, meta.totalLength - resumed, onProgress)
+            warnings += discovery.warnings
+            val peers = discovery.peers
             if (peers.isEmpty()) {
-                onProgress(TorrentProgress(meta.name, error = "Aucun pair trouvé. Les trackers de ce torrent n'ont rien renvoyé, et aucun web seed n'a été vérifié.", warnings = warnings))
+                onProgress(
+                    TorrentProgress(
+                        meta.name,
+                        doneBytes = resumed,
+                        totalBytes = meta.totalLength,
+                        error = buildString {
+                            append("Aucun pair trouvé. Les trackers de ce torrent n'ont rien renvoyé")
+                            append(if (meta.webSeeds.isEmpty()) "." else ", et aucun web seed n'a été vérifié.")
+                            if (resumed > 0) {
+                                append(" Les ${resumed / (1024 * 1024)} Mo déjà validés sont conservés : relance plus tard pour reprendre.")
+                            }
+                        },
+                        warnings = warnings,
+                    ),
+                )
                 return
             }
             val complete = downloadPieces(
                 meta = meta,
                 files = files,
+                picker = picker,
+                resumedBytes = resumed,
                 initialPeers = peers,
                 isNetworkAllowed = isNetworkAllowed,
                 enableProtocolEncryption = enableProtocolEncryption,
                 enableUtp = enableUtp,
-                enablePex = enablePex,
+                enablePex = pexOn,
                 onProgress = onProgress,
             )
+            val doneNow = pickerDoneBytes(meta, picker)
             if (cancelled.get()) {
-                onProgress(TorrentProgress(meta.name, "Arrêté", warnings = warnings))
+                onProgress(TorrentProgress(meta.name, "Arrêté — données conservées, relance pour reprendre", doneNow, meta.totalLength, warnings = warnings))
                 return
             }
             if (!isNetworkAllowed()) {
-                onProgress(TorrentProgress(meta.name, error = "Hors Wi-Fi : le torrent a été mis en pause.", warnings = warnings))
+                onProgress(TorrentProgress(meta.name, doneBytes = doneNow, totalBytes = meta.totalLength, error = "Hors Wi-Fi : le torrent a été mis en pause. Les données validées sont conservées.", warnings = warnings))
                 return
             }
             if (!complete) {
-                onProgress(TorrentProgress(meta.name, error = "Téléchargement incomplet : des pairs ont refusé la connexion, ou des pièces ne correspondaient pas au torrent. Rien n'a été conservé.", warnings = warnings))
+                // Message corrigé : les données partielles SONT conservées
+                // (l'ancien texte affirmait le contraire).
+                onProgress(TorrentProgress(meta.name, doneBytes = doneNow, totalBytes = meta.totalLength, error = "Téléchargement incomplet : des pairs ont refusé la connexion, ou des pièces ne correspondaient pas au torrent. Les ${doneNow / (1024 * 1024)} Mo validés sont conservés : relance pour reprendre.", warnings = warnings))
                 return
             }
             keep = true
             finish(meta, dir, files, warnings, preferredFileIndex, onProgress)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (!cancelled.get()) onProgress(TorrentProgress(meta.name, error = e.message ?: "Torrent interrompu"))
+            if (!cancelled.get()) onProgress(TorrentProgress(meta.name, error = DiagnosticRedactor.redactMessage(e.message).ifBlank { "Torrent interrompu" }))
         } finally {
             files.forEach { runCatching { it.second.close() } }
             // §perte-de-donnees : on n'efface PLUS a l'interruption.
             //
-            // L'ancien code appelait dir.deleteRecursively() des que le
+            // L'ancien code appelait dir.deleteRecursively des que le
             // telechargement n'allait pas au bout — annulation, erreur,
             // perte du Wi-Fi. Des heures de telechargement disparaissaient
             // parce que le Wi-Fi avait coupe une minute, et relancer
@@ -140,6 +222,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
     private suspend fun finish(meta: TorrentMeta, dir: File, files: List<Pair<File, RandomAccessFile>>, warnings: List<String>, preferredFileIndex: Int?, onProgress: (TorrentProgress) -> Unit) {
         val preferred = preferredFileIndex?.let { files.getOrNull(it)?.first }?.takeIf { isVideo(it) }
         val videos = files.map { it.first }.filter { isVideo(it) }.sortedByDescending { it == preferred }
+        runCatching { File(dir, RESUME_MARKER_NAME).delete() }
         onProgress(TorrentProgress(meta.name, "Terminé", meta.totalLength, meta.totalLength, finished = true, videos = videos, warnings = warnings + if (videos.isEmpty()) listOf("Aucun fichier vidéo reconnu. Les autres fichiers ne sont pas ouverts.") else emptyList()))
         if (dir.walkTopDown().none { it.isFile }) dir.delete()
     }
@@ -153,7 +236,9 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             onProgress(TorrentProgress(meta.name, "Vérification d'une source HTTP du torrent", 0, meta.totalLength))
             val ok = runCatching { downloadUrl(url, target.second, meta, isNetworkAllowed, onProgress) }.getOrDefault(false)
             if (ok && verifyAll(meta, target.second)) return true
-            target.second.setLength(0)
+            // Pas de troncature : les pièces complètes déjà reçues du
+            // web-seed seront validées en SHA-1 par la reprise/pairs.
+            // L'ancien setLength(0) jetait tout, y compris du valide.
         }
         return false
     }
@@ -174,6 +259,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
                 if (count < 0) break
                 file.write(buffer, 0, count)
                 written += count
+                markResumable()
                 if (written > meta.totalLength) return false
                 if (written % (1024 * 1024) < count) onProgress(TorrentProgress(meta.name, "Source HTTP", written, meta.totalLength))
             }
@@ -192,39 +278,73 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         return true
     }
 
-    private suspend fun discoverPeers(meta: TorrentMeta, onProgress: (TorrentProgress) -> Unit): List<InetSocketAddress> = withContext(Dispatchers.IO) {
+    private data class Discovery(val peers: List<InetSocketAddress>, val warnings: List<String>)
+
+    private suspend fun discoverPeers(
+        meta: TorrentMeta,
+        enableDht: Boolean,
+        leftBytes: Long,
+        onProgress: (TorrentProgress) -> Unit,
+    ): Discovery = withContext(Dispatchers.IO) {
         val found = linkedSetOf<InetSocketAddress>()
-        meta.trackers.forEach { tracker ->
-            if (cancelled.get()) return@forEach
+        val failures = mutableListOf<String>()
+        // Bornes : nombre de trackers et échéance globale. Avant, un
+        // torrent déclarant 200 trackers morts bloquait la découverte
+        // des minutes, échecs avalés en silence.
+        val trackers = meta.trackers.take(TorrentLimits.MAX_TRACKERS)
+        val deadline = System.currentTimeMillis() + TorrentLimits.DISCOVER_DEADLINE_MS
+        for (tracker in trackers) {
+            if (cancelled.get() || found.size >= 80) break
+            if (System.currentTimeMillis() > deadline) {
+                failures += "délai de découverte dépassé"
+                break
+            }
             onProgress(TorrentProgress(meta.name, "Annonce aux trackers du fichier", peers = found.size, totalBytes = meta.totalLength))
-            found += runCatching { announce(tracker, meta) }.getOrDefault(emptyList())
+            runCatching { announce(tracker, meta, leftBytes) }
+                .onSuccess { found += it }
+                .onFailure { err ->
+                    val host = runCatching { java.net.URI(tracker).host }.getOrNull() ?: "tracker"
+                    failures += "$host : ${DiagnosticRedactor.redactMessage(err.message ?: err.javaClass.simpleName, 100)}"
+                }
         }
-        if (found.size < 8) found += runCatching { dhtPeers(meta.infoHash) }.getOrDefault(emptyList())
-        found.take(80)
+        // DHT desactive par l'utilisateur : aucune requete vers les noeuds
+        // d'amorcage, seuls les trackers du torrent sont annonces.
+        if (enableDht && found.size < 8 && !cancelled.get()) {
+            runCatching { dhtPeers(meta.infoHash) }
+                .onSuccess { found += it }
+                .onFailure { failures += "DHT : ${DiagnosticRedactor.redactMessage(it.message ?: it.javaClass.simpleName, 100)}" }
+        }
+        val warnings = if (failures.isEmpty()) emptyList() else listOf(
+            "${failures.size} source(s) de pairs sans réponse — ${failures.take(3).joinToString(" ; ")}",
+        )
+        Discovery(found.take(80), warnings)
     }
 
-    private fun announce(tracker: String, meta: TorrentMeta): List<InetSocketAddress> = when {
-        tracker.startsWith("udp://") -> udpAnnounce(tracker, meta)
-        tracker.startsWith("http://") || tracker.startsWith("https://") -> httpAnnounce(tracker, meta)
+    private fun announce(tracker: String, meta: TorrentMeta, leftBytes: Long): List<InetSocketAddress> = when {
+        tracker.startsWith("udp://") -> udpAnnounce(tracker, meta, leftBytes)
+        tracker.startsWith("http://") || tracker.startsWith("https://") -> httpAnnounce(tracker, meta, leftBytes)
         else -> emptyList()
     }
 
-    private fun httpAnnounce(tracker: String, meta: TorrentMeta): List<InetSocketAddress> {
-        val base = tracker.substringBefore('?')
-        val url = base + (if ('?' in tracker) "&" else "?") +
-            "info_hash=${percentEncode(meta.infoHash)}&peer_id=${percentEncode(peerId)}&port=6881&uploaded=0&downloaded=0&left=${meta.totalLength}&compact=1&numwant=40&event=started"
+    private fun httpAnnounce(tracker: String, meta: TorrentMeta, leftBytes: Long): List<InetSocketAddress> {
+        // Requête existante préservée (passkey des trackers privés) et
+        // left = restant réel après reprise, pas la taille totale.
+        val url = trackerAnnounceUrl(tracker, meta.infoHash, peerId, leftBytes)
         val request = Request.Builder().url(url).header("User-Agent", "EndlessSea/2.0").build()
         val bytes = http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return emptyList()
-            response.body?.bytes() ?: return emptyList()
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            response.body?.readBoundedBytes(TorrentLimits.TRACKER_BODY_MAX_BYTES)
+                ?: error("réponse vide")
         }
         val (root, _) = bdecode(bytes)
-        val dict = root as? BValue.Dict ?: return emptyList()
-        if (dict.get("failure reason") != null) return emptyList()
+        val dict = root as? BValue.Dict ?: error("réponse tracker illisible")
+        (dict.get("failure reason") as? BValue.Bytes)?.text?.takeIf { it.isNotBlank() }?.let {
+            error("refus du tracker : ${DiagnosticRedactor.redactMessage(it, 120)}")
+        }
         return peersOf(dict.get("peers"))
     }
 
-    private fun udpAnnounce(tracker: String, meta: TorrentMeta): List<InetSocketAddress> {
+    private fun udpAnnounce(tracker: String, meta: TorrentMeta, leftBytes: Long): List<InetSocketAddress> {
         val uri = java.net.URI(tracker)
         val host = uri.host ?: return emptyList()
         val port = if (uri.port > 0) uri.port else 80
@@ -236,20 +356,22 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             socket.send(DatagramPacket(connect, connect.size, address, port))
             val reply = DatagramPacket(ByteArray(16), 16)
             socket.receive(reply)
-            val connected = ByteBuffer.wrap(reply.data)
-            if (connected.int != 0 || connected.int != tx) return emptyList()
-            val connectionId = ByteBuffer.wrap(reply.data).getLong(8)
+            if (reply.length < 16) error("réponse UDP tronquée")
+            val connected = ByteBuffer.wrap(reply.data, 0, reply.length)
+            if (connected.int != 0 || connected.int != tx) error("réponse UDP inattendue")
+            val connectionId = ByteBuffer.wrap(reply.data, 0, reply.length).getLong(8)
             val announce = ByteBuffer.allocate(98)
             announce.putLong(connectionId).putInt(1).putInt(tx)
             announce.put(meta.infoHash).put(peerId)
-            announce.putLong(0).putLong(meta.totalLength).putLong(0)
+            announce.putLong(0).putLong(leftBytes.coerceAtLeast(0)).putLong(0)
             announce.putInt(2).putInt(0).putInt(Random.nextInt()).putInt(-1).putShort(6881)
             val packet = announce.array()
             socket.send(DatagramPacket(packet, packet.size, address, port))
             val peers = DatagramPacket(ByteArray(20 + 6 * 40), 20 + 6 * 40)
             socket.receive(peers)
+            if (peers.length < 20) error("réponse UDP tronquée")
             val view = ByteBuffer.wrap(peers.data, 0, peers.length)
-            if (view.int != 1 || view.int != tx) return emptyList()
+            if (view.int != 1 || view.int != tx) error("réponse UDP inattendue")
             view.position(20)
             return compactPeers(peers.data.copyOfRange(20, peers.length))
         }
@@ -261,7 +383,7 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             val dict = item as? BValue.Dict ?: return@mapNotNull null
             val ip = (dict.get("ip") as? BValue.Bytes)?.text ?: return@mapNotNull null
             val port = (dict.get("port") as? BValue.Int)?.value?.toInt() ?: return@mapNotNull null
-            address(ip, port)
+            if (isUsablePeerAddress(ip, port)) InetSocketAddress(ip, port) else null
         }
         else -> emptyList()
     }
@@ -269,6 +391,8 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
     private suspend fun downloadPieces(
         meta: TorrentMeta,
         files: List<Pair<File, RandomAccessFile>>,
+        picker: PiecePicker,
+        resumedBytes: Long,
         initialPeers: List<InetSocketAddress>,
         isNetworkAllowed: () -> Boolean,
         enableProtocolEncryption: Boolean,
@@ -276,21 +400,8 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         enablePex: Boolean,
         onProgress: (TorrentProgress) -> Unit,
     ): Boolean = coroutineScope {
-        val picker = PiecePicker(meta.pieceCount)
-        val done = java.util.concurrent.atomic.AtomicLong(0)
-        // §reprise : ce qui est deja sur le disque n'est pas redemande.
-        val resumed = resumeFromDisk(meta, files, picker)
-        if (resumed > 0) {
-            done.addAndGet(resumed)
-            onProgress(
-                TorrentProgress(
-                    meta.name,
-                    "Reprise : ${resumed / (1024 * 1024)} Mo deja valides",
-                    resumed,
-                    meta.totalLength,
-                ),
-            )
-        }
+        // La reprise a déjà été recensée dans run (avant tout web-seed).
+        val done = java.util.concurrent.atomic.AtomicLong(resumedBytes)
         if (picker.complete()) return@coroutineScope true
         val seenPeers = ConcurrentHashMap.newKeySet<InetSocketAddress>()
         val peerQueue = LinkedBlockingQueue<InetSocketAddress>()
@@ -500,8 +611,8 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         onExtended: (ByteArray) -> Unit = {},
     ): ByteArray? {
         val size = meta.pieceSize(index)
-        val buffer = ByteArray(size)
-        val got = BooleanArray((size + 16 * 1024 - 1) / (16 * 1024))
+        if (size <= 0) return null
+        val assembler = BlockAssembler(size)
         var requested = 0
         while (requested < size) {
             val length = minOf(16 * 1024, size - requested)
@@ -509,36 +620,40 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             requested += length
         }
         output.flush()
-        var filled = 0
-        while (filled < size) {
-            if (cancelled.get()) return null
+        // Bornes : un pair qui goutte des keep-alive/extended sans jamais
+        // livrer la pièce bloquait un worker indéfiniment (le timeout
+        // socket ne couvre que l'inactivité). Échéance + plafond de messages.
+        val deadline = System.currentTimeMillis() + TorrentLimits.PIECE_DEADLINE_MS
+        var messages = 0
+        val maxMessages = (size / (16 * 1024) + 2) * 4 + 64
+        while (!assembler.complete) {
+            if (cancelled.get() || System.currentTimeMillis() > deadline) return null
+            if (++messages > maxMessages) return null
             val msg = readMessage(input) ?: return null
             if (msg.first == 0) return null
             if (msg.first == PexExtension.MSG_EXTENDED) {
                 onExtended(msg.second)
                 continue
             }
+            if (msg.first == -1) continue // keep-alive
             if (msg.first != 7 || msg.second.size < 8) continue
             val view = ByteBuffer.wrap(msg.second)
             val piece = view.int
             val begin = view.int
-            if (piece != index || begin < 0 || begin >= size) continue
+            if (piece != index) continue
             val data = msg.second.copyOfRange(8, msg.second.size)
-            if (begin + data.size > size) continue
-            val block = begin / (16 * 1024)
-            if (block in got.indices && got[block]) continue
-            if (block in got.indices) got[block] = true
-            data.copyInto(buffer, begin)
-            filled += data.size
+            // Fragment invalide/recouvrant : ignoré sans compter de faux
+            // octets (voir BlockAssembler).
+            assembler.accept(begin, data)
         }
-        if (!sha1(buffer, size).contentEquals(meta.pieceHash(index))) return null
-        return buffer
+        if (!sha1(assembler.buffer, size).contentEquals(meta.pieceHash(index))) return null
+        return assembler.buffer
     }
 
     /**
      * Lit une piece deja presente sur le disque.
      *
-     * Exactement symetrique de [writePiece] : meme parcours de la
+     * Exactement symetrique de [writePiece]: meme parcours de la
      * repartition multi-fichiers, en lecture. Ecrire les deux parcours
      * separement serait une invitation au decalage d'un octet, qui se
      * manifesterait par une reprise qui redemande toutes les pieces sans
@@ -584,14 +699,51 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
         meta: TorrentMeta,
         files: List<Pair<File, RandomAccessFile>>,
         picker: PiecePicker,
+        onProgress: (TorrentProgress) -> Unit,
+        warnings: List<String>,
     ): Long {
         var bytes = 0L
+        var lastReport = 0L
         for (index in 0 until meta.pieceCount) {
             if (cancelled.get()) break
             val buffer = runCatching { readPiece(meta, files, index) }.getOrNull() ?: continue
             if (!sha1(buffer, buffer.size).contentEquals(meta.pieceHash(index))) continue
             picker.done(index)
             bytes += buffer.size
+            // Vérifier plusieurs Gio en SHA-1 prend du temps : le dire,
+            // au lieu d'un écran figé sur « Préparation ».
+            if (bytes - lastReport >= 64L * 1024 * 1024) {
+                lastReport = bytes
+                onProgress(
+                    TorrentProgress(
+                        meta.name,
+                        "Vérification de la reprise : ${bytes / (1024 * 1024)} Mo déjà valides",
+                        bytes,
+                        meta.totalLength,
+                        warnings = warnings,
+                    ),
+                )
+            }
+        }
+        if (bytes > 0) {
+            markResumable()
+            onProgress(
+                TorrentProgress(
+                    meta.name,
+                    "Reprise : ${bytes / (1024 * 1024)} Mo déjà valides",
+                    bytes,
+                    meta.totalLength,
+                    warnings = warnings,
+                ),
+            )
+        }
+        return bytes
+    }
+
+    private fun pickerDoneBytes(meta: TorrentMeta, picker: PiecePicker): Long {
+        var bytes = 0L
+        for (index in 0 until meta.pieceCount) {
+            if (picker.isDone(index)) bytes += meta.pieceSize(index)
         }
         return bytes
     }
@@ -615,48 +767,8 @@ class TorrentSession(private val http: OkHttpClient, private val destRoot: File)
             }
             cursor = end
         }
+        markResumable()
     }
-}
-
-/**
- * Vrai si le dossier contient au moins un octet utile a reprendre.
- *
- * openFiles prealloue les fichiers a leur taille finale des le depart :
- * leur simple presence ne prouve donc rien. On regarde la taille reellement
- * occupee sur le disque quand le systeme la donne, et a defaut on cherche
- * un octet non nul. Sans cette distinction, un torrent interrompu avant la
- * premiere piece laisserait un dossier pleine taille conserve pour rien.
- */
-internal fun hasResumableData(dir: File): Boolean {
-    if (!dir.isDirectory) return false
-    val files = dir.walkTopDown().filter { it.isFile }.toList()
-    if (files.isEmpty()) return false
-    // Un echantillon suffit : on cherche la preuve qu'il y a quelque chose,
-    // pas un inventaire. Relire integralement plusieurs gigaoctets ici
-    // bloquerait la fermeture de l'ecran.
-    val probe = ByteArray(64 * 1024)
-    for (f in files) {
-        val length = f.length()
-        if (length <= 0L) continue
-        val read = runCatching {
-            java.io.RandomAccessFile(f, "r").use { raf ->
-                var found = false
-                var pos = 0L
-                while (pos < length && !found) {
-                    raf.seek(pos)
-                    val n = raf.read(probe)
-                    if (n <= 0) break
-                    for (i in 0 until n) if (probe[i] != 0.toByte()) { found = true; break }
-                    // Saut d'echantillonnage : au-dela de quelques sondes on
-                    // paierait une lecture complete pour une reponse binaire.
-                    pos += maxOf(n.toLong(), length / 8)
-                }
-                found
-            }
-        }.getOrDefault(false)
-        if (read) return true
-    }
-    return false
 }
 
 /**
@@ -722,19 +834,6 @@ private fun readMessage(input: java.io.InputStream): Pair<Int, ByteArray>? = run
     body[0].toInt() and 0xFF to body.copyOfRange(1, body.size)
 }.getOrNull()
 
-private fun compactPeers(bytes: ByteArray): List<InetSocketAddress> = buildList {
-    var offset = 0
-    while (offset + 6 <= bytes.size) {
-        val ip = bytes.copyOfRange(offset, offset + 4).joinToString(".") { (it.toInt() and 0xFF).toString() }
-        val port = ((bytes[offset + 4].toInt() and 0xFF) shl 8) or (bytes[offset + 5].toInt() and 0xFF)
-        address(ip, port)?.let { add(it) }
-        offset += 6
-    }
-}
-
-private fun address(ip: String, port: Int): InetSocketAddress? =
-    if (port in 1..65535 && !ip.startsWith("127.") && ip != "0.0.0.0") InetSocketAddress(ip, port) else null
-
 private fun sha1(data: ByteArray, length: Int): ByteArray =
     MessageDigest.getInstance("SHA-1").digest(data.copyOf(length))
 
@@ -778,7 +877,7 @@ private suspend fun dhtPeers(infoHash: ByteArray): List<InetSocketAddress> = wit
                 while (offset + 26 <= compact.size && nodes.size < 24) {
                     val ip = compact.copyOfRange(offset + 20, offset + 24).joinToString(".") { (it.toInt() and 0xFF).toString() }
                     val port = ((compact[offset + 24].toInt() and 0xFF) shl 8) or (compact[offset + 25].toInt() and 0xFF)
-                    address(ip, port)?.let { nodes += it }
+                    if (isUsablePeerAddress(ip, port)) nodes += InetSocketAddress(ip, port)
                     offset += 26
                 }
             }
@@ -791,17 +890,4 @@ private fun peersOfValue(value: BValue?): List<InetSocketAddress> = when (value)
     is BValue.List -> value.value.flatMap { item -> (item as? BValue.Bytes)?.let { compactPeers(it.value) }.orEmpty() }
     is BValue.Bytes -> compactPeers(value.value)
     else -> emptyList()
-}
-
-class PiecePicker(private val count: Int) {
-    private val have = BooleanArray(count)
-    private val assigned = BooleanArray(count)
-    fun next(): Int? = synchronized(this) {
-        val index = (0 until count).firstOrNull { !have[it] && !assigned[it] } ?: return null
-        assigned[index] = true
-        index
-    }
-    fun done(index: Int) = synchronized(this) { have[index] = true }
-    fun fail(index: Int) = synchronized(this) { assigned[index] = false }
-    fun complete(): Boolean = synchronized(this) { have.all { it } }
 }

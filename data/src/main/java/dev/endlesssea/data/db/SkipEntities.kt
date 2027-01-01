@@ -42,6 +42,9 @@ data class SkipButtonEntity(
      * §profils — la clé primaire reste l'identifiant auto-généré : il est déjà
      * unique, inutile de la rendre composite. Seule une colonne de propriété
      * est ajoutée, ce qui permet une migration par simple ALTER TABLE.
+     * Le défaut SQL est déclaré pour que schéma frais et schéma migré
+     * coïncident aux yeux de la validation Room (chantier A).
      */
+    @androidx.room.ColumnInfo(defaultValue = "'default'")
     val profileId: String = ProfileEntity.DEFAULT_ID,
 )

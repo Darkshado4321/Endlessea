@@ -11,7 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun UpdateProgressDialog(onRetry: (() -> Unit)? = null) {
-    val dl by UpdateDownloadState.state.collectAsState()
+    val dl by UpdateDownloadState.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     when (val st = dl) {
         UpdateDl.Idle -> Unit

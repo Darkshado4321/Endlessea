@@ -19,7 +19,16 @@ data class WatchPoint(
 )
 
 fun orderedEpisodes(episodes: List<PlayableEpisode>): List<PlayableEpisode> =
-    episodes.sortedWith(compareBy<PlayableEpisode> { it.season ?: 0 }.thenBy { it.number }.thenBy { it.id })
+    episodes
+        // Un même épisode renvoyé deux fois (deux sources, doublon de
+        // catalogue) ne doit pas occuper deux places dans la file.
+        .distinctBy { it.id }
+        .sortedWith(
+            compareBy<PlayableEpisode> { it.season ?: 0 }
+                // NaN (numéro illisible) en fin de saison, pas en tête.
+                .thenBy { if (it.number.isFinite()) it.number else Float.MAX_VALUE }
+                .thenBy { it.id },
+        )
 
 /**
  * Reprend l'épisode commencé. Sinon le premier non marqué vu, dans l'ordre du
@@ -29,11 +38,22 @@ fun nextEpisodeToPlay(episodes: List<PlayableEpisode>, history: List<WatchPoint>
     val order = orderedEpisodes(episodes)
     if (order.isEmpty()) return null
     val known = order.associateBy { it.id }
-    val resume = history
-        .filter { !it.watched && it.positionMs > 0L && it.episodeId in known }
+    // Une seule vérité par épisode : l'entrée la plus récente. Sans ce
+    // regroupement, un épisode marqué vu puis « dé-marqué » (ou recommencé
+    // à zéro) restait vu à cause de l'ancienne ligne et était sauté.
+    val latestByEpisode = history
+        .filter { it.episodeId in known }
+        .groupBy { it.episodeId }
+        .mapValues { (_, points) ->
+            points.maxWithOrNull(
+                compareBy<WatchPoint> { it.updatedAt }.thenBy { it.positionMs },
+            )!!
+        }
+    val resume = latestByEpisode.values
+        .filter { !it.watched && it.positionMs > 0L }
         .maxByOrNull { it.updatedAt }
     if (resume != null) return known.getValue(resume.episodeId)
-    val watched = history.filter { it.watched }.map { it.episodeId }.toSet()
+    val watched = latestByEpisode.values.filter { it.watched }.map { it.episodeId }.toSet()
     return order.firstOrNull { it.id !in watched } ?: order.last()
 }
 

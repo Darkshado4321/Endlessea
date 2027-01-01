@@ -25,6 +25,11 @@ object EsNet {
     @Volatile
     var customDohUrl: String = ""
 
+    /** §es-117 : hors-ligne strict (voir [StrictOffline]). Défaut : inactif. */
+    @JvmField
+    @Volatile
+    var strictOffline: Boolean = false
+
     /** User-Agent personnalisé global (vide = User-Agent par défaut). */
     @JvmField
     @Volatile

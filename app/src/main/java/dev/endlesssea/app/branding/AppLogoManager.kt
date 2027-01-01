@@ -9,7 +9,7 @@ import dev.endlesssea.app.di.AppPrefs
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Only launcher aliases change; MainActivity remains enabled for navigation and video intents. */
+/** Only launcher aliases change ; MainActivity remains enabled for navigation and video intents. */
 @Singleton
 class AppLogoManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -47,7 +47,7 @@ class AppLogoManager @Inject constructor(
                     PackageManager.ComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
                 })
             } else {
-                // Enable first: never leave an installed app without a launcher entry.
+                // Enable first : never leave an installed app without a launcher entry.
                 changes.sortedBy { (_, state) -> if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) 0 else 1 }
                     .forEach { (component, state) -> pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP) }
             }

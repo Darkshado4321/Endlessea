@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 /**
  * §personnalisation — thème importé depuis un fichier JSON.
  *
- * Transposition du `CustomJsonTheme` de Dartotsu, qui laisse l'utilisateur
+ * Thème JSON personnalisé, qui laisse l'utilisateur
  * déposer un `theme.json` décrivant un `ColorScheme`. Deux partis pris y
  * sont repris tels quels, parce qu'ils font toute la différence entre un
  * import utilisable et un import qui casse l'application :
@@ -114,7 +114,7 @@ object CustomJsonTheme {
     /**
      * Lit une couleur écrite `#RRGGBB`, `#AARRGGBB`, `RRGGBB`, `0xAARRGGBB`
      * ou `#RGB`. Sans canal alpha, la couleur est rendue **opaque** — c'est
-     * le `FF…` ajouté par Dartotsu, sans quoi `#RRGGBB` donnerait une
+     * le `FF…` ajouté par certains exports, sans quoi `#RRGGBB` donnerait une
      * couleur totalement transparente, donc un écran noir.
      */
     internal fun parseColor(raw: String): Color? {

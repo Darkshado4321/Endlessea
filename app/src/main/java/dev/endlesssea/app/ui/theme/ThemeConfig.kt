@@ -55,11 +55,25 @@ data class ThemeConfig(
      * l'option « suivre la couverture » est active et qu'une couleur
      * exploitable a ete trouvee.
      *
-     * Ce champ n'est **pas persiste** : il depend de l'ecran affiche a
+     * Ce champ n'est **pas persiste**: il depend de l'ecran affiche a
      * l'instant, pas d'un reglage. Au prochain demarrage, le theme repart
      * donc du choix de l'utilisateur, jamais d'une affiche vue la veille.
      */
     val followCoverArgb: Int? = null,
+    /**
+     * Tranche 14-J : échantillons complets de l'affiche en cours (palette
+     * fond/verre/chips/barres, voir [PosterPalette]). Non persistés, comme
+     * [followCoverArgb]. Vides = seule la graine est connue.
+     */
+    val followCoverSwatches: List<CoverColorChoice.Swatch> = emptyList(),
+    /**
+     * Tranche 14-J/M : intensité de la couleur d'affiche, 0..1 (0 =
+     * aucune teinte, thème utilisateur seul). Persistée par
+     * [ThemeDataStore] (clé `poster_color_intensity`, défaut 0,65),
+     * réglable dans Apparence ; le lecteur la surcharge pendant la
+     * lecture depuis ses préférences dédiées.
+     */
+    val posterColorIntensity: Float = PosterPalette.DEFAULT_INTENSITY,
 ) {
     val isCustomAccent: Boolean
         get() = accentKey == CUSTOM_ACCENT_KEY && customAccentArgb != null

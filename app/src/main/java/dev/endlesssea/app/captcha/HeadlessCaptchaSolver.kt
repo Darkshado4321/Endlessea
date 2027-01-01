@@ -74,10 +74,7 @@ object HeadlessCaptchaSolver {
                 web.settings.allowFileAccessFromFileURLs = false
                 @Suppress("DEPRECATION")
                 web.settings.allowUniversalAccessFromFileURLs = false
-                // Compatibilité avec les protections historiques qui servent encore
-                // leur script de défi en HTTP depuis une page HTTPS. Le mode strict
-                // bloquait ces sources avant même l'ouverture du CAPTCHA officiel.
-                web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 web.settings.userAgentString = dev.endlesssea.core.net.HttpClients.USER_AGENT
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)

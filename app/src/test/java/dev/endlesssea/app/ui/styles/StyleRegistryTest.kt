@@ -8,13 +8,20 @@ class StyleRegistryTest {
 
     @Test
     fun `the card family matches the values already persisted`() {
-        // Si ces deux listes divergent, un utilisateur voit son style de carte
-        // se reinitialiser a la mise a jour. Le test verrouille l'egalite.
-        assertThat(StyleFamilies.CARDS.ids).containsExactlyElementsIn(AppPrefPalettes.CARD_STYLES).inOrder()
+        // Tranche 2 : les 6 valeurs historiques restent en tete, dans le
+        // meme ordre (aucun reglage reinitialise), suivies des variantes P2.
+        assertThat(StyleFamilies.CARDS.ids.take(AppPrefPalettes.CARD_STYLES.size))
+            .containsExactlyElementsIn(AppPrefPalettes.CARD_STYLES).inOrder()
+        assertThat(StyleFamilies.CARDS.ids.drop(AppPrefPalettes.CARD_STYLES.size))
+            .containsExactly(
+                "landscape_rich", "dense_library", "m3_expressive", "glass", "poster_meta",
+            ).inOrder()
     }
 
     @Test
     fun `the registry agrees with the old card migration on every input`() {
+        // Hors variantes P2 (inconnues de l'ancien migrateCardStyle, qui
+        // les ramenait a portrait ; le registre les conserve desormais).
         val inputs = AppPrefPalettes.CARD_STYLES +
             listOf("detail", "saikou", "poster", "minimal", "inconnu", "", "  ")
         for (v in inputs) {
@@ -26,11 +33,17 @@ class StyleRegistryTest {
     @Test
     fun `history and navbar families match their persisted identifiers`() {
         // Valeurs acceptees jusqu'ici par AppPrefs.setHistoryCardStyle.
-        assertThat(StyleFamilies.HISTORY.ids).containsExactly("regular", "frosted", "bootiful", "cinematic").inOrder()
+        assertThat(StyleFamilies.HISTORY.ids).containsExactly(
+            "regular", "frosted", "bootiful", "resume_rich", "compact_line",
+            "poster_progress", "minimal_text",
+        ).inOrder()
         assertThat(StyleFamilies.HISTORY.normalize(null)).isEqualTo("bootiful")
         // setNavBarStyle ne validait rien : le registre doit refuser l'inconnu.
-        assertThat(StyleFamilies.NAVBAR.ids).containsExactly("classic", "dynamic", "reference").inOrder()
-        assertThat(StyleFamilies.NAVBAR.normalize("n'importe quoi")).isEqualTo("classic")
+        assertThat(StyleFamilies.NAVBAR.ids).containsExactly(
+            "classic", "dynamic", "reference",
+            "docked_m3", "orb_pill", "liquid_glass", "top_bar", "drawer", "rail",
+        ).inOrder()
+        assertThat(StyleFamilies.NAVBAR.normalize("n'importe quoi")).isEqualTo("reference")
     }
 
     @Test
@@ -58,23 +71,14 @@ class StyleRegistryTest {
     fun `the carousel family uses the persisted identifiers`() {
         // La preference enregistre « classic », pas « classique ».
         assertThat(StyleFamilies.CAROUSEL.ids).containsExactly(
-            "classic", "portrait", "affiches", "cloudstream", "nuvio", "zangetsu", "glass", "showcase", "showcase_clean",
+            "classic", "portrait", "affiches",
+            "cinematic", "landscape", "top10", "minimal", "none",
+            "spotlight", "shelf", "editorial_top", "collections",
+            "resume_next", "pinned_searches", "panorama", "hero_tv",
+            "poster_wall", "mosaic", "genre_hubs", "queue_next",
+            "calendar_day", "ambient",
         ).inOrder()
         assertThat(StyleFamilies.CAROUSEL.normalize(null)).isEqualTo("classic")
-    }
-
-    @Test
-    fun `hero and history expose glass treatments without product reference names`() {
-        assertThat(StyleFamilies.CAROUSEL.ids).contains("glass")
-        assertThat(StyleFamilies.HISTORY.ids).contains("frosted")
-        assertThat(StyleFamilies.HISTORY.ids).contains("cinematic")
-        val visibleHeroCopy = StyleFamilies.CAROUSEL.styles
-            .flatMap { listOf(it.label, it.description) }
-            .joinToString(" ")
-            .lowercase()
-        assertThat(visibleHeroCopy).doesNotContain("cloudstream")
-        assertThat(visibleHeroCopy).doesNotContain("nuvio")
-        assertThat(visibleHeroCopy).doesNotContain("zangetsu")
     }
 
     @Test

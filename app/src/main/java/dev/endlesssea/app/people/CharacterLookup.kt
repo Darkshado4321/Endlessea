@@ -27,7 +27,7 @@ data class CharacterProfile(
     val voiceActor: String? = null,
     /**
      * §personnes : vrai quand la fiche decrit une PERSONNE (doubleur,
-     * interprete, auteur) et non un personnage. Zangetsu unifie les deux
+     * interprete, auteur) et non un personnage. la référence unifie les deux
      * sous un seul modele, ce qui rend la navigation croisee gratuite :
      * personnage -> sa voix -> les autres roles de cette voix.
      */
@@ -248,7 +248,7 @@ class CharacterLookup(private val http: OkHttpClient) {
     /**
      * §personnes : fiche d'une PERSONNE (doubleur, interprete, auteur).
      *
-     * Zangetsu ne filtre deliberement pas `media` par type : un doubleur
+     * la référence ne filtre deliberement pas `media` par type : un doubleur
      * d'animation a souvent des roles en manga audio ou en jeu, et filtrer
      * renvoie des fiches vides. On garde donc tout.
      */
@@ -355,12 +355,24 @@ class CharacterLookup(private val http: OkHttpClient) {
     }
 }
 
+// §optimisation-vitesse : Regex pré-compilés une fois. [equalsLoose] est
+// appelé pour chaque comparaison de noms de personnages ; [cleanAniListMarkup]
+// pour chaque description.
+private val reLooseMarks = Regex("""\p{M}+""")
+private val reLooseNonAlphaNum = Regex("""[^a-z0-9]+""")
+private val reBrTag = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+private val reHtmlTag = Regex("""<[^>]+>""")
+private val reWarnTilde = Regex("""~!|!~""")
+private val reBoldUnderscore = Regex("""__([^_]+)__""")
+private val reBoldStar = Regex("""\*\*([^*]+)\*\*""")
+private val reManyNewlines = Regex("""\n{3,}""")
+
 /** Comparaison de noms tolerante aux accents, casse et ponctuation. */
 internal fun String.equalsLoose(other: String): Boolean {
     fun norm(v: String) = java.text.Normalizer.normalize(v, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+        .replace(reLooseMarks, "")
         .lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(reLooseNonAlphaNum, " ")
         .trim()
     val a = norm(this)
     val b = norm(other)
@@ -369,10 +381,10 @@ internal fun String.equalsLoose(other: String): Boolean {
 
 /** AniList renvoie du pseudo-markdown : on le ramene a du texte lisible. */
 internal fun String.cleanAniListMarkup(): String = this
-    .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-    .replace(Regex("<[^>]+>"), "")
-    .replace(Regex("~!|!~"), "")
-    .replace(Regex("__([^_]+)__"), "$1")
-    .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
-    .replace(Regex("\n{3,}"), "\n\n")
+    .replace(reBrTag, "\n")
+    .replace(reHtmlTag, "")
+    .replace(reWarnTilde, "")
+    .replace(reBoldUnderscore, "$1")
+    .replace(reBoldStar, "$1")
+    .replace(reManyNewlines, "\n\n")
     .trim()

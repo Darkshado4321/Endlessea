@@ -62,6 +62,16 @@ class BackupWorker(
             coordinator.backupIfDue(maxAgeMs = 11L * 3_600_000L)
         }.onFailure { err ->
             EsLog.w("Backup", "BackupWorker", "Sauvegarde périodique différée: ${err.message}")
+            // §tranche15-E : échec dit à l'utilisateur (réglable), sans
+            // aucun détail de contenu dans la notification.
+            dev.endlesssea.app.sys15.NotificationCenter.post(
+                applicationContext,
+                dev.endlesssea.app.sys15.NotificationPolicy.Kind.BACKUP,
+                notificationId = 0xBAC,
+                title = "Sauvegarde automatique en échec",
+                text = "La copie périodique n'a pas pu être écrite. " +
+                    "Ouvrez Réglages → Données pour vérifier le dossier.",
+            )
             return Result.retry()
         }
         return Result.success()

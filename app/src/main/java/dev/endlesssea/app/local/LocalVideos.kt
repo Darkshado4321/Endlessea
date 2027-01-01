@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
+import dev.endlesssea.core.diag.EsLog
 
 /**
  * §bibliothèque-locale — scanner de VIDÉOS dans des dossiers SAF choisis par
@@ -34,14 +35,14 @@ data class SeriesSkipMarkers(
     val outroStartSec: Int? = null,
 )
 
-/** Episode values win independently; each missing value inherits the series default. */
+/** Episode values win independently ; each missing value inherits the series default. */
 fun resolveEpisodeSkipMarkers(episode: SeriesSkipMarkers, series: SeriesSkipMarkers) = SeriesSkipMarkers(
     introStartSec = episode.introStartSec ?: series.introStartSec,
     introEndSec = episode.introEndSec ?: series.introEndSec,
     outroStartSec = episode.outroStartSec ?: series.outroStartSec,
 )
 
-/** Null in preferences inherits the file value; -1 is a persisted explicit clear. */
+/** Null in preferences inherits the file value ; -1 is a persisted explicit clear. */
 fun seriesMarkerValue(saved: Int?, fromDetailsFile: Int?): Int? = when {
     saved == null -> fromDetailsFile
     saved < 0 -> null
@@ -75,6 +76,22 @@ object LocalVideos {
     private val VIDEO_EXT = setOf(
         "mp4", "mkv", "ts", "avi", "webm", "mov", "m4v", "mpg", "mpeg", "3gp",
     )
+
+    // §optimisation-vitesse : Regex pré-compilés une fois. Ces fonctions
+    // (episodeNumber / episodeSeason / episodeTitleFromFileName) sont
+    // appelées dans la boucle de scan de chaque fichier — avant, les
+    // motifs étaient reconstruits à chaque appel.
+    private val rePureNumber = Regex("""\d{1,5}""")
+    private val reFraction = Regex("""(?i)(?:e(?:p(?:isode)?)?[ ._-]?|^|[ _-])\d+[.,]\d+(?![A-Za-z0-9])""")
+    private val reSeasonEpisodeFull = Regex("""(?i)s(\d{1,2})[ ._-]*e(\d{1,5})""")
+    private val reEpisodeNumber = Regex("""(?i)\bep?(?:isode)?[ ._-]?(\d{1,5})\b""")
+    private val reLeadingNumber = Regex("""(?i)^(\d{1,5})[ ._-]""")
+    private val reTrailingNumber = Regex("""(?i)[ ._-](\d{1,5})\s*$""")
+    private val reSeasonEpisodeShort = Regex("""(?i)s\d{1,2}[ ._-]*e\d{1,3}""")
+    private val reEpisodeShort = Regex("""(?i)\bep?(?:isode)?[ ._-]?\d{1,3}\b""")
+    private val reLeadingNumberShort = Regex("""^\d{1,3}[ ._-]+""")
+    private val reSeparators = Regex("""[_.]+""")
+    private val reWhitespace = Regex("""\s+""")
     /**
      * §scan-dossiers : on ne parcourt que `racine/<Série>/<fichiers>` —
      * deux niveaux. Un balayage récursif profond sur une carte SD prend des
@@ -86,8 +103,8 @@ object LocalVideos {
     /**
      * §scan-rapide : liste toutes les vidéos d'un arbre SAF.
      *
-     * `DocumentFile.listFiles()` déclenche UNE requête par enfant (et une de plus
-     * par appel à `name`/`length()`), ce qui rendait le scan interminable sur une
+     * `DocumentFile.listFiles` déclenche UNE requête par enfant (et une de plus
+     * par appel à `name`/`length`), ce qui rendait le scan interminable sur une
      * carte SD. Ici on interroge directement le ContentResolver : UN curseur par
      * dossier qui ramène id + nom + type + taille d'un coup, et les sous-dossiers
      * sont parcourus en parallèle (8 à la fois).
@@ -103,7 +120,9 @@ object LocalVideos {
             DownloadStorage.PUBLIC_ROOT,
         )
         if (root.isDirectory) {
+            // Même plafond que le scan SAF : ce parcours était sans borne.
             root.walkTopDown().maxDepth(6).forEach { file ->
+                if (found.size >= MAX_FILES_PER_ROOT) return@forEach
                 if (!file.isFile || !isVideoName(file.name)) return@forEach
                 val uri = android.net.Uri.fromFile(file).toString()
                 found[uri] = LocalVideoFile(
@@ -132,6 +151,7 @@ object LocalVideos {
                     val nameCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Video.Media.DISPLAY_NAME)
                     val sizeCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Video.Media.SIZE)
                     while (cursor.moveToNext()) {
+                        if (found.size >= MAX_FILES_PER_ROOT) break
                         val id = cursor.getLong(idCol)
                         val uri = android.content.ContentUris.withAppendedId(
                             android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id,
@@ -170,6 +190,7 @@ object LocalVideos {
         }.getOrNull() ?: return@withContext emptyList()
         val out = java.util.Collections.synchronizedList(mutableListOf<LocalVideoFile>())
         val scanned = java.util.concurrent.atomic.AtomicInteger(0)
+        val unreadableDirs = java.util.concurrent.atomic.AtomicInteger(0)
 
         suspend fun readDirectory(docId: String): List<String> {
             val scanContext = currentCoroutineContext()
@@ -264,7 +285,12 @@ object LocalVideos {
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* An inaccessible directory does not abort other roots. */ }
+            catch (_: Exception) {
+                // Un dossier inaccessible n'arrête pas les autres, mais
+                // il est compté et journalisé (sans URI) au lieu d'être
+                // avalé : sinon des vidéos « disparaissent » sans cause.
+                unreadableDirs.incrementAndGet()
+            }
             scanContext.ensureActive()
             onProgress?.invoke(
                 scanned.incrementAndGet(), out.size,
@@ -276,6 +302,20 @@ object LocalVideos {
         scanTreeBounded(rootId, if (folderOnly) 0 else MAX_DEPTH,
             shouldStop = { out.size >= MAX_FILES_PER_ROOT },
             readDirectory = ::readDirectory)
+        if (unreadableDirs.get() > 0) {
+            EsLog.w(
+                "Storage", "LocalVideos",
+                "Scan bibliothèque locale partiel",
+                "${unreadableDirs.get()} dossier(s) illisible(s), ${out.size} vidéo(s) trouvée(s)",
+            )
+        }
+        if (out.size >= MAX_FILES_PER_ROOT) {
+            EsLog.w(
+                "Storage", "LocalVideos",
+                "Scan bibliothèque locale tronqué",
+                "plafond de $MAX_FILES_PER_ROOT vidéos par racine atteint",
+            )
+        }
         out.toList()
     }
 
@@ -330,26 +370,26 @@ object LocalVideos {
      */
     fun episodeNumber(fileName: String): Int? {
         val base = fileName.substringBeforeLast('.')
-        if (Regex("\\d{1,5}").matches(base.trim())) return base.trim().toInt()
-        if (Regex("(?i)(?:e(?:p(?:isode)?)?[ ._-]?|^|[ _-])\\d+[.,]\\d+(?![A-Za-z0-9])").containsMatchIn(base)) return null
-        Regex("(?i)s(\\d{1,2})[ ._-]*e(\\d{1,5})").find(base)?.let { return it.groupValues[2].toInt() }
-        Regex("(?i)\\bep?(?:isode)?[ ._-]?(\\d{1,5})\\b").find(base)?.let { return it.groupValues[1].toInt() }
-        Regex("(?i)^(\\d{1,5})[ ._-]").find(base)?.let { return it.groupValues[1].toInt() }
-        Regex("(?i)[ ._-](\\d{1,5})\\s*$").find(base)?.let { return it.groupValues[1].toInt() }
+        if (rePureNumber.matches(base.trim())) return base.trim().toInt()
+        if (reFraction.containsMatchIn(base)) return null
+        reSeasonEpisodeFull.find(base)?.let { return it.groupValues[2].toInt() }
+        reEpisodeNumber.find(base)?.let { return it.groupValues[1].toInt() }
+        reLeadingNumber.find(base)?.let { return it.groupValues[1].toInt() }
+        reTrailingNumber.find(base)?.let { return it.groupValues[1].toInt() }
         return null
     }
 
     /** Saison conservée pour éviter de synchroniser S02E03 sur une entrée de saison 1. */
     fun episodeSeason(fileName: String): Int? =
-        Regex("(?i)s(\\d{1,2})[ ._-]*e\\d{1,5}").find(fileName)?.groupValues?.get(1)?.toIntOrNull()
+        reSeasonEpisodeFull.find(fileName)?.groupValues?.get(1)?.toIntOrNull()
 
     /** Titre lisible d'un fichier une fois le numéro retiré (« Le début »). */
     fun episodeTitleFromFileName(fileName: String): String = fileName.substringBeforeLast('.')
-        .replace(Regex("(?i)s\\d{1,2}[ ._-]*e\\d{1,3}"), " ")
-        .replace(Regex("(?i)\\bep?(?:isode)?[ ._-]?\\d{1,3}\\b"), " ")
-        .replace(Regex("^\\d{1,3}[ ._-]+"), "")
-        .replace(Regex("[_.]+"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(reSeasonEpisodeShort, " ")
+        .replace(reEpisodeShort, " ")
+        .replace(reLeadingNumberShort, "")
+        .replace(reSeparators, " ")
+        .replace(reWhitespace, " ")
         .trim()
 
     /**

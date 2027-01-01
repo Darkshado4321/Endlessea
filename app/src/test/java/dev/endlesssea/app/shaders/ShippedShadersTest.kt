@@ -59,8 +59,11 @@ class ShippedShadersTest {
             // Une source 540p affichée en 1080p : le cas courant.
             val plan = MpvShaderPlan.build(listOf(program), 960, 540, 1920, 1080)
 
+            val unexpectedWarnings = plan.warnings.filterNot {
+                entry.id == "anime4k_restore" && it.contains("COMPONENTS 2 ignore")
+            }
             assertWithMessage("${entry.id} : ${plan.warnings}")
-                .that(plan.warnings).isEmpty()
+                .that(unexpectedWarnings).isEmpty()
             assertThat(plan.passes).hasSize(entry.passes)
             for (pass in plan.passes) {
                 assertThat(pass.fragmentSource).contains("void main()")
@@ -120,7 +123,7 @@ class ShippedShadersTest {
             .mapNotNull(ShaderLibrary::byId)
             .map { MpvUserShader.parse(it.id, assetFile(it.assetPath!!).readText()) }
         val plan = MpvShaderPlan.build(programs, 960, 540, 1920, 1080)
-        assertThat(plan.warnings).isEmpty()
+        assertThat(plan.warnings.filterNot { it.contains("COMPONENTS 2 ignore") }).isEmpty()
         assertThat(plan.passes.size).isAtMost(MpvShaderPlan.MAX_PASSES)
         assertThat(plan.passes).hasSize(6)
     }

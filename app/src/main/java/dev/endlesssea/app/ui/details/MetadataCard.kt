@@ -1,8 +1,6 @@
 package dev.endlesssea.app.ui.details
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,14 +9,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.endlesssea.app.tracking.TrackerSearchHit
 import dev.endlesssea.app.ui.components.GlassCard
 
 /** Metadata choice is deliberately separate from the progress tracker, including on movies. */
 @Composable
 internal fun MetadataCard(viewModel: DetailsViewModel, onOpenAccounts: () -> Unit) {
-    val services by viewModel.metadataServices.collectAsState()
-    val search by viewModel.metadataSearch.collectAsState()
+    val services by viewModel.metadataServices.collectAsStateWithLifecycle()
+    val search by viewModel.metadataSearch.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -85,11 +84,7 @@ internal fun MetadataCard(viewModel: DetailsViewModel, onOpenAccounts: () -> Uni
             onDismissRequest = { selection = null },
             title = { Text("Importer depuis $service ?") },
             text = {
-                Column(
-                    Modifier
-                        .heightIn(max = dev.endlesssea.app.ui.components.dialogContentMaxHeight(480.dp))
-                        .verticalScroll(rememberScrollState()),
-                ) {
+                Column {
                     Text(dev.endlesssea.app.i18n.t(hit.title), style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(

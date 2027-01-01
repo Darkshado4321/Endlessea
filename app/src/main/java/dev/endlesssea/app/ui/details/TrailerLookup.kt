@@ -21,7 +21,7 @@ internal object TrailerLookup {
     fun youtubeWatch(id: String): String? =
         id.trim().takeIf { it.matches(YOUTUBE_ID) }?.let { "https://www.youtube.com/watch?v=$it" }
 
-    /** N'accepte qu'un identifiant YouTube ou une URL https d'un hébergeur déjà lu par l'app. */
+    /** N'accepte qu'un identifiant la référence ou une URL https d'un hébergeur déjà lu par l'app. */
     fun normalize(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty() || value.equals("null", ignoreCase = true)) return null

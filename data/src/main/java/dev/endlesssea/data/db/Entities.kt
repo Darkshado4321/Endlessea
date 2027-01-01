@@ -85,7 +85,7 @@ data class WatchHistoryEntity(
     val profileId: String = ProfileEntity.DEFAULT_ID,
 )
 
-@Entity(tableName = "download_tasks", indices = [Index("status"), Index("priority")])
+@Entity(tableName = "download_tasks", indices = [Index("status"), Index("priority"), Index("profileId")])
 data class DownloadTaskEntity(
     @PrimaryKey val id: String,
     val mediaId: String? = null,
@@ -107,6 +107,12 @@ data class DownloadTaskEntity(
     /** §integrite : empreinte SHA-256 du fichier terminé (vérifiable plus tard). */
     val sha256: String? = null,
     val scheduledAtEpochMs: Long? = null,
+    /** §profils (tranche 4) : profil propriétaire ; anciens = profil par défaut. */
+    // §compilation-statique (chantier A) : le défaut SQL doit être déclaré
+    // ici, sinon Room compare le schéma frais (sans DEFAULT) au schéma
+    // migré (DEFAULT 'default') et refuse d'ouvrir la base après migration.
+    @androidx.room.ColumnInfo(defaultValue = "'default'")
+    val profileId: String = ProfileEntity.DEFAULT_ID,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
@@ -125,7 +131,7 @@ data class DownloadSegmentEntity(
     val done: Boolean = false,
 )
 
-/** User-managed genres: add / rename / reorder / hide (spec §9). */
+/** User-managed genres : add / rename / reorder / hide (spec §9). */
 @Entity(tableName = "genres")
 data class GenreEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -165,7 +171,7 @@ data class ExtensionEntity(
     val typesJson: String = "[]",
     val capabilitiesJson: String = "{}",
     val repoUrl: String? = null,
-    /** §4 : icône persistée à l'installation (robuste aussi pour les .esx hors dépôt). */
+    /** §4 : icône persistée à l'installation (robuste aussi pour les.esx hors dépôt). */
     val iconUrl: String? = null,
     val status: String = "ENABLED",        // ExtensionStatus
     val trust: String = "UNKNOWN",         // TrustLevel

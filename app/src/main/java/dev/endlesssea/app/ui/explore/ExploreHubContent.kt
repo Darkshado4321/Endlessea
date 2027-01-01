@@ -26,9 +26,9 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MoreVert
@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -63,7 +64,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.i18n.t
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.CatalogPoster
+import dev.endlesssea.app.ui.components.EsBeautyLogic
+import dev.endlesssea.app.ui.components.EsChoiceChip
+import dev.endlesssea.app.ui.components.EsEmptyBlock
+import dev.endlesssea.app.ui.components.EsFilterBar
+import dev.endlesssea.app.ui.components.EsFilterGroup
+import dev.endlesssea.app.ui.components.EsFilterSheet
+import dev.endlesssea.app.ui.components.EsHeaderIconButton
+import dev.endlesssea.app.ui.components.EsHeaderMode
+import dev.endlesssea.app.ui.components.EsNavTile
+import dev.endlesssea.app.ui.components.EsScreenHeader
+import dev.endlesssea.app.ui.components.EsSectionHeader
+import dev.endlesssea.app.ui.components.EsSkeletonGrid
+import dev.endlesssea.app.ui.components.EsSpace
+import dev.endlesssea.app.ui.components.EsTonalCard
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.width
 import dev.endlesssea.extensions.api.model.MediaType
 
 /**
@@ -81,13 +99,37 @@ internal fun ExploreHubContent(
     onOpenTrackers: () -> Unit,
     onOpenAgenda: (String) -> Unit,
     onOpenForYou: () -> Unit,
-    onOpenDownloads: () -> Unit,
     onOpenExtension: (String) -> Unit,
     onOpenDiscoveryCatalogs: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    // §14-I : variante beauté + en-tête effectifs (params explore).
+    beautyVariant: String = "contenu",
+    headerMode: EsHeaderMode = EsHeaderMode.COLLAPSING,
+    showHealth: Boolean = false,
+    onMediaClick: (String) -> Unit = {},
+    onOpenGenre: (String) -> Unit = {},
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
-    var gridView by rememberSaveable { mutableStateOf(true) }
+    var gridView by rememberSaveable(beautyVariant) {
+        mutableStateOf(beautyVariant != "liste" && beautyVariant != "dense")
+    }
     var menuOpen by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    // §tranche14-O : curseurs de découverte configurables (local).
+    val plusContext = androidx.compose.ui.platform.LocalContext.current
+    var discoverySliders by remember {
+        mutableStateOf(dev.endlesssea.app.ui.plus.PlusPrefs.discoverySliders(plusContext))
+    }
+    var slidersEditorOpen by rememberSaveable { mutableStateOf(false) }
+    val discoveryItems = remember(state.rows) {
+        state.rows.flatMap { it.items }.distinctBy { it.id }.take(18)
+    }
+    val discoveryGenres = remember(state.rows) {
+        state.rows.flatMap { it.items }.flatMap { it.genres }
+            .map { it.trim() }.filter { it.isNotEmpty() }
+            .groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }.take(8).map { it.key }
+    }
 
     val filteredSources = remember(state.extensionMetas, selectedFilter) {
         if (selectedFilter == "ALL") state.extensionMetas
@@ -103,187 +145,179 @@ internal fun ExploreHubContent(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(48.dp).testTag("explore_settings_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = t("Paramètres"),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                Surface(
+    // §14-I : titre d'écran, découverte d'abord (variante contenu par
+    // défaut), navigation en tuiles, une rangée de filtres + feuille.
+    // Variante sources = hub assumé : sources d'abord, santé visible.
+    Column(Modifier.fillMaxSize()) {
+        EsScreenHeader(
+            title = "Explorer",
+            subtitle = when {
+                state.extensionCount == 0 -> t("Ajoutez une extension pour découvrir")
+                beautyVariant == "sources" ->
+                    "${state.extensionCount} " + t("source(s) installée(s)")
+                else -> t("Découvrez sur vos sources")
+            },
+            mode = headerMode,
+            actions = {
+                EsHeaderIconButton(
+                    icon = Icons.Default.Search,
+                    description = t("Rechercher dans les sources"),
                     onClick = onSearch,
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("explore_hub_search_pill"),
-                ) {
-                    Row(
-                        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            t("Rechercher dans les sources…"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
+                    testTag = "explore_hub_search_pill",
+                )
                 Box {
-                    Surface(
+                    EsHeaderIconButton(
+                        icon = Icons.Default.MoreVert,
+                        description = t("Plus d'options"),
                         onClick = { menuOpen = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(48.dp).testTag("explore_more_menu"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.MoreVert,
-                                contentDescription = t("Plus d'options"),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
+                        testTag = "explore_more_menu",
+                    )
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(t("Catalogues")) },
-                            leadingIcon = { Icon(Icons.Default.Explore, null) },
-                            onClick = { menuOpen = false; onOpenDiscoveryCatalogs() },
-                        )
                         DropdownMenuItem(
                             text = { Text(t("Extensions")) },
                             leadingIcon = { Icon(Icons.Default.Extension, null) },
                             onClick = { menuOpen = false; onOpenExtensions() },
                         )
                         DropdownMenuItem(
-                            text = { Text(t("Téléchargements")) },
-                            leadingIcon = { Icon(Icons.Default.Download, null) },
-                            onClick = { menuOpen = false; onOpenDownloads() },
+                            text = { Text(t("Configurer la découverte")) },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = {
+                                menuOpen = false
+                                slidersEditorOpen = true
+                            },
                         )
                         DropdownMenuItem(
-                            text = { Text(t("Calendrier des sorties")) },
-                            leadingIcon = { Icon(Icons.Default.CalendarMonth, null) },
-                            onClick = { menuOpen = false; onOpenAgenda("programme") },
+                            text = { Text(t("Paramètres")) },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = { menuOpen = false; onOpenSettings() },
                         )
                         DropdownMenuItem(
-                            text = { Text(t("Suggestions")) },
-                            leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
-                            onClick = { menuOpen = false; onOpenForYou() },
+                            text = { Text(t("Actualités")) },
+                            leadingIcon = { Icon(Icons.Default.Newspaper, null) },
+                            onClick = { menuOpen = false; onOpenAgenda("news") },
                         )
                         DropdownMenuItem(
-                            text = { Text(t("Trackers & métadonnées")) },
+                            text = { Text(t("Comptes & suivi")) },
                             leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
                             onClick = { menuOpen = false; onOpenTrackers() },
                         )
                     }
                 }
-            }
-        }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ExploreShortcutTile(
-                    icon = Icons.Default.Explore,
-                    label = t("Catalogues"),
-                    tag = "explore_tile_catalogs",
-                    onClick = onOpenDiscoveryCatalogs,
-                    modifier = Modifier.weight(1f),
-                )
-                ExploreShortcutTile(
-                    icon = Icons.Default.Extension,
-                    label = t("Extensions"),
-                    tag = "explore_tile_extensions",
-                    onClick = onOpenExtensions,
-                    modifier = Modifier.weight(1f),
-                )
-                ExploreShortcutTile(
-                    icon = Icons.Default.Download,
-                    label = t("Téléchargements"),
-                    tag = "explore_tile_downloads",
-                    onClick = onOpenDownloads,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = false,
-                    onClick = onOpenForYou,
-                    leadingIcon = { Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp)) },
-                    label = { Text(t("Suggestions")) },
-                    modifier = Modifier.testTag("explore_chip_suggestions"),
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { onOpenAgenda("news") },
-                    leadingIcon = { Icon(Icons.Default.Newspaper, null, Modifier.size(18.dp)) },
-                    label = { Text(t("Actualités")) },
-                    modifier = Modifier.testTag("explore_chip_news"),
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = onOpenTrackers,
-                    leadingIcon = { Icon(Icons.Default.AccountCircle, null, Modifier.size(18.dp)) },
-                    label = { Text(t("Trackers")) },
-                    modifier = Modifier.testTag("explore_chip_trackers"),
+            },
+        )
+    LazyColumn(
+        modifier = Modifier.weight(1f).fillMaxWidth().esFocusRestorer(),
+        contentPadding = PaddingValues(
+            start = EsSpace.LG.dp, end = EsSpace.LG.dp,
+            top = EsSpace.SM.dp, bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(EsSpace.MD.dp),
+    ) {
+        if (slidersEditorOpen) item(key = "explore_sliders_config") {
+            Column(verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        t("Configurer la découverte"),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { slidersEditorOpen = false },
+                        modifier = Modifier.testTag("explore_sliders_configure"),
+                    ) { Text(t("Fermer")) }
+                }
+                dev.endlesssea.app.ui.plus.DiscoverySlidersEditor(
+                    sliders = discoverySliders,
+                    onChange = { next ->
+                        discoverySliders = next
+                        dev.endlesssea.app.ui.plus.PlusPrefs
+                            .setDiscoverySliders(plusContext, next)
+                    },
                 )
             }
         }
-
-        item {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        item(key = "explore_nav_tiles") {
+            Column(verticalArrangement = Arrangement.spacedBy(EsSpace.SM.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                ) {
+                    ExploreShortcutTile(
+                        icon = Icons.Default.GridView,
+                        label = t("Catalogue"),
+                        tag = "explore_tile_catalogue",
+                        onClick = onOpenDiscoveryCatalogs,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExploreShortcutTile(
+                        icon = Icons.Default.AutoAwesome,
+                        label = t("Suggestions"),
+                        tag = "explore_tile_suggestions",
+                        onClick = onOpenForYou,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                ) {
+                    ExploreShortcutTile(
+                        icon = Icons.Default.CalendarMonth,
+                        label = t("Sorties"),
+                        tag = "explore_tile_agenda",
+                        onClick = { onOpenAgenda("programme") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Download,
+                        label = t("Téléchargements"),
+                        tag = "explore_tile_downloads",
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(EsSpace.SM.dp),
+                ) {
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Newspaper,
+                        label = t("Actualités"),
+                        tag = "explore_tile_news",
+                        onClick = { onOpenAgenda("news") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExploreShortcutTile(
+                        icon = Icons.Default.Extension,
+                        label = t("Extensions"),
+                        tag = "explore_tile_extensions",
+                        onClick = onOpenExtensions,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        item(key = "explore_source_filter") {
+            EsFilterBar(
+                activeCount = if (selectedFilter == "ALL") 0 else 1,
+                onOpenFilters = { showFilterSheet = true },
+                filtersTestTag = "explore_hub_filters_button",
             ) {
                 listOf(
-                    "ALL" to t("Tout"),
-                    "ANIME" to t("Anime"),
-                    "MOVIE" to t("Films"),
-                    "SERIES" to t("Séries"),
+                    "ALL" to "Tout",
+                    "ANIME" to "Anime",
+                    "MOVIE" to "Films",
+                    "SERIES" to "Séries",
                     "OVA" to "OAV/ONA",
-                    "SPECIAL" to t("Autres"),
+                    "SPECIAL" to "Autres",
                 ).forEach { (id, label) ->
-                    FilterChip(
+                    EsChoiceChip(
+                        label = label,
                         selected = selectedFilter == id,
                         onClick = { selectedFilter = id },
-                        label = { Text(label, maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -301,15 +335,13 @@ internal fun ExploreHubContent(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = onCheckHealth,
-                    enabled = !healthChecking,
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("explore_check_health_button"),
-                ) {
-                    Icon(
-                        Icons.Default.HealthAndSafety,
-                        contentDescription = t("Tester la santé des sources"),
-                        tint = if (healthChecking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (showHealth || healthChecking) {
+                    EsHeaderIconButton(
+                        icon = Icons.Default.HealthAndSafety,
+                        description = t("Tester la santé des sources"),
+                        onClick = onCheckHealth,
+                        loading = healthChecking,
+                        testTag = "explore_check_health_button",
                     )
                 }
                 IconButton(
@@ -333,36 +365,21 @@ internal fun ExploreHubContent(
 
         if (filteredSources.isEmpty()) {
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(24.dp),
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Extension,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp),
-                        )
-                        Text(
-                            if (state.extensionCount == 0) t("Aucune extension active")
-                            else t("Aucune source pour ce filtre"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        FilledTonalButton(
-                            onClick = onOpenExtensions,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(t("Gérer les extensions"))
-                        }
-                    }
-                }
+                EsEmptyBlock(
+                    title = if (state.extensionCount == 0) {
+                        "Aucune extension active"
+                    } else {
+                        "Aucune source pour ce filtre"
+                    },
+                    message = if (state.extensionCount == 0) {
+                        "Installez une extension pour voir ses catalogues ici."
+                    } else {
+                        "Essayez un autre type de source."
+                    },
+                    icon = Icons.Default.Extension,
+                    actionLabel = "Gérer les extensions",
+                    onAction = onOpenExtensions,
+                )
             }
         } else if (gridView) {
             items(filteredSources.chunked(2), key = { row -> row.joinToString("|") { it.id } }) { pair ->
@@ -373,7 +390,7 @@ internal fun ExploreHubContent(
                     pair.forEach { meta ->
                         ExploreExtensionGridCard(
                             meta = meta,
-                            health = healthReports[meta.id],
+                            health = if (showHealth) healthReports[meta.id] else null,
                             onClick = { onOpenExtension(meta.id) },
                             modifier = Modifier.weight(1f),
                         )
@@ -385,9 +402,29 @@ internal fun ExploreHubContent(
             items(filteredSources, key = { it.id }) { meta ->
                 ExploreExtensionListCard(
                     meta = meta,
-                    health = healthReports[meta.id],
+                    health = if (showHealth) healthReports[meta.id] else null,
                     onClick = { onOpenExtension(meta.id) },
                 )
+            }
+        }
+    }
+    }
+    if (showFilterSheet) {
+        EsFilterSheet(
+            onDismiss = { showFilterSheet = false },
+            onReset = { selectedFilter = "ALL" },
+        ) {
+            EsFilterGroup(t("Type de source")) {
+                listOf(
+                    "ALL" to "Tout", "ANIME" to "Anime", "MOVIE" to "Films",
+                    "SERIES" to "Séries", "OVA" to "OAV/ONA", "SPECIAL" to "Autres",
+                ).forEach { (id, label) ->
+                    EsChoiceChip(
+                        label = label,
+                        selected = selectedFilter == id,
+                        onClick = { selectedFilter = id },
+                    )
+                }
             }
         }
     }
@@ -401,7 +438,7 @@ private fun ExploreShortcutTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .defaultMinSize(minHeight = 84.dp)
             .clip(RoundedCornerShape(20.dp))
@@ -445,7 +482,7 @@ private fun ExploreExtensionListCard(
     health: dev.endlesssea.app.extensions.SourceHealthReport? = null,
     onClick: () -> Unit,
 ) {
-    GlassCard(
+    EsTonalCard(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
@@ -468,6 +505,7 @@ private fun ExploreExtensionListCard(
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentScale = ContentScale.Crop,
+                targetWidthDp = 44f, targetHeightDp = 44f,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -505,7 +543,7 @@ private fun ExploreExtensionGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .defaultMinSize(minHeight = 112.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -527,6 +565,7 @@ private fun ExploreExtensionGridCard(
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentScale = ContentScale.Crop,
+                targetWidthDp = 48f, targetHeightDp = 48f,
             )
             Text(
                 meta.name,
@@ -549,13 +588,12 @@ private fun ExploreExtensionGridCard(
 
 @Composable
 private fun SourceHealthPill(health: dev.endlesssea.app.extensions.SourceHealthReport?) {
-    if (health == null) return
-    val effectiveStatus = dev.endlesssea.app.extensions.effectiveSourceHealthStatus(health)
-    val (bg, fg, label) = when (effectiveStatus) {
+    if (health == null || health.status == dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN) return
+    val (bg, fg, label) = when (health.status) {
         dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> Triple(
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
             MaterialTheme.colorScheme.onPrimaryContainer,
-            "OK · ${health.latencyMs}ms",
+            t("En forme"),
         )
         dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> Triple(
             MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
@@ -572,14 +610,7 @@ private fun SourceHealthPill(health: dev.endlesssea.app.extensions.SourceHealthR
             MaterialTheme.colorScheme.onSurfaceVariant,
             t("Test…"),
         )
-        dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> {
-            if (!dev.endlesssea.app.extensions.isSourceHealthStale(health)) return
-            Triple(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurfaceVariant,
-                t("À vérifier"),
-            )
-        }
+        else -> return
     }
     Surface(
         shape = RoundedCornerShape(8.dp),

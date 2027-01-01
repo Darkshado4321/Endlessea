@@ -64,6 +64,15 @@ fun TitleExtrasPanel(
 ) {
     if (!extras.loading && !extras.hasContent && extras.error == null) return
     var article by remember { mutableStateOf<NewsArticle?>(null) }
+    var visibleOpenings by remember(extras.openings.size) {
+        mutableStateOf(minOf(6, extras.openings.size))
+    }
+    var visibleEndings by remember(extras.endings.size) {
+        mutableStateOf(minOf(6, extras.endings.size))
+    }
+    var visibleNews by remember(extras.news.size) {
+        mutableStateOf(minOf(4, extras.news.size))
+    }
     article?.let { chosen ->
         InAppWebSheet(chosen.title, chosen.url, chosen.summary) { article = null }
     }
@@ -112,23 +121,72 @@ fun TitleExtrasPanel(
         }
         if (extras.openings.isNotEmpty()) {
             Text(t("Opening"), style = MaterialTheme.typography.titleSmall)
-            extras.openings.forEach { song -> ThemeCard(song, onPlay, onDownload) }
+            extras.openings.take(visibleOpenings).forEach { song ->
+                ThemeCard(song, onPlay, onDownload)
+            }
+            if (visibleOpenings < extras.openings.size) {
+                TextButton(
+                    onClick = {
+                        visibleOpenings =
+                            (visibleOpenings + 6).coerceAtMost(extras.openings.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.openings.size - visibleOpenings})")
+                }
+            }
         }
         if (extras.endings.isNotEmpty()) {
             Text(t("Ending"), style = MaterialTheme.typography.titleSmall)
-            extras.endings.forEach { song -> ThemeCard(song, onPlay, onDownload) }
+            extras.endings.take(visibleEndings).forEach { song ->
+                ThemeCard(song, onPlay, onDownload)
+            }
+            if (visibleEndings < extras.endings.size) {
+                TextButton(
+                    onClick = {
+                        visibleEndings =
+                            (visibleEndings + 6).coerceAtMost(extras.endings.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.endings.size - visibleEndings})")
+                }
+            }
         }
         if (extras.news.isNotEmpty()) {
             Text(t("Actualités"), style = MaterialTheme.typography.titleSmall)
-            extras.news.take(4).forEach { item ->
+            extras.news.take(visibleNews).forEach { item ->
                 GlassCard(cornerRadius = 16.dp, contentPadding = PaddingValues(12.dp)) {
-                    Column {
-                        Text(dev.endlesssea.app.i18n.t(item.title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (item.summary.isNotBlank()) {
-                            Text(item.summary, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item.imageUrl?.let { imageUrl ->
+                            dev.endlesssea.app.SafeAsyncImage(
+                                url = imageUrl,
+                                contentDescription = null,
+                                modifier = Modifier.width(76.dp).height(92.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop,
+                                targetWidthDp = 76f,
+                                targetHeightDp = 92f,
+                            )
                         }
-                        TextButton(onClick = { article = item }) { Text(t("Lire ici")) }
+                        Column(Modifier.weight(1f)) {
+                            Text(dev.endlesssea.app.i18n.t(item.title), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (item.summary.isNotBlank()) {
+                                Text(item.summary, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { article = item }) { Text(t("Lire ici")) }
+                        }
                     }
+                }
+            }
+            if (visibleNews < extras.news.size) {
+                TextButton(
+                    onClick = {
+                        visibleNews = (visibleNews + 4).coerceAtMost(extras.news.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(t("Afficher la suite") + " (${extras.news.size - visibleNews})")
                 }
             }
         }
@@ -175,6 +233,7 @@ private fun PlayableExtraCard(
                     imageUrl, title,
                     Modifier.width(92.dp).height(56.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentScale = ContentScale.Crop,
+                    targetWidthDp = 92f, targetHeightDp = 56f,
                 )
                 Spacer(Modifier.width(10.dp))
             }
@@ -242,7 +301,9 @@ fun InAppWebSheet(title: String, url: String, summary: String, onDismiss: () -> 
 }
 
 private fun readableArticle(url: String): String {
-    val client = okhttp3.OkHttpClient.Builder()
+    // §chantier-M : client partagé (hors-ligne strict, cookies, DNS) —
+    // un client neuf contournait le mode strict.
+    val client = dev.endlesssea.core.net.HttpClients.baseBuilder()
         .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     val html = client.newCall(
@@ -259,7 +320,7 @@ private fun readableArticle(url: String): String {
         .replace(Regex("(?is)</p>"), "\n\n")
         .replace(Regex("(?is)<[^>]+>"), " ")
         .let { dev.endlesssea.core.text.HtmlEntities.decodeRequired(it) }
-        // L'espace insecable vient de &nbsp; : on le ramene a une espace
+        // L'espace insecable vient de &nbsp;: on le ramene a une espace
         // ordinaire pour que la compression des blancs ci-dessous le voie.
         .replace('\u00A0', ' ')
         .replace(Regex("[ \t]{2,}"), " ")

@@ -38,7 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,12 +64,12 @@ internal fun DetailsTrackerSheet(
     onDismiss: () -> Unit,
     onOpenTrackers: () -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val link by viewModel.trackerLink.collectAsState()
-    val services by viewModel.connectedServices.collectAsState()
-    val preferredTracker by viewModel.defaultTrackerService.collectAsState()
-    val search by viewModel.trackerSearch.collectAsState()
-    val tick by viewModel.trackerTick.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val link by viewModel.trackerLink.collectAsStateWithLifecycle()
+    val services by viewModel.connectedServices.collectAsStateWithLifecycle()
+    val preferredTracker by viewModel.defaultTrackerService.collectAsStateWithLifecycle()
+    val search by viewModel.trackerSearch.collectAsStateWithLifecycle()
+    val tick by viewModel.trackerTick.collectAsStateWithLifecycle()
 
     var changeTracker by remember { mutableStateOf(false) }
     var matchQuery by remember { mutableStateOf("") }
@@ -77,6 +78,11 @@ internal fun DetailsTrackerSheet(
     var seasonNumber by remember { mutableStateOf("1") }
     var seasonLang by remember { mutableStateOf("") }
     var selectedMatch by remember { mutableStateOf<TrackerSearchHit?>(null) }
+    var visibleTrackerHits by remember(
+        search.service,
+        search.hits.size,
+        search.hits.firstOrNull()?.remoteId,
+    ) { mutableStateOf(minOf(8, search.hits.size)) }
 
     val seasonMeta = state.details?.seasons.orEmpty().associateBy { it.number }
     val matchCatalog = buildEpisodeCatalog(state.episodes, seasonMeta.mapValues { it.value.name })
@@ -177,7 +183,7 @@ internal fun DetailsTrackerSheet(
                 t("Suivi & Trackers"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = DetailsGlassPalette.SoftText,
             )
 
             if (state.inLibrary) {
@@ -307,13 +313,13 @@ internal fun DetailsTrackerSheet(
                                 if (search.loading) {
                                     Text(t("Recherche…"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                search.hits.forEach { hit ->
+                                search.hits.take(visibleTrackerHits).forEach { hit ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable { selectedMatch = hit }.padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         hit.posterUrl?.let { url ->
-                                            SafeAsyncImage(url = url, contentDescription = null, modifier = Modifier.padding(end = 10.dp).size(40.dp, 58.dp))
+                                            SafeAsyncImage(url = url, contentDescription = null, modifier = Modifier.padding(end = 10.dp).size(40.dp, 58.dp), targetWidthDp = 40f, targetHeightDp = 58f)
                                         }
                                         Column(Modifier.weight(1f)) {
                                             Text(t(hit.title), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
@@ -326,6 +332,22 @@ internal fun DetailsTrackerSheet(
                                         IconButton(onClick = { seasonNumber = (matchSeason ?: 1).toString(); seasonLang = ""; seasonTarget = hit }) {
                                             Icon(Icons.Filled.BookmarkAdd, t("Suivre cette saison"))
                                         }
+                                    }
+                                }
+                                if (visibleTrackerHits < search.hits.size) {
+                                    TextButton(
+                                        onClick = {
+                                            visibleTrackerHits =
+                                                (visibleTrackerHits + 8)
+                                                    .coerceAtMost(search.hits.size)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .testTag("details_tracker_hits_show_more"),
+                                    ) {
+                                        Text(
+                                            t("Afficher la suite") +
+                                                " (${search.hits.size - visibleTrackerHits})",
+                                        )
                                     }
                                 }
                             }

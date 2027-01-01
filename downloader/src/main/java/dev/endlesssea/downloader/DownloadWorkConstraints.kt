@@ -161,7 +161,7 @@ class ConstrainedDownloadResumeWorker(
 }
 
 /**
- * Coordinates battery guard, off-peak scheduling, and OS-constraint resume workers in :downloader.
+ * Coordinates battery guard, off-peak scheduling, and OS-constraint resume workers in:downloader.
  */
 object DownloadConstraintScheduler {
     fun applyPolicy(

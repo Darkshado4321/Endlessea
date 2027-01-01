@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,7 +36,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +54,15 @@ import dev.endlesssea.app.ui.extensions.ExtensionsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.endlesssea.core.util.DateFormats
+
+internal fun sourcesSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "extensions"
+    "repo" in tag -> "repos"
+    "source_visible" in tag || "sources_show" in tag || "ext_config" in tag -> "visibility"
+    "interleave" in tag || "ask_server" in tag || "auto_update" in tag || "nsfw" in tag -> "behavior"
+    else -> "extensions"
+}
 
 @Composable
 internal fun RepositoriesSettingsContent(
@@ -60,20 +72,60 @@ internal fun RepositoriesSettingsContent(
     onOpenTrackers: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val autoUpdate by viewModel.autoUpdateExtensions.collectAsState()
-    val showNsfw by viewModel.showNsfw.collectAsState()
-    val hiddenSources by viewModel.hiddenSources.collectAsState()
-    val hideNsfwCatalog by viewModel.hideNsfwCatalog.collectAsState()
+    val autoUpdate by viewModel.autoUpdateExtensions.collectAsStateWithLifecycle()
+    val showNsfw by viewModel.showNsfw.collectAsStateWithLifecycle()
+    val hiddenSources by viewModel.hiddenSources.collectAsStateWithLifecycle()
+    val hideNsfwCatalog by viewModel.hideNsfwCatalog.collectAsStateWithLifecycle()
+    val askServer by viewModel.askServerBeforePlay.collectAsStateWithLifecycle()
     var addDialogOpen by remember { mutableStateOf(false) }
     var repoUrlDraft by remember { mutableStateOf("") }
     var deleteCandidate by remember { mutableStateOf<SettingsRepoUi?>(null) }
+    var visibleRepositories by remember(state.repos.size) {
+        mutableStateOf(minOf(8, state.repos.size))
+    }
+    var visibleInstalledSources by remember(state.installedSources.size) {
+        mutableStateOf(minOf(10, state.installedSources.size))
+    }
+    var visibleExtensionSettings by remember(state.extWithSettings.size) {
+        mutableStateOf(minOf(8, state.extWithSettings.size))
+    }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var sourcesPart by remember {
+        mutableStateOf(sourcesSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { sourcesPart = sourcesSettingsPartForHighlight(it) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsSectionTitle("Catalogue d'extensions (.esx)")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "extensions" to "Extensions",
+                "repos" to "Dépôts",
+                "behavior" to "Comportement",
+                "visibility" to "Visibilité",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = sourcesPart == id,
+                    onClick = { sourcesPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("sources_settings_part_$id"),
+                )
+            }
+        }
+
+        if (sourcesPart == "extensions") {
+        SettingsSectionTitle("Vos extensions")
         SettingsGlassCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    t("Extensions & dépôts de sources"),
+                    t("Installer, activer et mettre à jour vos sources"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -90,7 +142,7 @@ internal fun RepositoriesSettingsContent(
                 ) {
                     Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(t("Ouvrir le navigateur d'extensions (.esx)"))
+                    Text(t("Ouvrir les extensions"))
                 }
                 OutlinedButton(
                     onClick = onOpenTrackers,
@@ -100,12 +152,14 @@ internal fun RepositoriesSettingsContent(
                 ) {
                     Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text(t("Ouvrir Comptes & suivi (Trackers)"))
+                    Text(t("Comptes & suivi"))
                 }
             }
         }
+        }
 
-        SettingsSectionTitle("Dépôts configurés (${state.repos.size})")
+        if (sourcesPart == "repos") {
+        SettingsSectionTitle("Dépôts (${state.repos.size})")
         SettingsGlassCard {
             Row(
                 modifier = Modifier
@@ -151,7 +205,7 @@ internal fun RepositoriesSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        t("Aucun dépôt configuré. Ajoutez une URL index.json ou un dépôt GitHub."),
+                        t("Aucun dépôt : le catalogue est donc vide. Ajoutez l'adresse d'un dépôt de confiance, ou le catalogue Endless Sea."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -164,7 +218,7 @@ internal fun RepositoriesSettingsContent(
                     }
                 }
             } else {
-                state.repos.forEach { repo ->
+                state.repos.take(visibleRepositories).forEach { repo ->
                     SettingsDivider()
                     RepoSourceRow(
                         repo = repo,
@@ -179,22 +233,37 @@ internal fun RepositoriesSettingsContent(
                         onDelete = { deleteCandidate = repo },
                     )
                 }
+                if (visibleRepositories < state.repos.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.repos.size - visibleRepositories})",
+                        subtitle = t("Charger les dépôts suivants"),
+                        tag = "settings_repositories_show_more",
+                        onClick = {
+                            visibleRepositories =
+                                (visibleRepositories + 8).coerceAtMost(state.repos.size)
+                        },
+                    )
+                }
             }
         }
+        }
 
-        SettingsSectionTitle("Comportement & sécurité des sources")
+        if (sourcesPart == "behavior") {
+        SettingsSectionTitle("Comportement des sources")
         SettingsGlassCard {
             SettingsSwitchRow(
                 title = "Mises à jour automatiques des extensions",
-                subtitle = "Met à jour les modules .esx installés lors de la synchronisation en Wi-Fi",
+                subtitle = "Met à jour les extensions installées lors de la synchronisation en Wi-Fi",
                 checked = autoUpdate,
                 tag = "settings_ext_auto_update_switch",
                 onCheckedChange = viewModel::setAutoUpdateExtensions,
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Afficher les sources 18+",
-                subtitle = "Inclut les extensions marquées adultes dans le catalogue des dépôts",
+                title = "Afficher tout le contenu 18+",
+                subtitle = "Désactivé : masque complètement les extensions, catalogues, recherches et extracteurs adultes",
                 checked = showNsfw,
                 tag = "settings_ext_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
@@ -210,23 +279,30 @@ internal fun RepositoriesSettingsContent(
                 tag = "settings_search_interleave",
                 onCheckedChange = viewModel::setSearchInterleaved,
             )
+            SettingsDivider()
+            // §chantier-C : consommateur réel (fiche, choix du serveur)
+            // enfin réglable ; désactivé = meilleur lien direct selon
+            // vos priorités, sans fenêtre de choix.
+            SettingsSwitchRow(
+                title = "Demander le serveur avant de lire",
+                subtitle = "Quand plusieurs serveurs existent et qu'aucun n'est confirmé pour ce titre, " +
+                    "la fiche vous laisse choisir au lieu de partir sur le premier lien",
+                checked = askServer,
+                tag = "settings_ask_server_switch",
+                onCheckedChange = viewModel::setAskServerBeforePlay,
+            )
+        }
         }
 
+        if (sourcesPart == "visibility") {
         // §filtre-catalogue : choisir quelles extensions apparaissent.
         // Decoche = masquee du catalogue, mais toujours installee : ses
         // extracteurs continuent de servir les autres sources.
         if (state.installedSources.isNotEmpty()) {
             SettingsSectionTitle("Sources visibles dans le catalogue")
             SettingsGlassCard {
-                SettingsSwitchRow(
-                    title = "Masquer les sources 18+",
-                    subtitle = "Les retire de l'accueil, d'Explorer et de la recherche. Elles restent installées.",
-                    checked = hideNsfwCatalog,
-                    tag = "settings_hide_nsfw_catalog",
-                    onCheckedChange = viewModel::setHideNsfwCatalog,
-                )
-                SettingsDivider()
-                state.installedSources.forEachIndexed { index, (pkg, name) ->
+                state.installedSources.take(visibleInstalledSources)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsSwitchRow(
                         title = name,
@@ -234,6 +310,20 @@ internal fun RepositoriesSettingsContent(
                         checked = pkg !in hiddenSources,
                         tag = "settings_source_visible_$pkg",
                         onCheckedChange = { visible -> viewModel.setSourceHidden(pkg, !visible) },
+                    )
+                }
+                if (visibleInstalledSources < state.installedSources.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.installedSources.size - visibleInstalledSources})",
+                        subtitle = t("Charger les sources suivantes"),
+                        tag = "settings_visible_sources_show_more",
+                        onClick = {
+                            visibleInstalledSources =
+                                (visibleInstalledSources + 10)
+                                    .coerceAtMost(state.installedSources.size)
+                        },
                     )
                 }
                 if (hiddenSources.isNotEmpty()) {
@@ -251,7 +341,8 @@ internal fun RepositoriesSettingsContent(
         if (state.extWithSettings.isNotEmpty()) {
             SettingsSectionTitle("Réglages propres aux extensions")
             SettingsGlassCard {
-                state.extWithSettings.forEachIndexed { index, (pkg, name) ->
+                state.extWithSettings.take(visibleExtensionSettings)
+                    .forEachIndexed { index, (pkg, name) ->
                     if (index > 0) SettingsDivider()
                     SettingsActionRow(
                         title = name,
@@ -260,7 +351,22 @@ internal fun RepositoriesSettingsContent(
                         onClick = { viewModel.openExtSettings(pkg, name) },
                     )
                 }
+                if (visibleExtensionSettings < state.extWithSettings.size) {
+                    SettingsDivider()
+                    SettingsActionRow(
+                        title = t("Afficher la suite") +
+                            " (${state.extWithSettings.size - visibleExtensionSettings})",
+                        subtitle = t("Charger les réglages d'extensions suivants"),
+                        tag = "settings_extension_configs_show_more",
+                        onClick = {
+                            visibleExtensionSettings =
+                                (visibleExtensionSettings + 8)
+                                    .coerceAtMost(state.extWithSettings.size)
+                        },
+                    )
+                }
             }
+        }
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -272,7 +378,7 @@ internal fun RepositoriesSettingsContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        t("Collez l'URL d'un index JSON ou d'un dépôt GitHub hébergeant des modules .esx."),
+                        t("Collez l'adresse d'un dépôt (index JSON ou GitHub). Un dépôt fournit du code qui s'exécutera dans l'application : n'ajoutez que des dépôts en qui vous avez confiance."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -314,8 +420,8 @@ internal fun RepositoriesSettingsContent(
     deleteCandidate?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text(t("Supprimer ce dépôt ?")) },
-            text = { Text("${target.name}\n${target.url}") },
+            title = { Text(t("Retirer ce dépôt ?")) },
+            text = { Text("${target.name}\n${target.url}\n\n" + t("Ses extensions disparaîtront du catalogue. Celles déjà installées restent installées.")) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -444,5 +550,5 @@ private fun RepoSourceRow(
 }
 
 private fun formatSyncTime(epochMs: Long): String =
-    runCatching { SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date(epochMs)) }
+    runCatching { DateFormats.format(epochMs, "dd/MM HH:mm", Locale.FRANCE) }
         .getOrDefault("--/--")

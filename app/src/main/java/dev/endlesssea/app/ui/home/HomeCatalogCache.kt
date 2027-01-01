@@ -10,18 +10,11 @@ internal object HomeCatalogCache {
     private const val FILE = "home_rows.json"
     private const val PINS = "home_pins.json"
 
-    internal data class Snapshot(
-        val rows: List<HomeRowUi>,
-        val savedAtMs: Long,
-    )
-
-    fun read(context: Context): List<HomeRowUi> = readSnapshot(context).rows
-
-    fun readSnapshot(context: Context): Snapshot = runCatching {
+    fun read(context: Context): List<HomeRowUi> = runCatching {
         val file = context.cacheDir.resolve(FILE)
-        if (!file.exists()) return Snapshot(emptyList(), 0L)
+        if (!file.exists()) return emptyList()
         val array = JSONArray(file.readText())
-        val rows = buildList {
+        buildList {
             for (i in 0 until array.length()) {
                 val row = array.optJSONObject(i) ?: continue
                 val items = row.optJSONArray("items") ?: JSONArray()
@@ -41,26 +34,15 @@ internal object HomeCatalogCache {
                     sourceName = row.optString("name"),
                     iconUrl = row.optString("icon").ifBlank { null },
                     category = row.optString("cat").ifBlank { "main" },
-                    snapshotAtMs = row.optLong("savedAt", file.lastModified()).coerceAtLeast(0L),
                 ))
             }
         }
-        Snapshot(
-            rows,
-            rows.map { it.snapshotAtMs }.filter { it > 0L }.minOrNull()
-                ?: file.lastModified().coerceAtLeast(0L),
-        )
-    }.getOrDefault(Snapshot(emptyList(), 0L))
+    }.getOrDefault(emptyList())
 
     fun write(context: Context, rows: List<HomeRowUi>) {
-        val file = context.cacheDir.resolve(FILE)
-        if (rows.isEmpty()) {
-            runCatching { file.delete() }
-            return
-        }
+        if (rows.isEmpty()) return
         runCatching {
             val array = JSONArray()
-            val now = System.currentTimeMillis()
             rows.take(24).forEach { row ->
                 val items = JSONArray()
                 row.items.take(16).forEach { item ->
@@ -77,10 +59,9 @@ internal object HomeCatalogCache {
                     .put("name", row.sourceName)
                     .put("icon", row.iconUrl.orEmpty())
                     .put("cat", row.category)
-                    .put("savedAt", row.snapshotAtMs.takeIf { it > 0L } ?: now)
                     .put("items", items))
             }
-            file.writeText(array.toString())
+            context.cacheDir.resolve(FILE).writeText(array.toString())
         }
     }
 

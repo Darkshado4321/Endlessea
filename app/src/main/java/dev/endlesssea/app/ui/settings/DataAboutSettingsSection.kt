@@ -2,6 +2,7 @@ package dev.endlesssea.app.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,19 +37,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.testTag
 import dev.endlesssea.app.BuildConfig
+import dev.endlesssea.core.util.Formats
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.core.diag.EsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+
+internal fun dataSettingsPartForHighlight(tag: String?): String = when {
+    tag == null -> "backup"
+    "backup" in tag || "export" in tag || "import" in tag -> "backup"
+    "cache" in tag || "reset" in tag || "partial" in tag -> "maintenance"
+    else -> "privacy"
+}
 
 @Composable
 internal fun DataAndSecuritySettingsContent(
@@ -56,14 +64,14 @@ internal fun DataAndSecuritySettingsContent(
     onConfirmCache: () -> Unit,
     onConfirmParts: () -> Unit,
 ) {
-    val blockCapture by viewModel.blockCapture.collectAsState()
-    val showNsfw by viewModel.showNsfw.collectAsState()
-    val analyticsSummary by viewModel.analyticsSummary.collectAsState()
-    val autoLocalBackup by viewModel.autoLocalBackup.collectAsState()
-    val autoBackupStatus by viewModel.autoBackupStatus.collectAsState()
-    val pendingBackupImport by viewModel.pendingBackupImport.collectAsState()
-    val pendingBackupUnlock by viewModel.pendingBackupUnlock.collectAsState()
-    val backupBusy by viewModel.backupBusy.collectAsState()
+    val blockCapture by viewModel.blockCapture.collectAsStateWithLifecycle()
+    val showNsfw by viewModel.showNsfw.collectAsStateWithLifecycle()
+    val analyticsSummary by viewModel.analyticsSummary.collectAsStateWithLifecycle()
+    val autoLocalBackup by viewModel.autoLocalBackup.collectAsStateWithLifecycle()
+    val autoBackupStatus by viewModel.autoBackupStatus.collectAsStateWithLifecycle()
+    val pendingBackupImport by viewModel.pendingBackupImport.collectAsStateWithLifecycle()
+    val pendingBackupUnlock by viewModel.pendingBackupUnlock.collectAsStateWithLifecycle()
+    val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -74,6 +82,13 @@ internal fun DataAndSecuritySettingsContent(
     var expSkip by remember { mutableStateOf(true) }
     var expPrefs by remember { mutableStateOf(true) }
     var expPassword by remember { mutableStateOf("") }
+    val highlightedSetting = LocalSettingsHighlight.current
+    var dataPart by remember {
+        mutableStateOf(dataSettingsPartForHighlight(highlightedSetting))
+    }
+    LaunchedEffect(highlightedSetting) {
+        highlightedSetting?.let { dataPart = dataSettingsPartForHighlight(it) }
+    }
 
     val exportBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
@@ -142,6 +157,28 @@ internal fun DataAndSecuritySettingsContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "backup" to "Sauvegardes",
+                "privacy" to "Confidentialité",
+                "maintenance" to "Entretien",
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = dataPart == id,
+                    onClick = { dataPart = id },
+                    label = { Text(t(label), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("data_settings_part_$id"),
+                )
+            }
+        }
+
+        if (dataPart == "backup") {
         SettingsSectionTitle("Données et sauvegarde")
         SettingsGlassCard {
             SettingsActionRow(
@@ -159,14 +196,14 @@ internal fun DataAndSecuritySettingsContent(
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Sauvegarde automatique (interne + Documents)",
+                title = "Sauvegarde automatique (interne)",
                 subtitle = if (autoBackupStatus.exists) {
-                    val dateStr = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(autoBackupStatus.updatedAtMs))
+                    val dateStr = DateFormats.format(autoBackupStatus.updatedAtMs, "dd/MM HH:mm")
                     val sizeKb = (autoBackupStatus.sizeBytes / 1024L).coerceAtLeast(1L)
                     val copies = "${autoBackupStatus.slotCount}/3 copies"
                     "$dateStr · $sizeKb Ko · $copies · ${autoBackupStatus.locationLabel}"
                 } else {
-                    "Conserve 3 copies rotatives dans Documents/EndlessSea (survit à la désinstallation)"
+                    "Conserve 3 copies rotatives en interne, jamais en clair dans les Documents publics ; choisissez un dossier pour une copie extérieure"
                 },
                 checked = autoLocalBackup,
                 tag = "settings_auto_local_backup_switch",
@@ -207,7 +244,9 @@ internal fun DataAndSecuritySettingsContent(
                 }
             }
         }
+        }
 
+        if (dataPart == "privacy") {
         SettingsSectionTitle("Confidentialité & sécurité")
         SettingsGlassCard {
             SettingsActionRow(
@@ -221,13 +260,15 @@ internal fun DataAndSecuritySettingsContent(
                 title = "Bloquer les captures d'écran",
                 subtitle = "Masque l'application dans les aperçus récents et bloque les captures.",
                 checked = blockCapture,
+                tag = "settings_block_capture_switch",
                 onCheckedChange = viewModel::setBlockCapture,
             )
             SettingsDivider()
             SettingsSwitchRow(
-                title = "Afficher les sources et résultats 18+",
+                title = "Afficher tout le contenu 18+",
                 subtitle = "Désactivé, les extensions marquées 18+ et résultats adultes sont masqués.",
                 checked = showNsfw,
+                tag = "settings_data_nsfw_switch",
                 onCheckedChange = viewModel::setShowNsfw,
             )
         }
@@ -236,7 +277,9 @@ internal fun DataAndSecuritySettingsContent(
         SettingsGlassCard {
             SettingsSwitchRow(
                 title = "Statistiques anonymisées d'extensions",
-                subtitle = "Désactivé par défaut. Mesure installations et usages (recherche, catalogue, extraction) sans URL, requête, titre, AdID ni donnée personnelle.",
+                // §chantier-C : aucun émetteur externe n'est branché ;
+                // le dire, zéro télémétrie oblige.
+                subtitle = "Désactivé par défaut, local uniquement : rien n'est envoyé. Mesure installations et usages (recherche, catalogue, extraction) sans URL, requête, titre, AdID ni donnée personnelle ; export manuel possible ci-dessous.",
                 checked = analyticsSummary.optInEnabled,
                 tag = "analytics_opt_in_switch",
                 onCheckedChange = viewModel::setAnalyticsOptIn,
@@ -256,7 +299,7 @@ internal fun DataAndSecuritySettingsContent(
                         )
                     } else {
                         if (analyticsSummary.totalAttempts > 0) {
-                            val rateText = String.format(Locale.US, "%.1f %%", analyticsSummary.successRatePercent)
+                            val rateText = Formats.percent1(analyticsSummary.successRatePercent)
                             Text(
                                 "Installations : $rateText (${analyticsSummary.successCount}/${analyticsSummary.totalAttempts}) · Moy. ${analyticsSummary.averageDurationMs} ms",
                                 style = MaterialTheme.typography.titleSmall,
@@ -271,7 +314,7 @@ internal fun DataAndSecuritySettingsContent(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             u.topUsedExtensions.take(3).forEach { extStat ->
-                                val okRate = String.format(Locale.US, "%.0f %%", extStat.successRatePercent)
+                                val okRate = Formats.percent0(extStat.successRatePercent)
                                 Text(
                                     "• ${extStat.extensionKey} : ${extStat.calls} appel(s), $okRate (${extStat.averageDurationMs} ms)",
                                     style = MaterialTheme.typography.bodySmall,
@@ -328,7 +371,9 @@ internal fun DataAndSecuritySettingsContent(
                 }
             }
         }
+        }
 
+        if (dataPart == "maintenance") {
         SettingsSectionTitle("Entretien & réinitialisation")
         SettingsGlassCard {
             SettingsActionRow(
@@ -341,6 +386,7 @@ internal fun DataAndSecuritySettingsContent(
             SettingsActionRow(
                 title = "Supprimer les téléchargements incomplets",
                 subtitle = "Seuls les fichiers .part sont retirés. Un téléchargement terminé n'est pas touché.",
+                tag = "settings_clear_partial_row",
                 onClick = onConfirmParts,
             )
             SettingsDivider()
@@ -350,6 +396,7 @@ internal fun DataAndSecuritySettingsContent(
                 tag = "settings_reset_defaults_row",
                 onClick = onConfirmReset,
             )
+        }
         }
     }
 
@@ -375,6 +422,30 @@ internal fun DataAndSecuritySettingsContent(
                         Checkbox(checked = expPrefs, onCheckedChange = { expPrefs = it })
                         Text(t("Préférences d'interface et lecteur"))
                     }
+                    // Avertissement secrets (reste tranche 1) : en clair, les
+                    // secrets sont exclus du fichier ; chiffré, ils y sont
+                    // inclus et protégés par le mot de passe. Non bloquant.
+                    Text(
+                        if (expPassword.isBlank()) {
+                            t(
+                                "Export en clair : les secrets sont EXCLUS du fichier " +
+                                    "(clés API, jetons de suivi, code de verrouillage, " +
+                                    "codes PIN des profils). Il faudra les ressaisir " +
+                                    "après restauration. Le reste du fichier est " +
+                                    "lisible par quiconque l'obtient.",
+                            )
+                        } else {
+                            t(
+                                "Export chiffré (AES-256) : les secrets (clés API, " +
+                                    "jetons, codes PIN) sont INCLUS, protégés par ce " +
+                                    "mot de passe. Sans lui, la sauvegarde est " +
+                                    "irrécupérable.",
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("backup_export_secrets_warning"),
+                    )
                     OutlinedTextField(
                         value = expPassword,
                         onValueChange = { expPassword = it },
@@ -390,7 +461,7 @@ internal fun DataAndSecuritySettingsContent(
                 Button(
                     onClick = {
                         showExportDialog = false
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", java.util.Locale.US)
                         exportBackupLauncher.launch("endlesssea_backup_$stamp.json")
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("backup_export_confirm_btn"),
@@ -496,6 +567,17 @@ internal fun DataAndSecuritySettingsContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (p.secretsExcluded.isNotEmpty()) {
+                        Text(
+                            t(
+                                "Secrets exclus de cette sauvegarde (export en clair) : " +
+                                    "ils ne seront pas restaurés et devront être ressaisis.",
+                            ) + " " + p.secretsExcluded.joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("backup_import_secrets_excluded"),
+                        )
+                    }
                     Text(
                         t("Fusionner conserve vos données actuelles et ajoute/met à jour celles du fichier. Remplacer réinitialise la base avant import."),
                         style = MaterialTheme.typography.bodySmall,
@@ -542,7 +624,7 @@ internal fun AboutSettingsContent(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val floatingOverlay by viewModel.floatingDebugOverlay.collectAsState()
+    val floatingOverlay by viewModel.floatingDebugOverlay.collectAsStateWithLifecycle()
     var journalOpen by remember { mutableStateOf(false) }
 
     val exportTxtLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -603,7 +685,7 @@ internal fun AboutSettingsContent(
                 subtitle = "Enregistre journaux, plantages et infos appareil dans un fichier texte",
                 tag = "settings_export_logs_txt_row",
                 onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", java.util.Locale.US)
                     exportTxtLauncher.launch("endlesssea_diagnostics_$stamp.txt")
                 },
             )
@@ -650,6 +732,9 @@ internal fun AboutSettingsContent(
     if (journalOpen) {
         var diagTick by remember { mutableIntStateOf(0) }
         val entries = remember(diagTick) { EsLog.entries() }
+        var visibleLogEntries by remember(diagTick, entries.size) {
+            mutableIntStateOf(minOf(80, entries.size))
+        }
         AlertDialog(
             onDismissRequest = { journalOpen = false },
             confirmButton = { TextButton(onClick = { journalOpen = false }) { Text(t("Fermer")) } },
@@ -686,7 +771,7 @@ internal fun AboutSettingsContent(
                         Text(t("Aucune erreur enregistrée depuis le lancement"), style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Text("${entries.size}", style = MaterialTheme.typography.labelMedium)
-                        entries.take(80).forEach { entry ->
+                        entries.take(visibleLogEntries).forEach { entry ->
                             Text(
                                 "[${entry.category}] ${entry.message}",
                                 maxLines = 2,
@@ -694,6 +779,18 @@ internal fun AboutSettingsContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(vertical = 3.dp),
                             )
+                        }
+                        if (visibleLogEntries < entries.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleLogEntries =
+                                        (visibleLogEntries + 80).coerceAtMost(entries.size)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("settings_log_show_more"),
+                            ) {
+                                Text(t("Afficher la suite") + " (${entries.size - visibleLogEntries})")
+                            }
                         }
                     }
                 }

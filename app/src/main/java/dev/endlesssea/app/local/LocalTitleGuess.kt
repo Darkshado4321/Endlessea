@@ -30,9 +30,7 @@ object LocalTitleGuess {
         "documents", "temp", "tmp", "new folder", "nouveau dossier", "sdcard", "storage", "emulated",
     )
 
-    /** Étiquettes de publication à retirer d'un nom. */
-    /**
-     * Étiquettes de publication à retirer d'un nom.
+    /** Étiquettes de publication à retirer d'un nom.
      *
      * Deux subtilités : le nom du groupe de publication est collé au codec
      * (« x264-GROUPE ») et doit partir avec lui ; les pistes audio portent un
@@ -41,7 +39,7 @@ object LocalTitleGuess {
      *
      * ATTENTION : en Java/Kotlin, [RegexOption.COMMENTS] ignore les espaces
      * **y compris à l'intérieur des classes de caractères** — contrairement à
-     * Python ou Perl. Un `[ ._-]` écrit ici devient silencieusement `[._-]` et
+     * Python ou Perl. Un `[._-]` écrit ici devient silencieusement `[._-]` et
      * cesse de reconnaître l'espace. Toujours écrire `\s`, jamais un espace
      * littéral, dans les classes de ce motif.
      */
@@ -64,6 +62,7 @@ object LocalTitleGuess {
     private val YEAR = Regex("""\b(19\d{2}|20\d{2})\b""")
     private val BRACKETS = Regex("""[\[{(][^\[\]{}()]*[]})]""")
     private val EPISODE_MARK = Regex("""(?i)\b(?:s\d{1,2})?\s?[e](?:p(?:isode)?)?\s?\d{1,4}\b|\bs\d{1,2}\b|\bsaison\s*\d{1,2}\b|\bseason\s*\d{1,2}\b""")
+    private val reMultipleSpaces = Regex("""\s{2,}""")
     private val VIDEO_EXT = setOf(
         "mp4", "mkv", "avi", "mov", "m4v", "webm", "ts", "m2ts", "flv", "wmv", "mpg", "mpeg", "3gp", "ogv",
     )
@@ -119,9 +118,9 @@ object LocalTitleGuess {
         text = BRACKETS.replace(text, " ")
         text = NOISE.replace(text, " ")
         if (year != null) text = text.replace(year, " ")
-        // Coupe le groupe de publication en fin de nom (« ... - GROUPE »).
+        // Coupe le groupe de publication en fin de nom («... - GROUPE »).
         text = text.trim().trimEnd('-', '–', '.', ' ')
-        text = text.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '–', '.', ',')
+        text = text.replace(reMultipleSpaces, " ").trim(' ', '-', '–', '.', ',')
         if (text.isBlank()) text = raw.trim()
         return if (year != null && !text.contains(year)) "$text ($year)" else text
     }

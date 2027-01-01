@@ -41,6 +41,9 @@ dependencies {
     implementation(libs.dev.jdtech.libmpv)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.squareup.okhttp)
+    // ContextCompat est importé directement (batterie) : ne pas dépendre
+    // de la transitivité Media3 pour androidx.core.
+    implementation(libs.androidx.core.ktx)
 
     // Tests unitaires JVM (décalage des sous-titres, niveaux d'upscaling) :
     // exécutés par la CI (`:player:testDebugUnitTest`).

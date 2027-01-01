@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13a_surprise">Surprise me</string>
+    <string name="max13a_not_for_me">Not for me</string>
+    <string name="max13a_snooze_7d">Snooze 7 days</string>
+    <string name="max13a_dedup_rows">Avoid duplicates across rows</string>
+    <string name="max13a_material">Card material (home, details, history)</string>
+    <string name="max13a_material_liquid">Liquid Glass</string>
+    <string name="max13a_material_frosted">Frosted glass</string>
+    <string name="max13a_material_neon">Neon</string>
+    <string name="max13a_material_aurora">Aurora</string>
+    <string name="max13a_material_mesh">Mesh</string>
+    <string name="max13a_material_amoled">AMOLED</string>
+    <string name="max13a_material_contrast">Sharp contrast</string>
+    <string name="max13a_details_progress">Your progress</string>
+    <string name="max13a_history_stats">Your history in numbers</string>
+    <string name="max13a_undo_delete">Undo deletion</string>
+</resources>

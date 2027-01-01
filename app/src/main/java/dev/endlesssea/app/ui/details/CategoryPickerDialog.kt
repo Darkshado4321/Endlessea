@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -30,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 
 /**
- * Choix de la ou des listes de destination, a la maniere d'Aniyomi.
+ * Choix de la ou des listes de destination, a la maniere d'la référence.
  *
  * Jusqu'ici, « Ajouter a ma liste » rangeait le titre d'office dans une
  * categorie deduite de son type, sans jamais demander. Les categories
@@ -50,11 +49,14 @@ internal fun CategoryPickerDialog(
 ) {
     var selected by remember { mutableStateOf(initiallySelected) }
     var editing by remember { mutableStateOf(false) }
+    var visibleCategories by remember(categories.size) {
+        mutableStateOf(minOf(10, categories.size))
+    }
     var newName by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 560.dp).testTag("category_picker"),
+        modifier = Modifier.testTag("category_picker"),
         title = { Text(t("Définir la catégorie")) },
         text = {
             Column(
@@ -70,7 +72,8 @@ internal fun CategoryPickerDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                categories.forEach { name ->
+                val orderedCategories = categories.sortedByDescending { it in selected }
+                orderedCategories.take(visibleCategories).forEach { name ->
                     val checked = name in selected
                     Row(
                         Modifier
@@ -89,6 +92,19 @@ internal fun CategoryPickerDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (visibleCategories < orderedCategories.size) {
+                    TextButton(
+                        onClick = {
+                            visibleCategories = (visibleCategories + 10)
+                                .coerceAtMost(orderedCategories.size)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .testTag("category_picker_show_more"),
+                    ) {
+                        Text(t("Afficher la suite") +
+                            " (${orderedCategories.size - visibleCategories})")
                     }
                 }
                 if (editing) {

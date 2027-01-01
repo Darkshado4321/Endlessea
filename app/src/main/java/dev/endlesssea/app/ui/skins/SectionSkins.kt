@@ -27,14 +27,12 @@ object SectionSkins {
      * @param id clé persistée.
      * @param title libellé affiché dans les réglages.
      * @param description ce qui change concrètement à l'écran.
-     * @param inspiration référence dont la présentation s'inspire, affichée
-     *   telle quelle à l'utilisateur pour qu'il sache ce qu'il choisit.
+     *   Noms neutres : aucun nom d'autre application n'est affiché.
      */
     data class Skin(
         val id: String,
         val title: String,
         val description: String,
-        val inspiration: String,
     )
 
     data class Section(
@@ -60,14 +58,12 @@ object SectionSkins {
                     title = "Étagère",
                     description = "Destinations en haut, grille d'affiches dense, " +
                         "sections « Reprendre » et « Récemment ajoutés ».",
-                    inspiration = "AnymeX",
                 ),
                 Skin(
                     id = "tabs",
                     title = "Onglets classiques",
                     description = "Une rangée d'onglets par catégorie, catégories " +
                         "personnelles au même niveau que les natives.",
-                    inspiration = "Aniyomi / CloudStream",
                 ),
             ),
         ),
@@ -81,14 +77,12 @@ object SectionSkins {
                     title = "Ambiance",
                     description = "Bannière floutée sur toute la page, halos colorés " +
                         "tirés de l'affiche. La fiche baigne dans les couleurs du titre.",
-                    inspiration = "Endless Sea",
                 ),
                 Skin(
                     id = "banniere",
                     title = "Bannière nette",
                     description = "Bannière nette en haut, à hauteur fixe, fondue " +
                         "vers le fond de page. Le reste de la fiche reste lisible.",
-                    inspiration = "Zangetsu",
                 ),
             ),
         ),

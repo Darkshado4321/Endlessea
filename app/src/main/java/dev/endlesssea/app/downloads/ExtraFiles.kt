@@ -1,6 +1,6 @@
 package dev.endlesssea.app.downloads
 
-/** Une page YouTube, Vimeo ou Dailymotion se lit dans l'app. Un média https part dans la file des épisodes. */
+/** Une page la référence, Vimeo ou Dailymotion se lit dans l'app. Un média https part dans la file des épisodes. */
 object ExtraFiles {
     private val DIRECT = setOf("mp4", "webm", "mkv", "m4v", "m3u8", "mpd", "ts")
     private val PAGE = listOf("youtube.com", "youtu.be", "vimeo.com", "dailymotion.com", "dai.ly")

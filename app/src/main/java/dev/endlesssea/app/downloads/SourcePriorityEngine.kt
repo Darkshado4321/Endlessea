@@ -61,17 +61,43 @@ object SourcePriorityEngine {
     )
 
     private val healthByServer = ConcurrentHashMap<String, ServerHealth>()
+    private val failureEvidenceByServer =
+        ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
 
-    fun recordServerFailure(server: String?, nowMs: Long = System.currentTimeMillis()) {
+    /**
+     * Enregistre une panne sans laisser les tentatives répétées du même
+     * épisode condamner artificiellement un serveur. Quand [evidenceKey] est
+     * fourni, une même identité média/épisode ne compte qu'une fois pendant la
+     * fenêtre de santé ; des titres distincts restent des preuves distinctes.
+     * Les appelants qui ne connaissent pas le contenu gardent l'ancien
+     * comportement en laissant la clé à null.
+     */
+    fun recordServerFailure(
+        server: String?,
+        nowMs: Long = System.currentTimeMillis(),
+        evidenceKey: String? = null,
+    ) {
         val key = normalizeServerKey(server) ?: return
+        val evidence = evidenceKey?.trim()?.takeIf { it.isNotBlank() }
+        val shouldIncrement = if (evidence == null) {
+            true
+        } else {
+            val seen = failureEvidenceByServer.computeIfAbsent(key) { ConcurrentHashMap() }
+            seen.entries.forEach { entry ->
+                if (nowMs - entry.value > HEALTH_TTL_MS) seen.remove(entry.key, entry.value)
+            }
+            val previous = seen.put(evidence, nowMs)
+            previous == null || nowMs - previous > HEALTH_TTL_MS
+        }
         healthByServer.compute(key) { _, prev ->
-            val decayedFailures = if (prev != null && nowMs - prev.lastFailureMs <= HEALTH_TTL_MS) {
-                prev.consecutiveFailures + 1
-            } else {
-                1
+            val stillFresh = prev != null && nowMs - prev.lastFailureMs <= HEALTH_TTL_MS
+            val failures = when {
+                !stillFresh -> 1
+                shouldIncrement -> prev!!.consecutiveFailures + 1
+                else -> prev!!.consecutiveFailures
             }
             ServerHealth(
-                consecutiveFailures = decayedFailures.coerceAtMost(8),
+                consecutiveFailures = failures.coerceAtMost(8),
                 lastFailureMs = nowMs,
                 lastSuccessMs = prev?.lastSuccessMs ?: 0L,
             )
@@ -80,11 +106,13 @@ object SourcePriorityEngine {
 
     fun recordServerSuccess(server: String?, nowMs: Long = System.currentTimeMillis()) {
         val key = normalizeServerKey(server) ?: return
+        failureEvidenceByServer.remove(key)
         healthByServer[key] = ServerHealth(consecutiveFailures = 0, lastFailureMs = 0L, lastSuccessMs = nowMs)
     }
 
     fun clearServerHealth() {
         healthByServer.clear()
+        failureEvidenceByServer.clear()
     }
 
     fun healthPenalty(server: String?, nowMs: Long = System.currentTimeMillis()): Int {

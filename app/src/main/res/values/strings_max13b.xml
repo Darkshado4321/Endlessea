@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="max13b_understood">Chercher « %1$s »</string>
+    <string name="max13b_rescue_title">Essayez plutôt</string>
+    <string name="max13b_cluster">Regrouper les doublons (%1$d)</string>
+    <string name="max13b_cluster_preview">Même titre, une seule fiche ; les sources sont listées sous le titre. Appui long : autres sources.</string>
+    <string name="max13b_clear_filters">Effacer les filtres</string>
+    <string name="max13b_all_letters">Tout</string>
+    <string name="max13b_health_title">Bibliothèque en forme</string>
+    <string name="max13b_health_preview">Audit local de %1$d titres : doublons, affiches manquantes, titres délaissés. Rien n\'est modifié automatiquement.</string>
+    <string name="max13b_show">Afficher</string>
+    <string name="max13b_hide">Masquer</string>
+</resources>

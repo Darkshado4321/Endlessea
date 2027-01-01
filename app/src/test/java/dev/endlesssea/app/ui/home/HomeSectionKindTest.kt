@@ -57,10 +57,14 @@ class HomeSectionKindTest {
     }
 
     @Test
-    fun `la lecture et le direct sont reconnus`() {
+    fun `le direct et les documentaires sont reconnus, la lecture ne l est plus`() {
         val t = List(3) { MediaType.OTHER }
-        assertThat(HomeSectionKind.classify(t, "Manga du moment")).isEqualTo(HomeSectionKind.READING)
-        assertThat(HomeSectionKind.classify(t, "Webtoon")).isEqualTo(HomeSectionKind.READING)
+        // Périmètre anime/films/séries, sans lecture : ces libellés ne
+        // créent plus de catégorie dédiée et retombent dans « Autres »
+        // quand aucun type vidéo majoritaire ne tranche.
+        assertThat(HomeSectionKind.classify(t, "Manga du moment")).isEqualTo(HomeSectionKind.OTHER)
+        assertThat(HomeSectionKind.classify(t, "Webtoon")).isEqualTo(HomeSectionKind.OTHER)
+        assertThat(HomeSectionKind.classify(t, "Manhwa")).isEqualTo(HomeSectionKind.OTHER)
         assertThat(HomeSectionKind.classify(t, "Chaînes TV")).isEqualTo(HomeSectionKind.LIVE)
         assertThat(HomeSectionKind.classify(t, "Sport en direct")).isEqualTo(HomeSectionKind.LIVE)
         assertThat(HomeSectionKind.classify(t, "Documentaires")).isEqualTo(HomeSectionKind.DOCUMENTARY)
@@ -69,9 +73,9 @@ class HomeSectionKindTest {
     @Test
     fun `un mot ne declenche pas depuis l interieur d un autre mot`() {
         val t = List(3) { MediaType.OTHER }
-        // « delivered » contient « live », « bdrip » contient « bd ».
+        // « delivered » contient « live », « tvshow » contient « tv ».
         assertThat(HomeSectionKind.classify(t, "Delivered")).isNotEqualTo(HomeSectionKind.LIVE)
-        assertThat(HomeSectionKind.classify(t, "Bdrip")).isNotEqualTo(HomeSectionKind.READING)
+        assertThat(HomeSectionKind.classify(t, "Tvshow")).isNotEqualTo(HomeSectionKind.LIVE)
     }
 
     @Test
@@ -109,10 +113,12 @@ class HomeSectionKindTest {
         // Les identifiants partent en préférences : les changer invaliderait
         // les réglages déjà enregistrés sur les appareils.
         assertThat(HomeSectionKind.entries.map { it.id }).containsExactly(
-            "anime", "series", "movie", "music", "documentary", "reading", "live", "other",
+            "anime", "series", "movie", "music", "documentary", "live", "other",
         ).inOrder()
         assertThat(HomeSectionKind.entries.map { it.order }).isInOrder()
         assertThat(HomeSectionKind.of("music")).isEqualTo(HomeSectionKind.MUSIC)
+        // Ancienne catégorie de lecture déjà enregistrée : ignorée sans crash.
+        assertThat(HomeSectionKind.of("reading")).isEqualTo(HomeSectionKind.OTHER)
         assertThat(HomeSectionKind.of("inconnu")).isEqualTo(HomeSectionKind.OTHER)
         assertThat(HomeSectionKind.of(null)).isEqualTo(HomeSectionKind.OTHER)
     }

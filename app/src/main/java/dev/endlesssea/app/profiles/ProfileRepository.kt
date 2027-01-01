@@ -1,8 +1,15 @@
 package dev.endlesssea.app.profiles
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.endlesssea.app.di.AppPrefs
+import dev.endlesssea.app.ui.library.LibraryPrefs
+import dev.endlesssea.data.db.LibraryDao
 import dev.endlesssea.data.db.ProfileDao
 import dev.endlesssea.data.db.ProfileEntity
+import dev.endlesssea.data.db.SearchHistoryDao
+import dev.endlesssea.data.db.SkipDao
+import dev.endlesssea.data.db.WatchHistoryDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -11,19 +18,46 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * §profils — étape 2 : liste des profils et profil actif.
+ * §profils — profil = espace complet (ES-140/141, tranche 4).
  *
- * À cette étape le profil actif n'est **pas encore** utilisé pour filtrer les
- * données : il est seulement connu, observable et modifiable. Le filtrage des
- * requêtes arrive ensuite, d'un bloc, pour éviter un cloisonnement partiel —
- * un cloisonnement appliqué à certaines tables seulement est pire que pas de
- * cloisonnement du tout, parce qu'il donne l'illusion d'une séparation.
+ * Cloisonné par profil : bibliothèque, historique/progression, recherches,
+ * boutons de saut (Room), document d'interface et fond (tranche 2), accent,
+ * PIN, NSFW, tris/vues/verrous de bibliothèque ([LibraryPrefs]) et attributs
+ * d'espace ([ProfileExtras]: enfant, visibilité des téléchargements,
+ * onglet de départ). Partagé et signalé comme tel : les fichiers
+ * téléchargés (pas de profileId en table), les catégories personnalisées
+ * globales et les comptes de suivi — l'interface le dit au lieu de simuler
+ * un cloisonnement absent.
+ *
+ * Suppression = cascade explicite sans orphelins (voir [delete]) ; plafond
+ * [ProfilePolicy.MAX_PROFILES]; profil par défaut protégé.
  */
+
+/** Compte rendu de suppression en cascade (ou aperçu avant suppression). */
+data class ProfileDeletionReport(
+    val profileId: String,
+    val libraryCount: Int,
+    val historyCount: Int,
+    val searchCount: Int,
+    val skipButtonCount: Int,
+) {
+    val total: Int get() = libraryCount + historyCount + searchCount + skipButtonCount
+}
 @Singleton
 class ProfileRepository @Inject constructor(
     private val dao: ProfileDao,
     private val prefs: AppPrefs,
+    private val libraryDao: LibraryDao,
+    private val historyDao: WatchHistoryDao,
+    private val searchHistoryDao: SearchHistoryDao,
+    private val skipDao: SkipDao,
+    @ApplicationContext context: Context,
 ) {
+    private val extrasStore = ProfileExtrasStore(context)
+    private val libraryPrefs = LibraryPrefs(context)
+    // §max13g : réglages vie privée par profil (incognito, limites enfant).
+    private val privacyStore =
+        dev.endlesssea.app.max13g.ProfilePrivacyStore(context)
 
     /** Profils existants, triés comme ils s'affichent dans le sélecteur. */
     fun observeProfiles(): Flow<List<ProfileEntity>> = dao.observeAll()
@@ -57,18 +91,69 @@ class ProfileRepository @Inject constructor(
 
     suspend fun profile(id: String): ProfileEntity? = dao.byId(id)
 
-    suspend fun create(name: String, avatarUri: String? = null, accentColor: Long? = null): ProfileEntity {
+    /**
+     * Crée un profil, ou rend null si le plafond est atteint (ES-141) :
+     * l'appelant affiche le plafond au lieu d'échouer en silence.
+     */
+    suspend fun createOrNull(
+        name: String,
+        avatarUri: String? = null,
+        accentColor: Long? = null,
+        child: Boolean = false,
+    ): ProfileEntity? {
+        if (!ProfilePolicy.canCreate(dao.count())) return null
         val cleaned = name.trim().ifEmpty { "Profil" }
         val profile = ProfileEntity(
             id = UUID.randomUUID().toString(),
             name = cleaned,
             avatarUri = avatarUri,
             accentColor = accentColor,
+            // Un profil enfant naît sans NSFW, quoi qu'on demande.
+            nsfwAllowed = false,
             position = dao.count(),
         )
         dao.upsert(profile)
+        extrasStore.setExtras(profile.id, ProfileExtras.forNewProfile(child))
         return profile
     }
+
+    suspend fun create(name: String, avatarUri: String? = null, accentColor: Long? = null): ProfileEntity =
+        createOrNull(name, avatarUri, accentColor)
+            ?: error("Plafond de ${ProfilePolicy.MAX_PROFILES} profils atteint")
+
+    /**
+     * §tranche15-E — duplique un profil : accent, attributs d'espace et
+     * vie privée suivent ; le code PIN, la bibliothèque et l'historique
+     * ne sont pas copiés (un nouveau code se définit sur la copie).
+     * Null si le plafond est atteint ou le profil inconnu.
+     */
+    suspend fun duplicate(id: String): ProfileEntity? {
+        val source = dao.byId(id) ?: return null
+        if (!ProfilePolicy.canCreate(dao.count())) return null
+        val copy = ProfileEntity(
+            id = UUID.randomUUID().toString(),
+            name = source.name + " (copie)",
+            avatarUri = source.avatarUri,
+            accentColor = source.accentColor,
+            pinHash = null,
+            pinSalt = null,
+            nsfwAllowed = source.nsfwAllowed && !extras(id).child,
+            position = dao.count(),
+        )
+        dao.upsert(copy)
+        extrasStore.setExtras(copy.id, extras(id))
+        privacyStore.setPrivacy(copy.id, privacyStore.privacy(id))
+        return copy
+    }
+
+    fun extras(profileId: String): ProfileExtras = extrasStore.extras(profileId)
+
+    fun setExtras(profileId: String, extras: ProfileExtras) =
+        extrasStore.setExtras(profileId, extras)
+
+    /** NSFW effectif du profil (enfant = toujours faux). */
+    suspend fun effectiveNsfwAllowed(profileId: String): Boolean =
+        extras(profileId).effectiveNsfwAllowed(dao.byId(profileId)?.nsfwAllowed ?: false)
 
     suspend fun rename(id: String, name: String) {
         val existing = dao.byId(id) ?: return
@@ -87,15 +172,46 @@ class ProfileRepository @Inject constructor(
 
     suspend fun setNsfwAllowed(id: String, allowed: Boolean) {
         val existing = dao.byId(id) ?: return
-        dao.upsert(existing.copy(nsfwAllowed = allowed))
+        // Enfant : le NSFW reste faux même si un appelant le demande.
+        val effective = allowed && !extras(id).child
+        dao.upsert(existing.copy(nsfwAllowed = effective))
     }
 
-    /** Supprime un profil ; le profil par défaut est protégé côté requête SQL. */
-    suspend fun delete(id: String) {
+    /** Aperçu des données cloisonnées qui partiront avec le profil. */
+    suspend fun deletionPreview(id: String): ProfileDeletionReport =
+        ProfileDeletionReport(
+            profileId = id,
+            libraryCount = libraryDao.all(id).size,
+            historyCount = historyDao.all(id).size,
+            searchCount = searchHistoryDao.all(id).size,
+            skipButtonCount = skipDao.allButtons().count { it.profileId == id },
+        )
+
+    /**
+     * Supprime un profil et, en cascade, toutes ses données cloisonnées :
+     * bibliothèque, historique, recherches, boutons de saut, préférences de
+     * bibliothèque et attributs d'espace. Aucun orphelin ; les fichiers
+     * téléchargés (partagés) et les fiches média (cache partagé) ne sont pas
+     * touchés. Le profil par défaut est protégé (null rendu, rien supprimé).
+     */
+    suspend fun delete(id: String): ProfileDeletionReport? {
+        if (id == ProfileEntity.DEFAULT_ID) return null
+        if (dao.byId(id) == null) return null
+        val report = deletionPreview(id)
+        libraryDao.deleteAll(id)
+        historyDao.deleteAll(id)
+        searchHistoryDao.clearAll(id)
+        skipDao.allButtons().filter { it.profileId == id }
+            .forEach { skipDao.deleteButton(id, it.id) }
+        libraryPrefs.clearProfile(id)
+        extrasStore.clearProfile(id)
+        privacyStore.clearProfile(id)
+        prefs.clearHomeSectionPrefsForProfile(id)
         dao.delete(id)
         if (prefs.activeProfileId.value == id) {
             prefs.setActiveProfileId(ProfileEntity.DEFAULT_ID)
         }
+        return report
     }
 
     fun setActive(id: String) = prefs.setActiveProfileId(id)
@@ -116,6 +232,13 @@ class ProfileRepository @Inject constructor(
 
     suspend fun checkPin(id: String, pin: String): Boolean {
         val profile = dao.byId(id) ?: return false
-        return ProfilePin.verify(pin, profile.pinHash, profile.pinSalt)
+        val ok = ProfilePin.verify(pin, profile.pinHash, profile.pinSalt)
+        // §max13g : migration transparente 120k → 600k au premier succès,
+        // sans invalider le code existant ni demander de ressaisie.
+        if (ok && ProfilePin.needsUpgrade(profile.pinHash)) {
+            val hashed = ProfilePin.create(pin)
+            dao.setPin(id, hashed.hash, hashed.salt)
+        }
+        return ok
     }
 }

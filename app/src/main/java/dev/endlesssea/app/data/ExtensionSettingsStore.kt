@@ -7,14 +7,14 @@ import javax.inject.Singleton
 
 /**
  * Réglages utilisateur des extensions (spec : l'app applique les réglages éditables
- * déclarés via EsExtension.settings()). Stockage SharedPreferences dédié, clés
+ * déclarés via EsExtension.settings). Stockage SharedPreferences dédié, clés
  * préfixées par l'identifiant d'extension. Exposé au loader via [provider] pour que
  * chaque nouvelle instance reçoive `ExtensionContext.settings`.
  *
  * « Piège corrigé » : le séparateur était `\u0000`. Les SharedPreferences sont
- * persistées en **XML**, or NUL est un caractère **illégal en XML 1.0** : la valeur
+ * persistées en **XML**, or NUL est un caractère **illégal en XML 1.0**: la valeur
  * vivait en mémoire pour la session en cours, puis le fichier ne se relisait plus au
- * démarrage suivant (`An invalid XML character (Unicode: 0x0) was found in the value
+ * démarrage suivant (`An invalid XML character (Unicode : 0x0) was found in the value
  * of attribute "name"`). Résultat : l'utilisateur devait resaisir l'adresse de chaque
  * source à chaque lancement. Le séparateur est désormais [SEP], et [migrateLegacyKeys]
  * récupère ce qui aurait survécu en mémoire.
@@ -43,6 +43,14 @@ class ExtensionSettingsStore @Inject constructor(@ApplicationContext context: Co
             .filterKeys { it.startsWith(prefix) }
             .mapKeys { it.key.removePrefix(prefix) }
             .mapValues { it.value?.toString().orEmpty() }
+    }
+
+    /** §tranche15-E : efface tous les réglages d'une extension (retour aux défauts). */
+    fun clear(pkg: String) {
+        val prefix = pkg + SEP
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(prefix) }.forEach { edit.remove(it) }
+        edit.apply()
     }
 
     fun set(pkg: String, key: String, value: String) {

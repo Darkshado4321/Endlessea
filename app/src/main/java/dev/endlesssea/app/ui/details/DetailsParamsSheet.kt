@@ -2,6 +2,8 @@
 
 package dev.endlesssea.app.ui.details
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -26,7 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
+import dev.endlesssea.app.max13a.MaterialPickerSection
+import dev.endlesssea.app.max13a.Max13aPrefs
+import dev.endlesssea.app.max13a.Max13aToggle
+import dev.endlesssea.app.max13a.rememberMax13aBool
 
 /**
  * « Paramètres de la fiche » fusionné :
@@ -52,16 +60,59 @@ internal fun DetailsParamsSheet(
     onOpenMetadataLookup: () -> Unit,
     onOpenServerOrder: () -> Unit,
     onOpenLocalTool: (String) -> Unit,
+    episodeViewMode: DetailsVariant.EpisodeViewMode,
+    onEpisodeViewModeChange: (DetailsVariant.EpisodeViewMode) -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val privateOn by viewModel.privatePlayback.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val privateOn by viewModel.privatePlayback.collectAsStateWithLifecycle()
 
     var titleDraft by remember(state.details?.title) { mutableStateOf(state.details?.title.orEmpty()) }
     var coverDraft by remember(state.details?.posterUrl) { mutableStateOf(state.details?.posterUrl.orEmpty()) }
     var synopsisDraft by remember(state.details?.synopsis) { mutableStateOf(state.details?.synopsis.orEmpty()) }
-    var genresDraft by remember(state.details?.genres) { mutableStateOf(state.details?.genres.orEmpty().joinToString(", ")) }
     var yearDraft by remember(state.details?.year) { mutableStateOf(state.details?.year?.toString().orEmpty()) }
-    var typeDraft by remember(state.details?.type) { mutableStateOf(state.details?.type ?: dev.endlesssea.extensions.api.model.MediaType.OTHER) }
+    var genresDraft by remember(state.details?.genres) { mutableStateOf(state.details?.genres?.joinToString(", ").orEmpty()) }
+    var studiosDraft by remember(state.details?.studios) { mutableStateOf(state.details?.studios?.joinToString(", ").orEmpty()) }
+    var statusDraft by remember(state.details?.status) { mutableStateOf(state.details?.status?.name.orEmpty()) }
+    var altTitlesDraft by remember(state.details?.altTitles) { mutableStateOf(state.details?.altTitles?.joinToString(", ").orEmpty()) }
+    var bannerDraft by remember(state.details?.bannerUrl) { mutableStateOf(state.details?.bannerUrl.orEmpty()) }
+    var languagesDraft by remember(state.details?.languages) { mutableStateOf(state.details?.languages?.joinToString(", ") { it.name }.orEmpty()) }
+    var episodeCountDraft by remember(state.details?.episodeCount) { mutableStateOf(state.details?.episodeCount?.toString().orEmpty()) }
+    var durationDraft by remember(state.details?.durationMin) { mutableStateOf(state.details?.durationMin?.toString().orEmpty()) }
+    var ratingDraft by remember(state.details?.rating) { mutableStateOf(state.details?.rating?.toString().orEmpty()) }
+    var externalIdsDraft by remember(state.details?.externalIds) { mutableStateOf(org.json.JSONObject(state.details?.externalIds.orEmpty()).toString()) }
+    var metadataEdited by remember { mutableStateOf(false) }
+    var confirmDismiss by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var afterConfirmedDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val validation = validateMetadataInputs(
+        year = yearDraft,
+        episodeCount = episodeCountDraft,
+        duration = durationDraft,
+        rating = ratingDraft,
+        status = statusDraft,
+        externalIds = externalIdsDraft,
+    )
+    val requestDismiss = {
+        afterConfirmedDismiss = null
+        if (metadataEdited) confirmDismiss = true else onDismiss()
+    }
+    val dismissThen: (() -> Unit) -> Unit = { action ->
+        if (metadataEdited) {
+            afterConfirmedDismiss = action
+            confirmDismiss = true
+        } else {
+            onDismiss()
+            action()
+        }
+    }
+    val context = LocalContext.current
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            coverDraft = uri.toString()
+            metadataEdited = true
+        }
+    }
     var audioPref by remember { mutableStateOf(viewModel.titleChoice("audioPref").orEmpty()) }
     var qualityPref by remember { mutableStateOf(viewModel.titleChoice("quality").orEmpty()) }
     var skipPref by remember { mutableStateOf(viewModel.titleChoice("skip").orEmpty()) }
@@ -72,7 +123,7 @@ internal fun DetailsParamsSheet(
     // d'ou l'impression de deux applications differentes. On reprend ici la
     // langue visuelle de la fiche.
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         containerColor = DetailsGlassPalette.FloatingBarBg,
         contentColor = DetailsGlassPalette.SoftText,
     ) {
@@ -89,7 +140,7 @@ internal fun DetailsParamsSheet(
                 t("Paramètres de la fiche"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = DetailsGlassPalette.SoftText,
                 modifier = Modifier.testTag("details_params_sheet_title"),
             )
 
@@ -104,6 +155,13 @@ internal fun DetailsParamsSheet(
                         )
                     }
                     Switch(checked = privateOn, onCheckedChange = { viewModel.setPrivatePlayback(it) })
+                }
+            }
+
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(t("Affichage des épisodes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    EpisodeViewModeBar(mode = episodeViewMode, onSelect = onEpisodeViewModeChange)
                 }
             }
 
@@ -169,63 +227,137 @@ internal fun DetailsParamsSheet(
 
             FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(t("Métadonnées personnalisées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Modifier les métadonnées"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = titleDraft,
-                        onValueChange = { titleDraft = it },
+                        onValueChange = { titleDraft = it; metadataEdited = true },
                         label = { Text(t("Titre affiché")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
-                        value = coverDraft,
-                        onValueChange = { coverDraft = it },
-                        label = { Text(t("URL / URI de l'affiche")) },
-                        singleLine = true,
+                        value = altTitlesDraft,
+                        onValueChange = { altTitlesDraft = it; metadataEdited = true },
+                        label = { Text(t("Noms alternatifs, séparés par des virgules")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = synopsisDraft,
-                        onValueChange = { synopsisDraft = it },
-                        label = { Text(t("Synopsis")) },
+                        onValueChange = { synopsisDraft = it; metadataEdited = true },
+                        label = { Text(t("Résumé")) },
                         minLines = 3,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = genresDraft,
-                        onValueChange = { genresDraft = it },
-                        label = { Text(t("Genres, séparés par des virgules")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = yearDraft,
-                        onValueChange = { yearDraft = it.filter(Char::isDigit).take(4) },
+                        onValueChange = { yearDraft = it.filter(Char::isDigit).take(4); metadataEdited = true },
                         label = { Text(t("Année")) },
+                        isError = validation.yearError != null,
+                        supportingText = validation.yearError?.let { message -> { Text(t(message)) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        dev.endlesssea.extensions.api.model.MediaType.entries.forEach { type ->
-                            FilterChip(
-                                selected = typeDraft == type,
-                                onClick = { typeDraft = type },
-                                label = { Text(type.name.lowercase().replaceFirstChar(Char::uppercase)) },
-                            )
-                        }
+                    OutlinedTextField(
+                        value = genresDraft,
+                        onValueChange = { genresDraft = it; metadataEdited = true },
+                        label = { Text(t("Genres, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = studiosDraft,
+                        onValueChange = { studiosDraft = it; metadataEdited = true },
+                        label = { Text(t("Studios, séparés par des virgules")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = statusDraft,
+                        onValueChange = { statusDraft = it.uppercase().take(24); metadataEdited = true },
+                        label = { Text(t("Statut (ONGOING, COMPLETED, UPCOMING…)")) },
+                        isError = validation.statusError != null,
+                        supportingText = validation.statusError?.let { message -> { Text(t(message)) } },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = languagesDraft,
+                        onValueChange = { languagesDraft = it.uppercase(); metadataEdited = true },
+                        label = { Text(t("Langues (VF, VOSTFR, VO…)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = episodeCountDraft,
+                            onValueChange = { episodeCountDraft = it.filter(Char::isDigit).take(5); metadataEdited = true },
+                            label = { Text(t("Épisodes")) },
+                            isError = validation.episodeCountError != null,
+                            supportingText = validation.episodeCountError?.let { message -> { Text(t(message)) } },
+                            singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = durationDraft,
+                            onValueChange = { durationDraft = it.filter(Char::isDigit).take(4); metadataEdited = true },
+                            label = { Text(t("Durée (min)")) },
+                            isError = validation.durationError != null,
+                            supportingText = validation.durationError?.let { message -> { Text(t(message)) } },
+                            singleLine = true, modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = ratingDraft,
+                            onValueChange = { ratingDraft = it.filter { ch -> ch.isDigit() || ch == '.' }.take(4); metadataEdited = true },
+                            label = { Text(t("Note")) },
+                            isError = validation.ratingError != null,
+                            supportingText = validation.ratingError?.let { message -> { Text(t(message)) } },
+                            singleLine = true, modifier = Modifier.weight(1f),
+                        )
                     }
+                    OutlinedTextField(
+                        value = externalIdsDraft,
+                        onValueChange = { externalIdsDraft = it; metadataEdited = true },
+                        label = { Text(t("Identifiants externes (JSON)")) },
+                        isError = validation.externalIdsError != null,
+                        supportingText = validation.externalIdsError?.let { message -> { Text(t(message)) } },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = bannerDraft,
+                        onValueChange = { bannerDraft = it; metadataEdited = true },
+                        label = { Text(t("URL de la bannière")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = coverDraft,
+                        onValueChange = { coverDraft = it; metadataEdited = true },
+                        label = { Text(t("URL / URI de l'affiche")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { coverPicker.launch(arrayOf("image/*")) },
+                        modifier = Modifier.fillMaxWidth().testTag("details_cover_import"),
+                    ) { Text(t("Importer une image depuis l’appareil")) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { viewModel.updateCustomDisplay(null, null); onDismiss() }) {
+                        TextButton(onClick = { confirmReset = true }) {
                             Text(t("Réinitialiser"))
                         }
-                        Button(onClick = {
-                            viewModel.updateCustomDisplay(
-                                titleDraft, coverDraft, synopsisDraft,
-                                genresDraft.split(',').map(String::trim).filter(String::isNotBlank),
-                                yearDraft.toIntOrNull(), typeDraft,
-                            )
-                            onDismiss()
-                        }) {
+                        Button(
+                            enabled = validation.isValid,
+                            onClick = {
+                                viewModel.updateCustomMetadata(MetadataEditDraft(
+                                    title = titleDraft, coverUri = coverDraft, synopsis = synopsisDraft,
+                                    year = yearDraft.toIntOrNull(), genres = csvMetadata(genresDraft),
+                                    studios = csvMetadata(studiosDraft), status = statusDraft,
+                                    altTitles = csvMetadata(altTitlesDraft), bannerUrl = bannerDraft,
+                                    languages = csvMetadata(languagesDraft),
+                                    episodeCount = episodeCountDraft.toIntOrNull(),
+                                    durationMin = durationDraft.toIntOrNull(), rating = ratingDraft.toDoubleOrNull(),
+                                    externalIds = externalIdsMetadataOrNull(externalIdsDraft),
+                                ))
+                                metadataEdited = false
+                                onDismiss()
+                            },
+                        ) {
                             Text(t("Appliquer"))
                         }
                     }
@@ -236,15 +368,15 @@ internal fun DetailsParamsSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(t("Outils rapides"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onDismiss(); onOpenMetadataLookup() }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { dismissThen(onOpenMetadataLookup) }, modifier = Modifier.weight(1f)) {
                             Text(t("Métadonnées"), maxLines = 1)
                         }
                         if (!viewModel.isLocal) {
-                            OutlinedButton(onClick = { onDismiss(); onOpenServerOrder() }, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { dismissThen(onOpenServerOrder) }, modifier = Modifier.weight(1f)) {
                                 Text(t("Serveurs"), maxLines = 1)
                             }
                         } else {
-                            OutlinedButton(onClick = { onDismiss(); onOpenLocalTool("source") }, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { dismissThen { onOpenLocalTool("source") } }, modifier = Modifier.weight(1f)) {
                                 Text(t("Lier fiche"), maxLines = 1)
                             }
                         }
@@ -261,16 +393,72 @@ internal fun DetailsParamsSheet(
                     }
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { viewModel.markAllWatched(); onDismiss() }, modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = { dismissThen { viewModel.markAllWatched() } }, modifier = Modifier.weight(1f)) {
                             Text(t("Tout marquer vu"))
                         }
-                        TextButton(onClick = { viewModel.refreshTrailer(); onDismiss() }, modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = { dismissThen { viewModel.refreshTrailer() } }, modifier = Modifier.weight(1f)) {
                             Text(t("Bande-annonce"))
                         }
                     }
                 }
             }
+            // §max13-A : bilan de progression + matériau des cartes.
+            FrostedDetailCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val (progressOn, setProgressOn) =
+                        rememberMax13aBool(Max13aPrefs.KEY_DETAILS_PROGRESS)
+                    Max13aToggle(
+                        "Bilan de progression sur la fiche",
+                        "Épisodes vus, temps restant estimé et prochain épisode non vu.",
+                        progressOn, setProgressOn, "max13a_details_progress_toggle",
+                    )
+                    MaterialPickerSection()
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (confirmDismiss) {
+        AlertDialog(
+            onDismissRequest = { confirmDismiss = false; afterConfirmedDismiss = null },
+            title = { Text(t("Modifications non enregistrées")) },
+            text = { Text(t("Abandonner les changements apportés aux métadonnées de cette fiche ?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val next = afterConfirmedDismiss
+                    afterConfirmedDismiss = null
+                    confirmDismiss = false
+                    metadataEdited = false
+                    onDismiss()
+                    next?.invoke()
+                }) { Text(t("Abandonner")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmDismiss = false
+                    afterConfirmedDismiss = null
+                }) { Text(t("Continuer l’édition")) }
+            },
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(t("Réinitialiser les métadonnées")) },
+            text = { Text(t("Supprimer toutes les personnalisations locales de cette fiche ?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    metadataEdited = false
+                    viewModel.updateCustomMetadata(MetadataEditDraft())
+                    onDismiss()
+                }) { Text(t("Réinitialiser")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text(t("Annuler")) }
+            },
+        )
     }
 }

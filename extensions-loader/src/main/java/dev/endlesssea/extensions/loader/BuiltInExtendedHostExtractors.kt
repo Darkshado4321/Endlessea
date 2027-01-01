@@ -14,9 +14,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLDecoder
 
 /**
- * 11 extracteurs natifs complémentaires (SuperVideo, VK Video, Vidzy, Vidara,
- * Smoothpre, FSvid, Lecteur, Dailymotion, MyVi, MailRu, RuTube) portant le socle
- * intégré à 30 hébergeurs utilisables sans aucun paquet `.esx`.
+ * 21 extracteurs natifs complémentaires. Le socle couvre aussi Vtbe,
+ * Streamlare, Streamhub, StreamEmbed/GXPlayer, Gofile, Krakenfiles,
+ * StreamDav, Vido, StreamHide et Embed4Me,
+ * sans paquet `.esx`, tout en laissant priorité aux extracteurs installés.
  */
 internal fun extendedHostBuiltInExtractors(http: ExtensionHttpClient): List<ExtractorApi> = listOf(
     SuperVideoExtractor(http),
@@ -30,6 +31,16 @@ internal fun extendedHostBuiltInExtractors(http: ExtensionHttpClient): List<Extr
     MyViExtractor(http),
     MailRuExtractor(http),
     RuTubeExtractor(http),
+    CommunityEmbedExtractor(http, "Vtbe", "https://vtbe.to", listOf("vtbe.to", "vtbe.net", "vtbe.cc")),
+    StreamlareExtractor(http),
+    CommunityEmbedExtractor(http, "Streamhub", "https://streamhub.to", listOf("streamhub.to", "streamhub.ink", "streamhub.gg")),
+    CommunityEmbedExtractor(http, "GXPlayer", "https://streamembed.net", listOf("streamembed.net", "streamembed.to", "gxplayer.com", "gxplayer.xyz")),
+    GofileExtractor(http),
+    CommunityEmbedExtractor(http, "Krakenfiles", "https://krakenfiles.com", listOf("krakenfiles.com")),
+    CommunityEmbedExtractor(http, "StreamDav", "https://streamdav.com", listOf("streamdav.com")),
+    CommunityEmbedExtractor(http, "Vido", "https://vido.lol", listOf("vido.lol", "pink.vido.lol", "vide0.net", "vidsonic.net")),
+    CommunityEmbedExtractor(http, "StreamHide", "https://streamhide.to", listOf("streamhide.to", "streamhide.sx")),
+    CommunityEmbedExtractor(http, "Embed4Me", "https://lpayer.embed4me.com", listOf("lpayer.embed4me.com", "embed4me.com")),
 )
 
 internal class SuperVideoExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
@@ -160,13 +171,17 @@ internal class VidaraExtractor(private val http: ExtensionHttpClient) : Extracto
 internal class SmoothpreExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
     override val name = "Smoothpre"
     override val mainUrl = "https://smoothpre.com"
-    override val hosts = listOf("smoothpre.com", "movearnpre.com", "premilkyway.com", "earnvids.com", "minochinos.com")
+    override val hosts = listOf(
+        "smoothpre.com", "movearnpre.com", "premilkyway.com", "earnvids.com", "minochinos.com",
+        "dingtezuni.com", "vidhigh-play.com", "callistanise.com", "dintezuvio.com",
+    )
     override val priority = BuiltInExtractors.FALLBACK_PRIORITY
     override val requiresReferer = true
 
     override fun matchesUrl(url: String): Boolean {
         val h = BuiltInExtractors.normalizeHost(url) ?: return false
-        return h.startsWith("smoothpre.") || h.startsWith("movearnpre.") || h.startsWith("premilkyway.") || h.startsWith("earnvids.") || super.matchesUrl(url)
+        return h.startsWith("smoothpre.") || h.startsWith("movearnpre.") ||
+            h.startsWith("premilkyway.") || h.startsWith("earnvids.") || super.matchesUrl(url)
     }
 
     override suspend fun getUrl(
@@ -397,5 +412,125 @@ internal class RuTubeExtractor(private val http: ExtensionHttpClient) : Extracto
     private companion object {
         val ID_REGEX = Regex("""rutube\.ru/(?:play/embed|video)/([A-Za-z0-9_-]+)""")
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    }
+}
+
+/** Hosts frequently used by community extensions. They remain low-priority fallbacks,
+ * so an extension-specific implementation always wins when one is installed. */
+internal class CommunityEmbedExtractor(
+    private val http: ExtensionHttpClient,
+    override val name: String,
+    override val mainUrl: String,
+    override val hosts: List<String>,
+) : ExtractorApi() {
+    override val priority = BuiltInExtractors.FALLBACK_PRIORITY
+    override val requiresReferer = true
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleTrack) -> Unit,
+        callback: (VideoLink) -> Unit,
+    ): List<VideoLink> {
+        val res = BuiltInExtractors.getWithHeaders(http, url, referer ?: url) ?: return emptyList()
+        val pageUrl = res.finalUrl.ifBlank { url }
+        val headers = mapOf("Referer" to pageUrl, "User-Agent" to http.userAgent)
+        val links = BuiltInExtractors.extractMediaLinks(res.body, pageUrl, name, headers)
+        links.forEach(callback)
+        return links
+    }
+}
+
+internal class StreamlareExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
+    override val name = "Streamlare"
+    override val mainUrl = "https://streamlare.com"
+    override val hosts = listOf("streamlare.com", "streamlare.net", "slmaxed.com")
+    override val priority = BuiltInExtractors.FALLBACK_PRIORITY
+    override val requiresReferer = true
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleTrack) -> Unit,
+        callback: (VideoLink) -> Unit,
+    ): List<VideoLink> {
+        val id = Regex("""/e/([^/?#]+)""").find(url)?.groupValues?.getOrNull(1)
+        if (id != null) {
+            val origin = Regex("""^(https?://[^/]+)""").find(url)?.groupValues?.get(1) ?: mainUrl
+            val response = runCatching {
+                http.execute(
+                    dev.endlesssea.extensions.api.EsRequest(
+                        url = "$origin/api/video/stream/get",
+                        method = dev.endlesssea.extensions.api.EsRequest.Method.POST,
+                        headers = mapOf("Content-Type" to "application/json", "Referer" to url),
+                        body = "{\"id\":\"$id\"}".toByteArray(),
+                    ),
+                )
+            }.getOrNull()
+            val body = response?.body.orEmpty().replace("""\/""", "/")
+            val links = Regex(""""file"\s*:\s*"(https?://[^"]+)"""").findAll(body).map { match ->
+                val media = match.groupValues[1]
+                VideoLink(
+                    url = media,
+                    streamType = if (".m3u8" in media) StreamType.HLS else StreamType.DIRECT_FILE,
+                    quality = Quality.UNKNOWN,
+                    server = name,
+                    headers = mapOf("Referer" to url, "User-Agent" to http.userAgent),
+                )
+            }.distinctBy { it.url }.toList()
+            if (links.isNotEmpty()) {
+                links.forEach(callback)
+                return links
+            }
+        }
+        val res = BuiltInExtractors.getWithHeaders(http, url, referer ?: url) ?: return emptyList()
+        val pageUrl = res.finalUrl.ifBlank { url }
+        val links = BuiltInExtractors.extractMediaLinks(
+            res.body, pageUrl, name,
+            mapOf("Referer" to pageUrl, "User-Agent" to http.userAgent),
+        )
+        links.forEach(callback)
+        return links
+    }
+}
+
+internal class GofileExtractor(private val http: ExtensionHttpClient) : ExtractorApi() {
+    override val name = "Gofile"
+    override val mainUrl = "https://gofile.io"
+    override val hosts = listOf("gofile.io", "api.gofile.io")
+    override val priority = BuiltInExtractors.FALLBACK_PRIORITY
+    override val requiresReferer = false
+
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleTrack) -> Unit,
+        callback: (VideoLink) -> Unit,
+    ): List<VideoLink> {
+        val id = Regex("""/(?:d/|\?c=)([\w-]+)""").find(url)?.groupValues?.getOrNull(1)
+            ?: return emptyList()
+        val account = runCatching {
+            http.execute(dev.endlesssea.extensions.api.EsRequest("https://api.gofile.io/accounts", dev.endlesssea.extensions.api.EsRequest.Method.POST))
+        }.getOrNull()?.body.orEmpty()
+        val token = Regex(""""token"\s*:\s*"([^"]+)"""").find(account)?.groupValues?.getOrNull(1)
+            ?: return emptyList()
+        val config = BuiltInExtractors.getWithHeaders(http, "https://gofile.io/dist/js/config.js", mainUrl)?.body.orEmpty()
+        val websiteToken = Regex("""appdata\.wt\s*=\s*["']([^"']+)""").find(config)?.groupValues?.getOrNull(1)
+            ?: return emptyList()
+        val response = runCatching {
+            http.execute(
+                dev.endlesssea.extensions.api.EsRequest(
+                    "https://api.gofile.io/contents/$id?contentFilter=&page=1&pageSize=1000&sortField=name&sortDirection=1",
+                    headers = mapOf("Authorization" to "Bearer $token", "X-Website-Token" to websiteToken),
+                ),
+            )
+        }.getOrNull()?.body.orEmpty().replace("""\/""", "/")
+        val headers = mapOf("Cookie" to "accountToken=$token", "User-Agent" to http.userAgent)
+        val links = Regex(""""link"\s*:\s*"(https?://[^"]+)"""").findAll(response).map { match ->
+            val media = match.groupValues[1]
+            VideoLink(media, if (".m3u8" in media) StreamType.HLS else StreamType.DIRECT_FILE, Quality.UNKNOWN, name, headers)
+        }.distinctBy { it.url }.toList()
+        links.forEach(callback)
+        return links
     }
 }

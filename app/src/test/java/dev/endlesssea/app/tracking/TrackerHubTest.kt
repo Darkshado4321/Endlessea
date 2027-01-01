@@ -38,7 +38,7 @@ class TrackerHubTest {
     @Test fun newsParsersKeepHttpsArticlesOnly() {
         val rss = """
             <rss><channel>
-              <item><title><![CDATA[Sortie &amp; suite]]></title><link>https://www.animenewsnetwork.com/news/1</link><description><p>Un résumé</p></description><pubDate>Mon, 01 Oct 2026</pubDate></item>
+              <item><title><![CDATA[Sortie &amp; suite]]></title><link>https://www.animenewsnetwork.com/news/1</link><description><![CDATA[<img src="https://cdn.example/news.jpg"><p>Un résumé</p>]]></description><pubDate>Mon, 01 Oct 2026</pubDate></item>
               <item><title>Mauvais</title><link>http://insecure.example/x</link><description>non</description></item>
             </channel></rss>
         """.trimIndent()
@@ -46,6 +46,7 @@ class TrackerHubTest {
         assertEquals(1, articles.size)
         assertEquals("Sortie & suite", articles[0].title)
         assertTrue(articles[0].summary.contains("Un résumé"))
+        assertEquals("https://cdn.example/news.jpg", articles[0].imageUrl)
         val jikan = parseJikanNews("""{"data":[{"title":"Chapitre","url":"https://myanimelist.net/news/9","excerpt":"Court","date":"2026-10-01"}]}""")
         assertEquals("Chapitre", jikan.single().title)
     }

@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.tracking.AiringSlot
-import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.ui.components.EsTonalCard
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -43,6 +43,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+
+// §optimisation : DateTimeFormatter est immuable & thread-safe ; on les hoist
+// en top-level pour éviter une allocation (ofPattern est coûteuse) à chaque
+// recomposition de la grille.
+private val MONTH_TITLE_FMT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH)
+private val FULL_DATE_FMT = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
+private val RANGE_FMT = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
 
 data class CalendarDayCell(
     val date: LocalDate,
@@ -105,11 +112,11 @@ internal fun MonthlyScheduleCalendar(
     modifier: Modifier = Modifier,
 ) {
     val cells = buildMonthGrid(month = month, slots = slots, selected = selectedDate)
-    val monthTitle = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))
+    val monthTitle = month.format(MONTH_TITLE_FMT)
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() }
     val weekdayLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -175,7 +182,7 @@ internal fun MonthlyScheduleCalendar(
                         }
                         val fgColor = when {
                             cell.isSelected -> MaterialTheme.colorScheme.onPrimary
-                            !cell.inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            !cell.inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                             cell.isToday -> MaterialTheme.colorScheme.onPrimaryContainer
                             else -> MaterialTheme.colorScheme.onSurface
                         }
@@ -235,7 +242,7 @@ internal fun MonthlyScheduleCalendar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
+                        text = selectedDate.format(FULL_DATE_FMT)
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
@@ -297,11 +304,11 @@ internal fun WeeklyScheduleStrip(
     val weekCells = buildWeekDays(anchorDate = anchorDate, slots = slots, selected = selectedDate)
     val weekStart = weekCells.first().date
     val weekEnd = weekCells.last().date
-    val rangeFmt = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
+    val rangeFmt = RANGE_FMT
     val weekTitle = "${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)}"
     val shortLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
-    GlassCard(
+    EsTonalCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -407,7 +414,7 @@ internal fun WeeklyScheduleStrip(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
+                        text = selectedDate.format(FULL_DATE_FMT)
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,

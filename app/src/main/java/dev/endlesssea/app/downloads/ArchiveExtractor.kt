@@ -17,6 +17,7 @@ object ArchiveExtractor {
 
     private val SUB_EXTS = setOf("srt", "vtt", "ass", "ssa", "ttml")
     private val VID_EXTS = setOf("mp4", "mkv", "webm", "avi", "mov", "ts", "m4v")
+    private const val MAX_ENTRIES = 10_000
 
     fun extractZip(archive: File, destDir: File): ExtractedArchiveResult {
         require(archive.isFile) { "Archive introuvable : ${archive.name}" }
@@ -27,8 +28,14 @@ object ArchiveExtractor {
         ZipInputStream(archive.inputStream().buffered()).use { zis ->
             var entry = zis.nextEntry
             var totalBytes = 0L
+            var entryCount = 0
             val buf = ByteArray(16 * 1024)
             while (entry != null) {
+                // §max13d audit : borne le nombre d'entrées (archive
+                // piégée à millions de petits fichiers), pas que les octets.
+                if (++entryCount > MAX_ENTRIES) {
+                    error("Archive refusée : trop d'entrées (> $MAX_ENTRIES)")
+                }
                 val outFile = File(destDir, entry.name)
                 if (!outFile.canonicalPath.startsWith(canonicalDest + File.separator) &&
                     outFile.canonicalPath != canonicalDest

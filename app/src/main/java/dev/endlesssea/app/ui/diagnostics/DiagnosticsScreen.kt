@@ -1,5 +1,7 @@
 package dev.endlesssea.app.ui.diagnostics
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -45,7 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,13 +72,14 @@ import dev.endlesssea.app.di.AppPrefs
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.EsEmptyState
 import dev.endlesssea.app.ui.components.GlassCard
+import dev.endlesssea.app.R
 import dev.endlesssea.app.util.CrashReporter
+import dev.endlesssea.app.util.StartupGuard
 import dev.endlesssea.core.diag.EsLog
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import dev.endlesssea.core.util.DateFormats
 
 @HiltViewModel
 class DiagnosticsViewModel @Inject constructor(
@@ -103,28 +107,57 @@ fun DiagnosticsScreen(
     onBack: () -> Unit,
     viewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
-    val floatingOverlayEnabled by viewModel.floatingDebugOverlay.collectAsState()
+    val floatingOverlayEnabled by viewModel.floatingDebugOverlay.collectAsStateWithLifecycle()
     val onToggleFloatingOverlay: (Boolean) -> Unit = viewModel::setFloatingDebugOverlay
-    val healthReports by viewModel.healthReports.collectAsState()
-    val healthChecking by viewModel.healthChecking.collectAsState()
-    val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsState()
-    val unknownHosts by viewModel.unknownHosts.collectAsState()
+    val healthReports by viewModel.healthReports.collectAsStateWithLifecycle()
+    val healthChecking by viewModel.healthChecking.collectAsStateWithLifecycle()
+    val perfMetrics by dev.endlesssea.core.diag.PerformanceTracker.metrics.collectAsStateWithLifecycle()
+    val unknownHosts by viewModel.unknownHosts.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val entries by EsLog.entriesFlow.collectAsState()
+    val entries by EsLog.entriesFlow.collectAsStateWithLifecycle()
     var refreshTick by remember { mutableIntStateOf(0) }
     val lastCrash = remember(refreshTick) { CrashReporter.lastCrash(context) }
+    val safeMode by StartupGuard.safeMode.collectAsStateWithLifecycle()
     val deviceSummary = remember { buildDeviceDiagnosticsSummary(context) }
     val installDiagnostics = remember { buildInstallDiagnostics(context) }
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var visibleHealthReports by remember(healthReports.size) {
+        mutableIntStateOf(minOf(8, healthReports.size))
+    }
+    var visiblePerfMetrics by remember(perfMetrics.size) {
+        mutableIntStateOf(minOf(8, perfMetrics.size))
+    }
+    var visibleUnknownHosts by remember(unknownHosts.size) {
+        mutableIntStateOf(minOf(12, unknownHosts.size))
+    }
 
-    fun fullReport(): String = EsLog.exportReport(
-        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-        deviceSummary = deviceSummary,
-        crashTrace = lastCrash,
-        installDiagnostics = installDiagnostics,
-    )
+    fun fullReport(): String {
+        val base = EsLog.exportReport(
+            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            deviceSummary = deviceSummary,
+            crashTrace = lastCrash,
+            installDiagnostics = installDiagnostics,
+        )
+        // Tranche 15 F : bilan d'audit branché sur le journal réel
+        // (catégories comptées, gravité selon récupérable ou non),
+        // rendu par la logique d'audit jusqu'ici sans appelant.
+        val findings = entries.groupBy { it.category }.map { (category, rows) ->
+            dev.endlesssea.app.max13j.AuditReport.Finding(
+                severity = if (rows.any { !it.recoverable }) {
+                    dev.endlesssea.app.max13j.AuditReport.Severity.P1
+                } else {
+                    dev.endlesssea.app.max13j.AuditReport.Severity.P3
+                },
+                title = category,
+                evidence = "${rows.size} entrée(s), dernier : ${rows.first().component}",
+                owner = "diagnostic local",
+            )
+        }
+        return base + "\n\nBilan par catégorie\n" +
+            dev.endlesssea.app.max13j.AuditReport.findingsTable(findings) + "\n"
+    }
 
     val exportSuccessMsg = t("Rapport diagnostic enregistré (.txt)")
     val exportFailMsg = t("Échec de l'exportation")
@@ -154,6 +187,10 @@ fun DiagnosticsScreen(
     val categories = remember(entries) {
         (listOf("Crash", "Extension", "SourceHealth", "Performance", "Player", "Download", "Network", "Update") + entries.map { it.category }).distinct()
     }
+    var visibleLogCategories by remember(categories.size) {
+        mutableIntStateOf(minOf(10, categories.size))
+    }
+    val orderedLogCategories = categories.sortedByDescending { it == selectedCategory }
     val filteredEntries = remember(entries, selectedCategory, searchQuery) {
         entries.filter { entry ->
             (selectedCategory == null || entry.category.equals(selectedCategory, ignoreCase = true)) &&
@@ -178,7 +215,7 @@ fun DiagnosticsScreen(
             }
             IconButton(
                 onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", Locale.US)
                     saveTxtLauncher.launch("endlesssea_diagnostics_$stamp.txt")
                 },
                 modifier = Modifier.size(48.dp).testTag("diagnostics_export_txt_button"),
@@ -230,7 +267,7 @@ fun DiagnosticsScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                    val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", Locale.US)
                                     saveTxtLauncher.launch("endlesssea_diagnostics_$stamp.txt")
                                 },
                                 modifier = Modifier.weight(1f).testTag("diagnostics_save_txt_btn"),
@@ -339,7 +376,7 @@ fun DiagnosticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            reportsList.forEach { rep ->
+                            reportsList.take(visibleHealthReports).forEach { rep ->
                                 val color = when (rep.status) {
                                     dev.endlesssea.app.extensions.SourceHealthStatus.HEALTHY -> MaterialTheme.colorScheme.primary
                                     dev.endlesssea.app.extensions.SourceHealthStatus.DEGRADED -> MaterialTheme.colorScheme.tertiary
@@ -351,6 +388,18 @@ fun DiagnosticsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = color,
                                 )
+                            }
+                            if (visibleHealthReports < reportsList.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleHealthReports =
+                                            (visibleHealthReports + 8).coerceAtMost(reportsList.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_health_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${reportsList.size - visibleHealthReports})")
+                                }
                             }
                         }
                     }
@@ -367,12 +416,25 @@ fun DiagnosticsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            perfMetrics.values.sortedBy { it.name }.forEach { stat ->
+                            val sortedMetrics = perfMetrics.values.sortedBy { it.name }
+                            sortedMetrics.take(visiblePerfMetrics).forEach { stat ->
                                 Text(
                                     "• ${stat.name} : moy. ${stat.avgMs} ms · max ${stat.maxMs} ms (${stat.count} mesures, ${stat.slowCount} lente(s))",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (stat.slowCount > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            if (visiblePerfMetrics < sortedMetrics.size) {
+                                TextButton(
+                                    onClick = {
+                                        visiblePerfMetrics =
+                                            (visiblePerfMetrics + 8).coerceAtMost(sortedMetrics.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_metrics_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${sortedMetrics.size - visiblePerfMetrics})")
+                                }
                             }
                         }
                     }
@@ -394,7 +456,7 @@ fun DiagnosticsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            unknownHosts.take(12).forEach { usage ->
+                            unknownHosts.take(visibleUnknownHosts).forEach { usage ->
                                 val echecs = usage.attempts - usage.successes
                                 Text(
                                     "• ${usage.host} : ${usage.attempts} fois · ${usage.successes} lu(s)" +
@@ -408,6 +470,54 @@ fun DiagnosticsScreen(
                                     },
                                 )
                             }
+                            if (visibleUnknownHosts < unknownHosts.size) {
+                                TextButton(
+                                    onClick = {
+                                        visibleUnknownHosts =
+                                            (visibleUnknownHosts + 12).coerceAtMost(unknownHosts.size)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                        .testTag("diag_unknown_hosts_show_more"),
+                                ) {
+                                    Text(t("Afficher la suite") + " (${unknownHosts.size - visibleUnknownHosts})")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (safeMode) {
+                item(key = "diag_safe_mode_card") {
+                    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.safe_mode_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Text(
+                                stringResource(R.string.safe_mode_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.diagnostics_redacted_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = { StartupGuard.clear(context); refreshTick++ },
+                                modifier = Modifier.testTag("diagnostics_safe_mode_exit"),
+                            ) {
+                                Text(stringResource(R.string.safe_mode_exit))
+                            }
+                            Text(
+                                stringResource(R.string.safe_mode_exit_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -474,12 +584,23 @@ fun DiagnosticsScreen(
                             onClick = { selectedCategory = null },
                             label = { Text(t("Tous (${entries.size})")) },
                         )
-                        categories.forEach { cat ->
+                        orderedLogCategories.take(visibleLogCategories).forEach { cat ->
                             FilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
                                 label = { Text(cat) },
                             )
+                        }
+                        if (visibleLogCategories < orderedLogCategories.size) {
+                            TextButton(
+                                onClick = {
+                                    visibleLogCategories = (visibleLogCategories + 10)
+                                        .coerceAtMost(orderedLogCategories.size)
+                                },
+                            ) {
+                                Text(t("Afficher la suite") +
+                                    " (${orderedLogCategories.size - visibleLogCategories})")
+                            }
                         }
                     }
                 }
@@ -506,7 +627,7 @@ fun DiagnosticsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(entry.timestamp)),
+                                    DateFormats.format(entry.timestamp, "HH:mm:ss", Locale.FRANCE),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -544,6 +665,48 @@ internal fun buildDeviceDiagnosticsSummary(context: Context): String = buildStri
     appendLine("Android : ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · Patch ${Build.VERSION.SECURITY_PATCH}")
     appendLine("ABIs : ${Build.SUPPORTED_ABIS.joinToString(", ")}")
     appendLine("App : ${context.packageName} v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    // Un OOM, un ANR ou un arrêt système ne passe pas par le gestionnaire
+    // d'exceptions et laissait donc « 0 entrée » dans le rapport. Android 11+
+    // conserve la vraie raison de sortie du processus : on l'exporte sans
+    // pile ni donnée utilisateur.
+    if (Build.VERSION.SDK_INT >= 30) {
+        val exits = runCatching {
+            context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, 0, 3)
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        if (exits.isNotEmpty()) {
+            appendLine("Sorties précédentes du processus :")
+            exits.forEach { exit ->
+                val whenText = DateFormats.format(exit.timestamp, "yyyy-MM-dd HH:mm:ss", Locale.FRANCE)
+                appendLine(
+                    "- $whenText · ${applicationExitReasonLabel(exit.reason)}" +
+                        " · importance ${exit.importance}" +
+                        if (exit.pss > 0L || exit.rss > 0L) {
+                            " · PSS ${exit.pss / 1024} Mio · RSS ${exit.rss / 1024} Mio"
+                        } else {
+                            ""
+                        },
+                )
+            }
+        }
+    }
+}
+
+internal fun applicationExitReasonLabel(reason: Int): String = when (reason) {
+    ApplicationExitInfo.REASON_ANR -> "ANR (interface bloquée)"
+    ApplicationExitInfo.REASON_CRASH -> "plantage Java/Kotlin"
+    ApplicationExitInfo.REASON_CRASH_NATIVE -> "plantage natif"
+    ApplicationExitInfo.REASON_LOW_MEMORY -> "mémoire insuffisante"
+    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "ressources excessives"
+    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "échec d'initialisation"
+    ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "changement d'autorisation"
+    ApplicationExitInfo.REASON_USER_REQUESTED -> "arrêt demandé par l'utilisateur"
+    ApplicationExitInfo.REASON_USER_STOPPED -> "application arrêtée"
+    ApplicationExitInfo.REASON_SIGNALED -> "processus arrêté par signal"
+    ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dépendance système arrêtée"
+    ApplicationExitInfo.REASON_OTHER -> "autre raison système"
+    else -> "raison système $reason"
 }
 
 internal fun buildInstallDiagnostics(context: Context): String = runCatching {

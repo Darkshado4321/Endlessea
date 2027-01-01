@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.local.LocalMediaIds
 import dev.endlesssea.app.local.LocalVideos
 import dev.endlesssea.app.tracking.TrackerRegistry
@@ -22,18 +24,21 @@ internal fun LocalTrackerCard(
     viewModel: LocalTrackerViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
     var changeTracker by remember(folderUri) { mutableStateOf(false) }
-    val accounts by viewModel.accounts.collectAsState()
-    val defaultService by viewModel.defaultService.collectAsState()
-    val links by viewModel.links.collectAsState()
-    val hits by viewModel.hits.collectAsState()
-    val busy by viewModel.busy.collectAsState()
-    val notice by viewModel.notice.collectAsState()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val defaultService by viewModel.defaultService.collectAsStateWithLifecycle()
+    val links by viewModel.links.collectAsStateWithLifecycle()
+    val hits by viewModel.hits.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
     val services = accounts.filter { it.enabled && it.userName.isNotBlank() && it.service != "TMDB" }.map { it.service }
     val link = links.firstOrNull { it.mediaId == LocalMediaIds.series(folderUri) }
     val seasons = files.map { LocalVideos.episodeSeason(it.name) }.distinct().ifEmpty { listOf(null) }
     var query by remember(folderUri, title) { mutableStateOf(title) }
     var service by remember(services, defaultService) { mutableStateOf(defaultService?.takeIf { it in services } ?: services.firstOrNull()) }
     var selected by remember(folderUri) { mutableStateOf<TrackerSearchHit?>(null) }
+    var visibleHits by remember(service, hits.size, hits.firstOrNull()?.remoteId) {
+        mutableIntStateOf(minOf(8, hits.size))
+    }
     var autoMatch by remember(folderUri) { mutableStateOf(false) }
     var season by remember(folderUri, seasons) { mutableStateOf(seasons.firstOrNull()) }
     LaunchedEffect(link?.service, link?.remoteId) { changeTracker = false }
@@ -62,13 +67,27 @@ internal fun LocalTrackerCard(
             }
             TextButton(enabled = !busy && query.isNotBlank(), onClick = { service?.let { viewModel.search(it, query) } }) { Text(dev.endlesssea.app.i18n.t("Rechercher")) }
             if (busy) dev.endlesssea.app.ui.components.EsLoadingIndicator(Modifier.size(24.dp))
-            hits.forEach { hit ->
+            hits.take(visibleHits).forEach { hit ->
                 Row(Modifier.fillMaxWidth().clickable { selected = hit }.padding(vertical = 6.dp)) {
-                    coil.compose.AsyncImage(model = hit.posterUrl, contentDescription = null, modifier = Modifier.width(44.dp).height(64.dp))
+                    SafeAsyncImage(
+                        url = hit.posterUrl,
+                        contentDescription = null, // décorative : titre à droite
+                        modifier = Modifier.width(44.dp).height(64.dp),
+                        targetWidthDp = 44f,
+                        targetHeightDp = 64f,
+                    )
                     Column(Modifier.padding(start = 10.dp)) {
                         Text(dev.endlesssea.app.i18n.t(hit.title))
                         Text(listOfNotNull(hit.year?.toString(), hit.totalEpisodes?.let { "$it épisodes" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
+            if (visibleHits < hits.size) {
+                TextButton(
+                    onClick = { visibleHits = (visibleHits + 8).coerceAtMost(hits.size) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(dev.endlesssea.app.i18n.t("Afficher la suite") + " (${hits.size - visibleHits})")
                 }
             }
         }

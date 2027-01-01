@@ -186,7 +186,7 @@ object MseProtocolEncryption {
         val finalOut = if (useRc4) Rc4OutputStream(rawOut, encOut) else rawOut
         EncryptedStreams(finalIn, finalOut, encrypted = useRc4)
     }.onFailure { err ->
-        EsLog.w("Torrent", "MSE", "MSE handshake fallback: ${err.message}")
+        EsLog.w("Torrent", "MSE", "MSE handshake fallback", err.javaClass.simpleName)
     }.getOrNull()
 
     private class Rc4InputStream(
@@ -517,17 +517,9 @@ object PexExtension {
         }
     }
 
-    fun parseCompactIpv4Peers(bytes: ByteArray): List<InetSocketAddress> = buildList {
-        var offset = 0
-        while (offset + 6 <= bytes.size) {
-            val ip = bytes.copyOfRange(offset, offset + 4).joinToString(".") { (it.toInt() and 0xFF).toString() }
-            val port = ((bytes[offset + 4].toInt() and 0xFF) shl 8) or (bytes[offset + 5].toInt() and 0xFF)
-            if (port in 1..65535 && !ip.startsWith("127.") && ip != "0.0.0.0") {
-                add(InetSocketAddress(ip, port))
-            }
-            offset += 6
-        }
-    }
+    fun parseCompactIpv4Peers(bytes: ByteArray): List<InetSocketAddress> =
+        // Même filtre que trackers/DHT (loopback/lien-local/multicast refusés).
+        compactPeers(bytes, limit = 100)
 }
 
 private fun sha1(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-1").digest(data)

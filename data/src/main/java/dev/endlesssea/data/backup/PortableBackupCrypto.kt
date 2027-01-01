@@ -25,31 +25,57 @@ class BackupPasswordRequiredException : IllegalStateException(
  */
 object PortableBackupCrypto {
     private const val KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
-    private const val DEFAULT_ITERATIONS = 120_000
+
+    // Tranche 15 F : 600 000 itérations (recommandation OWASP pour
+    // PBKDF2-HMAC-SHA256), en-tête authentifié en données associées
+    // AES-GCM, mot de passe jamais trimé. Les anciennes enveloppes
+    // (120k, trim, sans AAD) restent lisibles par repli explicite.
+    private const val DEFAULT_ITERATIONS = 600_000
     private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
+    private const val V3_MAGIC = "ENDLESSSEA-BACKUP-V3"
 
     fun isEncryptedEnvelope(rawJson: String): Boolean {
         val trimmed = rawJson.trim()
+        if (trimmed.startsWith(V3_MAGIC)) return true
         if (!trimmed.startsWith("{")) return false
         val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return false
         return root.optBoolean("encrypted", false) && root.optString("encryptedPayload").isNotBlank()
     }
 
+    private fun aad(
+        format: String,
+        version: Int,
+        iterations: Int,
+        saltB64: String,
+        ivB64: String,
+    ): ByteArray =
+        "$format|$version|$KDF_ALGORITHM|$iterations|$saltB64|$ivB64"
+            .toByteArray(Charsets.UTF_8)
+
     fun encryptJson(plainJson: String, password: String): String {
-        val cleanPwd = password.trim()
-        require(cleanPwd.isNotEmpty()) { "Mot de passe de chiffrement vide" }
+        require(password.isNotBlank()) { "Mot de passe de chiffrement vide" }
         val rng = SecureRandom()
         val salt = ByteArray(SALT_BYTES).also(rng::nextBytes)
         val iv = ByteArray(IV_BYTES).also(rng::nextBytes)
-        val key = deriveAesKey(cleanPwd, salt, DEFAULT_ITERATIONS)
+        val key = deriveAesKey(password, salt, DEFAULT_ITERATIONS)
+        val enc = Base64.getEncoder()
+        val saltB64 = enc.encodeToString(salt)
+        val ivB64 = enc.encodeToString(iv)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
+        cipher.updateAAD(
+            aad(
+                DataBackupRepository.FORMAT_TAG,
+                DataBackupRepository.CURRENT_VERSION,
+                DEFAULT_ITERATIONS,
+                saltB64,
+                ivB64,
+            ),
+        )
         val cipherBytes = cipher.doFinal(plainJson.toByteArray(Charsets.UTF_8))
-
-        val enc = Base64.getEncoder()
         return JSONObject().apply {
             put("format", DataBackupRepository.FORMAT_TAG)
             put("version", DataBackupRepository.CURRENT_VERSION)
@@ -57,37 +83,94 @@ object PortableBackupCrypto {
             put("kdf", KDF_ALGORITHM)
             put("iterations", DEFAULT_ITERATIONS)
             put("exportedAtMs", System.currentTimeMillis())
-            put("salt", enc.encodeToString(salt))
-            put("iv", enc.encodeToString(iv))
+            put("salt", saltB64)
+            put("iv", ivB64)
             put("encryptedPayload", enc.encodeToString(cipherBytes))
         }.toString(2)
     }
 
     fun decryptJson(encryptedJson: String, password: String?): String {
-        val cleanPwd = password?.trim().orEmpty()
-        if (cleanPwd.isEmpty()) throw BackupPasswordRequiredException()
+        if (password.isNullOrBlank()) throw BackupPasswordRequiredException()
+        val trimmed = encryptedJson.trim()
+        if (trimmed.startsWith(V3_MAGIC)) return decryptV3(trimmed, password)
 
-        val root = JSONObject(encryptedJson)
+        val root = JSONObject(trimmed)
         val saltB64 = root.optString("salt")
         val ivB64 = root.optString("iv")
         val payloadB64 = root.optString("encryptedPayload")
-        val iterations = root.optInt("iterations", DEFAULT_ITERATIONS).coerceIn(10_000, 1_000_000)
+        val iterations = root.optInt("iterations", DEFAULT_ITERATIONS)
+            .coerceIn(10_000, 2_000_000)
         require(saltB64.isNotBlank() && ivB64.isNotBlank() && payloadB64.isNotBlank()) {
             "Enveloppe chiffrée incomplète"
         }
-
         val dec = Base64.getDecoder()
         val salt = dec.decode(saltB64)
         val iv = dec.decode(ivB64)
         val payload = dec.decode(payloadB64)
-        val key = deriveAesKey(cleanPwd, salt, iterations)
+        val headerAad = aad(
+            root.optString("format", DataBackupRepository.FORMAT_TAG),
+            root.optInt("version", DataBackupRepository.CURRENT_VERSION),
+            iterations,
+            saltB64,
+            ivB64,
+        )
+        // Ordre : format actuel (exact + AAD), puis replis legacy
+        // (trim et/ou sans AAD) pour les sauvegardes déjà existantes.
+        val attempts = listOf(
+            password to headerAad,
+            password.trim() to headerAad,
+            password.trim() to null,
+            password to null,
+        ).distinct()
+        for ((candidate, aadBytes) in attempts) {
+            val plain = runCatching {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    deriveAesKey(candidate, salt, iterations),
+                    GCMParameterSpec(TAG_BITS, iv),
+                )
+                if (aadBytes != null) cipher.updateAAD(aadBytes)
+                cipher.doFinal(payload).toString(Charsets.UTF_8)
+            }.getOrNull()
+            if (plain != null) return plain
+        }
+        throw IllegalArgumentException(
+            "Mot de passe incorrect ou sauvegarde chiffrée corrompue",
+        )
+    }
 
+    /** Lecture de l'enveloppe texte v3 (voir BackupEnvelopeV3 côté app). */
+    private fun decryptV3(raw: String, password: String): String {
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        require(lines.size == 5 && lines[0] == V3_MAGIC) { "Enveloppe v3 illisible" }
+        val iterations = lines[1].removePrefix("iterations=").toIntOrNull()
+            ?: throw IllegalArgumentException("En-tête v3 illisible")
+        require(iterations in 100_000..2_000_000) {
+            "Paramètres de dérivation refusés"
+        }
+        val dec = Base64.getDecoder()
+        fun field(line: String, prefix: String): ByteArray =
+            runCatching { dec.decode(line.removePrefix(prefix)) }
+                .getOrElse { throw IllegalArgumentException("En-tête v3 illisible", it) }
+        val salt = field(lines[2], "salt=")
+        val iv = field(lines[3], "iv=")
+        require(salt.size in 16..64 && iv.size == IV_BYTES) { "En-tête v3 illisible" }
+        val body = field(lines[4], "")
+        val header = lines.take(4).joinToString("\n")
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
-            cipher.doFinal(payload).toString(Charsets.UTF_8)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                deriveAesKey(password, salt, iterations),
+                GCMParameterSpec(TAG_BITS, iv),
+            )
+            cipher.updateAAD(header.toByteArray(Charsets.UTF_8))
+            cipher.doFinal(body).toString(Charsets.UTF_8)
         }.getOrElse {
-            throw IllegalArgumentException("Mot de passe incorrect ou sauvegarde chiffrée corrompue", it)
+            throw IllegalArgumentException(
+                "Phrase de passe incorrecte ou sauvegarde altérée", it,
+            )
         }
     }
 
@@ -214,7 +297,7 @@ object CrossSourceBackupMerger {
 
         // §fusion-trackers : la cle est bien `mediaId` seul, et c'est voulu.
         //
-        // TrackerLinkEntity declare `@PrimaryKey val mediaId` : la table ne
+        // TrackerLinkEntity declare `@PrimaryKey val mediaId`: la table ne
         // peut contenir QU'UN lien par media. Indexer par (media, service)
         // ici produirait plusieurs candidats pour une meme cle primaire,
         // dont un seul survivrait a l'insertion — en donnant l'illusion

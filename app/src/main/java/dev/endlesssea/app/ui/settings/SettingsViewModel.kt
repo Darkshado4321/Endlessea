@@ -29,6 +29,12 @@ data class ExtSettingEntryUi(
     val value: String,
     /** Choix proposés quand type = LIST (puces sélectionnables). */
     val options: List<String> = emptyList(),
+    /** §tranche15-E : curseur, catégorie et valeur par défaut déclarés. */
+    val minValue: Float = 0f,
+    val maxValue: Float = 100f,
+    val stepValue: Float = 1f,
+    val category: String = "",
+    val defaultValue: String = "",
 )
 
 /** Ensemble de réglages d'une extension, ouvert dans la boîte de dialogue. */
@@ -50,8 +56,8 @@ data class SettingsRepoUi(
 data class SettingsUiState(
     val storageUri: String? = null,
     val wifiOnly: Boolean = true,
-    val partsPerTask: Int = dev.endlesssea.downloader.DEFAULT_PARTS_PER_TASK,
-    val parallelTasks: Int = dev.endlesssea.downloader.DEFAULT_PARALLEL_TASKS,
+    val partsPerTask: Int = 4,
+    val parallelTasks: Int = 2,
     /** §telechargements : taches simultanees sur une meme source. */
     val tasksPerSource: Int = dev.endlesssea.downloader.DEFAULT_TASKS_PER_SOURCE,
     val dataSaver: Boolean = false,
@@ -89,7 +95,7 @@ data class SettingsUiState(
     val extWithSettings: List<Pair<String, String>> = emptyList(),
     /** §filtre-catalogue : (pkg → nom) de chaque extension active, pour la liste a cocher. */
     val installedSources: List<Pair<String, String>> = emptyList(),
-    /** Dépôts configurés pour les modules d'extension (.esx / .json). */
+    /** Dépôts configurés pour les modules d'extension (.esx /.json). */
     val repos: List<SettingsRepoUi> = emptyList(),
     val reposSyncing: Boolean = false,
     /** Boîte de dialogue de réglages d'extension actuellement ouverte. */
@@ -103,6 +109,7 @@ class SettingsViewModel @Inject constructor(
     private val prefs: AppPrefs,
     private val themeDataStore: dev.endlesssea.app.ui.theme.ThemeDataStore,
     private val themeManager: dev.endlesssea.app.ui.theme.ThemeManager,
+    private val uiConfigRepository: dev.endlesssea.app.ui.config.UiConfigRepository,
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     private val batteryScheduler: dev.endlesssea.downloader.BatteryAwareDownloadScheduler,
     private val genreDao: GenreDao,
@@ -176,6 +183,8 @@ class SettingsViewModel @Inject constructor(
     val customThemes: StateFlow<List<dev.endlesssea.app.ui.theme.CustomUserTheme>> = themeManager.customThemes
     val analyticsSummary: StateFlow<dev.endlesssea.core.analytics.ExtensionAnalyticsSummary> = analytics.summary
     val autoLocalBackup: StateFlow<Boolean> = prefs.autoLocalBackup
+    /** Profil actif, pour nommer la copie locale du fond (ES-040). */
+    val activeProfileId: StateFlow<String> = prefs.activeProfileId
     val autoBackupStatus: StateFlow<dev.endlesssea.app.data.AutoBackupStatus> = backupCoordinator.autoStatus
 
     data class PendingBackupImport(
@@ -225,6 +234,8 @@ class SettingsViewModel @Inject constructor(
     val usePosterColor = prefs.usePosterColor
     val followCoverTheme = prefs.followCoverTheme
     fun setFollowCoverTheme(v: Boolean) = prefs.setFollowCoverTheme(v)
+    /** Intensité couleur d'affiche (thème global, tranche 14-M). */
+    fun setPosterColorIntensity(v: Float) = themeManager.setPosterColorIntensity(v)
     fun setUsePosterColor(v: Boolean) = prefs.setUsePosterColor(v)
     val bloom = prefs.bloom
     fun setBloom(v: Boolean) = prefs.setBloom(v)
@@ -236,9 +247,7 @@ class SettingsViewModel @Inject constructor(
     // ------------------------------------------------ Page « Interface »
     val historyCardStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.historyCardStyle
     fun setHistoryCardStyle(v: String) = prefs.setHistoryCardStyle(v)
-    val carouselEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = prefs.carouselEnabled
     val carouselStyle: kotlinx.coroutines.flow.StateFlow<String> = prefs.carouselStyle
-    fun setCarouselEnabled(v: Boolean) = prefs.setCarouselEnabled(v)
     fun setCarouselStyle(v: String) = prefs.setCarouselStyle(v)
     /** §habillages-lecteur : habillage des commandes du lecteur. */
     val playerTheme: kotlinx.coroutines.flow.StateFlow<String> = prefs.playerTheme
@@ -641,6 +650,21 @@ class SettingsViewModel @Inject constructor(
     fun setCardScale(v: Float) { prefs.setCardScale(v) }
     fun setCardGap(v: Int) { prefs.setCardGap(v) }
     fun setLogoScale(v: Float) { prefs.setLogoScale(v) }
+    // §chantier-L : opt-ins F–K (défaut désactivé, consommateurs branchés).
+    val compassEnabled = prefs.compassEnabled
+    fun setCompassEnabled(v: Boolean) = prefs.setCompassEnabled(v)
+    val memoriesEnabled = prefs.memoriesEnabled
+    fun setMemoriesEnabled(v: Boolean) = prefs.setMemoriesEnabled(v)
+    val weeklyGoalTarget = prefs.weeklyGoalTarget
+    fun setWeeklyGoalTarget(v: Int) = prefs.setWeeklyGoalTarget(v)
+    val dynamicCategoriesEnabled = prefs.dynamicCategoriesEnabled
+    fun setDynamicCategoriesEnabled(v: Boolean) = prefs.setDynamicCategoriesEnabled(v)
+    val historyInsightsEnabled = prefs.historyInsightsEnabled
+    fun setHistoryInsightsEnabled(v: Boolean) = prefs.setHistoryInsightsEnabled(v)
+    val spoilerLevel = prefs.spoilerLevel
+    fun setSpoilerLevel(v: String) = prefs.setSpoilerLevel(v)
+    val trustExplainedEnabled = prefs.trustExplainedEnabled
+    fun setTrustExplainedEnabled(v: Boolean) = prefs.setTrustExplainedEnabled(v)
     fun setWifiPrefetch(v: Boolean) { prefs.setWifiPrefetch(v) }
     fun setPipEnabled(v: Boolean) { prefs.setPipEnabled(v) }
     fun setJimakuKey(v: String) { prefs.setJimakuKey(v) }
@@ -741,6 +765,23 @@ class SettingsViewModel @Inject constructor(
             android.os.Process.killProcess(android.os.Process.myPid())
         }
     }
+    /** Réinitialise seulement l'apparence et la composition de l'interface. */
+    fun resetInterfaceSettings() {
+        viewModelScope.launch {
+            runCatching { themeManager.resetTheme() }
+            // Remove visual assets and banner-following explicitly: a default
+            // preset must not inherit the illustrated background of the last preset.
+            prefs.setBgImage(null)
+            prefs.setGlassBgFollowBanner(false)
+            prefs.setBgDim(35)
+            prefs.setBgBlur(0)
+            uiConfigRepository.restoreDefaultInterface()
+            _uiState.value = _uiState.value.copy(
+                message = "Interface réinitialisée. Bibliothèque, comptes et lecture conservés.",
+            )
+        }
+    }
+
     fun setPlayerOrientation(v: String) { prefs.setPlayerOrientation(v) }
 
     // §barre-progression / §mégaskip
@@ -769,6 +810,14 @@ class SettingsViewModel @Inject constructor(
         if (v == 720 || v == 1080) prefs.setVideoRender("texture")
     }
     val forYouPlace: StateFlow<String> = prefs.forYouPlace
+
+    /**
+     * §chantier-C : choix du serveur avant lecture. Le consommateur
+     * existait (DetailsViewModel.routeOpen) mais aucun écran ne
+     * permettait de changer la valeur : réglage réel inaccessible.
+     */
+    val askServerBeforePlay: StateFlow<Boolean> = prefs.askServerBeforePlay
+    fun setAskServerBeforePlay(v: Boolean) = prefs.setAskServerBeforePlay(v)
 
     /** §accueil : sections masquees, pour pouvoir les retablir. */
     val hiddenHomeSections: StateFlow<List<dev.endlesssea.app.ui.home.HomeSectionPref>> =
@@ -944,8 +993,8 @@ class SettingsViewModel @Inject constructor(
     val hdrLastSelectedMode: StateFlow<String> = prefs.hdrLastSelectedMode
     val boostSdrToHdr: StateFlow<Boolean> = prefs.boostSdrToHdr
     fun setBoostSdrToHdr(v: Boolean) = prefs.setBoostSdrToHdr(v)
-    val liquidGlassInHdr: StateFlow<Boolean> = prefs.liquidGlassInHdr
-    fun setLiquidGlassInHdr(v: Boolean) = prefs.setLiquidGlassInHdr(v)
+    // §fantomes (tranche 1) : liquidGlassInHdr retiré de l'UI (aucun
+    // consommateur) ; le stockage AppPrefs est conservé.
     val enableHdrToys: StateFlow<Boolean> = prefs.enableHdrToys
     fun setEnableHdrToys(v: Boolean) = prefs.setEnableHdrToys(v)
     val hdrToysToneMapping: StateFlow<String> = prefs.hdrToysToneMapping
@@ -1033,7 +1082,7 @@ class SettingsViewModel @Inject constructor(
     fun setPalette(id: String) {
         val palette = dev.endlesssea.app.ui.theme.AppPalettes.byId(id)
         prefs.setPalette(palette.id)
-        prefs.setAccent(palette.accent)
+        prefs.setAccent(dev.endlesssea.app.ui.theme.ThemeConfig.ACCENT_FOLLOW_PALETTE)
         themeDataStore.setPaletteId(palette.id)
         toastState("Ambiance ${palette.label}")
     }
@@ -1056,7 +1105,10 @@ class SettingsViewModel @Inject constructor(
                             ExtSettingEntryUi(
                                 key = s.key, title = s.title, summary = s.summary, type = s.type,
                                 options = s.options,
-                                value = values[s.key] ?: s.defaultValue,
+                                minValue = s.minValue, maxValue = s.maxValue,
+                                stepValue = s.stepValue, category = s.category,
+                                defaultValue = s.defaultValue,
+                                value = s.sanitizeValue(values[s.key] ?: s.defaultValue),
                             )
                         },
                     ),
@@ -1080,6 +1132,20 @@ class SettingsViewModel @Inject constructor(
             )
         }
         toastState("Réglage enregistré — pris en compte à la prochaine ouverture")
+    }
+
+    /** §tranche15-E : réinitialise les réglages de l'extension (défauts déclarés). */
+    fun resetExtSettings(pkg: String) {
+        extSettingsStore.clear(pkg)
+        safeLaunch { registry.invalidate(pkg) }
+        set {
+            copy(
+                editingExt = editingExt?.let { cur ->
+                    cur.copy(entries = cur.entries.map { it.copy(value = it.defaultValue) })
+                },
+            )
+        }
+        toastState("Réglages de l'extension réinitialisés")
     }
 
     fun closeExtSettings() { set { copy(editingExt = null) } }
@@ -1243,8 +1309,8 @@ class SettingsViewModel @Inject constructor(
                 toastState("Dépôt déjà à jour")
             }
             is dev.endlesssea.extensions.loader.RepoManager.SyncResult.Failed -> {
-                repoErrors[url] = result.reason
-                toastState("Échec synchronisation : ${result.reason}")
+                repoErrors[url] = dev.endlesssea.core.net.OfflinePolicy.humanMessage(result.reason)
+                toastState("Échec synchronisation : " + dev.endlesssea.core.net.OfflinePolicy.humanMessage(result.reason) + " Cache local conservé.")
             }
         }
         set { copy(reposSyncing = false) }

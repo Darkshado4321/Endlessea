@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,15 +32,28 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.endlesssea.app.ui.focus.esFocusRestorer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.ui.components.MediaCard
+import dev.endlesssea.app.ui.components.EsBeautyLogic
+import dev.endlesssea.app.ui.components.EsChoiceChip
+import dev.endlesssea.app.ui.components.EsFilterBar
+import dev.endlesssea.app.ui.components.EsFilterGroup
+import dev.endlesssea.app.ui.components.EsFilterSheet
+import dev.endlesssea.app.ui.components.EsHeaderIconButton
+import dev.endlesssea.app.ui.components.EsHeaderMode
+import dev.endlesssea.app.ui.components.EsScreenHeader
+import dev.endlesssea.app.ui.components.EsSpace
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.testTag
 import dev.endlesssea.app.ui.search.SearchItemUi
 
 // Onglet → catégorie de stockage (identifiants MediaType de l'API extensions)
@@ -66,13 +80,20 @@ fun LegacyLibraryScreen(
     onDownloadedFolderClick: (String) -> Unit = {},
     viewModel: LibraryViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Résolution carte unique pour les grilles de cet écran (ES-050).
+    val cardResolution = dev.endlesssea.app.ui.components.rememberEsCardResolution()
     // §catégories-perso : onglets = catégories natives + celles créées par l'utilisateur
-    val customCats by viewModel.customCategories.collectAsState()
-    val catTick by viewModel.categoryItemsTick.collectAsState()
+    val customCats by viewModel.customCategories.collectAsStateWithLifecycle()
+    val catTick by viewModel.categoryItemsTick.collectAsStateWithLifecycle()
     var showNewCategory by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
     }
+    var showLegacyFilters by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    val legacyParams = dev.endlesssea.app.ui.config.LocalUiConfig.current
+        .params["library"].orEmpty()
     var newCategoryName by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf("")
     }
@@ -98,7 +119,7 @@ fun LegacyLibraryScreen(
     }
     // §bibliotheque-locale-fusion : les fichiers locaux apparaissent dans la grille
     // normale (même affichage que les titres suivis), activable d'un chip.
-    val mergeLocal by viewModel.mergeLocal.collectAsState()
+    val mergeLocal by viewModel.mergeLocal.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(mergeLocal) { if (mergeLocal) viewModel.scanLocal() }
     val localCards = if (mergeLocal) viewModel.folderCards() else emptyList()
     /** §métadonnées-éditées : fiche en cours d'édition (appui long dans la grille). */
@@ -114,16 +135,24 @@ fun LegacyLibraryScreen(
     Column(Modifier.fillMaxSize()) {
         // §barre-haut (conversation 4) : verre liquide — titre, sous-titre
         // (nombre de titres et de fichiers locaux), menu = nouvelle catégorie.
-        dev.endlesssea.app.ui.components.EndlessSeaTopBar(
+        // §14-I : même en-tête que la bibliothèque calme (la variante
+        // legacy ne change plus d'application).
+        EsScreenHeader(
             title = "Bibliothèque",
             subtitle = when (state.navigation.area) {
                 LibraryArea.COLLECTION -> "${state.items.size} titre(s) dans la collection"
                 LibraryArea.DOWNLOADS -> "${state.downloadedGroups.size} titre(s) · ${state.downloadedEpisodes.size} épisode(s)"
                 LibraryArea.FOLDERS -> "${state.localFiles.size} fichier(s) local(aux)"
             },
-            icon = Icons.Filled.VideoLibrary,
-            onMenu = { showNewCategory = true },
-            menuDescription = "Nouvelle catégorie",
+            mode = EsBeautyLogic.headerMode(legacyParams, EsHeaderMode.COLLAPSING),
+            actions = {
+                EsHeaderIconButton(
+                    icon = Icons.Filled.Add,
+                    description = dev.endlesssea.app.i18n.t("Nouvelle catégorie"),
+                    onClick = { showNewCategory = true },
+                    testTag = "library_legacy_new_category",
+                )
+            },
         )
         LibraryWorkspaceNavigation(
             navigation = state.navigation,
@@ -178,77 +207,107 @@ fun LegacyLibraryScreen(
             return@Column
         }
 
-        // Collection filters do not apply to the dedicated downloads area.
-        if (!state.downloadsOnly) Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SymbolFilter(
-                selected = !state.onDeviceOnly,
-                icon = Icons.Filled.Apps,
-                label = "Tous",
-                onClick = { viewModel.setOnDeviceOnly(false) },
-            )
-            SymbolFilter(
-                selected = state.onDeviceOnly,
-                icon = Icons.Filled.Download,
-                label = "Appareil",
-                onClick = { viewModel.setOnDeviceOnly(true) },
-            )
-            SymbolFilter(
-                selected = mergeLocal,
-                icon = Icons.Filled.Folder,
-                label = "Locaux",
-                onClick = { viewModel.setMergeLocal(!mergeLocal) },
-            )
-            // Watchlist §29 : filtre par statut de suivi
-            listOf(
-                "WISHLIST" to "À regarder",
-                "WATCHING" to "▶ En cours",
-                "COMPLETED" to "Terminés",
-                "DROPPED" to "Abandonnés",
-            ).forEach { (st, label) ->
-                androidx.compose.material3.FilterChip(
-                    selected = state.filterStatus == st,
-                    onClick = { viewModel.setFilterStatus(if (state.filterStatus == st) "ALL" else st) },
-                    label = { Text(dev.endlesssea.app.i18n.t(label), maxLines = 1, softWrap = false) },
-                )
-            }
-            // §multi-sources (conversation 6) : d'où vient le contenu — on
-            // n'affiche que les sources réellement présentes sur l'appareil.
-            val availableSources = viewModel.presentSources()
-            if (availableSources.isNotEmpty()) {
-                androidx.compose.material3.FilterChip(
-                    selected = state.sourceFilter == LibrarySource.ALL,
-                    onClick = { viewModel.setSourceFilter(LibrarySource.ALL) },
-                    label = { Text(dev.endlesssea.app.i18n.t("Toutes sources"), maxLines = 1, softWrap = false) },
-                )
-                availableSources.forEach { kind ->
-                    androidx.compose.material3.FilterChip(
-                        selected = state.sourceFilter == kind,
-                        onClick = { viewModel.setSourceFilter(kind) },
-                        label = { Text(LibrarySource.label(kind), maxLines = 1, softWrap = false) },
+        // §14-I : une rangée de filtres + feuille (statut, source,
+        // visionnage), au lieu d'une rangée sans fin.
+        if (!state.downloadsOnly) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = EsSpace.LG.dp, vertical = 4.dp),
+            ) {
+                EsFilterBar(
+                    activeCount = EsBeautyLogic.activeFilterCount(
+                        state.filterStatus != "ALL",
+                        state.sourceFilter != LibrarySource.ALL,
+                        state.watchFilter != "ALL",
+                    ),
+                    onOpenFilters = { showLegacyFilters = true },
+                    filtersTestTag = "library_legacy_filters_button",
+                ) {
+                    SymbolFilter(
+                        selected = !state.onDeviceOnly,
+                        icon = Icons.Filled.Apps,
+                        label = "Tous",
+                        onClick = { viewModel.setOnDeviceOnly(false) },
+                    )
+                    SymbolFilter(
+                        selected = state.onDeviceOnly,
+                        icon = Icons.Filled.Download,
+                        label = "Appareil",
+                        onClick = { viewModel.setOnDeviceOnly(true) },
+                    )
+                    SymbolFilter(
+                        selected = mergeLocal,
+                        icon = Icons.Filled.Folder,
+                        label = "Locaux",
+                        onClick = { viewModel.setMergeLocal(!mergeLocal) },
                     )
                 }
             }
-            // §multi-sources : état de visionnage réel (tout / en cours / terminé)
-            androidx.compose.material3.FilterChip(
-                selected = state.watchFilter == "WATCHING",
-                onClick = {
-                    viewModel.setWatchFilter(if (state.watchFilter == "WATCHING") "ALL" else "WATCHING")
-                },
-                label = { Text(dev.endlesssea.app.i18n.t("◐ En cours"), maxLines = 1, softWrap = false) },
-            )
-            androidx.compose.material3.FilterChip(
-                selected = state.watchFilter == "COMPLETED",
-                onClick = {
-                    viewModel.setWatchFilter(if (state.watchFilter == "COMPLETED") "ALL" else "COMPLETED")
-                },
-                label = { Text(dev.endlesssea.app.i18n.t("✓ Terminés"), maxLines = 1, softWrap = false) },
-            )
+            if (showLegacyFilters) {
+                EsFilterSheet(
+                    onDismiss = { showLegacyFilters = false },
+                    onReset = {
+                        viewModel.setFilterStatus("ALL")
+                        viewModel.setSourceFilter(LibrarySource.ALL)
+                        viewModel.setWatchFilter("ALL")
+                    },
+                ) {
+                    EsFilterGroup(dev.endlesssea.app.i18n.t("Statut de suivi")) {
+                        listOf(
+                            "WISHLIST" to "À regarder",
+                            "WATCHING" to "En cours",
+                            "COMPLETED" to "Terminés",
+                            "DROPPED" to "Abandonnés",
+                        ).forEach { (st, label) ->
+                            EsChoiceChip(
+                                label = label,
+                                selected = state.filterStatus == st,
+                                onClick = {
+                                    viewModel.setFilterStatus(
+                                        if (state.filterStatus == st) "ALL" else st,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    val availableSources = viewModel.presentSources()
+                    if (availableSources.isNotEmpty()) {
+                        EsFilterGroup(dev.endlesssea.app.i18n.t("Source")) {
+                            EsChoiceChip(
+                                label = "Toutes sources",
+                                selected = state.sourceFilter == LibrarySource.ALL,
+                                onClick = { viewModel.setSourceFilter(LibrarySource.ALL) },
+                            )
+                            availableSources.forEach { kind ->
+                                EsChoiceChip(
+                                    label = LibrarySource.label(kind),
+                                    selected = state.sourceFilter == kind,
+                                    onClick = { viewModel.setSourceFilter(kind) },
+                                )
+                            }
+                        }
+                    }
+                    EsFilterGroup(dev.endlesssea.app.i18n.t("Visionnage")) {
+                        EsChoiceChip(
+                            label = "En cours",
+                            selected = state.watchFilter == "WATCHING",
+                            onClick = {
+                                viewModel.setWatchFilter(
+                                    if (state.watchFilter == "WATCHING") "ALL" else "WATCHING",
+                                )
+                            },
+                        )
+                        EsChoiceChip(
+                            label = "Terminés",
+                            selected = state.watchFilter == "COMPLETED",
+                            onClick = {
+                                viewModel.setWatchFilter(
+                                    if (state.watchFilter == "COMPLETED") "ALL" else "COMPLETED",
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
         // §multi-sources (conversation 6) : on ne garde que ce qui vient de la
         // source choisie (mémoire interne, carte SD, téléchargements).
@@ -300,12 +359,16 @@ fun LegacyLibraryScreen(
                 )
             }
         } else {
+            // §balayage-I : un seul modifier (le doublon empêchait la
+            // compilation) et écart de cartes collecté une seule fois.
+            val cardGapDp = dev.endlesssea.app.ui.components.UiTuning.cardGap
+                .collectAsStateWithLifecycle().value.dp
             LazyVerticalGrid(
+                modifier = Modifier.fillMaxSize().esFocusRestorer(),
                 columns = GridCells.Adaptive(dev.endlesssea.app.ui.components.CardMetrics.columnWidth(compact = true)),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
-                verticalArrangement = Arrangement.spacedBy(dev.endlesssea.app.ui.components.UiTuning.cardGap.collectAsState().value.dp),
-                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = EsSpace.BOTTOM_NAV_CLEARANCE.dp),
+                horizontalArrangement = Arrangement.spacedBy(cardGapDp),
+                verticalArrangement = Arrangement.spacedBy(cardGapDp),
             ) {
                 // ---- §bibliotheque-sections (conversation 6) : « Reprendre la lecture »
                 // puis « Récemment ajoutés », au-dessus de la grille, et seulement
@@ -353,6 +416,7 @@ fun LegacyLibraryScreen(
                             else if (item.id.startsWith("downloaded:")) onDownloadedFolderClick(item.id.removePrefix("downloaded:"))
                             else editMediaMeta = item
                         },
+                        resolution = cardResolution,
                     )
                 }
             }
@@ -472,6 +536,7 @@ private fun SymbolFilter(
     androidx.compose.material3.FilterChip(
         selected = selected,
         onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
         leadingIcon = {
             androidx.compose.material3.Icon(icon, null, Modifier.height(16.dp))
         },
@@ -564,6 +629,7 @@ private fun CustomCategoryPanel(
     onFolder: (String) -> Unit,
     onMedia: (String) -> Unit,
 ) {
+    val cardResolution = dev.endlesssea.app.ui.components.rememberEsCardResolution()
     Column(Modifier.fillMaxSize()) {
         if (titles.isNotEmpty()) {
             Text(
@@ -583,6 +649,7 @@ private fun CustomCategoryPanel(
                                 if (item.id.startsWith("local-folder:")) onFolder(item.id.removePrefix("local-folder:"))
                                 else onMedia(item.id)
                             },
+                            resolution = cardResolution,
                         )
                     }
                 }
@@ -603,7 +670,7 @@ private fun CustomCategoryPanel(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        LocalFolderLibrary(viewModel, viewModel.uiState.collectAsState().value, onFolder,
+        LocalFolderLibrary(viewModel, viewModel.uiState.collectAsStateWithLifecycle().value, onFolder,
             files = files, categoryName = name)
     }
 }

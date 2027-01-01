@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- §chantier H: new references, transposed closed-app ideas, transverse originals. -->
+<resources>
+    <string name="max13h_section_title">Original insights (local, opt-in)</string>
+    <string name="max13h_section_desc">Computed on this device from your local data. Nothing is sent, nothing starts on its own.</string>
+    <string name="max13h_enable">Enable these insights</string>
+    <string name="max13h_preview">Preview with sample data</string>
+    <string name="max13h_preview_badge">Preview — sample data, not yours</string>
+    <string name="max13h_gentle_goal">Gentle goal</string>
+    <string name="max13h_seasonal_rhythm">Your rhythm by season</string>
+    <string name="max13h_constancy">Constancy without guilt</string>
+    <string name="max13h_library_balance">Library balance</string>
+    <string name="max13h_genre_constellation">Genre constellation</string>
+    <string name="max13h_spaced_resume">Resuming after a break</string>
+    <string name="max13h_storage_forecast">Honest storage forecast</string>
+    <string name="max13h_download_health">Download health, explained</string>
+    <string name="max13h_no_data">Not enough local data yet for this insight.</string>
+</resources>

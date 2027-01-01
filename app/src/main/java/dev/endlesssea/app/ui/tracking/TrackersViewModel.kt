@@ -32,6 +32,10 @@ data class TrackersUiState(
     val simklCode: String? = null,
     val simklUrl: String? = null,
     val autoMark: Boolean = true,
+    /** §p6 : conflits présentés, file hors ligne, pause scrobbling. */
+    val conflicts: List<dev.endlesssea.app.tracking.TrackerConflict> = emptyList(),
+    val queueSize: Int = 0,
+    val scrobblingPaused: Boolean = false,
     val enrichTmdb: Boolean = true,
     val metadataLanguage: String = "fr-FR",
 )
@@ -74,8 +78,10 @@ class TrackersViewModel @Inject constructor(
                 )
             }
         }
+        refreshSyncState()
         safeLaunch {
             val count = runCatching { repo.syncPending() }.getOrDefault(0)
+            refreshSyncState()
             if (count > 0) {
                 _uiState.value = _uiState.value.copy(
                     notice = "$count mise(s) à jour synchronisée(s) avec vos comptes.",
@@ -83,6 +89,82 @@ class TrackersViewModel @Inject constructor(
                 )
             }
         }
+        registerNetworkResync()
+    }
+
+    /** §p6 : recharge conflits/file/pause depuis le magasin de synchronisation. */
+    fun refreshSyncState() {
+        _uiState.value = _uiState.value.copy(
+            conflicts = repo.conflicts(),
+            queueSize = repo.mutationQueue().size,
+            scrobblingPaused = repo.scrobblingPaused,
+        )
+    }
+
+    fun setScrobblingPaused(paused: Boolean) {
+        repo.scrobblingPaused = paused
+        refreshSyncState()
+        if (!paused) syncNow()
+    }
+
+    /** Résolution explicite d'un conflit présenté (jamais automatique). */
+    fun resolveConflict(mediaId: String, keepLocal: Boolean) {
+        safeLaunch {
+            val ok = runCatching { repo.resolveConflict(mediaId, keepLocal) }
+                .getOrDefault(false)
+            refreshSyncState()
+            _uiState.value = _uiState.value.copy(
+                notice = if (ok) {
+                    if (keepLocal) {
+                        "Conflit résolu : progression locale envoyée"
+                    } else {
+                        "Conflit résolu : progression distante adoptée"
+                    }
+                } else {
+                    "Résolution impossible pour le moment (réseau ou compte)"
+                },
+                isErrorNotice = !ok,
+            )
+        }
+    }
+
+    // Retour du réseau = rejeu de la file hors ligne (borné : un seul
+    // callback, désenregistré à la fermeture de l'écran).
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun registerNetworkResync() {
+        val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                safeLaunch {
+                    runCatching { repo.syncPending() }
+                    refreshSyncState()
+                }
+            }
+        }
+        networkCallback = callback
+        runCatching {
+            manager.registerNetworkCallback(
+                android.net.NetworkRequest.Builder()
+                    .addCapability(
+                        android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                    )
+                    .build(),
+                callback,
+            )
+        }
+    }
+
+    override fun onCleared() {
+        networkCallback?.let { callback ->
+            val manager = context.getSystemService(
+                android.content.Context.CONNECTIVITY_SERVICE,
+            ) as? android.net.ConnectivityManager
+            runCatching { manager?.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        super.onCleared()
     }
 
     val defaultService get() = repo.defaultService
@@ -351,6 +433,7 @@ class TrackersViewModel @Inject constructor(
     }
 
     fun syncNow() {
+        refreshSyncState()
         safeLaunch {
             _uiState.value = _uiState.value.copy(busy = true, notice = "Synchronisation…", isErrorNotice = false)
             val count = runCatching { repo.syncPending() }.getOrDefault(0)

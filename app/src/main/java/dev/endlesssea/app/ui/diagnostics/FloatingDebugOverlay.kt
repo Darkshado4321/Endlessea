@@ -31,7 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +65,7 @@ fun FloatingDebugOverlay(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val entries by EsLog.entriesFlow.collectAsState()
+    val entries by EsLog.entriesFlow.collectAsStateWithLifecycle()
     val crashTrace = remember(entries.size) { CrashReporter.lastCrash(context) }
     var expanded by remember { mutableStateOf(false) }
     var offsetX by remember { mutableFloatStateOf(0f) }

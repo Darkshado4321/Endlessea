@@ -24,12 +24,40 @@ abstract class ExtractorApi {
     abstract val requiresReferer: Boolean
 
     /** Binary-safe host matcher ignoring www., ports, and schemes. */
-    open fun matchesUrl(url: String): Boolean {
-        val targetHost = normalizeHost(url) ?: return false
-        return hosts.any { candidate ->
-            val h = normalizeHost(candidate) ?: return@any false
-            targetHost == h || targetHost.endsWith(".$h")
+    open fun matchesUrl(url: String): Boolean = matchSpecificity(url) > 0
+
+    /**
+     * §chantier-E — qualité de la correspondance d'hôte :
+     * 3 = hôte exact, 2 = sous-domaine (ou motif `*.domaine`),
+     * 1 = générique `*` (pack sans hôte revendiqué), 0 = aucun.
+     *
+     * Le registre trie là-dessus avant la priorité déclarée : avant, un pack
+     * générique (souvent NSFW, priorité -100 mais « extension ») passait
+     * devant les extracteurs intégrés nommés, et recevait donc des URL
+     * d'embed qu'un extracteur dédié savait traiter.
+     */
+    open fun matchSpecificity(url: String): Int {
+        val targetHost = normalizeHost(url) ?: return 0
+        var best = 0
+        for (candidate in hosts) {
+            val raw = candidate.trim()
+            if (raw == "*") {
+                best = maxOf(best, 1)
+                continue
+            }
+            val wildcard = raw.startsWith("*.")
+            val h = normalizeHost(if (wildcard) raw.removePrefix("*.") else raw) ?: continue
+            best = maxOf(
+                best,
+                when {
+                    targetHost == h && !wildcard -> 3
+                    targetHost.endsWith(".$h") -> 2
+                    else -> 0
+                },
+            )
+            if (best == 3) break
         }
+        return best
     }
 
     /**
@@ -50,7 +78,8 @@ abstract class ExtractorApi {
             val candidate = if ("://" in trimmed) trimmed else "https://$trimmed"
             val host = runCatching { java.net.URI(candidate).host }.getOrNull()
                 ?: trimmed.substringAfter("://").substringBefore('/').substringBefore(':')
-            return host.lowercase().removePrefix("www.").takeIf { it.isNotBlank() }
+            return host.lowercase().removePrefix("www.").trimEnd('.')
+                .takeIf { it.isNotBlank() && it.none { c -> c.isWhitespace() } }
         }
     }
 }
