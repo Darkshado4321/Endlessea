@@ -979,6 +979,19 @@ private fun roughSizeLabel(pixels: Int, durationMs: Long?): String? {
 }
 
 private suspend fun probeLinkSize(link: VideoLink, durationMs: Long?): String? = sizeProbeGate.withPermit {
+    // §abyss : la taille vient du flux lui-même (le CDN l'annonce au premier
+    // `Range`), pas d'un HEAD HTTP sur un schéma qui n'en est pas un.
+    if (dev.endlesssea.core.abyss.EsAbyss.estLien(link.url)) {
+        val taille = runCatching {
+            dev.endlesssea.core.abyss.EsAbyss.ouvrir(
+                lien = link.url,
+                position = 0L,
+                entetes = link.headers,
+                client = dev.endlesssea.core.net.HttpClients.baseBuilder().build(),
+            ).use { flux -> flux.longueur }
+        }.getOrNull()
+        return@withPermit taille?.takeIf { it > 0 }?.let { "${formatVideoSize(it)} annoncés" }
+    }
     when (downloadSourceKind(link.streamType.name, link.url)) {
         DownloadSourceKind.DIRECT -> EsNet.contentLength(link.url, link.headers)?.let { "${formatVideoSize(it)} annoncés" }
         DownloadSourceKind.HLS ->

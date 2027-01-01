@@ -1,47 +1,52 @@
-# Endless Sea 2.0.39 — Navigation plus claire et lecture plus fiable
+# Endless Sea 2.0.39 — Abyss se télécharge aussi
 
-Cette version rassemble la refonte de l’accueil, les améliorations de recherche et une résolution des serveurs beaucoup plus transparente.
+## Le défaut
 
-## Accueil
+La 2.0.38 avait rendu les sources Abyss **lisibles** en déchiffrant dans le
+lecteur. Elles restaient **non téléchargeables** : le moteur de téléchargement
+n'ouvre que des URL, et un lien `esabyss://` n'en est pas une. Les MP4
+d'Abyssplayer ayant leurs 64 premiers Kio chiffrés, aucun gestionnaire externe
+ne peut les enregistrer non plus — ce que le lecteur sait déchiffrer, le
+téléchargeur doit le déchiffrer de la même façon.
 
-- Le carrousel compact historique reste le style par défaut, sans bouton ajouté.
-- Nouvelles présentations de bannière séparées : Vitrine, Vitrine épurée et variantes intégrées aux cartes.
-- Nouveau rendu en verre directement appliqué au bas de la bannière.
-- Mouvement adapté au cycle de vie de l’application et au réglage de réduction des animations.
-- Cache du catalogue mieux expliqué, avec fraîcheur et provenance visibles.
+## Le correctif
 
-## Recherche et catalogue
+- **Une seule implémentation.** Le déchiffrement (charge, blob `datas`,
+  meilleure qualité, compteur CTR décalé) vit maintenant dans
+  `core/.../abyss/EsAbyss.kt`. Le lecteur Media3 (`EsAbyssDataSource`) et le
+  moteur de téléchargement l'appellent tous les deux : un fichier lu et un
+  fichier enregistré sont donc produits par le même code.
+- **`DownloadManager.runAbyssTask`** écrit le fichier **au fil du
+  déchiffrement**, avec : reprise via le `.part` (le CDN répond correctement en
+  `Range`), contrôle d'espace disque avant départ, refus d'un fichier suspect,
+  empreinte SHA-256 et publication habituelles.
+- **Un seul flux, volontairement.** Mesuré sur le CDN d'Abyss : **53 Mo/s** avec
+  une connexion ; quatre connexions en parallèle sont refusées. Découper en
+  tranches n'apporterait rien ici et multiplierait les reprises à gérer.
+- **La sonde de lien dit la vérité.** Un lien Abyss était rejeté comme « schéma
+  non HTTP », donc la ligne restait « non vérifiée » et le bouton de
+  téléchargement inactif. La sonde ouvre maintenant le flux, déchiffre la tête
+  et attend la boîte `ftyp` : c'est la seule vérification qui prouve que le
+  fichier est jouable.
+- La fiche affiche la **taille annoncée par le CDN** au lieu d'une estimation.
 
-- Recherche globale mieux isolée lors d’un changement de source : les anciennes réponses ne peuvent plus remplacer les nouvelles.
-- Normalisation multilingue améliorée, notamment pour les accents et les caractères Unicode décomposés.
-- Historique, réglages, fiches locales et catalogue d’extensions utilisent le même comportement de recherche.
-- Catalogue des extensions plus lisible, filtrable et utilisable pour gérer plusieurs sources.
+## Vérification
 
-## Serveurs et lecture
+Les tests unitaires couvrent le point fragile hors réseau (décalage du compteur
+CTR : positions 1, 15, 16, 17, 1234, 12 345, 65 535, plus un contrôle négatif
+qui montre que sans décalage le résultat est faux).
 
-- Le panneau de serveurs apparaît dès le début de la recherche au lieu de laisser un chargement vide.
-- Les serveurs annoncés par la source peuvent être choisis avant leur résolution complète.
-- Progression en trois étapes : extraction, vérification des flux, serveur prêt.
-- Temps écoulé et état de chaque flux affichés pendant la recherche.
-- Les domaines d’origine permettent de différencier des lecteurs portant le même nom, sans afficher les URL, chemins ou jetons.
-- Sondes réseau limitées à 5 secondes, avec quatre vérifications simultanées au maximum.
-- Les échecs réseau inconclusifs restent tentables par le lecteur au lieu d’être rejetés trop tôt.
-- Abyssplayer reste pris en charge par le lecteur intégré.
+Simulation complète de la boucle de téléchargement (`work/milly/tools/`), sur le
+CDN réel :
 
-## Interface et accessibilité
+| Contrôle | Résultat |
+|---|---|
+| reprise depuis 1 Mio dans un `.part` | fichier identique à une lecture d'un seul tenant |
+| tête après reprise | `ftyp` / `isom` |
+| octets au-delà de 64 Kio | servis en clair, non retouchés |
+| référent manquant | HTTP 403 — il est donc toujours envoyé |
 
-- Les feuilles de serveurs, de téléchargement et de métadonnées s’adaptent aux écrans compacts.
-- Défilement restauré lorsque le contenu ou la taille de police dépasse la hauteur disponible.
-- Noms de serveurs affichés sur plusieurs lignes sans mots comprimés.
-- Réglages et résultats mieux espacés et classés.
-- Les arcs et saisons suivent les regroupements fournis par la source.
+## Reste ouvert
 
-## APK optimisé
-
-L’APK principal est une construction `release` :
-
-- réduction et optimisation R8 activées ;
-- ressources inutilisées supprimées ;
-- bibliothèques MPV volumineuses téléchargées uniquement à la demande ;
-- signature identique aux versions GitHub précédentes pour permettre une mise à jour directe ;
-- somme SHA-256 fournie avec la release.
+Byse (signature ECDSA P-256 + captcha) reste hors de portée : rien n'a changé de
+ce côté.

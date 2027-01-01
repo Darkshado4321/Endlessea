@@ -33,6 +33,10 @@ class StreamProbe(private val http: OkHttpClient) {
     }
 
     suspend fun verify(link: VideoLink): StreamProbeResult = withContext(Dispatchers.IO) {
+        // §abyss : le lien n'est pas une URL mais une charge à déchiffrer. La
+        // seule vérification honnête est donc de lire vraiment les premiers
+        // octets : si la tête se déchiffre en `ftyp`, le fichier est jouable.
+        if (dev.endlesssea.core.abyss.EsAbyss.estLien(link.url)) return@withContext verifierAbyss(link)
         if (!link.url.startsWith("https://", ignoreCase = true) &&
             !link.url.startsWith("http://", ignoreCase = true)
         ) return@withContext StreamProbeResult(false, reason = "schéma non HTTP")
@@ -91,6 +95,33 @@ class StreamProbe(private val http: OkHttpClient) {
             StreamProbeResult(false, reason = error.javaClass.simpleName, conclusive = false)
         }
     }
+
+    /** Abyss : ouvre le flux, déchiffre la tête et regarde la boîte MP4. */
+    private suspend fun verifierAbyss(link: VideoLink): StreamProbeResult = runCatching {
+        withTimeout(12_000L) {
+            dev.endlesssea.core.abyss.EsAbyss.ouvrir(
+                lien = link.url,
+                position = 0L,
+                entetes = link.headers,
+                client = http,
+            ).use { flux ->
+                val tete = ByteArray(16)
+                var lus = 0
+                while (lus < tete.size) {
+                    val n = flux.entree.read(tete, lus, tete.size - lus)
+                    if (n <= 0) break
+                    lus += n
+                }
+                val boite = if (lus >= 8) String(tete, 4, 4, Charsets.ISO_8859_1) else ""
+                val ok = boite == "ftyp" || boite == "moov" || boite == "styp"
+                StreamProbeResult(
+                    verified = ok,
+                    httpCode = 200,
+                    reason = if (ok) "flux déchiffré" else "tête illisible",
+                )
+            }
+        }
+    }.getOrElse { StreamProbeResult(false, reason = it.javaClass.simpleName) }
 }
 
 internal fun verificationStateAfterProbe(result: StreamProbeResult): StreamVerification = when {
