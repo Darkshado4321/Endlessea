@@ -963,9 +963,20 @@ private fun audioSectionLabel(lang: AudioLang) = when (lang) {
 private val sizeProbeGate = Semaphore(4)
 private val hlsSizeEstimator by lazy { HlsSizeEstimator(HttpClients.baseBuilder().build()) }
 
+/** §tailles : sous le mégaoctet, on affiche des kilo-octets.
+ *  Signalé par l'utilisateur : « Sendvid 0 Mo sur animesama ». Le fichier
+ *  faisait 36 789 octets — un extrait de cinq secondes — et « %.0f Mo »
+ *  arrondissait à « 0 Mo », ce qui ressemble à une mesure cassée. Une taille
+ *  inconnue garde son propre libellé (« Taille non annoncée ») : ici on ne
+ *  formate que ce qui est réellement mesuré. */
 private fun formatVideoSize(bytes: Long): String {
     val mo = bytes / 1_048_576.0
-    return if (mo >= 1024) "%.2f Go".format(mo / 1024) else "%.0f Mo".format(mo)
+    return when {
+        mo >= 1024 -> "%.2f Go".format(mo / 1024)
+        mo >= 1 -> "%.0f Mo".format(mo)
+        bytes >= 1024 -> "%.0f Ko".format(bytes / 1024.0)
+        else -> "$bytes o"
+    }
 }
 
 private fun roughSizeLabel(pixels: Int, durationMs: Long?): String? {
