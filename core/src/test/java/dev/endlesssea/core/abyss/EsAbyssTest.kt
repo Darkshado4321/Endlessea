@@ -27,7 +27,8 @@ class EsAbyssTest {
 
     @Test
     fun `une tranche non alignee redonne exactement les memes octets`() {
-        val clair = clairDeTest(4096)
+        // Assez long pour couvrir les positions testées (jusqu'à 65 535).
+        val clair = clairDeTest(70_000)
         // CTR : le déchiffrement applique le même flot que le chiffrement.
         val chiffre = EsAbyss.flotCtr(clair, cle, 0L)
         for (position in longArrayOf(1L, 15L, 16L, 17L, 1234L, 12345L, 65535L)) {
@@ -40,7 +41,7 @@ class EsAbyssTest {
 
     @Test
     fun `sans decalage le resultat serait faux - controle negatif`() {
-        val clair = clairDeTest(1024)
+        val clair = clairDeTest(20_000)
         val chiffre = EsAbyss.flotCtr(clair, cle, 0L)
         val position = 12345
         val tranche = chiffre.copyOfRange(position, position + 64)
