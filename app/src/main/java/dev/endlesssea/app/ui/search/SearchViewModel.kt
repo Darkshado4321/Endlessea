@@ -12,6 +12,7 @@ import dev.endlesssea.app.extensions.SourcePriority
 import dev.endlesssea.app.extensions.bySourcePriority
 import dev.endlesssea.app.search.KeywordBlacklist
 import dev.endlesssea.app.search.SearchLocalPrefs
+import dev.endlesssea.app.search.SearchSessionStore
 import dev.endlesssea.app.search.SourceAlternatives
 import dev.endlesssea.core.identity.CanonicalIdentity
 import dev.endlesssea.core.util.FileNames
@@ -113,6 +114,7 @@ class SearchViewModel @Inject constructor(
     private val analytics: dev.endlesssea.core.analytics.ExtensionAnalyticsTracker,
     private val healthMonitor: SourceHealthMonitor,
     private val searchLocalPrefs: SearchLocalPrefs,
+    private val searchSession: SearchSessionStore,
     private val mediaDao: dev.endlesssea.data.db.MediaDao,
     private val libraryDao: dev.endlesssea.data.db.LibraryDao,
     private val historyDao: dev.endlesssea.data.db.WatchHistoryDao,
@@ -264,6 +266,24 @@ class SearchViewModel @Inject constructor(
     private var alternativesJob: Job? = null
 
     init {
+        // §recherche-persistence : restaure la session de recherche (query
+        // saisi + source sélectionnée) survolant la navigation (retour de
+        // fiche, bascule d'onglet, recreation du ViewModel). Priorite : une
+        // valeur explicite passee par la navigation (route args) est appliquee
+        // ensuite par le SearchScreen via LaunchedEffect — elle ecrase ici.
+        val restoreQuery = searchSession.lastQuery.value
+        if (restoreQuery.isNotBlank() && _uiState.value.query.isBlank()) {
+            _uiState.value = _uiState.value.copy(query = restoreQuery, loading = true)
+            queryFlow.value = restoreQuery
+        }
+        val restoreSources = searchSession.lastSources.value
+        if (restoreSources.isNotEmpty() && sourceFilter == "ALL") {
+            sourceFilter = restoreSources.singleOrNull() ?: "ALL"
+            _uiState.value = _uiState.value.copy(
+                sourceFilter = sourceFilter,
+                selectedSources = restoreSources,
+            )
+        }
         loadTrending()
         safeLaunch {
             val loaded = runCatching {
@@ -454,6 +474,9 @@ class SearchViewModel @Inject constructor(
             selectedSources = selected,
         )
         relaunchCurrent()
+        // §recherche-persistence : persiste la source selectionnee pour
+        // restauration au retour de navigation.
+        searchSession.saveSources(selected)
     }
 
     /** Sélection multi-sites : toucher plusieurs sources les combine. */
@@ -475,6 +498,7 @@ class SearchViewModel @Inject constructor(
             selectedSources = selected,
         )
         relaunchCurrent()
+        searchSession.saveSources(selected)
     }
 
     @Volatile
@@ -503,6 +527,9 @@ class SearchViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(query = query, loading = true)
         }
         queryFlow.value = query
+        // §recherche-persistence : persiste le query saisi pour restauration
+        // au retour de navigation (fiche/onglet).
+        searchSession.saveQuery(query)
     }
 
     /** Ouvre une facette native du site sans tenter de charger une fiche média. */

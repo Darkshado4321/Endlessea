@@ -423,14 +423,19 @@ internal fun EsVariantCard(
 
         "glass" -> {
             val aspect = EsCardParams.boundedAspect(params.aspectOverride, spec.posterAspect)
+            // §refonte-UI : verre vrai — fond translucide (givre) qui laisse
+            // le poster transparaître, bordure lumineuse type rebord de verre
+            // (au lieu d'une surface opaque qui ressemblait à une carte).
+            val glassTint = Color.White.copy(alpha = 0.13f)
+            val glassEdge = Color.White.copy(alpha = 0.55f)
             Box(
                 root.aspectRatio(aspect).clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(glassTint)
                     .border(
                         BorderStroke(
                             1.dp,
-                            MaterialTheme.colorScheme.outline.copy(
-                                alpha = 0.35f * resolution.borderStrength.coerceIn(0f, 1f),
+                            glassEdge.copy(
+                                alpha = 0.4f * resolution.borderStrength.coerceIn(0f, 1f) + 0.25f,
                             ),
                         ),
                         shape,

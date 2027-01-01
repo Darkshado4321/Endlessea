@@ -186,7 +186,13 @@ fun SearchScreen(
         }
     }
     androidx.compose.runtime.LaunchedEffect(initialSource) {
-        if (initialSource.isNotBlank()) viewModel.setSourceFilter(initialSource)
+        // §recherche-persistence : une source imposee par la route (différente
+        // d'ALL) est appliquee. « ALL » = aucune restriction demandee : on ne
+        // force pas le filtre à « ALL », sinon on écraserait la source
+        // restauree par le ViewModel (session persistante) à chaque entree.
+        if (initialSource.isNotBlank() && initialSource != "ALL") {
+            viewModel.setSourceFilter(initialSource)
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
