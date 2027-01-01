@@ -211,4 +211,36 @@ internal object DetailsDownloadHelper {
             )
         }
     }
+    /**
+     * §fiche-hors-ligne : `details.json` + pochette d'une série téléchargée.
+     * Sorti du ViewModel pour qu'il reste sous la limite de 2 500 lignes.
+     */
+    fun writeOfflineMetadata(
+        context: Context,
+        storageRoot: String?,
+        seriesDirs: List<String>,
+        sourceName: String,
+        seriesName: String,
+        details: MediaDetails?,
+    ) {
+        val json = buildString {
+            append("{\n")
+            append("  \"title\": ").append(jsonStr(details?.title ?: seriesName)).append(",\n")
+            append("  \"author\": ").append(jsonStr(sourceName)).append(",\n")
+            append("  \"description\": ").append(jsonStr(details?.synopsis ?: "")).append(",\n")
+            append("  \"genre\": [")
+            append(details?.genres.orEmpty().joinToString(", ") { g -> jsonStr(g) })
+            append("],\n")
+            append("  \"status\": \"0\",\n")
+            append("  \"poster\": ").append(jsonStr(details?.posterUrl ?: "")).append("\n")
+            append("}\n")
+        }
+        dev.endlesssea.app.local.DownloadStorage.writeText(
+            context, storageRoot, seriesDirs, "details.json", json,
+        )
+        dev.endlesssea.app.local.DownloadStorage.writeCover(
+            context, storageRoot, seriesDirs, details?.posterUrl,
+        )
+    }
+
 }

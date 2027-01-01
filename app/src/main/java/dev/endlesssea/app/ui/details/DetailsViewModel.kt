@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.endlesssea.core.util.FileNames
 import dev.endlesssea.data.db.DownloadTaskEntity
 import dev.endlesssea.data.db.EpisodeDao
 import dev.endlesssea.data.db.EpisodeEntity
@@ -20,6 +19,7 @@ import dev.endlesssea.downloader.DownloadEngine
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.LinkRequest
 import dev.endlesssea.extensions.api.model.MediaDetails
+import dev.endlesssea.extensions.api.model.ServerRef
 import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import dev.endlesssea.extensions.loader.SharedExtractorRegistry
@@ -44,6 +44,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.flatMapLatest
+
+private const val LINK_RESOLUTION_TIMEOUT_MS = 35_000L
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -96,9 +98,7 @@ class DetailsViewModel @Inject constructor(
      * que le halo est actif par defaut depuis longtemps.
      */
     val followCoverTheme = prefs.followCoverTheme
-
     val serverOrder = prefs.serverOrder
-
     /** §serveur-principal : fenetre de selection en attente, null si aucune. */
     data class ServerChoiceRequest(
         val episode: Episode,
@@ -108,6 +108,12 @@ class DetailsViewModel @Inject constructor(
     )
     private val _serverChoice = MutableStateFlow<ServerChoiceRequest?>(null)
     val serverChoice: StateFlow<ServerChoiceRequest?> = _serverChoice
+
+    /** Serveurs annoncés par la source avant leur extraction réseau. */
+    private val _declaredServerChoice = MutableStateFlow<DeclaredServerChoiceRequest?>(null)
+    internal val declaredServerChoice: StateFlow<DeclaredServerChoiceRequest?> = _declaredServerChoice
+    private val _serverResolutionEpisode = MutableStateFlow<Episode?>(null)
+    val serverResolutionEpisode: StateFlow<Episode?> = _serverResolutionEpisode
     val serverRanks = prefs.serverRanks
     val preferredAudioLanguage = prefs.preferredAudioLang
     val preferredPlaybackQuality = prefs.preferredPlaybackQuality
@@ -411,70 +417,13 @@ class DetailsViewModel @Inject constructor(
         refreshResume()
     }
 
-    private suspend fun findMatchedLocalDeviceFiles(managedUris: Set<String>): List<DeviceFileUi> {
-        val details = _uiState.value.details ?: return emptyList()
-        val episodes = _uiState.value.episodes
-        val cached = dev.endlesssea.app.local.LocalLibraryCache.files.value
-            .filter { it.uri !in managedUris }
-        if (cached.isEmpty()) return emptyList()
-        val targetKey = FileNames.normalizedKey(details.title)
-        val matchingFolders = cached.map { it.parentUri }.distinct().filter { folder ->
-            val folderEntity = mediaDao.byId(dev.endlesssea.app.local.LocalMediaIds.series(folder))
-            val folderIds = folderEntity?.externalIdsJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
-            val linkedSourceKey = folderIds?.optString("local_source_key")
-            val linkedSource = folderIds?.optString("local_source")
-            val folderKey = folderEntity?.titleKey?.takeIf { it.isNotBlank() }
-                ?: FileNames.normalizedKey(
-                    dev.endlesssea.app.local.LocalVideos.seriesMeta[folder]?.title
-                        ?: cached.firstOrNull { it.parentUri == folder }?.folderName.orEmpty(),
-                )
-            (linkedSource == extensionId && linkedSourceKey == mediaKey) ||
-                (targetKey.isNotBlank() && folderKey == targetKey)
-        }.toSet()
-        if (matchingFolders.isEmpty()) return emptyList()
-        val folderFiles = cached.filter { it.parentUri in matchingFolders }
-        if (folderFiles.isEmpty()) return emptyList()
-        val paired = if (episodes.isNotEmpty()) {
-            val strict = dev.endlesssea.app.local.matchLocalEpisodes(
-                local = folderFiles,
-                remote = episodes,
-                localKey = { file ->
-                    val s = file.matchedSeason ?: dev.endlesssea.app.local.LocalVideos.episodeSeason(file.name) ?: 1
-                    val n = file.matchedNumber?.toDouble() ?: dev.endlesssea.app.local.playbackEpisodeOrder(file.name)
-                    if (n != null) dev.endlesssea.app.local.EpisodeMatchKey(s, n) else null
-                },
-                remoteKey = { ep -> dev.endlesssea.app.local.EpisodeMatchKey(ep.season ?: 1, ep.number.toString().toDouble()) },
-            ).associate { (f, ep) -> f.uri to ep.id }
-            if (strict.isEmpty() && episodes.size == 1 && folderFiles.size == 1) {
-                mapOf(folderFiles.first().uri to episodes.first().id)
-            } else strict
-        } else emptyMap()
-        return folderFiles.map { f ->
-            DeviceFileUi(
-                id = f.uri,
-                label = listOfNotNull(
-                    f.displayName.take(60),
-                    if (f.sizeBytes > 0) formatBytes(f.sizeBytes) else null,
-                ).joinToString(" · "),
-                sizeBytes = f.sizeBytes,
-                targetUri = f.uri,
-                episodeId = paired[f.uri],
-                location = "Local · ${f.folderName}",
-                managedDownload = false,
-            )
-        }
-    }
+    private suspend fun findMatchedLocalDeviceFiles(managedUris: Set<String>): List<DeviceFileUi> =
+        _uiState.value.details?.let { details -> DetailsLocalFileMatcher.find(
+            details, _uiState.value.episodes, managedUris, mediaDao, extensionId, mediaKey,
+        ) } ?: emptyList()
 
-    private fun markersForEpisode(episodeId: String): dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers {
-        val local = localFiles.firstOrNull { it.uri == episodeId }
-        if (local != null) return dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers(
-            local.introStartSec, local.introEndSec, local.outroStartSec,
-        )
-        val stored = prefs.localFileMeta(episodeId)
-        return dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers(
-            stored.introStartSec, stored.introEndSec, stored.outroStartSec,
-        )
-    }
+    private fun markersForEpisode(episodeId: String) =
+        playbackMarkers(episodeId, localFiles, prefs.localFileMeta(episodeId))
 
     /** §deplacer-téléchargement : lecture d'un fichier local (SAF supporté). */
     fun playDeviceFile(f: DeviceFileUi, onReady: () -> Unit) {
@@ -530,35 +479,14 @@ class DetailsViewModel @Inject constructor(
         sourceName: String,
         seriesName: String,
     ) = safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
-        val d = _uiState.value.details
-        val json = buildString {
-            append("{\n")
-            append("  \"title\": ").append(jsonStr(d?.title ?: seriesName)).append(",\n")
-            append("  \"author\": ").append(jsonStr(sourceName)).append(",\n")
-            append("  \"description\": ").append(jsonStr(d?.synopsis ?: "")).append(",\n")
-            append("  \"genre\": [")
-            append(d?.genres.orEmpty().joinToString(", ") { g -> jsonStr(g) })
-            append("],\n")
-            append("  \"status\": \"0\",\n")
-            append("  \"poster\": ").append(jsonStr(d?.posterUrl ?: "")).append("\n")
-            append("}\n")
-        }
-        dev.endlesssea.app.local.DownloadStorage.writeText(
-            context, prefs.storageRoot.value, seriesDirs, "details.json", json,
+        DetailsDownloadHelper.writeOfflineMetadata(
+            context = context,
+            storageRoot = prefs.storageRoot.value,
+            seriesDirs = seriesDirs,
+            sourceName = sourceName,
+            seriesName = seriesName,
+            details = _uiState.value.details,
         )
-        dev.endlesssea.app.local.DownloadStorage.writeCover(
-            context, prefs.storageRoot.value, seriesDirs, d?.posterUrl,
-        )
-    }
-
-    private fun jsonStr(v: String): String =
-        "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\""
-
-    private fun formatBytes(b: Long): String = when {
-        b >= 1L shl 30 -> "%.1f Go".format(b.toDouble() / (1L shl 30))
-        b >= 1L shl 20 -> "%.1f Mo".format(b.toDouble() / (1L shl 20))
-        b >= 1L shl 10 -> "%.1f Ko".format(b.toDouble() / (1L shl 10))
-        else -> "$b o"
     }
 
     /** Met à jour l'épisode à lancer : reprise en cours, sinon le suivant non vu. */
@@ -1425,7 +1353,12 @@ class DetailsViewModel @Inject constructor(
     private val linkJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val linkGeneration = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    fun loadLinks(episode: Episode, force: Boolean = false, onDone: (List<VideoLink>) -> Unit = {}) {
+    fun loadLinks(
+        episode: Episode,
+        force: Boolean = false,
+        preferredServer: ServerRef? = null,
+        onDone: (List<VideoLink>) -> Unit = {},
+    ) {
         val cached = _uiState.value.linksByEpisode[episode.id]
             ?: if (!force) dev.endlesssea.app.player.NextEpisodePreloadCache.get(episode.id)?.let(::orderByLangPref) else null
         val cachedStatuses = _uiState.value.streamVerificationByEpisode[episode.id].orEmpty()
@@ -1458,6 +1391,9 @@ class DetailsViewModel @Inject constructor(
             val collected = cached.orEmpty().toMutableList()
             val verified = mutableListOf<VideoLink>()
             val probeJobs = mutableListOf<kotlinx.coroutines.Deferred<Unit>>()
+            // Évite qu'une source renvoyant des dizaines de qualités sature le
+            // DNS et les sockets du téléphone avant même le premier lecteur.
+            val probeGate = kotlinx.coroutines.sync.Semaphore(4)
             val callbackSent = java.util.concurrent.atomic.AtomicBoolean(false)
             val lock = Any()
             fun publishLinks() {
@@ -1490,31 +1426,31 @@ class DetailsViewModel @Inject constructor(
                 }
                 setVerification(link, StreamVerification.VERIFYING)
                 probeJobs += async(Dispatchers.IO) {
-                    val result = streamProbe.verify(link)
+                    val result = probeGate.withPermit { streamProbe.verify(link) }
                     if (linkGeneration[episode.id] != generation) return@async
-                    setVerification(link, if (result.verified) StreamVerification.VERIFIED else StreamVerification.REJECTED)
-                    if (result.verified) {
+                    setVerification(link, verificationStateAfterProbe(result))
+                    if (canAttemptPlayback(result)) {
                         val ready = synchronized(lock) {
-                            if (verified.none { it.url == link.url }) verified += link
-                            orderByLangPref(verified.toList())
+                            if (result.verified && verified.none { it.url == link.url }) verified += link
+                            orderByLangPref((verified + link).distinctBy { it.url })
                         }
-                        // La première preuve suffit pour démarrer. L'extraction et
-                        // les sondes déjà lancées continuent dans ce job et
-                        // enrichissent le cache pour les replis suivants.
+                        // Une preuve positive démarre immédiatement. Si la sonde
+                        // est seulement inconclusive (DNS/socket lente), on ne
+                        // bloque plus la lecture indéfiniment : le lecteur tente
+                        // le candidat et conserve ses propres replis.
                         if (callbackSent.compareAndSet(false, true)) {
                             withContext(Dispatchers.Main.immediate) { onDone(ready) }
                         }
-                        // Les candidats arrivés après l'ouverture restent
-                        // disponibles au lecteur pour son repli automatique.
                         dev.endlesssea.app.ui.player.PlayerLaunchStore.offerCandidates(
                             mediaId = mediaId,
                             episodeId = episode.id,
                             links = ready,
                         )
-                    } else {
+                    }
+                    if (!result.verified) {
                         dev.endlesssea.core.diag.EsLog.e(
                             "StreamProbe", extensionId,
-                            "Candidat extrait mais non vérifié",
+                            if (result.conclusive) "Candidat extrait mais rejeté" else "Sonde lente ou inconclusive",
                             safeStreamDiagnostic(link, result),
                             recoverable = true,
                         )
@@ -1522,18 +1458,25 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             cached.orEmpty().forEach(::register)
+            var extractionTimedOut = false
             val failure = runCatching {
                 dev.endlesssea.app.withCaptchaRetry {
                     withContext(Dispatchers.IO) {
-                        withTimeoutOrNull(90_000) {
+                        val completed = withTimeoutOrNull(LINK_RESOLUTION_TIMEOUT_MS) {
                             registry.instance(extensionId)
                                 .linksFlowCompat(
-                                    LinkRequest(episode = episode, mediaId = mediaId),
+                                    LinkRequest(
+                                        episode = episode,
+                                        mediaId = mediaId,
+                                        preferredServer = preferredServer,
+                                    ),
                                     sharedExtractors = sharedExtractors,
                                     allowNsfw = sourceNsfw,
                                 )
                                 .collect(::register)
-                        }
+                            true
+                        } ?: false
+                        extractionTimedOut = !completed
                     }
                 }
             }.exceptionOrNull()
@@ -1541,19 +1484,11 @@ class DetailsViewModel @Inject constructor(
             if (linkGeneration[episode.id] != generation) return@safeLaunch
             // §pas-de-serveur : garder la raison de l'échec pour l'écran.
             if (failure != null) {
-                val raison = (failure.message ?: "").takeIf { it.isNotBlank() }
-                    ?: failure.javaClass.simpleName
+                val raison = raisonEchecLiens(failure)
                 if (synchronized(lock) { collected.isEmpty() }) {
-                    _uiState.update {
-                        it.copy(linksErrorByEpisode = it.linksErrorByEpisode + (episode.id to raison))
-                    }
+                    _uiState.update { it.memoEchecLiens(episode.id, raison) }
                 }
-                dev.endlesssea.core.diag.EsLog.e(
-                    "Details", extensionId,
-                    "aucun lien pour « ${episode.title ?: episode.id} »",
-                    raison.take(300),
-                    recoverable = true,
-                )
+                journaliseEchecLiens(extensionId, episode, raison)
             }
             val currentDetails = _uiState.value.details
             val needStream = synchronized(lock) { collected.isEmpty() }
@@ -1599,6 +1534,8 @@ class DetailsViewModel @Inject constructor(
             if (linkGeneration[episode.id] != generation) return@safeLaunch
             val finalLinks = synchronized(lock) { orderByLangPref(collected.toList()) }
             val finalVerified = synchronized(lock) { orderByLangPref(verified.toList()) }
+            val finalStates = _uiState.value.streamVerificationByEpisode[episode.id].orEmpty()
+            val finalAttemptable = finalLinks.filter { finalStates[it.url] != StreamVerification.REJECTED }
             analytics.recordUsage(
                 extensionId = extensionId,
                 action = dev.endlesssea.core.analytics.ExtensionUsageAction.EXTRACTION,
@@ -1617,6 +1554,7 @@ class DetailsViewModel @Inject constructor(
                             failure != null -> "Lecture impossible : " +
                                 (failure.message?.replace(Regex("https?://\\S+"), "[url]")?.take(120)
                                     ?: failure::class.java.simpleName)
+                            extractionTimedOut -> "La source met trop de temps à résoudre ses serveurs. Réessayez ou choisissez une autre source."
                             else -> "Cette source n'a renvoyé aucun serveur pour cet épisode"
                         },
                     )
@@ -1626,25 +1564,24 @@ class DetailsViewModel @Inject constructor(
                     it.copy(
                         linksLoadingEpisode = if (it.linksLoadingEpisode == episode.id) null else it.linksLoadingEpisode,
                         linksByEpisode = it.linksByEpisode + (episode.id to finalLinks),
-                        message = if (finalVerified.isEmpty()) {
-                            "${finalLinks.size} lien(s) extrait(s), mais aucun flux n'a répondu à la vérification"
-                        } else it.message,
+                        message = when {
+                            finalVerified.isNotEmpty() -> it.message
+                            finalAttemptable.isNotEmpty() -> "Vérification réseau lente · tentative directe dans le lecteur"
+                            else -> "${finalLinks.size} lien(s) extrait(s), mais aucun flux n'a répondu à la vérification"
+                        },
                     )
                 }
                 if (finalVerified.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalVerified)
-                else if (finalVerified.isEmpty() && finalLinks.none(::isProbeableStream)) onDone(finalLinks)
-                if (finalLinks.isNotEmpty()) {
-                    _uiState.update { it.copy(linksErrorByEpisode = it.linksErrorByEpisode - episode.id) }
-                }
+                else if (finalAttemptable.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalAttemptable)
+                // §pas-de-serveur : des liens sont sortis, l'ancienne raison ne vaut plus.
+                if (finalLinks.isNotEmpty()) _uiState.update { it.memoEchecLiens(episode.id, null) }
+            }
+            if (_serverResolutionEpisode.value?.id == episode.id && !callbackSent.get()) {
+                _serverResolutionEpisode.value = null
             }
         }
     }
-    /**
-     * Bouton « Relancer la recherche » : ignore le cache et la recherche en cours.
-     * §pas-de-serveur : on jette aussi l'instance en mémoire de l'extension
-     * (script éventuellement mis à jour depuis, disjoncteur « 3 échecs = 120 s »
-     * remis à zéro). Sans cela, relancer ne relançait rien de neuf.
-     */
+    /** Relance à neuf : cache ignoré, instance de l'extension jetée, disjoncteur remis à zéro (§pas-de-serveur). */
     fun reloadLinks(episode: Episode) {
         safeLaunch { runCatching { registry.invalidate(extensionId) } }
         loadLinks(episode, force = true)
@@ -1939,8 +1876,54 @@ class DetailsViewModel @Inject constructor(
             routeOpen(episode, existing, startIndex, pickBest, onReady)
             return@safeLaunch
         }
-        loadLinks(episode) { links -> routeOpen(episode, links, startIndex, pickBest, onReady) }
+
+        // Certaines sources annoncent leurs serveurs dès la fiche. Les montrer
+        // avant l'extraction évite un écran vide pendant que tous les lecteurs
+        // sont résolus, et permet à l'extension de ne traiter que le choix.
+        val declared = declaredServerOptions(_uiState.value.details?.servers.orEmpty())
+        val confirmedName = prefs.confirmedServer(mediaId)
+        val confirmed = confirmedName?.let { wanted ->
+            declared.firstOrNull { it.name.equals(wanted, true) || it.id.equals(wanted, true) }
+        }
+        if (pickBest && prefs.askServerBeforePlay.value && confirmed == null && declared.size > 1) {
+            _declaredServerChoice.value = DeclaredServerChoiceRequest(episode, declared, onReady)
+            return@safeLaunch
+        }
+        val preferred = confirmed ?: declared.singleOrNull()
+        _serverResolutionEpisode.value = episode
+        loadLinks(episode, preferredServer = preferred) { links ->
+            _serverResolutionEpisode.value = null
+            if (preferred != null) routeOpen(
+                episode, links, preferredServerLinkIndex(links, preferred), pickBest = false, onReady = onReady,
+            ) else routeOpen(episode, links, startIndex, pickBest, onReady)
+        }
     }
+
+    fun chooseDeclaredServer(server: ServerRef, remember: Boolean) {
+        val request = _declaredServerChoice.value ?: return
+        _declaredServerChoice.value = null
+        if (remember) prefs.setConfirmedServer(mediaId, server.name.ifBlank { server.id })
+        _serverResolutionEpisode.value = request.episode
+        loadLinks(request.episode, force = true, preferredServer = server) { links ->
+            _serverResolutionEpisode.value = null
+            routeOpen(
+                request.episode, links, preferredServerLinkIndex(links, server), pickBest = false, onReady = request.onReady,
+            )
+        }
+    }
+
+    fun cancelServerResolution() {
+        val episode = _serverResolutionEpisode.value ?: return
+        _serverResolutionEpisode.value = null
+        linkGeneration[episode.id] = (linkGeneration[episode.id] ?: 0) + 1
+        linkJobs.remove(episode.id)?.cancel()
+        _uiState.update { state -> state.copy(
+            linksLoadingEpisode = state.linksLoadingEpisode.takeUnless { it == episode.id },
+        ) }
+    }
+
+    fun dismissDeclaredServerChoice() { _declaredServerChoice.value = null }
+
     private fun routeOpen(episode: Episode, links: List<VideoLink>, startIndex: Int, pickBest: Boolean, onReady: () -> Unit) {
         if (links.isEmpty()) {
             _uiState.value = _uiState.value.copy(message = "Aucun lien à ouvrir pour cet épisode")
@@ -2476,13 +2459,8 @@ class DetailsViewModel @Inject constructor(
 
     fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }
 
-    private fun buildEpisodeTitle(episode: Episode): String {
-        val base = _uiState.value.details?.title ?: mediaKey
-        if (_uiState.value.details?.type == dev.endlesssea.extensions.api.model.MediaType.MOVIE) return base
-        val e = if (episode.number.isFinite()) "E${episode.number.toString().removeSuffix(".0")}" else episode.title.orEmpty()
-        val s = episode.season?.let { "S$it:" } ?: ""
-        return "$base $s$e"
-    }
+    private fun buildEpisodeTitle(episode: Episode): String =
+        episodePlaybackTitle(_uiState.value.details, mediaKey, episode)
 
     /** Complète titres et vignettes sans laisser le ViewModel porter le protocole des API. */
     private fun fillMissingEpisodeCatalog(
