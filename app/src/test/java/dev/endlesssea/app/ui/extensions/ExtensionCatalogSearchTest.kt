@@ -25,6 +25,14 @@ class ExtensionCatalogSearchTest {
     }
 
     @Test
+    fun `search preserves non latin names`() {
+        assertThat(
+            extensionSearchScore("アニメ世界", "日本語カタログ", "jp.demo", listOf("ja"), "アニメ"),
+        ).isNotNull()
+        assertThat(normalizeCatalogText("東京 リベンジャーズ")).isEqualTo("東京 リベンジャーズ")
+    }
+
+    @Test
     fun `exact and prefix names rank ahead of incidental descriptions`() {
         val exact = extensionSearchScore("Anime", "Catalogue", "a", emptyList(), "anime")!!
         val prefix = extensionSearchScore("Anime Monde", "Catalogue", "b", emptyList(), "anime")!!

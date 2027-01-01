@@ -1,6 +1,6 @@
 package dev.endlesssea.app.ui.extensions
 
-import java.text.Normalizer
+import dev.endlesssea.app.ui.search.normalizeSearchText
 
 /**
  * Recherche locale tolérante pour les catalogues d'extensions.
@@ -56,10 +56,4 @@ internal fun extensionSearchScore(
     return score
 }
 
-internal fun normalizeCatalogText(value: String): String = Normalizer
-    .normalize(value, Normalizer.Form.NFD)
-    .replace("\\p{Mn}+".toRegex(), "")
-    .lowercase()
-    .replace("[^a-z0-9]+".toRegex(), " ")
-    .trim()
-    .replace("\\s+".toRegex(), " ")
+internal fun normalizeCatalogText(value: String): String = normalizeSearchText(value)
