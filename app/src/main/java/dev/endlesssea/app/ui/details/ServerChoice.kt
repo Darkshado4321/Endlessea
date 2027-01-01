@@ -1,6 +1,14 @@
 package dev.endlesssea.app.ui.details
 
+import dev.endlesssea.extensions.api.model.Episode
+import dev.endlesssea.extensions.api.model.ServerRef
 import dev.endlesssea.extensions.api.model.VideoLink
+
+internal data class DeclaredServerChoiceRequest(
+    val episode: Episode,
+    val options: List<ServerRef>,
+    val onReady: () -> Unit,
+)
 
 /**
  * §serveur-principal : regroupe les liens d'un episode par serveur et les
@@ -16,6 +24,16 @@ data class ServerOption(
 ) {
     /** Index du meilleur lien de ce serveur dans la liste complete. */
     val qualities: List<String> get() = links.map { it.quality.name }.distinct()
+}
+
+internal fun declaredServerOptions(servers: List<ServerRef>): List<ServerRef> =
+    servers.filter { it.id.isNotBlank() || it.name.isNotBlank() }
+        .distinctBy { it.id.ifBlank { it.name }.trim().lowercase() }
+
+internal fun preferredServerLinkIndex(links: List<VideoLink>, preferred: ServerRef): Int {
+    val wanted = listOf(preferred.id, preferred.name).filter { it.isNotBlank() }
+    return links.indexOfFirst { link -> wanted.any { token -> link.server.contains(token, ignoreCase = true) } }
+        .takeIf { it >= 0 } ?: 0
 }
 
 /**

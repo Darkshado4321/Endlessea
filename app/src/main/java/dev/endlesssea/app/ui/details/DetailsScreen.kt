@@ -616,6 +616,77 @@ fun DetailsScreen(
         DetailsTrackerSheet(viewModel = viewModel, onDismiss = { showTracking = false }, onOpenTrackers = onOpenTrackers)
     }
     // §serveur-principal : choix du serveur avant de lancer la lecture.
+    val serverResolutionEpisode by viewModel.serverResolutionEpisode.collectAsState()
+    serverResolutionEpisode?.let { episode ->
+        val emergingServers = state.linksByEpisode[episode.id].orEmpty()
+            .map { it.server.trim().ifBlank { t("Lecteur") } }
+            .distinct()
+        ModalBottomSheet(onDismissRequest = viewModel::cancelServerResolution) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                EsLoadingIndicator()
+                Spacer(Modifier.height(12.dp))
+                Text(t("Recherche des serveurs…"), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (emergingServers.isEmpty()) {
+                        t("La source n'a encore annoncé aucun serveur. L'extraction continue.")
+                    } else {
+                        "${emergingServers.size} ${t("serveur(s) détecté(s)")}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                emergingServers.forEach { server ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(server) },
+                        supportingContent = { Text(t("Résolution du lecteur en cours…")) },
+                    )
+                }
+                TextButton(onClick = viewModel::cancelServerResolution) { Text(t("Annuler")) }
+            }
+        }
+    }
+
+    val declaredServerChoice by viewModel.declaredServerChoice.collectAsState()
+    declaredServerChoice?.let { request ->
+        var rememberChoice by remember(request) { mutableStateOf(false) }
+        ModalBottomSheet(onDismissRequest = viewModel::dismissDeclaredServerChoice) {
+            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Text(t("Choisir un serveur"), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t("Choisissez d'abord le serveur à résoudre. Les lecteurs apparaîtront ensuite plus vite."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                request.options.forEach { server ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(server.name.ifBlank { server.id }) },
+                        supportingContent = {
+                            server.id.takeIf { it.isNotBlank() && !it.equals(server.name, true) }?.let { Text(it) }
+                        },
+                        modifier = Modifier
+                            .clickable { viewModel.chooseDeclaredServer(server, rememberChoice) }
+                            .testTag("declared_server_${server.id.ifBlank { server.name }}"),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable { rememberChoice = !rememberChoice }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(checked = rememberChoice, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("Toujours utiliser ce serveur pour ce titre"))
+                }
+            }
+        }
+    }
+
     val serverChoice by viewModel.serverChoice.collectAsState()
     serverChoice?.let { request ->
         var rememberChoice by remember(request) { mutableStateOf(false) }

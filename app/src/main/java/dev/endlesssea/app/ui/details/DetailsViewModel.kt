@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.endlesssea.core.util.FileNames
 import dev.endlesssea.data.db.DownloadTaskEntity
 import dev.endlesssea.data.db.EpisodeDao
 import dev.endlesssea.data.db.EpisodeEntity
@@ -20,6 +19,7 @@ import dev.endlesssea.downloader.DownloadEngine
 import dev.endlesssea.extensions.api.model.Episode
 import dev.endlesssea.extensions.api.model.LinkRequest
 import dev.endlesssea.extensions.api.model.MediaDetails
+import dev.endlesssea.extensions.api.model.ServerRef
 import dev.endlesssea.extensions.api.model.VideoLink
 import dev.endlesssea.extensions.loader.ExtensionRegistry
 import dev.endlesssea.extensions.loader.SharedExtractorRegistry
@@ -98,9 +98,7 @@ class DetailsViewModel @Inject constructor(
      * que le halo est actif par defaut depuis longtemps.
      */
     val followCoverTheme = prefs.followCoverTheme
-
     val serverOrder = prefs.serverOrder
-
     /** §serveur-principal : fenetre de selection en attente, null si aucune. */
     data class ServerChoiceRequest(
         val episode: Episode,
@@ -110,6 +108,12 @@ class DetailsViewModel @Inject constructor(
     )
     private val _serverChoice = MutableStateFlow<ServerChoiceRequest?>(null)
     val serverChoice: StateFlow<ServerChoiceRequest?> = _serverChoice
+
+    /** Serveurs annoncés par la source avant leur extraction réseau. */
+    private val _declaredServerChoice = MutableStateFlow<DeclaredServerChoiceRequest?>(null)
+    internal val declaredServerChoice: StateFlow<DeclaredServerChoiceRequest?> = _declaredServerChoice
+    private val _serverResolutionEpisode = MutableStateFlow<Episode?>(null)
+    val serverResolutionEpisode: StateFlow<Episode?> = _serverResolutionEpisode
     val serverRanks = prefs.serverRanks
     val preferredAudioLanguage = prefs.preferredAudioLang
     val preferredPlaybackQuality = prefs.preferredPlaybackQuality
@@ -413,70 +417,13 @@ class DetailsViewModel @Inject constructor(
         refreshResume()
     }
 
-    private suspend fun findMatchedLocalDeviceFiles(managedUris: Set<String>): List<DeviceFileUi> {
-        val details = _uiState.value.details ?: return emptyList()
-        val episodes = _uiState.value.episodes
-        val cached = dev.endlesssea.app.local.LocalLibraryCache.files.value
-            .filter { it.uri !in managedUris }
-        if (cached.isEmpty()) return emptyList()
-        val targetKey = FileNames.normalizedKey(details.title)
-        val matchingFolders = cached.map { it.parentUri }.distinct().filter { folder ->
-            val folderEntity = mediaDao.byId(dev.endlesssea.app.local.LocalMediaIds.series(folder))
-            val folderIds = folderEntity?.externalIdsJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
-            val linkedSourceKey = folderIds?.optString("local_source_key")
-            val linkedSource = folderIds?.optString("local_source")
-            val folderKey = folderEntity?.titleKey?.takeIf { it.isNotBlank() }
-                ?: FileNames.normalizedKey(
-                    dev.endlesssea.app.local.LocalVideos.seriesMeta[folder]?.title
-                        ?: cached.firstOrNull { it.parentUri == folder }?.folderName.orEmpty(),
-                )
-            (linkedSource == extensionId && linkedSourceKey == mediaKey) ||
-                (targetKey.isNotBlank() && folderKey == targetKey)
-        }.toSet()
-        if (matchingFolders.isEmpty()) return emptyList()
-        val folderFiles = cached.filter { it.parentUri in matchingFolders }
-        if (folderFiles.isEmpty()) return emptyList()
-        val paired = if (episodes.isNotEmpty()) {
-            val strict = dev.endlesssea.app.local.matchLocalEpisodes(
-                local = folderFiles,
-                remote = episodes,
-                localKey = { file ->
-                    val s = file.matchedSeason ?: dev.endlesssea.app.local.LocalVideos.episodeSeason(file.name) ?: 1
-                    val n = file.matchedNumber?.toDouble() ?: dev.endlesssea.app.local.playbackEpisodeOrder(file.name)
-                    if (n != null) dev.endlesssea.app.local.EpisodeMatchKey(s, n) else null
-                },
-                remoteKey = { ep -> dev.endlesssea.app.local.EpisodeMatchKey(ep.season ?: 1, ep.number.toString().toDouble()) },
-            ).associate { (f, ep) -> f.uri to ep.id }
-            if (strict.isEmpty() && episodes.size == 1 && folderFiles.size == 1) {
-                mapOf(folderFiles.first().uri to episodes.first().id)
-            } else strict
-        } else emptyMap()
-        return folderFiles.map { f ->
-            DeviceFileUi(
-                id = f.uri,
-                label = listOfNotNull(
-                    f.displayName.take(60),
-                    if (f.sizeBytes > 0) formatBytes(f.sizeBytes) else null,
-                ).joinToString(" · "),
-                sizeBytes = f.sizeBytes,
-                targetUri = f.uri,
-                episodeId = paired[f.uri],
-                location = "Local · ${f.folderName}",
-                managedDownload = false,
-            )
-        }
-    }
+    private suspend fun findMatchedLocalDeviceFiles(managedUris: Set<String>): List<DeviceFileUi> =
+        _uiState.value.details?.let { details -> DetailsLocalFileMatcher.find(
+            details, _uiState.value.episodes, managedUris, mediaDao, extensionId, mediaKey,
+        ) } ?: emptyList()
 
-    private fun markersForEpisode(episodeId: String): dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers {
-        val local = localFiles.firstOrNull { it.uri == episodeId }
-        if (local != null) return dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers(
-            local.introStartSec, local.introEndSec, local.outroStartSec,
-        )
-        val stored = prefs.localFileMeta(episodeId)
-        return dev.endlesssea.app.ui.player.PlayerLaunchStore.SkipMarkers(
-            stored.introStartSec, stored.introEndSec, stored.outroStartSec,
-        )
-    }
+    private fun markersForEpisode(episodeId: String) =
+        playbackMarkers(episodeId, localFiles, prefs.localFileMeta(episodeId))
 
     /** §deplacer-téléchargement : lecture d'un fichier local (SAF supporté). */
     fun playDeviceFile(f: DeviceFileUi, onReady: () -> Unit) {
@@ -1427,7 +1374,12 @@ class DetailsViewModel @Inject constructor(
     private val linkJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val linkGeneration = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    fun loadLinks(episode: Episode, force: Boolean = false, onDone: (List<VideoLink>) -> Unit = {}) {
+    fun loadLinks(
+        episode: Episode,
+        force: Boolean = false,
+        preferredServer: ServerRef? = null,
+        onDone: (List<VideoLink>) -> Unit = {},
+    ) {
         val cached = _uiState.value.linksByEpisode[episode.id]
             ?: if (!force) dev.endlesssea.app.player.NextEpisodePreloadCache.get(episode.id)?.let(::orderByLangPref) else null
         val cachedStatuses = _uiState.value.streamVerificationByEpisode[episode.id].orEmpty()
@@ -1533,7 +1485,11 @@ class DetailsViewModel @Inject constructor(
                         val completed = withTimeoutOrNull(LINK_RESOLUTION_TIMEOUT_MS) {
                             registry.instance(extensionId)
                                 .linksFlowCompat(
-                                    LinkRequest(episode = episode, mediaId = mediaId),
+                                    LinkRequest(
+                                        episode = episode,
+                                        mediaId = mediaId,
+                                        preferredServer = preferredServer,
+                                    ),
                                     sharedExtractors = sharedExtractors,
                                     allowNsfw = sourceNsfw,
                                 )
@@ -1629,6 +1585,9 @@ class DetailsViewModel @Inject constructor(
                 }
                 if (finalVerified.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalVerified)
                 else if (finalAttemptable.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalAttemptable)
+            }
+            if (_serverResolutionEpisode.value?.id == episode.id && !callbackSent.get()) {
+                _serverResolutionEpisode.value = null
             }
         }
     }
@@ -1924,8 +1883,54 @@ class DetailsViewModel @Inject constructor(
             routeOpen(episode, existing, startIndex, pickBest, onReady)
             return@safeLaunch
         }
-        loadLinks(episode) { links -> routeOpen(episode, links, startIndex, pickBest, onReady) }
+
+        // Certaines sources annoncent leurs serveurs dès la fiche. Les montrer
+        // avant l'extraction évite un écran vide pendant que tous les lecteurs
+        // sont résolus, et permet à l'extension de ne traiter que le choix.
+        val declared = declaredServerOptions(_uiState.value.details?.servers.orEmpty())
+        val confirmedName = prefs.confirmedServer(mediaId)
+        val confirmed = confirmedName?.let { wanted ->
+            declared.firstOrNull { it.name.equals(wanted, true) || it.id.equals(wanted, true) }
+        }
+        if (pickBest && prefs.askServerBeforePlay.value && confirmed == null && declared.size > 1) {
+            _declaredServerChoice.value = DeclaredServerChoiceRequest(episode, declared, onReady)
+            return@safeLaunch
+        }
+        val preferred = confirmed ?: declared.singleOrNull()
+        _serverResolutionEpisode.value = episode
+        loadLinks(episode, preferredServer = preferred) { links ->
+            _serverResolutionEpisode.value = null
+            if (preferred != null) routeOpen(
+                episode, links, preferredServerLinkIndex(links, preferred), pickBest = false, onReady = onReady,
+            ) else routeOpen(episode, links, startIndex, pickBest, onReady)
+        }
     }
+
+    fun chooseDeclaredServer(server: ServerRef, remember: Boolean) {
+        val request = _declaredServerChoice.value ?: return
+        _declaredServerChoice.value = null
+        if (remember) prefs.setConfirmedServer(mediaId, server.name.ifBlank { server.id })
+        _serverResolutionEpisode.value = request.episode
+        loadLinks(request.episode, force = true, preferredServer = server) { links ->
+            _serverResolutionEpisode.value = null
+            routeOpen(
+                request.episode, links, preferredServerLinkIndex(links, server), pickBest = false, onReady = request.onReady,
+            )
+        }
+    }
+
+    fun cancelServerResolution() {
+        val episode = _serverResolutionEpisode.value ?: return
+        _serverResolutionEpisode.value = null
+        linkGeneration[episode.id] = (linkGeneration[episode.id] ?: 0) + 1
+        linkJobs.remove(episode.id)?.cancel()
+        _uiState.update { state -> state.copy(
+            linksLoadingEpisode = state.linksLoadingEpisode.takeUnless { it == episode.id },
+        ) }
+    }
+
+    fun dismissDeclaredServerChoice() { _declaredServerChoice.value = null }
+
     private fun routeOpen(episode: Episode, links: List<VideoLink>, startIndex: Int, pickBest: Boolean, onReady: () -> Unit) {
         if (links.isEmpty()) {
             _uiState.value = _uiState.value.copy(message = "Aucun lien à ouvrir pour cet épisode")
@@ -2461,13 +2466,8 @@ class DetailsViewModel @Inject constructor(
 
     fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }
 
-    private fun buildEpisodeTitle(episode: Episode): String {
-        val base = _uiState.value.details?.title ?: mediaKey
-        if (_uiState.value.details?.type == dev.endlesssea.extensions.api.model.MediaType.MOVIE) return base
-        val e = if (episode.number.isFinite()) "E${episode.number.toString().removeSuffix(".0")}" else episode.title.orEmpty()
-        val s = episode.season?.let { "S$it:" } ?: ""
-        return "$base $s$e"
-    }
+    private fun buildEpisodeTitle(episode: Episode): String =
+        episodePlaybackTitle(_uiState.value.details, mediaKey, episode)
 
     /** Complète titres et vignettes sans laisser le ViewModel porter le protocole des API. */
     private fun fillMissingEpisodeCatalog(
