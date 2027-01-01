@@ -655,9 +655,7 @@ fun DetailsScreen(
                 )
                 emergingServers.forEach { server ->
                     androidx.compose.material3.ListItem(
-                        headlineContent = {
-                            Text(server, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        },
+                        headlineContent = { Text(server, softWrap = true) },
                         supportingContent = {
                             Text(t("Résolution du lecteur en cours…"), maxLines = 2)
                         },
@@ -691,11 +689,7 @@ fun DetailsScreen(
                 request.options.forEach { server ->
                     androidx.compose.material3.ListItem(
                         headlineContent = {
-                            Text(
-                                server.name.ifBlank { server.id },
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Text(server.name.ifBlank { server.id }, softWrap = true)
                         },
                         supportingContent = {
                             server.id.takeIf { it.isNotBlank() && !it.equals(server.name, true) }?.let { Text(it) }
@@ -740,9 +734,7 @@ fun DetailsScreen(
                 Spacer(Modifier.height(10.dp))
                 request.options.forEach { option ->
                     androidx.compose.material3.ListItem(
-                        headlineContent = {
-                            Text(option.server, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        },
+                        headlineContent = { Text(option.server, softWrap = true) },
                         supportingContent = {
                             val detail = buildList {
                                 add("${option.links.size} ${if (option.links.size > 1) t("liens") else t("lien")}")
