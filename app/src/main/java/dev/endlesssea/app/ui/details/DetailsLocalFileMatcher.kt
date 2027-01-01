@@ -1,6 +1,6 @@
 package dev.endlesssea.app.ui.details
 
-import dev.endlesssea.app.downloads.FileNames
+import dev.endlesssea.core.util.FileNames
 import dev.endlesssea.app.local.LocalLibraryCache
 import dev.endlesssea.app.local.LocalMediaIds
 import dev.endlesssea.app.local.LocalVideos
