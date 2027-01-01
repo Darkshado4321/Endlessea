@@ -157,6 +157,22 @@ class ExtensionRegistry(
         false
     }
 
+    /**
+     * §pas-de-serveur : « Relancer la recherche » doit repartir d'un état sain,
+     * mais **sans** fermer l'instance : `invalidate` ferme le moteur QuickJS
+     * pendant qu'une extraction peut encore s'y exécuter, et l'écran reste alors
+     * bloqué sur « Recherche des serveurs… ». Ici on ne touche qu'au disjoncteur.
+     */
+    fun resetHealth(pkg: String? = null) {
+        if (pkg == null) {
+            failureCounts.clear()
+            openUntilMs.clear()
+        } else {
+            failureCounts.remove(pkg)
+            openUntilMs.remove(pkg)
+        }
+    }
+
     suspend fun invalidate(pkg: String) {
         failureCounts.remove(pkg)
         openUntilMs.remove(pkg)

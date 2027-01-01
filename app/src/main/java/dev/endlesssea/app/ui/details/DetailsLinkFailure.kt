@@ -20,6 +20,22 @@ internal fun DetailsUiState.memoEchecLiens(episodeId: String, raison: String?): 
         copy(linksErrorByEpisode = linksErrorByEpisode + (episodeId to raison))
     }
 
+/**
+ * §pas-de-serveur : état à appliquer quand une extraction n'a rien rendu dans
+ * le délai imparti. Rend `null` si la ligne a bougé entre-temps (autre épisode,
+ * liens déjà arrivés), pour ne rien écraser.
+ */
+internal fun DetailsUiState.silenceLiens(episodeId: String, secondes: Int): DetailsUiState? {
+    if (linksLoadingEpisode != episodeId) return null
+    if (!linksByEpisode[episodeId].isNullOrEmpty()) return null
+    return copy(
+        linksLoadingEpisode = null,
+        linksErrorByEpisode = linksErrorByEpisode + (
+            episodeId to "Aucun serveur après $secondes s — source muette ou moteur bloqué"
+            ),
+    )
+}
+
 internal fun journaliseEchecLiens(extensionId: String, episode: Episode, raison: String) {
     EsLog.e(
         "Details",

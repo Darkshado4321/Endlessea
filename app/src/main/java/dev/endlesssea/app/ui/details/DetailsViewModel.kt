@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -1385,6 +1386,7 @@ class DetailsViewModel @Inject constructor(
                 linksErrorByEpisode = if (force) it.linksErrorByEpisode - episode.id else it.linksErrorByEpisode,
             )
         }
+        armeFiletLiens(episode, generation)
         linkJobs[episode.id] = safeLaunch {
             val startedAt = System.currentTimeMillis()
             val sourceNsfw = isSourceNsfw()
@@ -1537,12 +1539,9 @@ class DetailsViewModel @Inject constructor(
             val finalStates = _uiState.value.streamVerificationByEpisode[episode.id].orEmpty()
             val finalAttemptable = finalLinks.filter { finalStates[it.url] != StreamVerification.REJECTED }
             analytics.recordUsage(
-                extensionId = extensionId,
+                extensionId = extensionId, success = finalVerified.isNotEmpty(), throwable = failure,
                 action = dev.endlesssea.core.analytics.ExtensionUsageAction.EXTRACTION,
-                success = finalVerified.isNotEmpty(),
-                rawErrorReason = failure?.message,
-                throwable = failure,
-                durationMs = System.currentTimeMillis() - startedAt,
+                rawErrorReason = failure?.message, durationMs = System.currentTimeMillis() - startedAt,
                 resultCount = finalVerified.size,
             )
             if (finalLinks.isEmpty()) {
@@ -1581,9 +1580,17 @@ class DetailsViewModel @Inject constructor(
             }
         }
     }
-    /** Relance à neuf : cache ignoré, instance de l'extension jetée, disjoncteur remis à zéro (§pas-de-serveur). */
+    /** §pas-de-serveur : filet de sécurité — jamais de « Recherche… » éternel (moteur JS bloqué, socket muette). */
+    private fun armeFiletLiens(episode: Episode, generation: Int) = safeLaunch {
+        delay(LINK_RESOLUTION_TIMEOUT_MS + 10_000L)
+        if (linkGeneration[episode.id] != generation) return@safeLaunch
+        val secondes = ((LINK_RESOLUTION_TIMEOUT_MS + 10_000L) / 1000).toInt()
+        _uiState.update { st -> st.silenceLiens(episode.id, secondes) ?: st }
+    }
+
+    /** Relance à neuf : cache ignoré et disjoncteur remis à zéro (§pas-de-serveur). L'instance n'est pas fermée. */
     fun reloadLinks(episode: Episode) {
-        safeLaunch { runCatching { registry.invalidate(extensionId) } }
+        registry.resetHealth(extensionId)
         loadLinks(episode, force = true)
     }
 
