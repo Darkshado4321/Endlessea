@@ -1449,6 +1449,7 @@ class DetailsViewModel @Inject constructor(
                 streamVerificationByEpisode = if (force) {
                     it.streamVerificationByEpisode - episode.id
                 } else it.streamVerificationByEpisode,
+                linksErrorByEpisode = if (force) it.linksErrorByEpisode - episode.id else it.linksErrorByEpisode,
             )
         }
         linkJobs[episode.id] = safeLaunch {
@@ -1538,6 +1539,22 @@ class DetailsViewModel @Inject constructor(
             }.exceptionOrNull()
             if (failure is CancellationException) throw failure
             if (linkGeneration[episode.id] != generation) return@safeLaunch
+            // §pas-de-serveur : garder la raison de l'échec pour l'écran.
+            if (failure != null) {
+                val raison = (failure.message ?: "").takeIf { it.isNotBlank() }
+                    ?: failure.javaClass.simpleName
+                if (synchronized(lock) { collected.isEmpty() }) {
+                    _uiState.update {
+                        it.copy(linksErrorByEpisode = it.linksErrorByEpisode + (episode.id to raison))
+                    }
+                }
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Details", extensionId,
+                    "aucun lien pour « ${episode.title ?: episode.id} »",
+                    raison.take(300),
+                    recoverable = true,
+                )
+            }
             val currentDetails = _uiState.value.details
             val needStream = synchronized(lock) { collected.isEmpty() }
             val needSub = synchronized(lock) { collected.isNotEmpty() && collected.all { it.subtitles.isEmpty() } }
@@ -1616,11 +1633,22 @@ class DetailsViewModel @Inject constructor(
                 }
                 if (finalVerified.isNotEmpty() && callbackSent.compareAndSet(false, true)) onDone(finalVerified)
                 else if (finalVerified.isEmpty() && finalLinks.none(::isProbeableStream)) onDone(finalLinks)
+                if (finalLinks.isNotEmpty()) {
+                    _uiState.update { it.copy(linksErrorByEpisode = it.linksErrorByEpisode - episode.id) }
+                }
             }
         }
     }
-    /** Bouton « Relancer la recherche » : ignore le cache et la recherche en cours. */
-    fun reloadLinks(episode: Episode) = loadLinks(episode, force = true)
+    /**
+     * Bouton « Relancer la recherche » : ignore le cache et la recherche en cours.
+     * §pas-de-serveur : on jette aussi l'instance en mémoire de l'extension
+     * (script éventuellement mis à jour depuis, disjoncteur « 3 échecs = 120 s »
+     * remis à zéro). Sans cela, relancer ne relançait rien de neuf.
+     */
+    fun reloadLinks(episode: Episode) {
+        safeLaunch { runCatching { registry.invalidate(extensionId) } }
+        loadLinks(episode, force = true)
+    }
 
     /** §fiche-serveurs : priorité des serveurs configurée par l'utilisateur (réglages). */
     fun serverPriority(): List<String> = prefs.serverOrder.value

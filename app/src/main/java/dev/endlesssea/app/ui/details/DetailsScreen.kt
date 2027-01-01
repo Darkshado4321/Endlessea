@@ -673,7 +673,7 @@ fun DetailsScreen(
             links = state.linksByEpisode[ep.id].orEmpty(),
             verification = state.streamVerificationByEpisode[ep.id].orEmpty(),
             isLoading = state.linksLoadingEpisode == ep.id,
-            errorMessage = state.message,
+            errorMessage = state.linksErrorByEpisode[ep.id] ?: state.message,
             scheduleHoursLabel = scheduleHoursLabel,
             onDismiss = { downloadSheetEpisode = null },
             onReload = { viewModel.reloadLinks(ep) },
