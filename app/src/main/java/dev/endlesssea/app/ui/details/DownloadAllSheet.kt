@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -149,7 +150,13 @@ internal fun DownloadAllSheet(
     var page by remember(initialSelection) { mutableStateOf("episodes") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(dev.endlesssea.app.ui.components.dialogContentMaxHeight(680.dp))
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (movie) dev.endlesssea.app.i18n.t("Télécharger") else sourceName,
@@ -178,7 +185,7 @@ internal fun DownloadAllSheet(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(420.dp)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
                 val sharedRanks = (videoOrder + rememberedOrder).associateWith { ServerRank(languages, qualities) }
                 when (page) {
                     "rank" -> LazyColumn(Modifier.fillMaxSize()) {
