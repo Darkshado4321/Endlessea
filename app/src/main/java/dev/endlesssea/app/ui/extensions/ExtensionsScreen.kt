@@ -983,7 +983,7 @@ fun ExtensionsScreen(
                                 dev.endlesssea.app.extensions.SourceHealthStatus.UNKNOWN -> if (health != null) t("À vérifier") else null
                             }
                             val healthErrorLine = if (effectiveHealth == dev.endlesssea.app.extensions.SourceHealthStatus.DOWN) {
-                                health.detail.takeIf { it.isNotBlank() }
+                                health?.detail?.takeIf { it.isNotBlank() }
                             } else null
                             val classifiedLastError = ext.lastError?.let { raw ->
                                 val cat = dev.endlesssea.core.analytics.ExtensionErrorClassifier.classify(raw)
