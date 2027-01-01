@@ -549,6 +549,13 @@ class DownloadManager(
             return
         }
         var workingTask = task
+        // §abyss : un lien `esabyss://` n'est pas une URL mais une charge à
+        // déchiffrer. La sonde HTTP et le découpage en tranches n'ont rien à y
+        // faire : le fichier est écrit au fil du déchiffrement (voir runAbyssTask).
+        if (dev.endlesssea.core.abyss.EsAbyss.estLien(workingTask.url)) {
+            runAbyssTask(taskId, workingTask)
+            return
+        }
         var didExtract = extractorTried
         // Résolution préalable des liens d'embed/lecteur via les extracteurs des extensions.
         val initialKind = dev.endlesssea.core.download.downloadSourceKind(workingTask.streamType, workingTask.url)
@@ -753,6 +760,134 @@ class DownloadManager(
             }
             onServerOutcome?.invoke(workingTask.server, false)
             dev.endlesssea.core.diag.EsLog.e("Download", "runTask", "Échec de ${task.fileName}", e.message ?: e.javaClass.simpleName)
+            onTaskFailed(taskId, task.fileName, e)
+        }
+    }
+
+    /**
+     * §abyss : télécharger un lien `esabyss://`.
+     *
+     * Les MP4 d'Abyssplayer ont leurs **64 premiers Kio chiffrés** : une simple
+     * copie d'URL rend un fichier illisible, et c'est vrai aussi pour les
+     * gestionnaires externes. Le déchiffrement est donc appliqué **pendant**
+     * l'écriture, avec exactement le même code que le lecteur
+     * (`dev.endlesssea.core.abyss.EsAbyss`) : ce qui est enregistré est
+     * directement lisible.
+     *
+     * Un seul flux, sans découpage : mesuré à **53 Mo/s** sur le CDN d'Abyss
+     * avec une connexion, alors que quatre connexions en parallèle sont
+     * refusées. Découper n'apporterait rien et multiplierait les reprises.
+     */
+    private suspend fun runAbyssTask(taskId: String, task: DownloadTaskEntity) {
+        try {
+            dao.updateStatus(taskId, DownloadStatus.PROBING.name)
+            val parts = tempDirProvider().resolve(".tmp").apply { mkdirs() }
+            val part = File(parts, "${task.fileName}.part")
+            val deja = if (part.isFile) part.length() else 0L
+
+            val flux = dev.endlesssea.core.abyss.EsAbyss.ouvrir(
+                lien = task.url,
+                position = deja,
+                entetes = task.headersMap(),
+                client = http,
+            )
+            flux.use { ouvert ->
+                var total = if (ouvert.longueur > 0) deja + ouvert.longueur else task.totalBytes
+                if (total < deja) total = deja
+
+                // §espace-disque : refuser avant de saturer le stockage.
+                val free = runCatching { freeSpaceProvider?.invoke() ?: -1L }.getOrDefault(-1L)
+                val manque = (total - deja).coerceAtLeast(0L)
+                if (total > 0 && free > 0 && manque + DISK_MARGIN_BYTES > free) {
+                    val mo = (manque + DISK_MARGIN_BYTES - free) / (1024 * 1024)
+                    throw SegmentEngine.SourceError(
+                        "Espace insuffisant : il manque environ $mo Mo sur l'appareil " +
+                            "(fichier de ${total / (1024 * 1024)} Mo).",
+                    )
+                }
+                dao.upsert(
+                    (dao.byId(taskId) ?: task).copy(
+                        totalBytes = total,
+                        etag = null,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                dao.updateStatus(taskId, DownloadStatus.DOWNLOADING.name)
+
+                var lus = deja
+                var fenetre = 0L
+                var fenetreDebut = System.currentTimeMillis()
+                val tampon = ByteArray(256 * 1024)
+                java.io.FileOutputStream(part, deja > 0L).use { sortie ->
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        if (!networkAllowed()) throw java.io.IOException("wifi_wait")
+                        val n = ouvert.lire(tampon)
+                        if (n < 0) break
+                        if (n == 0) continue
+                        sortie.write(tampon, 0, n)
+                        lus += n
+                        fenetre += n.toLong()
+                        val maintenant = System.currentTimeMillis()
+                        val ecoule = maintenant - fenetreDebut
+                        if (ecoule >= 500L) {
+                            val vitesse = fenetre * 1000L / ecoule.coerceAtLeast(1L)
+                            fenetre = 0L
+                            fenetreDebut = maintenant
+                            val reste = (total - lus).coerceAtLeast(0L)
+                            publishProgress(
+                                DownloadProgress(
+                                    taskId = taskId,
+                                    status = DownloadStatus.DOWNLOADING,
+                                    totalBytes = total,
+                                    downloadedBytes = lus,
+                                    speedBytesPerSec = vitesse,
+                                    etaSeconds = if (vitesse > 0 && reste > 0) reste / vitesse else -1L,
+                                ),
+                            )
+                        }
+                    }
+                    sortie.flush()
+                }
+                if (total > 0 && lus < total) {
+                    // Flux coupé avant la fin : la reprise repartira du .part.
+                    throw java.io.IOException("abyss_incomplet:${lus}/${total}")
+                }
+                dao.upsert((dao.byId(taskId) ?: task).copy(totalBytes = lus, updatedAt = System.currentTimeMillis()))
+            }
+
+            dao.updateStatus(taskId, DownloadStatus.VERIFYING.name)
+            val finalName = task.fileName.removeSuffix(".part")
+            val finalFile = part.parentFile?.resolve(finalName) ?: File(finalName)
+            moveOrCopyFile(part, finalFile)
+            val suspiciousReason = inspectSuspiciousDownloadedFile(finalFile, finalName)
+            if (suspiciousReason != null) {
+                val ko = finalFile.length() / 1024
+                finalFile.delete()
+                dev.endlesssea.core.diag.EsLog.e(
+                    "Download", "36KB guard",
+                    "Fichier suspect refusé: $finalName ($ko Ko) — $suspiciousReason",
+                )
+                onServerOutcome?.invoke(task.server, false)
+                dao.updateStatus(taskId, DownloadStatus.FAILED.name, suspiciousReason)
+                notices.trySend(DownloadNotice(taskId, finalName, "Fichier suspect refusé", ok = false))
+                return
+            }
+            val hash = runCatching { sha256(finalFile) }.getOrNull()
+            if (hash != null) dao.setHash(taskId, hash)
+            publishFinal(taskId, task, finalFile)
+            downloadDeclaredSubtitles(dao.byId(taskId) ?: task)
+            onServerOutcome?.invoke(task.server, true)
+            dao.updateStatus(taskId, DownloadStatus.COMPLETED.name)
+            notices.trySend(DownloadNotice(taskId, finalName, "Téléchargement terminé", ok = true))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            onTaskCancelled(taskId)
+            throw e
+        } catch (e: Exception) {
+            onServerOutcome?.invoke(task.server, false)
+            dev.endlesssea.core.diag.EsLog.e(
+                "Download", "runAbyssTask", "Échec de ${task.fileName}", e.message ?: e.javaClass.simpleName,
+            )
             onTaskFailed(taskId, task.fileName, e)
         }
     }
