@@ -863,16 +863,26 @@ private fun DownloadLinkRow(
     var sizeLabel by remember(link) {
         mutableStateOf(if (kind == DownloadSourceKind.HLS) "Estimation de la taille…" else "Vérification de la taille…")
     }
+    var octetsMesures by remember(link) { mutableStateOf<Long?>(null) }
     LaunchedEffect(link) {
         if (downloadable) {
             sizeLabel = withContext(Dispatchers.IO) {
-                probeLinkSize(link, durationMs)
-                    ?: EsNet.contentLength(link.url, link.headers)?.let { "${formatVideoSize(it)} annoncés" }
+                probeLinkSize(link, durationMs) { octetsMesures = it }
+                    ?: EsNet.contentLength(link.url, link.headers)?.let {
+                        octetsMesures = it
+                        "${formatVideoSize(it)} annoncés"
+                    }
                     ?: roughSizeLabel(link.quality.pixels, durationMs)
                     ?: "Taille non annoncée"
             }
         }
     }
+    // Un fichier de moins de deux mégaoctets pour un épisode de plus de deux
+    // minutes n'est pas l'épisode : c'est un extrait ou une démo. On le dit,
+    // on ne le cache pas — la source reste proposée.
+    val extraitProbable = octetsMesures?.let { n ->
+        n in 1 until 2_000_000 && (durationMs ?: 0L) > 120_000L
+    } == true
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(
             Modifier
@@ -898,6 +908,7 @@ private fun DownloadLinkRow(
                         },
                     )
                     if (downloadable) add(sizeLabel)
+                    if (extraitProbable) add("extrait probable, pas l'épisode entier")
                     if (link.subtitles.isNotEmpty()) add("${link.subtitles.size} sous-titre(s)")
                     add(
                         when {
@@ -989,7 +1000,15 @@ private fun roughSizeLabel(pixels: Int, durationMs: Long?): String? {
     return "≈ ${formatVideoSize(bytes)}"
 }
 
-private suspend fun probeLinkSize(link: VideoLink, durationMs: Long?): String? = sizeProbeGate.withPermit {
+/** §taille-mesuree : `onBytes` reçoit la taille réellement mesurée, quand il y
+ *  en a une. L'écran s'en sert pour signaler un extrait (« 34 Ko » alors que
+ *  l'épisode dure 24 minutes) sans jamais retirer le serveur de la liste :
+ *  SendVid sert bel et bien ses fichiers, même courts. */
+private suspend fun probeLinkSize(
+    link: VideoLink,
+    durationMs: Long?,
+    onBytes: (Long) -> Unit = {},
+): String? = sizeProbeGate.withPermit {
     // §abyss : la taille vient du flux lui-même (le CDN l'annonce au premier
     // `Range`), pas d'un HEAD HTTP sur un schéma qui n'en est pas un.
     if (dev.endlesssea.core.abyss.EsAbyss.estLien(link.url)) {
@@ -1001,13 +1020,19 @@ private suspend fun probeLinkSize(link: VideoLink, durationMs: Long?): String? =
                 client = dev.endlesssea.core.net.HttpClients.baseBuilder().build(),
             ).use { flux -> flux.longueur }
         }.getOrNull()
-        return@withPermit taille?.takeIf { it > 0 }?.let { "${formatVideoSize(it)} annoncés" }
+        return@withPermit taille?.takeIf { it > 0 }?.let {
+            onBytes(it)
+            "${formatVideoSize(it)} annoncés"
+        }
     }
     when (downloadSourceKind(link.streamType.name, link.url)) {
-        DownloadSourceKind.DIRECT -> EsNet.contentLength(link.url, link.headers)?.let { "${formatVideoSize(it)} annoncés" }
+        DownloadSourceKind.DIRECT -> EsNet.contentLength(link.url, link.headers)?.let {
+            onBytes(it)
+            "${formatVideoSize(it)} annoncés"
+        }
         DownloadSourceKind.HLS ->
             hlsSizeEstimator.estimate(link.url, link.headers, link.quality.pixels)
-                ?.let { "≈ ${formatVideoSize(it.bytes)}" }
+                ?.let { est -> onBytes(est.bytes); "≈ ${formatVideoSize(est.bytes)}" }
             // Beaucoup de CDN ne declarent pas la taille de leurs segments, et
             // la mesure exacte abandonne alors completement. La duree reste
             // lisible dans la playlist : on estime a partir d'elle plutot que
