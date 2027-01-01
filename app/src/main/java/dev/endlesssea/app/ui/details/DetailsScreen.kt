@@ -676,6 +676,7 @@ fun DetailsScreen(
                 }
                 progress.forEach { server ->
                     val details = buildList {
+                        if (server.origins.isNotEmpty()) add(server.origins.take(2).joinToString(" · "))
                         if (server.verified > 0) add("${server.verified} ${t("flux vérifié(s)")}")
                         if (server.verifying > 0) add("${server.verifying} ${t("flux en vérification")}")
                         if (server.extracted > 0) add("${server.extracted} ${t("lecteur(s) extrait(s)")}")
@@ -763,6 +764,7 @@ fun DetailsScreen(
                         supportingContent = {
                             val detail = buildList {
                                 add("${option.links.size} ${if (option.links.size > 1) t("liens") else t("lien")}")
+                                option.origins.take(2).forEach { add(it) }
                                 option.qualities.filterNot { it == "UNKNOWN" }.take(3).forEach { add(it) }
                             }.joinToString(" · ")
                             Text(detail)

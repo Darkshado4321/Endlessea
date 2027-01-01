@@ -24,7 +24,28 @@ data class ServerOption(
 ) {
     /** Index du meilleur lien de ce serveur dans la liste complete. */
     val qualities: List<String> get() = links.map { it.quality.name }.distinct()
+    /** Domaines seulement : aucune URL, requête ou jeton n'est exposé. */
+    val origins: List<String> get() = streamOrigins(links)
 }
+
+private data class ServerLinkGroup(val displayName: String, val links: MutableList<VideoLink>)
+
+private fun groupedServerLinks(links: List<VideoLink>): List<ServerLinkGroup> {
+    val groups = linkedMapOf<String, ServerLinkGroup>()
+    links.forEach { link ->
+        val display = link.server.trim().ifBlank { "Lecteur" }
+        val key = display.lowercase()
+        groups.getOrPut(key) { ServerLinkGroup(display, mutableListOf()) }.links += link
+    }
+    return groups.values.toList()
+}
+
+internal fun streamOrigins(links: List<VideoLink>): List<String> = links.mapNotNull { link ->
+    runCatching {
+        val uri = java.net.URI(link.url)
+        uri.host?.takeIf { uri.scheme.equals("http", true) || uri.scheme.equals("https", true) }
+    }.getOrNull()?.trim()?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+}.distinct()
 
 internal fun declaredServerOptions(servers: List<ServerRef>): List<ServerRef> =
     servers.filter { it.id.isNotBlank() || it.name.isNotBlank() }
@@ -47,6 +68,7 @@ internal fun declaredServerDisplayName(server: ServerRef, all: List<ServerRef>):
 
 internal data class ServerResolutionProgress(
     val server: String,
+    val origins: List<String>,
     val extracted: Int,
     val verifying: Int,
     val verified: Int,
@@ -60,15 +82,11 @@ internal fun serverResolutionProgress(
     links: List<VideoLink>,
     verification: Map<String, StreamVerification>,
 ): List<ServerResolutionProgress> {
-    val groups = linkedMapOf<String, MutableList<VideoLink>>()
-    links.forEach { link ->
-        val name = link.server.trim().ifBlank { "Lecteur" }
-        groups.getOrPut(name) { mutableListOf() } += link
-    }
-    return groups.map { (server, serverLinks) ->
-        val states = serverLinks.map { verification[it.url] ?: StreamVerification.EXTRACTED }
+    return groupedServerLinks(links).map { group ->
+        val states = group.links.map { verification[it.url] ?: StreamVerification.EXTRACTED }
         ServerResolutionProgress(
-            server = server,
+            server = group.displayName,
+            origins = streamOrigins(group.links),
             extracted = states.count { it == StreamVerification.EXTRACTED },
             verifying = states.count { it == StreamVerification.VERIFYING },
             verified = states.count { it == StreamVerification.VERIFIED },
@@ -91,14 +109,9 @@ internal fun serverResolutionPhase(progress: List<ServerResolutionProgress>): Se
 fun serverOptions(links: List<VideoLink>, priority: List<String>): List<ServerOption> {
     if (links.isEmpty()) return emptyList()
     val normalise = { raw: String -> raw.trim().lowercase() }
-    val grouped = LinkedHashMap<String, MutableList<VideoLink>>()
-    for (link in links) {
-        val name = link.server.trim().ifBlank { "Lecteur" }
-        grouped.getOrPut(name) { mutableListOf() }.add(link)
-    }
     val ranks = priority.mapIndexed { index, name -> normalise(name) to index }.toMap()
-    return grouped.entries
-        .map { ServerOption(it.key, it.value) }
+    return groupedServerLinks(links)
+        .map { ServerOption(it.displayName, it.links) }
         .sortedBy { option ->
             // Un serveur absent de la priorite passe apres, sans changer
             // l'ordre relatif que l'extension a renvoye.
