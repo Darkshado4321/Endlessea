@@ -113,11 +113,11 @@ object Formats {
         val sb = StringBuilder(minLen)
         // valeurs négatives : toHexString ne gère pas les signes comme %x
         if (v < 0L) {
-            val raw = Long.toString(v, 16)
+            val raw = v.toString(16)
             for (i in 0 until minLen - raw.length) sb.append('0')
             return sb.append(raw).toString()
         }
-        var hex = Long.toString(v, 16)
+        var hex = v.toString(16)
         while (hex.length < minLen) { hex = "0" + hex }
         return hex
     }
