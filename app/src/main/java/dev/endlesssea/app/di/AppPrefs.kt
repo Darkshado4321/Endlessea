@@ -40,10 +40,11 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
             "forYou",
             "agenda",
             "statistics",
+            "apps",
             "settings",
             "search",
         )
-        val DEFAULT_TABS = setOf("home", "explore", "library", "search")
+        val DEFAULT_TABS = setOf("home", "explore", "library", "apps", "search")
 
         val ACCENTS get() = AppPrefPalettes.ACCENTS
         const val DEFAULT_ACCENT = AppPrefPalettes.DEFAULT_ACCENT
