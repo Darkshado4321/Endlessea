@@ -178,12 +178,28 @@ private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
 @Composable
 private fun UiPresetCard(viewModel: SettingsViewModel) {
     val presets = dev.endlesssea.app.ui.config.UiPresets.all
+    val activeId by viewModel.currentPresetId.collectAsState()
+    val defaultId by viewModel.defaultPresetId.collectAsState()
     SettingsSectionTitle("Galerie d'interfaces")
     SettingsGlassCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(t("Bannières hero, cartes, carousels et barre — composés d'un coup."), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (activeId == null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                ) {
+                    Text(t("Interface personnalisée — aucun preset ne correspond exactement."),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp))
+                }
+            }
             presets.forEach { preset ->
+                val isActive = activeId == preset.id
+                val isDefault = defaultId == preset.id
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -194,21 +210,42 @@ private fun UiPresetCard(viewModel: SettingsViewModel) {
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.size(42.dp),
                     ) {
                         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(22.dp),
-                                tint = MaterialTheme.colorScheme.primary)
+                                tint = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.primary)
                         }
                     }
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t(preset.name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(t(preset.name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (isDefault) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary) {
+                                    Text(t("Par défaut"), style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                            if (isActive) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                    Text(t("Actif"), style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                        }
                         Text(t(preset.description), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
-                    TextButton(onClick = { viewModel.applyUiPreset(preset.id) }) { Text(t("Appliquer")) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (preset.id != defaultId) {
+                            TextButton(onClick = { viewModel.setDefaultPresetId(preset.id) }) { Text(t("Défaut")) }
+                        }
+                        TextButton(onClick = { viewModel.applyUiPreset(preset.id) }) { Text(t("Appliquer")) }
+                    }
                 }
             }
         }

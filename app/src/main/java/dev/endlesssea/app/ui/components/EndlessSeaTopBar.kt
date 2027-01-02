@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,13 +57,21 @@ fun EndlessSeaTopBar(
     settingsDescription: String = "Parametres",
     iconTint: Color? = null,
 ) {
+    // §preset : la barre du haut suit le preset via l'interfaceStyle :
+    // glass (endless_sea), surface pleine bordée (epure_m3), surface plate (minimal).
+    val interfaceStyle by dev.endlesssea.app.ui.components.UiTuning.interfaceStyle.collectAsState()
+    val topRadius = when (interfaceStyle) {
+        "epure_m3" -> 18.dp
+        "minimal" -> 14.dp
+        else -> 24.dp
+    }
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("top_bar"),
-        cornerRadius = 24.dp,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        cornerRadius = topRadius,
+        contentPadding = PaddingValues(horizontal = if (interfaceStyle == "minimal") 8.dp else 10.dp, vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

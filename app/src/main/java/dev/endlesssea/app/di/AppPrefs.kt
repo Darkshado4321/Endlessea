@@ -1187,6 +1187,18 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         p.edit().putString("player_theme", safe).apply(); _playerTheme.value = safe
     }
 
+    /** §preset : preset d'interface par defaut (id de UiPresets), applique au premier lancement. */
+    private val _defaultPresetId = MutableStateFlow(
+        p.getString("default_preset_id", dev.endlesssea.app.ui.config.UiPresets.DEFAULT_ID)
+            ?: dev.endlesssea.app.ui.config.UiPresets.DEFAULT_ID,
+    )
+    val defaultPresetId: StateFlow<String> = _defaultPresetId
+    fun setDefaultPresetId(v: String) {
+        val safe = if (dev.endlesssea.app.ui.config.UiPresets.byId(v) != null) v
+        else dev.endlesssea.app.ui.config.UiPresets.DEFAULT_ID
+        p.edit().putString("default_preset_id", safe).apply(); _defaultPresetId.value = safe
+    }
+
     /** §cadrage-video : mode mémorisé (0..8, voir VideoFraming). */
     private val _playerFramingMode = MutableStateFlow(p.getInt("player_framing_mode", 0).coerceIn(0, 8))
     val playerFramingMode: StateFlow<Int> = _playerFramingMode

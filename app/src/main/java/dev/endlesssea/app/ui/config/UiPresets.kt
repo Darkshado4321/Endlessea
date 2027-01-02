@@ -469,3 +469,60 @@ object UiPresets {
 
     fun byId(id: String?): UiPreset? = all.firstOrNull { it.id == id }
 }
+
+/**
+ * §es-022 — resolut le preset d'interface actif a partir de la config courante.
+ *
+ * Un preset est « actif » si tous ses axes explicites correspondent a la
+ * config courante. Sinon (ecart sur un seul axe) -> « personnalise » : la config
+ * est une composition libre, aucun preset ne la decrit entierement.
+ */
+object UiConfigResolver {
+
+    /** Axes compares pour la detection. */
+    private fun axisKey(axis: String): String? = when (axis) {
+        "surface", "interfaceStyle" -> "interfaceStyle"
+        "navbar", "navBarStyle" -> "navbar"
+        "carousel" -> "carousel"
+        "card" -> "card"
+        "history" -> "history"
+        "player" -> "player"
+        else -> null
+    }
+
+    private fun normalizeValue(axis: String, value: String): String = when (axis) {
+        "surface", "interfaceStyle" -> when (value) {
+            "epure_m3", "minimal" -> value
+            else -> "endless_sea"
+        }
+        else -> value
+    }
+
+    private fun normalizeCurrent(current: Map<String, String>): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        current.forEach { (k, v) ->
+            out[k] = when (k) {
+                "interfaceStyle", "surface" -> normalizeValue("surface", v)
+                else -> v
+            }
+        }
+        return out
+    }
+
+    /** @return le preset correspondant, ou null si la config est « personnalise ». */
+    fun resolveActive(current: Map<String, String>): UiPreset? {
+        val normalized = normalizeCurrent(current)
+        for (preset in UiPresets.all) {
+            val matches = preset.choices.all { (axis, value) ->
+                val key = axisKey(axis) ?: return@all false
+                normalized[key] == normalizeValue(axis, value)
+            }
+            if (matches) return preset
+        }
+        return null
+    }
+
+    /** true si la config courante ne correspond a aucun preset -> personnalisee. */
+    fun isPersonalized(current: Map<String, String>): Boolean = resolveActive(current) == null
+}
+

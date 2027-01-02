@@ -11,6 +11,7 @@ import dev.endlesssea.data.db.GenreEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
@@ -248,8 +249,25 @@ class SettingsViewModel @Inject constructor(
                 )
             }
         }
+        prefs.setDefaultPresetId(preset.id)
         toastState("Interface appliquée : " + preset.name)
     }
+
+    /** §preset : preset actif detecte a partir de la config courante (null = personnalise). */
+    val currentPresetId: StateFlow<String?> = combine(
+        prefs.interfaceStyle, prefs.navBarStyle, prefs.carouselStyle,
+        prefs.cardStyle, prefs.historyCardStyle, prefs.playerTheme,
+    ) { iface, nav, carousel, card, history, player ->
+        val map = mapOf(
+            "interfaceStyle" to iface, "navbar" to nav, "carousel" to carousel,
+            "card" to card, "history" to history, "player" to player,
+        )
+        dev.endlesssea.app.ui.config.UiConfigResolver.resolveActive(map)?.id
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** §preset : preset par defaut enregistre. */
+    val defaultPresetId: StateFlow<String> = prefs.defaultPresetId
+    fun setDefaultPresetId(v: String) = prefs.setDefaultPresetId(v)
         )
     }
     val usePosterColor = prefs.usePosterColor
