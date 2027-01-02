@@ -18,13 +18,8 @@ object Formats {
      * `42.5 %` (décimales=1). Même arrondi que `"%.0f %%"` / `"%.1f %%"`.
      * Pour [decimals] == 0, on produit une chaîne entière (pas de « .0 »).
      */
-    fun percent(value: Double, decimals: Int): String {
-        return if (decimals <= 0) Math.round(value).toString() + " %"
-        else {
-            val factor = Math.pow(10.0, decimals.toDouble())
-            (Math.round(value * factor) / factor).toString(Locale.US) + " %"
-        }
-    }
+    fun percent(value: Double, decimals: Int): String =
+        nombreAvecDecimales(value, decimals) + " %"
 
     /** Variante à 1 décimale (la plus courante dans l'app). */
     fun percent1(value: Double): String = percent(value, 1)
@@ -35,7 +30,7 @@ object Formats {
     /** Formatte une taille Ko en chaîne (1 décimale si nécessaire). */
     fun kilobytes(kb: Double): String {
         val v = kb.toInt().coerceAtLeast(1)
-        return v.toString(Locale.US) + " Ko"
+        return v.toString() + " Ko"
     }
 
     /**
@@ -53,18 +48,32 @@ object Formats {
     }
 
     /** Formatte une taille en Mo (1 décimale), ex. `12.3 Mo`. */
-    fun megabytes(mb: Double): String {
-        val rounded = Math.round(mb * 10.0) / 10.0
-        return rounded.toString(Locale.US) + " Mo"
-    }
+    fun megabytes(mb: Double): String = nombreAvecDecimales(mb, 1) + " Mo"
 
     /** Formatte `value` avec [decimals] décimales + un suffixe (ex. `12.3 Mo`). */
-    fun decimal(value: Double, decimals: Int, suffix: String): String {
-        return if (decimals <= 0) Math.round(value).toString() + suffix
-        else {
-            val factor = Math.pow(10.0, decimals.toDouble())
-            (Math.round(value * factor) / factor).toString(Locale.US) + suffix
-        }
+    fun decimal(value: Double, decimals: Int, suffix: String): String =
+        nombreAvecDecimales(value, decimals) + suffix
+
+    /**
+     * Nombre à [decimals] décimales, **point** décimal quelle que soit la
+     * locale. La version d'origine appelait `toString` avec une locale, ce qui
+     * n'existe pas en Kotlin (`toString()` n'accepte aucun argument) : le
+     * module `:core` ne compilait plus. Écrit à la main pour ne pas construire
+     * de `Formatter` (c'était tout l'objet de cette classe). Arrondi identique
+     * à `Math.round`, demi vers le haut.
+     */
+    private fun nombreAvecDecimales(value: Double, decimals: Int): String {
+        if (!value.isFinite()) return value.toString()
+        val d = decimals.coerceAtLeast(0)
+        if (d == 0) return Math.round(value).toString()
+        var factor = 1L
+        repeat(d) { factor *= 10L }
+        val arrondi = Math.round(value * factor)
+        val negatif = arrondi < 0
+        val abs = Math.abs(arrondi)
+        val entiere = abs / factor
+        val reste = (abs % factor).toString().padStart(d, '0')
+        return (if (negatif) "-" else "") + entiere.toString() + "." + reste
     }
 
     /** Variante à 1 décimale + suffixe. */

@@ -18,9 +18,10 @@ object DateFormats {
 
     private data class Key(val pattern: String, val locale: Locale)
 
-    private val cache = ThreadLocal<MutableMap<Key, SimpleDateFormat>> {
-        mutableMapOf()
-    }
+    private val cache: ThreadLocal<MutableMap<Key, SimpleDateFormat>> =
+        object : ThreadLocal<MutableMap<Key, SimpleDateFormat>>() {
+            override fun initialValue(): MutableMap<Key, SimpleDateFormat> = mutableMapOf()
+        }
 
     /** Formate [epochMs] avec le pattern/locale donnés, réutilisant l'instance du fil courant. */
     fun format(epochMs: Long, pattern: String, locale: Locale = Locale.getDefault()): String =
