@@ -130,7 +130,7 @@ data class PlayerStats(
         }
 
     val bufferedLabel: String
-        get() = (bufferedMs / 1000).coerceAtLeast(0) + " s"
+        get() = (bufferedMs / 1000).coerceAtLeast(0).toString() + " s"
 }
 
 data class SubtitleStyle(

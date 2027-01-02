@@ -58,7 +58,7 @@ fun fmtTime(ms: Long): String {
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) h + ":" + pad2(m) + ":" + pad2(s) else m + ":" + pad2(s)
+    return if (h > 0) h.toString() + ":" + pad2(m) + ":" + pad2(s) else m.toString() + ":" + pad2(s)
 }
 
 /** Zéro non significatif à 2 chiffres (ex. 3 → "03"). */

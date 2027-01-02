@@ -44,7 +44,7 @@ fun formatCaptureTime(positionMs: Long): String {
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
-    return if (h > 0) h + "-" + pad2(m) + "-" + pad2(s) else pad2(m) + "-" + pad2(s)
+    return if (h > 0) h.toString() + "-" + pad2(m) + "-" + pad2(s) else pad2(m) + "-" + pad2(s)
 }
 
 fun formatClockTime(positionMs: Long): String {
@@ -52,7 +52,7 @@ fun formatClockTime(positionMs: Long): String {
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
-    return if (h > 0) h + ":" + pad2(m) + ":" + pad2(s) else pad2(m) + ":" + pad2(s)
+    return if (h > 0) h.toString() + ":" + pad2(m) + ":" + pad2(s) else pad2(m) + ":" + pad2(s)
 }
 
 /** Note locale jointe à la capture (description MediaStore / partage). */
