@@ -53,7 +53,25 @@ Trois sous-systèmes en sont sortis, sans changer de comportement :
 `DetailsViewModel.kt` : **2 500 lignes** (`scripts/check_kotlin_file_sizes.py`
 passe).
 
-## 4. État des sources travaillées en parallèle
+## Interfaces : presets, barre du haut adaptée et image de la fiche
+
+- **Presets d'interface** enrichis : **nuvio**, **zangetsu**, **cloudstream**
+  (valeurs corrigées vers des ids valides), et deux nouveaux presets
+  **Arvio** et **Sozo**.
+- **Galerie d'interfaces** dans les réglages : chaque preset affiche un badge
+  **Actif** (vert) quand il correspond au profil courant, un badge
+  **Par défaut**, un bouton **Défaut** pour choisir le preset par défaut, et
+  une bannière **Interface personnalisée** lorsque le profil ne correspond à
+  aucun preset.
+- **Barre du haut adaptée aux presets** : la barre flottante de la fiche
+  adapte son rayon de coin et son rembourrage au style d'interface
+  (endless_sea → 24dp, epure_m3 → 18dp, minimal → 14dp).
+- **Fiche — image** : un bouton **image** dans la barre flottante ouvre un
+  dialog d'aperçu affichant le poster (ou la bannière). Le bouton
+  **Télécharger** enregistre l'image dans la galerie (dossier
+  `Pictures/EndlessSea`), avec indicateur **Téléchargé**.
+
+## État des sources travaillées en parallèle
 
 - **coflix** : la fiche n'expose aucun `<iframe>` ; le lecteur lit un JSON
   `#cfx-player-config` et interroge `playback/<id>?mode=server&server=<id>`.
