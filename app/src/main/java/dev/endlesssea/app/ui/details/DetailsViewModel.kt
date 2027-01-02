@@ -1584,9 +1584,9 @@ class DetailsViewModel @Inject constructor(
             }
         }
     }
-    /** §pas-de-serveur : filet de sécurité — jamais de « Recherche… » éternel (moteur JS bloqué, socket muette). */
     /**
-     * §serveurs-lents — le filet anti-« Recherche éternelle », en deux temps.
+     * §pas-de-serveur / §serveurs-lents — le filet anti-« Recherche éternelle »,
+     * en deux temps.
      *
      * 1er tour (45 s) : si le moteur travaille encore, on le DIT (« toujours en
      * recherche, certains serveurs répondent lentement ») et on garde le témoin ;
@@ -2442,9 +2442,7 @@ class DetailsViewModel @Inject constructor(
 
     fun enqueueThemeSongs() = safeLaunch {
         val songs = DetailsDownloadExtras.themeSongs(titleExtras.value.themes)
-        if (songs.isEmpty()) {
-            return@safeLaunch postMessage("Aucun opening ou ending avec un fichier direct.")
-        }
+        if (songs.isEmpty()) return@safeLaunch postMessage("Aucun opening ou ending avec un fichier direct.")
         songs.forEach { (label, url) -> enqueueExtra(label, url) }
     }
 
