@@ -22,7 +22,7 @@ object Formats {
         return if (decimals <= 0) Math.round(value).toString() + " %"
         else {
             val factor = Math.pow(10.0, decimals.toDouble())
-            (Math.round(value * factor) / factor).toString(Locale.US) + " %"
+            (Math.round(value * factor) / factor).toString() + " %"
         }
     }
 
@@ -35,7 +35,7 @@ object Formats {
     /** Formatte une taille Ko en chaîne (1 décimale si nécessaire). */
     fun kilobytes(kb: Double): String {
         val v = kb.toInt().coerceAtLeast(1)
-        return v.toString(Locale.US) + " Ko"
+        return v.toString() + " Ko"
     }
 
     /**
@@ -55,7 +55,7 @@ object Formats {
     /** Formatte une taille en Mo (1 décimale), ex. `12.3 Mo`. */
     fun megabytes(mb: Double): String {
         val rounded = Math.round(mb * 10.0) / 10.0
-        return rounded.toString(Locale.US) + " Mo"
+        return rounded.toString() + " Mo"
     }
 
     /** Formatte `value` avec [decimals] décimales + un suffixe (ex. `12.3 Mo`). */
@@ -63,7 +63,7 @@ object Formats {
         return if (decimals <= 0) Math.round(value).toString() + suffix
         else {
             val factor = Math.pow(10.0, decimals.toDouble())
-            (Math.round(value * factor) / factor).toString(Locale.US) + suffix
+            (Math.round(value * factor) / factor).toString() + suffix
         }
     }
 
