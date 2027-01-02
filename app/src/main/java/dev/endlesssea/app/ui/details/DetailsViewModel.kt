@@ -1593,7 +1593,8 @@ class DetailsViewModel @Inject constructor(
      * les serveurs tardifs s'afficheront dès qu'ils arrivent, sans relance.
      * 2e tour (+45 s) : là seulement, on éteint le témoin avec la raison.
      */
-    private fun armeFiletLiens(episode: Episode, generation: Int, tour: Int = 0) = safeLaunch {
+    private fun armeFiletLiens(episode: Episode, generation: Int, tour: Int = 0) {
+        safeLaunch {
         delay(if (tour == 0) LINK_RESOLUTION_TIMEOUT_MS + 10_000L else 45_000L)
         if (linkGeneration[episode.id] != generation) return@safeLaunch
         if (!_uiState.value.linksByEpisode[episode.id].isNullOrEmpty()) return@safeLaunch
@@ -1622,6 +1623,7 @@ class DetailsViewModel @Inject constructor(
             return@safeLaunch
         }
         _uiState.update { st -> st.silenceLiens(episode.id, secondes) ?: st }
+        }
     }
 
     /** Relance à neuf : cache ignoré et disjoncteur remis à zéro (§pas-de-serveur). L'instance n'est pas fermée. */

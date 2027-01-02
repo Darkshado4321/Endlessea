@@ -20,7 +20,7 @@ import java.io.File
 internal object DetailsDeviceFiles {
 
     /** Téléchargements terminés qui existent encore réellement sur le disque. */
-    fun scan(context: Context, mediaId: String, downloadsDao: DownloadsDao): List<DeviceFileUi> =
+    suspend fun scan(context: Context, mediaId: String, downloadsDao: DownloadsDao): List<DeviceFileUi> =
         downloadsDao.completedForMedia(mediaId).mapNotNull { t ->
             if (!DownloadLocator.exists(context, t.targetUri)) return@mapNotNull null
             DeviceFileUi(
