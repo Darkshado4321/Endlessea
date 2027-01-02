@@ -2,7 +2,11 @@ package dev.endlesssea.app.ui.details
 
 import dev.endlesssea.app.ui.common.safeLaunch
 
+import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.provider.MediaStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -2013,6 +2017,42 @@ class DetailsViewModel @Inject constructor(
             }
         }
     }
+    /** §fiche-image : telecharge l'image (poster ou banniere) vers la galerie. */
+    private val _imageDownloaded = MutableStateFlow(false)
+    val imageDownloaded: StateFlow<Boolean> = _imageDownloaded
+
+    fun downloadImage(url: String?, filename: String) {
+        if (url.isNullOrBlank()) { _imageDownloaded.value = false; return }
+        safeLaunch(Dispatchers.IO) {
+            try {
+                val raw = filename.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val safeName = if (raw.endsWith(".jpg") || raw.endsWith(".jpeg") || raw.endsWith(".png")) raw else "$raw.jpg"
+                val input = java.net.URL(url).openStream()
+                val bitmap = BitmapFactory.decodeStream(input)
+                input.close()
+                if (bitmap == null) { _imageDownloaded.value = false; return@safeLaunch }
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/EndlessSea")
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { os ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, os)
+                    }
+                    bitmap.recycle()
+                    _imageDownloaded.value = true
+                } else {
+                    _imageDownloaded.value = false
+                }
+            } catch (_: Exception) {
+                _imageDownloaded.value = false
+            }
+        }
+    }
+
     /** Téléchargement en un clic : met en file le lien choisi (spec §14). */
     fun enqueue(episode: Episode, link: VideoLink, scheduleOffPeak: Boolean = false) = safeLaunch {
         runCatching { enqueueAndWait(episode, link, scheduleOffPeak = scheduleOffPeak) }

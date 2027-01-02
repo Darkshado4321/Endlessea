@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
@@ -167,6 +168,7 @@ internal fun DetailsFloatingTopBar(
     onTogglePrivate: () -> Unit,
     onOpenParams: () -> Unit,
     onShare: () -> Unit,
+    onOpenImage: () -> Unit,
     onOpenBrowser: (String) -> Unit,
 ) {
     Row(
@@ -201,6 +203,9 @@ internal fun DetailsFloatingTopBar(
                     IconButton(onClick = onShare, modifier = Modifier.size(48.dp).testTag("details_share_button")) {
                         Icon(Icons.Filled.Share, t("Partager la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                     }
+                }
+                IconButton(onClick = onOpenImage, modifier = Modifier.size(48.dp).testTag("details_image_button")) {
+                    Icon(Icons.Filled.Image, t("Voir l'image"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onOpenParams, modifier = Modifier.size(48.dp).testTag("details_params_button")) {
                     Icon(Icons.Filled.Tune, t("Paramètres de la fiche"), tint = DetailsGlassPalette.SoftText, modifier = Modifier.size(19.dp))

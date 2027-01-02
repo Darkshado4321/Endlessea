@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +72,7 @@ import dev.endlesssea.app.filler.fillerLabel
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.app.ui.components.EsLoadingIndicator
 import dev.endlesssea.app.ui.components.ExpandableText
+import dev.endlesssea.app.SafeAsyncImage
 import dev.endlesssea.app.ui.components.GlassCard
 import dev.endlesssea.app.ui.library.matchesEpisodeSearch
 import dev.endlesssea.app.ui.local.LocalDetailsTools
@@ -103,6 +108,8 @@ fun DetailsScreen(
     val filler by viewModel.insights.filler.collectAsState()
     val extras by viewModel.titleExtras.collectAsState()
     val privateOn by viewModel.privatePlayback.collectAsState()
+    val imageDownloaded by viewModel.imageDownloaded.collectAsState()
+    var imageViewerOpen by remember { mutableStateOf(false) }
     val linked by viewModel.trackerLink.collectAsState()
     val usePosterColor by viewModel.usePosterColor.collectAsState()
     val followCoverTheme by viewModel.followCoverTheme.collectAsState()
@@ -260,6 +267,7 @@ fun DetailsScreen(
                         onTogglePrivate = { viewModel.setPrivatePlayback(!privateOn) },
                         onOpenParams = { showParams = true },
                         onShare = { shareDraft = shareDraftText(state.details?.title ?: "EndlessSea", mediaId, state.details?.url) },
+                        onOpenImage = { imageViewerOpen = true },
                         onOpenBrowser = { url -> openExternal(context, url) },
                     )
                 }
@@ -943,6 +951,45 @@ fun DetailsScreen(
                 }
             }
         }
+    }
+
+    if (imageViewerOpen) {
+        val imageUrl = state.details?.posterUrl ?: state.details?.bannerUrl
+        AlertDialog(
+            onDismissRequest = { imageViewerOpen = false },
+            title = { Text(t("Image de la fiche")) },
+            text = {
+                Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+                    if (imageUrl != null) {
+                        SafeAsyncImage(
+                            url = imageUrl,
+                            contentDescription = t("Image de la fiche"),
+                            modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Fit,
+                        )
+                    } else {
+                        Text(t("Aucune image disponible"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = state.details?.posterUrl ?: state.details?.bannerUrl
+                    val name = (state.details?.title ?: "endlesssea")
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_").take(60)
+                    viewModel.downloadImage(url, name)
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (imageDownloaded) t("Téléchargé") else t("Télécharger"))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { imageViewerOpen = false }) { Text(t("Fermer")) }
+            },
+        )
     }
 
     inAppExtraPlay?.let { (url, label) ->
