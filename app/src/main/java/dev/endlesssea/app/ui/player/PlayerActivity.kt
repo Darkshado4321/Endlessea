@@ -715,13 +715,28 @@ fun PlayerScreen(
                             subtitleView?.visibility = View.GONE
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             videoSurfaceRef = videoSurfaceView
+                            // §mpv-rendu-réel : donner la Surface au pont mpv.
+                            // SurfaceView uniquement (TextureView : mpv ne s'y
+                            // attache pas, le rendu Media3 reste — pas de régression).
+                            viewModel.engine.setVideoSurface(
+                                (videoSurfaceView as? android.view.SurfaceView)
+                                    ?.holder?.surface?.takeIf { it.isValid }
+                            )
                         }
                     },
                     update = { v ->
                         if (v.player !== viewModel.engine.player) v.player = viewModel.engine.player
                         videoSurfaceRef = v.videoSurfaceView
+                        viewModel.engine.setVideoSurface(
+                            (v.videoSurfaceView as? android.view.SurfaceView)
+                                ?.holder?.surface?.takeIf { it.isValid }
+                        )
                     },
-                    onRelease = { it.player = null; videoSurfaceRef = null },
+                    onRelease = {
+                        it.player = null
+                        videoSurfaceRef = null
+                        viewModel.engine.setVideoSurface(null)
+                    },
                     modifier = Modifier.fillMaxSize().graphicsLayer(
                         scaleX = displayScale.scaleX * pinchScale * state.videoScale * (if (mirrorH) -1f else 1f),
                         scaleY = displayScale.scaleY * pinchScale * state.videoScale * (if (flipV) -1f else 1f),

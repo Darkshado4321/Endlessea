@@ -40,6 +40,10 @@ fun titlesClose(left: String, right: String): Boolean {
     return shorter >= 4 && longer > 0 && (a.contains(b) || b.contains(a)) && shorter.toFloat() / longer >= 0.62f
 }
 
+// §optimisation-vitesse : Regex pré-compilés une fois (normalisation de
+// titre d'ancre de scène).
+private val reSceneNonAlphaNum = Regex("""[^a-z0-9]+""")
+
 fun normalizeTitle(raw: String): String = raw.lowercase()
-    .replace(Regex("""[^a-z0-9]+"""), " ")
+    .replace(reSceneNonAlphaNum, " ")
     .trim()

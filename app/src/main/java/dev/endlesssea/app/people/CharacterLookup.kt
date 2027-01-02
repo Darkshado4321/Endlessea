@@ -355,12 +355,24 @@ class CharacterLookup(private val http: OkHttpClient) {
     }
 }
 
+// §optimisation-vitesse : Regex pré-compilés une fois. [equalsLoose] est
+// appelé pour chaque comparaison de noms de personnages ; [cleanAniListMarkup]
+// pour chaque description.
+private val reLooseMarks = Regex("""\p{M}+""")
+private val reLooseNonAlphaNum = Regex("""[^a-z0-9]+""")
+private val reBrTag = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+private val reHtmlTag = Regex("""<[^>]+>""")
+private val reWarnTilde = Regex("""~!|!~""")
+private val reBoldUnderscore = Regex("""__([^_]+)__""")
+private val reBoldStar = Regex("""\*\*([^*]+)\*\*""")
+private val reManyNewlines = Regex("""\n{3,}""")
+
 /** Comparaison de noms tolerante aux accents, casse et ponctuation. */
 internal fun String.equalsLoose(other: String): Boolean {
     fun norm(v: String) = java.text.Normalizer.normalize(v, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+        .replace(reLooseMarks, "")
         .lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(reLooseNonAlphaNum, " ")
         .trim()
     val a = norm(this)
     val b = norm(other)
@@ -369,10 +381,10 @@ internal fun String.equalsLoose(other: String): Boolean {
 
 /** AniList renvoie du pseudo-markdown : on le ramene a du texte lisible. */
 internal fun String.cleanAniListMarkup(): String = this
-    .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-    .replace(Regex("<[^>]+>"), "")
-    .replace(Regex("~!|!~"), "")
-    .replace(Regex("__([^_]+)__"), "$1")
-    .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
-    .replace(Regex("\n{3,}"), "\n\n")
+    .replace(reBrTag, "\n")
+    .replace(reHtmlTag, "")
+    .replace(reWarnTilde, "")
+    .replace(reBoldUnderscore, "$1")
+    .replace(reBoldStar, "$1")
+    .replace(reManyNewlines, "\n\n")
     .trim()

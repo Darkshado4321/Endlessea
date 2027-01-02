@@ -3,6 +3,7 @@ package dev.endlesssea.player
 import androidx.media3.common.TrackSelectionParameters
 import dev.endlesssea.extensions.api.model.SubtitleTrack
 import dev.endlesssea.extensions.api.model.VideoLink
+import dev.endlesssea.core.util.Formats
 import kotlinx.coroutines.flow.StateFlow
 
 const val MIN_USER_PLAYBACK_SPEED = 0.5f
@@ -95,8 +96,11 @@ data class PlayerStats(
     val playbackState: Int = 0,
     val upscaleHeight: Int = 0,
     val gpuEffectsActive: Boolean = false,
-    val voBackend: String = "gpu",
-    val activeEngineLabel: String = "Media3 avec effets GPU",
+    // Chantier G : les défauts annonçaient vo=gpu / « Lecteur avancé »
+    // avant même toute lecture, alors que le moteur réel est Media3
+    // tant que libmpv n'est pas initialisé.
+    val voBackend: String = "media3",
+    val activeEngineLabel: String = "Moteur intégré",
     val bandwidthEstimateBps: Long = 0L,
 ) {
     val resolution: String
@@ -107,15 +111,15 @@ data class PlayerStats(
         } else "—"
 
     val bitrateLabel: String
-        get() = if (bitrate > 0) "%.2f Mb/s".format(bitrate / 1_000_000.0) else "—"
+        get() = if (bitrate > 0) Formats.decimal(bitrate / 1_000_000.0, 2, " Mb/s") else "—"
 
     val bandwidthEstimateLabel: String
-        get() = if (bandwidthEstimateBps > 0L) "%.2f Mb/s".format(bandwidthEstimateBps / 1_000_000.0) else "—"
+        get() = if (bandwidthEstimateBps > 0L) Formats.decimal(bandwidthEstimateBps / 1_000_000.0, 2, " Mb/s") else "—"
 
     val fpsLabel: String
         get() = buildString {
-            if (frameRate > 0f) append("%.2f fps".format(frameRate)) else append("—")
-            if (displayRefreshHz > 0f) append(" / %.0f Hz".format(displayRefreshHz))
+            if (frameRate > 0f) append(Formats.decimal(frameRate, 2, " fps")) else append("—")
+            if (displayRefreshHz > 0f) append(" / " + Formats.decimal(displayRefreshHz, 0, " Hz"))
         }
 
     val dynamicRangeLabel: String
@@ -126,7 +130,7 @@ data class PlayerStats(
         }
 
     val bufferedLabel: String
-        get() = "%d s".format((bufferedMs / 1000).coerceAtLeast(0))
+        get() = (bufferedMs / 1000).coerceAtLeast(0) + " s"
 }
 
 data class SubtitleStyle(

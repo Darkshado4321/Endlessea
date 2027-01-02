@@ -51,6 +51,7 @@ import dev.endlesssea.app.ui.extensions.ExtensionsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.endlesssea.core.util.DateFormats
 
 @Composable
 internal fun RepositoriesSettingsContent(
@@ -444,5 +445,5 @@ private fun RepoSourceRow(
 }
 
 private fun formatSyncTime(epochMs: Long): String =
-    runCatching { SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date(epochMs)) }
+    runCatching { DateFormats.format(epochMs, "dd/MM HH:mm", Locale.FRANCE) }
         .getOrDefault("--/--")

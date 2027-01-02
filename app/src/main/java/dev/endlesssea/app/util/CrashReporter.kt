@@ -2,8 +2,6 @@ package dev.endlesssea.app.util
 
 import android.content.Context
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -27,7 +25,7 @@ object CrashReporter {
     }
 
     private fun write(context: Context, thread: Thread, error: Throwable) {
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(Date())
+        val stamp = DateFormats.formatNow("yyyy-MM-dd HH:mm:ss", Locale.FRANCE)
         val version = runCatching {
             val p = context.packageManager.getPackageInfo(context.packageName, 0)
             "${p.versionName} (${p.versionCode})"

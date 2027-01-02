@@ -189,10 +189,14 @@ private fun bucketForTimestamp(
     }
 }
 
+// §optimisation : DateTimeFormatter immuable & thread-safe, hoist top-level
+// pour éviter une allocation (ofPattern coûteuse) à chaque appel.
+private val RELATIVE_CLOCK_FMT = java.time.format.DateTimeFormatter.ofPattern("dd/MM · HH:mm")
+
 private fun formatRelativeClock(timestampMs: Long): String {
     if (timestampMs <= 0L) return ""
     val instant = java.time.Instant.ofEpochMilli(timestampMs).atZone(java.time.ZoneId.systemDefault())
-    return instant.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM · HH:mm"))
+    return instant.format(RELATIVE_CLOCK_FMT)
 }
 
 /** Recherche d'historique tolérante aux accents, ponctuations et espaces. */
