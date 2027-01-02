@@ -223,19 +223,29 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    /** Applique un preset d'interface complet (hero, cartes, carousels, barre) d'un coup. */
+    /** Applique un preset d'interface complet (hero, cartes, carousels, barre) d'un coup.
+     *  Chaque axe est normalisé via son registre : une valeur inconnue retombe sur
+     *  le défaut au lieu de vider l'écran. */
     fun applyUiPreset(presetId: String) {
         val preset = dev.endlesssea.app.ui.config.UiPresets.byId(presetId) ?: return
+        val sf = dev.endlesssea.app.ui.styles.StyleFamilies
         preset.choices.forEach { (axis, value) ->
             when (axis) {
-                "interfaceStyle", "surface" -> prefs.setInterfaceStyle(
-                    if (value == "endless_sea" || value == "epure_m3" || value == "minimal") value
-                    else if (value == "glass" || value == "amoled" || value == "compact") "endless_sea"
-                    else "endless_sea",
+                "interfaceStyle", "surface" -> {
+                    val safe = when (value) {
+                        "epure_m3", "minimal" -> value
+                        else -> "endless_sea"
+                    }
+                    prefs.setInterfaceStyle(safe)
+                }
+                "navbar", "navBarStyle" -> prefs.setNavBarStyle(sf.NAVBAR.normalize(value))
+                "carousel" -> prefs.setCarouselStyle(sf.CAROUSEL.normalize(value))
+                "card" -> prefs.setCardStyle(sf.CARDS.normalize(value))
+                "history" -> prefs.setHistoryCardStyle(sf.HISTORY.normalize(value))
+                "player" -> prefs.setPlayerTheme(
+                    if (dev.endlesssea.app.di.AppPrefPalettes.isKnownPlayerTheme(value)) value
+                    else "cinema",
                 )
-                "navbar", "navBarStyle" -> prefs.setNavBarStyle(value)
-                "carousel" -> prefs.setCarouselStyle(value)
-                "card" -> prefs.setCardStyle(value)
             }
         }
         toastState("Interface appliquée : " + preset.name)
