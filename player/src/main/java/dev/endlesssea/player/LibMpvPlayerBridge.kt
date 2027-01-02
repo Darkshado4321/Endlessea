@@ -26,6 +26,13 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
     @Volatile
     private var initialized = false
 
+    /**
+     * §mpv-rendu-réel : le pont a-t-il réellement chargé libmpv ? EsPlayer s'en
+     * sert pour décider s'il peut confier le rendu à mpv (sinon Media3 reste
+     * aux commandes, sans régression).
+     */
+    val isInitialized: Boolean get() = initialized
+
     @Volatile
     private var nativeReady: Boolean? = null
 

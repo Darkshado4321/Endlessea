@@ -1,7 +1,9 @@
 package dev.endlesssea.player
 
 /** Zéro non significatif à 2 chiffres (ex. 3 → "03"). §optimisation-vitesse : pas de `"%02d".format`. */
-private fun pad2(v: Int): String = if (v < 10) "0" + v else v.toString()
+private fun pad2(v: Long): String = if (v < 10) "0" + v else v.toString()
+
+private fun pad2(v: Int): String = pad2(v.toLong())
 
 /**
  * Tranche 14-N — capture utile : nom de fichier parlant et note locale

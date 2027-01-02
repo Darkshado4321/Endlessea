@@ -109,6 +109,25 @@ class EsPlayer(
 
     private var mpvPositionJob: kotlinx.coroutines.Job? = null
 
+    /** §cycle-de-vie : passé à true par [release], pour couper les boucles. */
+    @Volatile
+    private var released = false
+
+    /** En-têtes du dernier lien préparé (Referer/UA/cookies), réutilisés par les sous-titres. */
+    @Volatile
+    private var currentHeaders: Map<String, String> = emptyMap()
+
+    /**
+     * §mpv-rendu-réel : mpv peut-il rendre cette lecture ?
+     *
+     * La politique de rendu ne connaît que Media3 ; mpv s'ajoute par-dessus
+     * quand son pont est chargé et qu'une Surface est attachée. Cette propriété
+     * remplace `resolved.actualEngine == ActualPlaybackEngine.LIBMPV`, qui
+     * n'existe pas dans le module.
+     */
+    private val mpvWanted: Boolean
+        get() = videoSurface != null && libMpvBridge.isInitialized
+
     /** Attache la Surface du lecteur (PlayerView) au pont mpv. */
     fun setVideoSurface(surface: android.view.Surface?) {
         val prev = videoSurface
@@ -737,7 +756,7 @@ class EsPlayer(
         // chemin Media3 suit, inchangé (pas de régression).
         prepareMpvEngine()
         val resolved = refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
-        if (resolved.actualEngine == ActualPlaybackEngine.LIBMPV && videoSurface != null) {
+        if (mpvWanted) {
             if (startMpvRendering(link, positionMs)) {
                 convertRemoteAssSubtitlesAsync(playbackGeneration, subtitleTracks, currentHeaders)
                 return
@@ -1043,6 +1062,7 @@ class EsPlayer(
 
     /** Sets extension headers (Referer/UA/cookies) on the shared OkHttpDataSource. */
     fun prepareWithHeaders(headers: Map<String, String>) {
+        currentHeaders = headers
         httpFactory.setDefaultRequestProperties(headers)
     }
 
@@ -1352,7 +1372,7 @@ class EsPlayer(
         // §mpv-rendu-réel : si mpv rendait et que la politique ne résout plus
         // en mpv (changement de moteur, lien HLS/DASH…), arrêter mpv pour
         // que le chemin Media3 reprenne le contrôle.
-        if (mpvRendering && resolved.actualEngine != ActualPlaybackEngine.LIBMPV) {
+        if (mpvRendering && !mpvWanted) {
             stopMpvRendering()
         }
         if (recreatePipeline || resolved.effectiveDecoder != prevDecoder) {
@@ -1450,6 +1470,7 @@ class EsPlayer(
     )
 
     override fun release() {
+        released = true
         sleepTimer.cancel()
         effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
