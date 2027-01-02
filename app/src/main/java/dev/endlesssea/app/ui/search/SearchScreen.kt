@@ -103,13 +103,7 @@ fun SearchScreen(
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     androidx.compose.runtime.LaunchedEffect(Unit) { focusRequester.requestFocus(); keyboard?.show() }
     androidx.compose.runtime.LaunchedEffect(initialSource) {
-        // §recherche-persistence : une source imposee par la route (différente
-        // d'ALL) est appliquee. « ALL » = aucune restriction demandee : on ne
-        // force pas le filtre à « ALL », sinon on écraserait la source
-        // restauree par le ViewModel (session persistante) à chaque entree.
-        if (initialSource.isNotBlank() && initialSource != "ALL") {
-            viewModel.setSourceFilter(initialSource)
-        }
+        if (initialSource.isNotBlank()) viewModel.setSourceFilter(initialSource)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {

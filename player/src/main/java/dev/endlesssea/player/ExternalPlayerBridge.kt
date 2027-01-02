@@ -25,35 +25,3 @@ interface ExternalPlayerBridge {
     fun addSubtitle(path: String) {}
     fun release()
 }
-
-/**
- * Règles communes aux lancements « moteur externe / mpv » : quels en-têtes
- * transmettre, et combien de pistes de sous-titres on ajoute.
- *
- * Les en-têtes viennent d'un site tiers : ils sont filtrés (pas de retour à la
- * ligne, pas de secret de session recopié tel quel dans une ligne de commande
- * d'option) et bornés en nombre.
- */
-object ExternalPlayerLaunch {
-
-    /** Au-delà, mpv met plusieurs secondes à charger et rien n'y gagne. */
-    const val MAX_SUBTITLES: Int = 8
-
-    /** Nombre maximal d'en-têtes HTTP transmis au lecteur externe. */
-    private const val MAX_HEADERS: Int = 16
-
-    private val AUTORISES = setOf(
-        "referer", "origin", "user-agent", "cookie", "accept", "accept-language",
-        "authorization", "x-requested-with", "x-api-key", "range",
-    )
-
-    fun sanitizeHeaders(headers: Map<String, String>): Map<String, String> =
-        headers.entries
-            .asSequence()
-            .map { (k, v) -> k.trim() to v.trim() }
-            .filter { (k, v) -> k.isNotEmpty() && v.isNotEmpty() }
-            .filter { (k, v) -> k.none { it.code < 0x20 } && v.none { it.code < 0x20 || it.code == 0x7F } }
-            .filter { (k, _) -> k.lowercase() in AUTORISES }
-            .take(MAX_HEADERS)
-            .associate { it }
-}

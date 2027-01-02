@@ -26,13 +26,6 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
     @Volatile
     private var initialized = false
 
-    /**
-     * §mpv-rendu-réel : le pont a-t-il réellement chargé libmpv ? EsPlayer s'en
-     * sert pour décider s'il peut confier le rendu à mpv (sinon Media3 reste
-     * aux commandes, sans régression).
-     */
-    val isInitialized: Boolean get() = initialized
-
     @Volatile
     private var nativeReady: Boolean? = null
 
@@ -144,103 +137,6 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
         }.getOrDefault(false)
     }
 
-    override fun attachSurface(context: Context, surface: Surface, config: PlayerRenderConfig) {
-        // L'interface promettait une attache qui ne faisait rien (seule la
-        // surcharge à un argument existait) : écran noir si un appelant
-        // passait par le contrat. On initialise au besoin, puis on attache.
-        if (!initialized && !initializeIfNeeded(config)) return
-        attachSurface(surface)
-    }
-
-    override fun detachSurface() {
-        attachSurface(null)
-    }
-
-    override fun loadMedia(link: VideoLink, positionMs: Long) {
-        if (!initialized) return
-        // En-têtes du lien : sans eux, les sources protégées répondent
-        // 403 dans mpv comme dans un lecteur externe.
-        val headers = ExternalPlayerLaunch.sanitizeHeaders(link.headers)
-        if (headers.isNotEmpty()) {
-            // Bornée pour rester sous la limite d'option du pont : une
-            // chaîne trop longue serait rejetée en silence et la lecture
-            // partirait sans en-têtes.
-            val fields = StringBuilder()
-            for ((k, v) in headers) {
-                val part = "$k: $v"
-                if (fields.length + part.length + 1 > 3_500) break
-                if (fields.isNotEmpty()) fields.append(',')
-                fields.append(part)
-            }
-            if (fields.isNotEmpty()) {
-                setOptionString("http-header-fields", fields.toString())
-            }
-        }
-        val startSec = (positionMs.coerceIn(0L, MAX_POSITION_MS) / 1_000.0)
-        if (startSec > 0.0) {
-            command("loadfile", link.url, "replace", "-1", "start=$startSec")
-        } else {
-            command("loadfile", link.url, "replace")
-        }
-        link.subtitles.take(ExternalPlayerLaunch.MAX_SUBTITLES).forEach { sub ->
-            if (isPlausiblePath(sub.url) || sub.url.startsWith("http")) {
-                command("sub-add", sub.url, "auto", sub.label.ifBlank { sub.lang })
-            }
-        }
-    }
-
-    override fun setPaused(paused: Boolean) {
-        if (!initialized) return
-        setPropertyBoolean("pause", paused)
-    }
-
-    override fun seekTo(positionMs: Long) {
-        if (!initialized) return
-        val sec = positionMs.coerceIn(0L, MAX_POSITION_MS) / 1_000.0
-        command("seek", sec.toString(), "absolute")
-    }
-
-    /**
-     * Position courante en ms, pour la barre de lecture.
-     *
-     * Le pont n'exposait aucun lecteur de propriété : sans lui, un
-     * rendu mpv réel ne pouvait pas mettre à jour la position (la
-     * barre restait figée à 0). On lit `time-pos` par réflexion ;
-     * un moteur qui n'expose pas le getter (ou un échec) rend 0,
-     * jamais une exception.
-     */
-    fun currentPositionMs(): Long {
-        if (!initialized) return 0L
-        val clazz = mpvClass ?: return 0L
-        return runCatching {
-            val m = clazz.getMethod("getPropertyDouble", String::class.java)
-            val sec = m.invoke(null, "time-pos")
-            (sec as? Number)?.toDouble()?.coerceAtLeast(0.0)?.toLong() ?: 0L
-        }.getOrDefault(0L)
-    }
-
-    override fun setSpeed(speed: Float) {
-        if (!initialized || !speed.isFinite()) return
-        setPropertyDouble("speed", speed.coerceIn(0.1f, 8f).toDouble())
-    }
-
-    override fun setAssOverrideMode(mode: String) {
-        if (!initialized) return
-        setOptionString("sub-ass-override", assOverrideOrDefault(mode))
-    }
-
-    override fun setCustomFontDir(path: String?) {
-        if (!initialized) return
-        path?.takeIf { isPlausiblePath(it) }?.let { setOptionString("sub-fonts-dir", it) }
-    }
-
-    override fun addSubtitle(path: String) {
-        if (!initialized) return
-        if (isPlausiblePath(path) || path.startsWith("http")) {
-            command("sub-add", path, "auto")
-        }
-    }
-
     fun configureAssAndFonts(fontsDir: String?, overrideMode: String) {
         if (!initialized) return
         setOptionString("sub-ass", "yes")
@@ -277,40 +173,6 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
         return runCatching {
             val m = clazz.getMethod("setOptionString", String::class.java, String::class.java)
             m.invoke(null, name, value)
-            true
-        }.getOrDefault(false)
-    }
-
-    /** Borne de sûreté pour les conversions position → secondes (24 h). */
-    private val MAX_POSITION_MS = 86_400_000L
-
-    /**
-     * Un chemin utilisable par mpv : non vide, sans caractère de contrôle, pas
-     * démesuré. Évite de passer une chaîne vide ou un blob binaire à
-     * `sub-add`, que mpv rejetterait en silence.
-     */
-    private fun isPlausiblePath(path: String?): Boolean {
-        val p = path?.trim().orEmpty()
-        if (p.isEmpty() || p.length > 4096) return false
-        return p.none { it.code < 0x20 || it.code == 0x7F }
-    }
-
-    /** Modes `sub-ass-override` acceptés par mpv ; tout le reste retombe sur « yes ». */
-    private fun assOverrideOrDefault(mode: String): String =
-        mode.trim().lowercase().takeIf {
-            it in setOf("no", "yes", "scale", "force", "strip")
-        } ?: "yes"
-
-    /** Propriété booléenne mpv (`set_property <nom> <flag>`). */
-    private fun setPropertyBoolean(name: String, value: Boolean): Boolean {
-        val clazz = mpvClass ?: return false
-        return runCatching {
-            invokeMethod(
-                clazz,
-                "setPropertyBoolean",
-                arrayOf(String::class.java, Boolean::class.javaPrimitiveType!!),
-                arrayOf<Any>(name, value),
-            )
             true
         }.getOrDefault(false)
     }

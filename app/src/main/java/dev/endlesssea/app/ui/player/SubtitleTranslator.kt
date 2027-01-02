@@ -1,7 +1,5 @@
 package dev.endlesssea.app.ui.player
 
-import dev.endlesssea.core.util.Formats
-
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -232,5 +230,5 @@ object SubtitleTranslator {
     }
 
     private fun sha256(s: String): String =
-        Formats.toHexLower(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())).take(24)
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
 }

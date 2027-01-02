@@ -86,120 +86,6 @@ class EsPlayer(
     private val audioDelayProcessor = AudioDelayProcessor()
     val libMpvBridge = LibMpvPlayerBridge(appContext)
 
-    /**
-     * §mpv-rendu-réel : le moteur mpv (libplacebo/HDR/shaders) est le rendu
-     * qui plaît. Il était entièrement construit mais jamais branché dans le
-     * chemin de lecture : le pont n'avait aucun appelant d'init dans la
-     * lecture, la Surface du lecteur n'était jamais attachée, et aucun
-     * routage de contrôle n'existait. L'app jouait donc TOUJOURS via Media3
-     * et tous les réglages mpv (gpu-next, HDR, shaders, déband) étaient
-     * inertes — la raison « le lecteur ne plaît pas ».
-     *
-     * Le rendu mpv est opt-in : il s'active seulement si le natif est
-     * installé, la Surface du lecteur est disponible, et la politique de
-     * rendu résout en LIBMPV. Sinon le chemin Media3 reste intégralement
-     * intact (pas de régression).
-     */
-    @Volatile
-    private var videoSurface: android.view.Surface? = null
-
-    /** Vrai quand mpv rend les images (le pont pilote la lecture). */
-    @Volatile
-    private var mpvRendering = false
-
-    private var mpvPositionJob: kotlinx.coroutines.Job? = null
-
-    /** §cycle-de-vie : passé à true par [release], pour couper les boucles. */
-    @Volatile
-    private var released = false
-
-    /** En-têtes du dernier lien préparé (Referer/UA/cookies), réutilisés par les sous-titres. */
-    @Volatile
-    private var currentHeaders: Map<String, String> = emptyMap()
-
-    /**
-     * §mpv-rendu-réel : mpv peut-il rendre cette lecture ?
-     *
-     * La politique de rendu ne connaît que Media3 ; mpv s'ajoute par-dessus
-     * quand son pont est chargé et qu'une Surface est attachée. Cette propriété
-     * remplace `resolved.actualEngine == ActualPlaybackEngine.LIBMPV`, qui
-     * n'existe pas dans le module.
-     */
-    private val mpvWanted: Boolean
-        get() = videoSurface != null && libMpvBridge.isInitialized
-
-    /** Attache la Surface du lecteur (PlayerView) au pont mpv. */
-    fun setVideoSurface(surface: android.view.Surface?) {
-        val prev = videoSurface
-        if (prev === surface) return
-        videoSurface = surface
-        if (mpvRendering) {
-            if (surface != null) {
-                runCatching { libMpvBridge.attachSurface(surface) }
-            } else {
-                // Surface perdue : repli Media3, jamais un écran noir.
-                stopMpvRendering()
-            }
-        }
-    }
-
-    /**
-     * Initialise le pont mpv (si possible) avant l'évaluation de la
-     * politique de rendu, pour que `mpvActive` reflète la réalité et que
-     * la résolution puisse choisir LIBMPV. Ne charge pas le média.
-     */
-    private fun prepareMpvEngine(): Boolean {
-        if (videoSurface == null || !libMpvBridge.isAvailable()) return false
-        if (libMpvBridge.isInitialized) return true
-        return runCatching { libMpvBridge.initializeIfNeeded(renderConfig) }
-            .getOrDefault(false)
-    }
-
-    /** Charge le média dans mpv, attache la Surface et démarre la lecture. */
-    private fun startMpvRendering(link: VideoLink, positionMs: Long): Boolean {
-        if (videoSurface == null || !libMpvBridge.isInitialized) return false
-        if (!runCatching { libMpvBridge.attachSurface(videoSurface) }
-            .getOrDefault(false)
-        ) return false
-        val ok = runCatching {
-            libMpvBridge.loadMedia(link, positionMs)
-            libMpvBridge.setPaused(false)
-            true
-        }.getOrDefault(false)
-        if (!ok) {
-            runCatching { libMpvBridge.detachSurface() }
-            return false
-        }
-        mpvRendering = true
-        _positionMs.value = positionMs.coerceAtLeast(0L)
-        startMpvPositionPolling()
-        return true
-    }
-
-    /** Met fin au rendu mpv (ne relance pas Media3 : l'appelant gère le repli). */
-    private fun stopMpvRendering() {
-        mpvPositionJob?.cancel()
-        mpvPositionJob = null
-        if (mpvRendering) {
-            runCatching { libMpvBridge.setPaused(true) }
-            runCatching { libMpvBridge.detachSurface() }
-        }
-        mpvRendering = false
-    }
-
-    /** Position courante de mpv, pollée pour la barre de lecture. */
-    private fun startMpvPositionPolling() {
-        mpvPositionJob?.cancel()
-        mpvPositionJob = scope.launch {
-            while (isActive && !released) {
-                delay(500)
-                if (!mpvRendering || released) break
-                val pos = libMpvBridge.currentPositionMs()
-                if (pos > 0) _positionMs.value = pos
-            }
-        }
-    }
-
     val player: ExoPlayer = ExoPlayer.Builder(
         appContext,
         object : androidx.media3.exoplayer.DefaultRenderersFactory(appContext) {
@@ -750,21 +636,7 @@ class EsPlayer(
         val isHlsDash = link.streamType == StreamType.HLS || link.streamType == StreamType.DASH
         val isDv = link.url.contains("dv", ignoreCase = true) ||
             link.quality.label.contains("dolby", ignoreCase = true)
-        // §mpv-rendu-réel : préparer le pont mpv AVANT d'évaluer la politique,
-        // pour que mpvActive reflète la réalité et que la résolution choisisse
-        // LIBMPV quand c'est pertinent. Ensuite, si la politique résout en
-        // mpv et que le pont peut charger, mpv rend vraiment ; sinon le
-        // chemin Media3 suit, inchangé (pas de régression).
-        prepareMpvEngine()
-        val resolved = refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
-        if (mpvWanted) {
-            if (startMpvRendering(link, positionMs)) {
-                convertRemoteAssSubtitlesAsync(playbackGeneration, subtitleTracks, currentHeaders)
-                return
-            }
-            // Échec du chargement mpv : détacher et repli Media3.
-            runCatching { libMpvBridge.detachSurface() }
-        }
+        refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
         // Isolate stream headers per MediaSource so Referer/Cookie headers don't leak across streams.
         // Signed HLS masters used by several hosts require their query on relative child playlists/segments.
         val signedHlsRoot = link.url.toHttpUrlOrNull()?.takeIf {
@@ -1063,7 +935,6 @@ class EsPlayer(
 
     /** Sets extension headers (Referer/UA/cookies) on the shared OkHttpDataSource. */
     fun prepareWithHeaders(headers: Map<String, String>) {
-        currentHeaders = headers
         httpFactory.setDefaultRequestProperties(headers)
     }
 
@@ -1086,15 +957,6 @@ class EsPlayer(
         player.seekTo(ms.coerceAtLeast(0L))
     }
     override fun seekBy(deltaMs: Long) {
-        // §mpv-rendu-réel : mpv n'a pas de média ExoPlayer ; on seek relatif
-        // directement sur la position mpv courante.
-        if (mpvRendering) {
-            val base = _positionMs.value
-            val target = (base + deltaMs).coerceAtLeast(0L)
-            _positionMs.value = target
-            libMpvBridge.seekTo(target)
-            return
-        }
         if (!player.isCurrentMediaItemSeekable) return
         _positionMs.value = relativeSeekTarget.add(player.currentPosition, deltaMs, player.duration)
         // A bounded 60 ms batch reduces decoder churn without dropping taps or waiting for buffering.
@@ -1111,25 +973,14 @@ class EsPlayer(
      */
     override fun setSpeed(factor: Float) {
         val speed = clampUserPlaybackSpeed(factor)
-        _playbackSpeed.value = speed
-        // §mpv-rendu-réel : le pont mpv pose la vitesse sur son moteur.
-        if (mpvRendering) {
-            libMpvBridge.setSpeed(speed)
-            return
-        }
         val pitch = if (audioConfig.pitchCorrection) 1f else speed
+        _playbackSpeed.value = speed
         player.setPlaybackParameters(PlaybackParameters(speed, pitch))
     }
 
     /** §vitesse : vitesse temporaire (appui long) — restaurée par l'écran. */
     fun setTemporarySpeed(factor: Float) {
         val speed = factor.coerceIn(0.25f, 4f)
-        // §mpv-rendu-réel : mpv pilote la vitesse.
-        if (mpvRendering) {
-            _playbackSpeed.value = speed
-            libMpvBridge.setSpeed(speed)
-            return
-        }
         val pitch = if (audioConfig.pitchCorrection) 1f else speed
         player.setPlaybackParameters(PlaybackParameters(speed, pitch))
     }
@@ -1370,12 +1221,6 @@ class EsPlayer(
         val isHlsDash = link?.streamType == StreamType.HLS || link?.streamType == StreamType.DASH
         val isDv = link?.url?.contains("dv", true) == true || link?.quality?.label?.contains("dolby", true) == true
         val resolved = refreshBackendPolicy(isHlsDash = isHlsDash, isDv = isDv)
-        // §mpv-rendu-réel : si mpv rendait et que la politique ne résout plus
-        // en mpv (changement de moteur, lien HLS/DASH…), arrêter mpv pour
-        // que le chemin Media3 reprenne le contrôle.
-        if (mpvRendering && !mpvWanted) {
-            stopMpvRendering()
-        }
         if (recreatePipeline || resolved.effectiveDecoder != prevDecoder) {
             val wasPlaying = player.isPlaying
             val pos = player.currentPosition.coerceAtLeast(0L)
@@ -1471,13 +1316,10 @@ class EsPlayer(
     )
 
     override fun release() {
-        released = true
         sleepTimer.cancel()
         effectsWatchdog.removeCallbacksAndMessages(null)
         cancelRelativeSeek()
         audioEffectsController.release()
-        // §mpv-rendu-réel : arrêter le polling + détacher avant de libérer le pont.
-        stopMpvRendering()
         libMpvBridge.release()
         player.release()
     }

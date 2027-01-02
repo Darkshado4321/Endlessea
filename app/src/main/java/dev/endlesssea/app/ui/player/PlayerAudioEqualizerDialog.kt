@@ -377,7 +377,7 @@ internal fun PlayerAudioEqualizerDialog(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "LoudnessEnhancer (+0.0 à +6.0 dB)",
+                                            text = "LoudnessEnhancer Media3 (+0.0 à +6.0 dB)",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

@@ -75,30 +75,22 @@ data class SkipTarget(
             title.isNullOrBlank()
 
     companion object {
-        // §optimisation-vitesse : Regex pré-compilés une fois. [normalize]
-        // est appelé pour chaque titre de skip (recherche + clé de cache).
-        private val reSkipNonAlphaNum = Regex("""[^a-z0-9àâäéèêëîïôöùûüç ]""")
-        private val reSkipWhitespace = Regex("""\s+""")
-        private val reSkipSeasonEpisode = Regex("""(?i)s(\d{1,2})[ ._-]*e(\d{1,3})""")
-        private val reSkipCross = Regex("""(?i)(\d{1,2})x(\d{1,3})""")
-        private val reSkipEpisode = Regex("""(?i)[Ee][Pp]?(\d{1,3})(?:\b|$)""")
-
         /** Normalisation de titre commune (recherche + clé de cache). */
         fun normalize(raw: String): String = raw.lowercase()
-            .replace(reSkipNonAlphaNum, " ")
-            .replace(reSkipWhitespace, " ")
+            .replace(Regex("[^a-z0-9àâäéèêëîïôöùûüç ]"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
 
         /** Extrait saison / épisode d'un nom de fichier ou d'un id (« S01E03 », « 1x03 », « - 12 »). */
         fun parseSeasonEpisode(raw: String?): Pair<Int, Int> {
             val s = raw ?: return 0 to 0
-            reSkipSeasonEpisode.find(s)?.let {
+            Regex("(?i)s(\\d{1,2})[ ._-]*e(\\d{1,3})").find(s)?.let {
                 return it.groupValues[1].toInt() to it.groupValues[2].toInt()
             }
-            reSkipCross.find(s)?.let {
+            Regex("(?i)(\\d{1,2})x(\\d{1,3})").find(s)?.let {
                 return it.groupValues[1].toInt() to it.groupValues[2].toInt()
             }
-            reSkipEpisode.find(s)?.let {
+            Regex("(?i)[Ee][Pp]?(\\d{1,3})(?:\\b|$)").find(s)?.let {
                 return 1 to it.groupValues[1].toInt()
             }
             return 0 to 0
@@ -157,24 +149,14 @@ fun communitySkipVisible(
     positionMs >= segment.startMs - leadMs && positionMs < segment.endMs
 }
 
-// §optimisation-vitesse : Regex pré-compilés une fois. [cleanPlaybackTitle]
-// nettoie le titre de lecture (AniSkip/Jikan) — appelé à chaque lecture.
-private val rePlaybackExt = Regex("""(?i)\.[a-z0-9]{2,4}$""")
-private val rePlaybackBracket = Regex("""(?i)\[[^\]]*]""")
-private val rePlaybackParen = Regex("""(?i)\([^)]*\)""")
-private val rePlaybackEpisode = Regex("""(?i)\b(s\d{1,2}[ ._-]*e\d{1,3}|\d{1,2}x\d{1,3}|episode\s*\d{1,4}|ep\s*\d{1,4})\b""")
-private val rePlaybackQuality = Regex("""(?i)\b(1080p|720p|2160p|480p|4k|web-?dl|webrip|bluray|hdtv|x264|x265|hevc|aac|multi|vostfr|vf2|vost|fansub)\b""")
-private val rePlaybackSeparators = Regex("""[_.]+""")
-private val rePlaybackWhitespace = Regex("""\s+""")
-
 /** Titre de série utilisable pour AniSkip/Jikan, même si la source est un nom de fichier. */
 fun cleanPlaybackTitle(raw: String): String = raw
     .substringBefore(" · ")
-    .replace(rePlaybackExt, " ")
-    .replace(rePlaybackBracket, " ")
-    .replace(rePlaybackParen, " ")
-    .replace(rePlaybackEpisode, " ")
-    .replace(rePlaybackQuality, " ")
-    .replace(rePlaybackSeparators, " ")
-    .replace(rePlaybackWhitespace, " ")
+    .replace(Regex("(?i)\\.[a-z0-9]{2,4}$"), " ")
+    .replace(Regex("(?i)\\[[^\\]]*]"), " ")
+    .replace(Regex("(?i)\\([^)]*\\)"), " ")
+    .replace(Regex("(?i)\\b(s\\d{1,2}[ ._-]*e\\d{1,3}|\\d{1,2}x\\d{1,3}|episode\\s*\\d{1,4}|ep\\s*\\d{1,4})\\b"), " ")
+    .replace(Regex("(?i)\\b(1080p|720p|2160p|480p|4k|web-?dl|webrip|bluray|hdtv|x264|x265|hevc|aac|multi|vostfr|vf2|vost|fansub)\\b"), " ")
+    .replace(Regex("[_.]+"), " ")
+    .replace(Regex("\\s+"), " ")
     .trim()

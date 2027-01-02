@@ -72,3 +72,17 @@ passe).
 - `python3 scripts/check_kotlin_file_sizes.py` : aucun fichier de `:app` au-delà
   de 2 500 lignes.
 - Compilation et tests : Android CI (workflow `android-ci.yml`) sur ce commit.
+
+## 5. Retour à une base qui compile
+
+La branche `main` contenait depuis la veille un commit de fusion
+(`8ea9f6a`, « Fusion 2.0.45 + correctifs ») qui ne compilait pas :
+930 erreurs dans le module `app`, une dizaine de symboles référencés mais
+jamais committés (`KeywordBlacklist`, `NotificationPrivacy`, `max13g`,
+`EsBadgeInput`…), `:core` cassé (`toString(Locale)` inexistant) et un pont mpv
+appelé sans ses fonctions. Aucune release ne pouvait en sortir.
+
+La 2.0.46 part donc de la **dernière base vérifiée** (2.0.45, `ce611be9`) et
+n'ajoute que le correctif des serveurs lents. Le commit de fusion reste
+accessible sur la branche `sauvegarde/fusion-8ea9f6a` : rien n'est perdu, il
+suffira de le reprendre fichier par fichier quand ses manques seront comblés.

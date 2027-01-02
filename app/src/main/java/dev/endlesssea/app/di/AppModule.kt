@@ -21,9 +21,6 @@ import dev.endlesssea.downloader.DownloadManager
 import dev.endlesssea.extensions.loader.ExtensionLoader
 import dev.endlesssea.extensions.loader.RepoManager
 import dev.endlesssea.app.ui.details.linksFlowCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -32,11 +29,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
-    // §optimisation-ram : scope supervisor partagé pour les callbacks réseau.
-    // Avant, on créait un CoroutineScope(Dispatchers.IO) AVANT à chaque
-    // événement réseau disponible : scope jamais annulé → fuite de coroutine
-    // et de job à chaque connexion. Un scope unique, supervisé, évite cela.
-    private val networkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Provides @Singleton
     fun provideOkHttp(prefs: AppPrefs): OkHttpClient =
@@ -434,7 +426,7 @@ object AppModule {
                 req,
                 object : android.net.ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: android.net.Network) {
-                        networkScope.launch {
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                             engine.resumeNetworkWaitingTasks()
                         }
                     }

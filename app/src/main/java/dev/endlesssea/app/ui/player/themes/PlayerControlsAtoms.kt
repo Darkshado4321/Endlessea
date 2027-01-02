@@ -45,24 +45,14 @@ import dev.endlesssea.app.skip.SkipSegment
  * compilent sans modification.
  */
 
-/**
- * « 1:02:03 » / « 12:34 » — jamais de zéro inutile.
- * §optimisation-vitesse : construction manuelle, pas de `"%..d".format()`.
- * `String.format` construit un `Formatter` (lookup + allocation + parsing) à
- * chaque appel — et fmtTime est appelé à chaque tick du HUD (position,
- * temps restant, tampon, seek… : plusieurs fois par seconde en lecture).
- * La concaténation produit le même résultat sans `Formatter`.
- */
+/** « 1:02:03 » / « 12:34 » — jamais de zéro inutile. */
 fun fmtTime(ms: Long): String {
     val total = (ms.coerceAtLeast(0) / 1000)
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) h.toString() + ":" + pad2(m) + ":" + pad2(s) else m.toString() + ":" + pad2(s)
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
-
-/** Zéro non significatif à 2 chiffres (ex. 3 → "03"). */
-private fun pad2(v: Int): String = if (v < 10) "0" + v else v.toString()
 
 /** Verre fumé partagé : noir translucide, jamais opaque. */
 internal val GlassDark: Color = Color(0x59000000)
@@ -122,9 +112,6 @@ fun SkinPlayButton(
                     Modifier.border(1.5.dp, Color.White.copy(alpha = 0.55f), shape)
                 } else Modifier,
             )
-            // Tranche UI : anneau lumineux d'accent — fait ressortir le
-            // bouton de lecture sur toute image, aspect moderne et lisible.
-            .border(2.dp, accent.copy(alpha = 0.30f), shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
