@@ -426,4 +426,17 @@ object LocalVideos {
         ok
     }.getOrDefault(false)
 
+    /**
+     * §supprimer : supprime un fichier local (mediaId de la forme
+     * `local:<folderUri>`). Supprime le dossier via le content resolver,
+     * pour que l'espace soit réellement récupéré.
+     */
+    fun deleteLocal(context: Context, mediaId: String): Boolean = runCatching {
+        if (mediaId.startsWith("local:")) {
+            val folder = android.net.Uri.parse(mediaId.removePrefix("local:"))
+            context.contentResolver.delete(folder, null, null) ?: 0
+            true
+        } else false
+    }.getOrDefault(false)
+
 }

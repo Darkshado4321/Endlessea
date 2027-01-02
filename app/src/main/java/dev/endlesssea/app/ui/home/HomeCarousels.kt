@@ -93,6 +93,7 @@ internal fun HomeHeroCarousel(
     onClick: (String) -> Unit,
     onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
+    onLongClick: ((String) -> Unit)? = null,
     /** Params bruts de la famille `carousel` (document UI). */
     params: Map<String, String> = emptyMap(),
     /** Grand héros plein écran, avec la barre d'accueil superposée. */
@@ -152,6 +153,7 @@ internal fun HomeHeroCarousel(
             items = bounded, autoScroll = scroll,
             heightDp = pagerHeight.coerceIn(180, 560),
             onClick = onClick, onPlay = onPlay, onAdd = onAdd, render = render,
+            onLongClick = onLongClick,
         )
     }
 }

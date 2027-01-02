@@ -65,10 +65,10 @@ object UiPresets {
         UiPreset(
             id = "builtin:cinema-zangetsu",
             name = "Cinéma bannière",
-            description = "Banniere nette sur la fiche, barre flottante, historique en verre depoli.",
+            description = "Banniere cinématique bord à bord, barre flottante orbe, historique en verre depoli.",
             choices = mapOf(
                 "surface" to "endless_sea", "navbar" to "orb_pill",
-                "carousel" to "cinematic", "card" to "landscape_rich",
+                "carousel" to "spotlight", "card" to "landscape_rich",
                 "history" to "frosted", "details" to "bleed",
                 "library" to "shelf", "player" to "cinema",
                 "background" to "cover_halo", "home" to "cinematic", "explore" to "rows_by_source", "search" to "rows_by_source", "downloads" to "grouped_season",
@@ -77,7 +77,7 @@ object UiPresets {
         UiPreset(
             id = "builtin:board-nuvio",
             name = "Tableau collections",
-            description = "Collections en avant, affiches en vitrine, carrousel d'affiches.",
+            description = "Grande banniere cinématique pleine largeur, collections en vitrine, verre liquide.",
             choices = mapOf(
                 "surface" to "endless_sea", "navbar" to "liquid_glass",
                 "carousel" to "cinematic", "card" to "landscape_rich",
@@ -88,11 +88,11 @@ object UiPresets {
         ),
         UiPreset(
             id = "builtin:dense-cloudstream",
-            name = "Dense sobre",
-            description = "Navigation sobre, cartes en liste dense, bibliotheque par onglets.",
+            name = "Dense panorama",
+            description = "Bandeau panorama large arrondi, navigation sobre, cartes en liste dense.",
             choices = mapOf(
                 "surface" to "compact", "navbar" to "drawer",
-                "carousel" to "none", "card" to "dense_library",
+                "carousel" to "panorama", "card" to "dense_library",
                 "history" to "compact_line", "details" to "classic",
                 "library" to "list", "player" to "cinema",
                 "background" to "plain", "home" to "compact", "explore" to "list", "search" to "list", "downloads" to "dense_list",

@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -125,6 +127,15 @@ fun SearchScreen(
         val history by viewModel.searchHistory.collectAsState()
         val activeSource = sourceItems.firstOrNull { it.id == state.sourceFilter }
         val globalEnabledSourceCount = sourceItems.count { it.id !in excluded }
+        // §maintenir : menu contextuel au long-press d'une carte (ouvert/supprimer).
+        var longPressItem by androidx.compose.runtime.remember {
+            mutableStateOf<dev.endlesssea.app.search.SearchItemUi?>(null)
+        }
+        // §miyomi : tri des résultats (pertinence / note / titre / année).
+        var sortBy by androidx.compose.runtime.remember {
+            mutableStateOf("relevance")
+        }
+        var sortMenuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         GlassCard(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
             cornerRadius = 22.dp,
@@ -208,6 +219,25 @@ fun SearchScreen(
                         modifier = Modifier.testTag("search_results_only_chip"),
                         label = { Text(t("Résultats seuls"), maxLines = 1, softWrap = false) },
                     )
+                    // §miyomi : tri des résultats (pertinence / note / titre / année).
+                    androidx.compose.material3.AssistChip(
+                        onClick = { sortMenuOpen = true },
+                        label = { Text(t("Trier")) },
+                        modifier = Modifier.testTag("search_sort_button"),
+                    )
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        listOf(
+                            "relevance" to t("Pertinence"),
+                            "rating" to t("Note"),
+                            "title" to t("Titre"),
+                            "year" to t("Année"),
+                        ).forEach { (key, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = { sortBy = key; sortMenuOpen = false },
+                            )
+                        }
+                    }
                 }
 
                 // ---- Filtres transmis aux extensions (FilterSet : type + langue)
@@ -612,8 +642,15 @@ fun SearchScreen(
             }
             // §recherche-groupée : un en-tête PAR extension — on sait toujours
             // quelle source a renvoyé quelle vignette.
-            val groups = if (resultsOnly) mapOf("" to state.results)
-            else state.results.groupBy { it.sourceName.ifBlank { "Source" } }
+            // §miyomi : tri des résultats (pertinence/note/titre/année).
+            val sortedResults = when (sortBy) {
+                "rating" -> state.results.sortedByDescending { it.rating ?: 0.0 }
+                "title" -> state.results.sortedBy { it.title.lowercase() }
+                "year" -> state.results.sortedByDescending { it.year ?: 0 }
+                else -> state.results
+            }
+            val groups = if (resultsOnly) mapOf("" to sortedResults)
+            else sortedResults.groupBy { it.sourceName.ifBlank { "Source" } }
             groups.forEach { (srcName, rows) ->
                 if (srcName.isNotBlank()) item(key = "hdr:$srcName", span = { GridItemSpan(maxLineSpan) }) {
                     GlassCard(
@@ -633,8 +670,30 @@ fun SearchScreen(
                     }
                 }
                 items(rows, key = { it.id }) { item ->
-                    dev.endlesssea.app.ui.components.CatalogPoster(item = item, onClick = { onMediaClick(item.id) })
+                    dev.endlesssea.app.ui.components.CatalogPoster(
+                        item = item,
+                        onClick = { onMediaClick(item.id) },
+                        onLongClick = { longPressItem = item },
+                    )
                 }
+            }
+        }
+
+        // §maintenir : menu contextuel au long-press d'une carte de résultat.
+        val lp = longPressItem
+        if (lp != null) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = { longPressItem = null },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(dev.endlesssea.app.i18n.t("Ouvrir")) },
+                    onClick = { longPressItem = null; onMediaClick(lp.id) },
+                )
+                DropdownMenuItem(
+                    text = { Text(dev.endlesssea.app.i18n.t("Supprimer")) },
+                    onClick = { longPressItem = null; viewModel.removeMedia(lp.id) },
+                )
             }
         }
     }

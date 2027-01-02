@@ -204,6 +204,7 @@ internal fun FeaturedBanner(
     onClick: (String) -> Unit,
     onPlay: (String) -> Unit,
     onAdd: (String) -> Unit,
+    onLongClick: ((String) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val pager = rememberPagerState(pageCount = { items.size })
@@ -253,10 +254,12 @@ internal fun FeaturedBanner(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .clickable(
+                    .combinedClickable(
                         onClickLabel = t("Ouvrir la fiche"),
                         role = Role.Button,
-                    ) { onClick(item.id) },
+                        onClick = { onClick(item.id) },
+                        onLongClick = { onLongClick?.invoke(item.id) },
+                    ),
             ) {
                 // Repli soigné pour les sources sans bannière et pour l'aperçu
                 // hors ligne des réglages : jamais de grand rectangle vide.

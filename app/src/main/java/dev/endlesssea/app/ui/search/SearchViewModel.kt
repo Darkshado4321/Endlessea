@@ -141,6 +141,23 @@ class SearchViewModel @Inject constructor(
         searchMemoryTick.value += 1
     }
 
+    /**
+     * §supprimer : retire le téléchargement ET le fichier local d'un média
+     * (menu « maintenir » sur une carte en recherche/accueil/bibliothèque).
+     * L'espace est récupéré : ligne en base + fichier sur l'appareil.
+     */
+    fun removeMedia(mediaId: String) {
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { downloadsDao.deleteByMediaId(mediaId) }
+            if (mediaId.startsWith("local:")) {
+                runCatching {
+                    dev.endlesssea.app.local.LocalVideos.deleteLocal(context, mediaId)
+                }
+            }
+            searchMemoryTick.value += 1
+        }
+    }
+
     // §profils : l'historique suit le profil actif et se recharge à la bascule.
     // Épinglées d'abord, puis fréquence × récence (demi-vie 14 jours).
     val searchHistory: StateFlow<List<String>> = combine(

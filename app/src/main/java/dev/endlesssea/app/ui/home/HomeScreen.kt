@@ -30,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -136,6 +138,10 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // §maintenir : menu contextuel au long-press d'une carte d'accueil.
+            var homeLongPressItem by androidx.compose.runtime.remember {
+                mutableStateOf<dev.endlesssea.app.search.SearchItemUi?>(null)
+            }
             val hasCarousel = carouselEnabled && state.featured.isNotEmpty()
             val largeHero = hasCarousel && isLargeHeroStyle(carouselStyle)
             if (largeHero) {
@@ -148,6 +154,7 @@ fun HomeScreen(
                             onClick = onMediaClick,
                             onPlay = onMediaClick,
                             onAdd = { addToLibraryTarget = it },
+                            onLongClick = { homeLongPressItem = it },
                         )
                         HomeTopBar(
                             activeExtensionName = state.sources.firstOrNull { it.first == state.sourceFilter }?.second,
@@ -178,6 +185,7 @@ fun HomeScreen(
                                 onClick = onMediaClick,
                                 onPlay = onMediaClick,
                                 onAdd = { addToLibraryTarget = it },
+                                onLongClick = { homeLongPressItem = it },
                             )
                         }
                     }
@@ -511,6 +519,24 @@ fun ForYouScreen(
                 gridItems(items, key = { it.id }) { item ->
                     MediaCard(item = item, onClick = { onMediaClick(item.id) })
                 }
+            }
+        }
+
+        // §maintenir : menu contextuel au long-press d'une carte d'accueil.
+        val hp = homeLongPressItem
+        if (hp != null) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = { homeLongPressItem = null },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(dev.endlesssea.app.i18n.t("Ouvrir")) },
+                    onClick = { homeLongPressItem = null; onMediaClick(hp.id) },
+                )
+                DropdownMenuItem(
+                    text = { Text(dev.endlesssea.app.i18n.t("Ajouter à la bibliothèque")) },
+                    onClick = { homeLongPressItem = null; addToLibraryTarget = hp.id },
+                )
             }
         }
     }

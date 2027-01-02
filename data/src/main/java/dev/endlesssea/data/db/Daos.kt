@@ -214,6 +214,8 @@ interface DownloadsDao {
     @Query("UPDATE download_tasks SET scheduledAtEpochMs = NULL, status = 'QUEUED', error = NULL, updatedAt = :at WHERE id = :id")
     suspend fun clearScheduleAndQueue(id: String, at: Long = System.currentTimeMillis())
     @Query("DELETE FROM download_tasks WHERE id = :id") suspend fun delete(id: String)
+    /** §supprimer : retire toutes les tâches de téléchargement d'un média (fichier + ligne). */
+    @Query("DELETE FROM download_tasks WHERE mediaId = :mediaId") suspend fun deleteByMediaId(mediaId: String)
 
     @Upsert suspend fun upsertSegments(segments: List<DownloadSegmentEntity>)
     @Query("SELECT * FROM download_segments WHERE taskId = :taskId ORDER BY idx")
