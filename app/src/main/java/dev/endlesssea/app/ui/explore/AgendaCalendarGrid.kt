@@ -44,13 +44,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-// §optimisation : DateTimeFormatter est immuable & thread-safe ; on les hoist
-// en top-level pour éviter une allocation (ofPattern est coûteuse) à chaque
-// recomposition de la grille.
-private val MONTH_TITLE_FMT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH)
-private val FULL_DATE_FMT = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
-private val RANGE_FMT = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
-
 data class CalendarDayCell(
     val date: LocalDate,
     val inMonth: Boolean,
@@ -112,7 +105,7 @@ internal fun MonthlyScheduleCalendar(
     modifier: Modifier = Modifier,
 ) {
     val cells = buildMonthGrid(month = month, slots = slots, selected = selectedDate)
-    val monthTitle = month.format(MONTH_TITLE_FMT)
+    val monthTitle = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() }
     val weekdayLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
@@ -242,7 +235,7 @@ internal fun MonthlyScheduleCalendar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = selectedDate.format(FULL_DATE_FMT)
+                        text = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
@@ -304,7 +297,7 @@ internal fun WeeklyScheduleStrip(
     val weekCells = buildWeekDays(anchorDate = anchorDate, slots = slots, selected = selectedDate)
     val weekStart = weekCells.first().date
     val weekEnd = weekCells.last().date
-    val rangeFmt = RANGE_FMT
+    val rangeFmt = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
     val weekTitle = "${weekStart.format(rangeFmt)} – ${weekEnd.format(rangeFmt)}"
     val shortLabels = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
 
@@ -414,7 +407,7 @@ internal fun WeeklyScheduleStrip(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = selectedDate.format(FULL_DATE_FMT)
+                        text = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH))
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,

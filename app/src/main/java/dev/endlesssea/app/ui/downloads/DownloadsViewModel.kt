@@ -1,7 +1,6 @@
 package dev.endlesssea.app.ui.downloads
 
 import dev.endlesssea.app.ui.common.safeLaunch
-import dev.endlesssea.core.util.Formats
 import dev.endlesssea.app.ui.details.linksFlowCompat
 
 import androidx.lifecycle.ViewModel
@@ -836,9 +835,9 @@ class DownloadsViewModel @Inject constructor(
         }
 
         fun formatBytes(bytes: Long): String = when {
-            bytes >= 1L shl 30 -> Formats.bytes(bytes)
-            bytes >= 1L shl 20 -> Formats.bytes(bytes)
-            else -> Formats.bytes(bytes)
+            bytes >= 1L shl 30 -> String.format(Locale.ROOT, "%.1f Go", bytes / (1L shl 30).toDouble())
+            bytes >= 1L shl 20 -> String.format(Locale.ROOT, "%.1f Mo", bytes / (1L shl 20).toDouble())
+            else -> String.format(Locale.ROOT, "%.0f Ko", bytes / 1024.0)
         }
 
         fun detectLanguageBadge(title: String, server: String = "", displayPath: String = ""): String {

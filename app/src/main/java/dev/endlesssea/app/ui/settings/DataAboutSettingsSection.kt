@@ -34,12 +34,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.testTag
 import dev.endlesssea.app.BuildConfig
-import dev.endlesssea.core.util.Formats
 import dev.endlesssea.app.i18n.t
 import dev.endlesssea.core.diag.EsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
@@ -159,7 +161,7 @@ internal fun DataAndSecuritySettingsContent(
             SettingsSwitchRow(
                 title = "Sauvegarde automatique (interne + Documents)",
                 subtitle = if (autoBackupStatus.exists) {
-                    val dateStr = DateFormats.format(autoBackupStatus.updatedAtMs, "dd/MM HH:mm")
+                    val dateStr = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(autoBackupStatus.updatedAtMs))
                     val sizeKb = (autoBackupStatus.sizeBytes / 1024L).coerceAtLeast(1L)
                     val copies = "${autoBackupStatus.slotCount}/3 copies"
                     "$dateStr · $sizeKb Ko · $copies · ${autoBackupStatus.locationLabel}"
@@ -254,7 +256,7 @@ internal fun DataAndSecuritySettingsContent(
                         )
                     } else {
                         if (analyticsSummary.totalAttempts > 0) {
-                            val rateText = Formats.percent1(analyticsSummary.successRatePercent)
+                            val rateText = String.format(Locale.US, "%.1f %%", analyticsSummary.successRatePercent)
                             Text(
                                 "Installations : $rateText (${analyticsSummary.successCount}/${analyticsSummary.totalAttempts}) · Moy. ${analyticsSummary.averageDurationMs} ms",
                                 style = MaterialTheme.typography.titleSmall,
@@ -269,7 +271,7 @@ internal fun DataAndSecuritySettingsContent(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             u.topUsedExtensions.take(3).forEach { extStat ->
-                                val okRate = Formats.percent0(extStat.successRatePercent)
+                                val okRate = String.format(Locale.US, "%.0f %%", extStat.successRatePercent)
                                 Text(
                                     "• ${extStat.extensionKey} : ${extStat.calls} appel(s), $okRate (${extStat.averageDurationMs} ms)",
                                     style = MaterialTheme.typography.bodySmall,
@@ -388,7 +390,7 @@ internal fun DataAndSecuritySettingsContent(
                 Button(
                     onClick = {
                         showExportDialog = false
-                        val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", java.util.Locale.US)
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                         exportBackupLauncher.launch("endlesssea_backup_$stamp.json")
                     },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("backup_export_confirm_btn"),
@@ -601,7 +603,7 @@ internal fun AboutSettingsContent(
                 subtitle = "Enregistre journaux, plantages et infos appareil dans un fichier texte",
                 tag = "settings_export_logs_txt_row",
                 onClick = {
-                    val stamp = DateFormats.formatNow("yyyyMMdd_HHmm", java.util.Locale.US)
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                     exportTxtLauncher.launch("endlesssea_diagnostics_$stamp.txt")
                 },
             )

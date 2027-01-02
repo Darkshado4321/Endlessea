@@ -56,7 +56,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         fun migrateCardStyle(v: String?): String = AppPrefPalettes.migrateCardStyle(v)
     }
 
-    private val p = context.getSharedPreferences(dev.endlesssea.app.PrefsFiles.FILE, Context.MODE_PRIVATE)
+    private val p = context.getSharedPreferences("endless_sea_prefs", Context.MODE_PRIVATE)
 
     init {
         val edit = p.edit()

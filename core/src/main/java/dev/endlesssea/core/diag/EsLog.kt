@@ -3,6 +3,8 @@ package dev.endlesssea.core.diag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -24,7 +26,7 @@ object EsLog {
         val recoverable: Boolean = true,
     ) {
         fun format(): String {
-            val ts = DateFormats.format(timestamp, "dd/MM HH:mm:ss", Locale.FRANCE)
+            val ts = SimpleDateFormat("dd/MM HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
             return "[$ts] [$category/$component] $message" +
                 if (details.isBlank()) "" else "\n    $details"
         }
@@ -78,7 +80,7 @@ object EsLog {
     fun export(): String = buildString {
         val current = entries()
         appendLine("EndlessSea — journal d'erreurs (${current.size} entrées)")
-        appendLine("Exporté le ${DateFormats.formatNow("dd/MM/yyyy HH:mm:ss", Locale.FRANCE)}")
+        appendLine("Exporté le ${SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.FRANCE).format(Date())}")
         appendLine()
         current.forEach { appendLine(it.format()) }
     }
@@ -93,7 +95,7 @@ object EsLog {
         val current = entries()
         appendLine("============================================================")
         appendLine("ENDLESS SEA — RAPPORT DIAGNOSTIC COMPLET (.txt)")
-        appendLine("Exporté le : ${DateFormats.formatNow("yyyy-MM-dd HH:mm:ss Z", Locale.US)}")
+        appendLine("Exporté le : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
         appendLine("Version app : $appVersion")
         appendLine("============================================================")
         appendLine()

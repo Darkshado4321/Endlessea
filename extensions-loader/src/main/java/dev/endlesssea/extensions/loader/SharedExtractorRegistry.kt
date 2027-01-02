@@ -578,24 +578,13 @@ class SharedExtractorRegistry(
 
     private suspend fun expandSingleEmbed(link: VideoLink, timeoutMs: Long, allowNsfw: Boolean): List<VideoLink> {
         val referer = link.headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
-        // §P2-auto-embed (plantage) : certaines extensions renvoient leur
-        // propre page comme « lecteur ». Ces liens « résolus » pointent l'hôte
-        // du site lui-même (pas un flux) : l'app les afficherait comme une
-        // source, et la étape suivante les re-résoudrait en boucle. On écarte
-        // les liens résolus dont l'hôte == l'hôte du lien (auto-référence).
-        val linkHost = hostOf(link.url)
         val resolved = runCatching {
             withTimeoutOrNull(timeoutMs) {
                 resolveEmbed(link.url, referer = referer, allowNsfw = allowNsfw)
             }
         }.getOrNull().orEmpty()
         if (resolved.isEmpty()) return listOf(link)
-        // §P2-auto-embed : parmi les liens résolus, écarte ceux qui renvoient
-        // à l'hôte du site lui-même (l'extension a renvoyé sa propre page comme
-        // lecteur). Sans cela, l'app affiche une « source » qui n'est pas un
-        // flux et l'étape suivante la re-résout en boucle (plantage).
-        val filtered = resolved.filterNot { it.url.isNotBlank() && hostOf(it.url) == linkHost }
-        return filtered.map { item ->
+        return resolved.map { item ->
             item.copy(
                 subtitles = (item.subtitles + link.subtitles).distinctBy { it.url },
                 headers = link.headers + item.headers,

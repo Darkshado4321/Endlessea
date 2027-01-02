@@ -1,19 +1,9 @@
 package dev.endlesssea.app.filler
 
 /** Indicative filler/canon/mixed marks. Empty means unknown, never a guessed badge. */
-
-// §optimisation-vitesse : Regex pré-compilés une fois. [typeCell] et
-// [episodeNumbers] sont appelés en boucle sur chaque ligne <tr> du guide.
-private val reFillerRow = Regex("""(?is)<tr\b([^>]*)>(.*?)</tr>""")
-private val reFillerTypeCell = Regex("""(?is)class="[^"]*Type[^"]*"[^>]*>\s*([^<]+)""")
-private val reFillerNumberCell = Regex("""(?is)class="[^"]*Number[^"]*"[^>]*>\s*([^<]+)""")
-private val reFillerSeparator = Regex("""[,&]""")
-private val reFillerBounds = Regex("""(\d+)\s*[-–]\s*(\d+)""")
-private val reFillerNumber = Regex("""\d+""")
-
 fun parseFillerHtml(html: String): Map<Int, String> {
     val found = linkedMapOf<Int, String>()
-    val row = reFillerRow
+    val row = Regex("""(?is)<tr\b([^>]*)>(.*?)</tr>""")
     row.findAll(html).forEach { match ->
         val attrs = match.groupValues[1].lowercase()
         val body = match.groupValues[2]
@@ -30,18 +20,18 @@ fun parseFillerHtml(html: String): Map<Int, String> {
 }
 
 private fun typeCell(body: String): String =
-    reFillerTypeCell.find(body)?.groupValues?.get(1)?.trim().orEmpty()
+    Regex("""(?is)class="[^"]*Type[^"]*"[^>]*>\s*([^<]+)""").find(body)?.groupValues?.get(1)?.trim().orEmpty()
 
 private fun episodeNumbers(body: String): List<Int> {
-    val cell = reFillerNumberCell.find(body)?.groupValues?.get(1)
+    val cell = Regex("""(?is)class="[^"]*Number[^"]*"[^>]*>\s*([^<]+)""").find(body)?.groupValues?.get(1)
         ?: return emptyList()
-    return cell.split(reFillerSeparator).flatMap { part ->
-        val bounds = reFillerBounds.find(part.trim())
+    return cell.split(Regex("""[,&]""")).flatMap { part ->
+        val bounds = Regex("""(\d+)\s*[-–]\s*(\d+)""").find(part.trim())
         if (bounds != null) {
             val start = bounds.groupValues[1].toInt()
             val end = bounds.groupValues[2].toInt()
             if (end >= start && end - start <= 400) (start..end).toList() else listOf(start)
-        } else listOfNotNull(reFillerNumber.find(part)?.value?.toIntOrNull())
+        } else listOfNotNull(Regex("""\d+""").find(part)?.value?.toIntOrNull())
     }.filter { it in 1..5000 }
 }
 

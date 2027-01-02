@@ -47,7 +47,7 @@ data class PlayerControlsState(
     val bufferThickness: Int = 3,
     val autoHideThumb: Boolean = false,
     val chapters: List<dev.endlesssea.player.Media3ChapterSegment> = emptyList(),
-    val activeEngineLabel: String = "Moteur intégré",
+    val activeEngineLabel: String = "Media3",
     val effectiveDecoderLabel: String = "Auto",
     val hudOpacity: Float = 0.85f,
     val hudCompactMode: Boolean = false,

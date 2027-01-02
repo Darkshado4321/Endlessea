@@ -1,7 +1,5 @@
 package dev.endlesssea.app.skip
 
-import dev.endlesssea.core.util.Formats
-
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -102,7 +100,7 @@ class SkipProviders @Inject constructor(http: OkHttpClient) {
         // quand le conteneur local n'a pas encore annoncé la sienne. Le point décimal
         // doit rester un point : une locale française enverrait une virgule.
         val seconds = if (target.durationMs >= 20_000L) target.durationMs / 1000.0 else 1_440.0
-        val length = Formats.seconds(seconds)
+        val length = String.format(java.util.Locale.US, "%.3f", seconds)
         val url = "https://api.aniskip.com/v2/skip-times/$mal/$episode" +
             "?types=op&types=ed&types=recap&episodeLength=$length"
         return parse(getWithRetry(url), target.durationMs, "aniskip")
