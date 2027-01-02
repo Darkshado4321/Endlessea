@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Search
@@ -92,7 +91,6 @@ import dev.endlesssea.app.ui.settings.SettingsScreen
 import dev.endlesssea.app.ui.statistics.StatisticsScreen
 import dev.endlesssea.app.ui.tracking.TrackersScreen
 import dev.endlesssea.app.ui.analytics.LocalAnalyticsScreen
-import dev.endlesssea.app.ui.apps.AppsScreen
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     data object Home : Screen("home", "Accueil", Icons.Filled.Home)
@@ -104,7 +102,6 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
     data object Agenda : Screen("agenda", "Calendrier", Icons.Filled.CalendarMonth)
     data object Downloads : Screen("downloads", "Téléchargements", Icons.Filled.Download)
     data object Statistics : Screen("statistics", "Statistiques", Icons.Filled.QueryStats)
-    data object Apps : Screen("apps", "Applications", Icons.Filled.GridView)
     data object Extensions : Screen("extensions", "Extensions", Icons.Filled.Extension)
     data object Settings : Screen("settings", "Réglages", Icons.Filled.Settings)
 }
@@ -119,7 +116,6 @@ val allTabScreens: List<Screen> = listOf(
     Screen.ForYou,
     Screen.Agenda,
     Screen.Statistics,
-    Screen.Apps,
     Screen.Settings,
     Screen.Search,
 )
@@ -552,11 +548,6 @@ private fun NavGraphBuilder.installBranchRoot(branch: String, nav: NavHostContro
                     onOpenTorrents = { nav.navigate("$branch/torrents") },
                     onOpenIptv = { nav.navigate("$branch/iptv") },
                     onOpenLocalAnalytics = { nav.navigate("$branch/localAnalytics") },
-                )
-            }
-            Screen.Apps.route -> {
-                AppsScreen(
-                    onBack = { NavigationBranches.navigateToBranch(nav, Screen.Home.route) },
                 )
             }
             Screen.Settings.route -> {

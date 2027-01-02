@@ -222,6 +222,26 @@ class SettingsViewModel @Inject constructor(
             },
         )
     }
+
+    /** Applique un preset d'interface complet (hero, cartes, carousels, barre) d'un coup. */
+    fun applyUiPreset(presetId: String) {
+        val preset = dev.endlesssea.app.ui.config.UiPresets.byId(presetId) ?: return
+        preset.choices.forEach { (axis, value) ->
+            when (axis) {
+                "interfaceStyle", "surface" -> prefs.setInterfaceStyle(
+                    if (value == "endless_sea" || value == "epure_m3" || value == "minimal") value
+                    else if (value == "glass" || value == "amoled" || value == "compact") "endless_sea"
+                    else "endless_sea",
+                )
+                "navbar", "navBarStyle" -> prefs.setNavBarStyle(value)
+                "carousel" -> prefs.setCarouselStyle(value)
+                "card" -> prefs.setCardStyle(value)
+            }
+        }
+        toastState("Interface appliquée : " + preset.name)
+    }
+        )
+    }
     val usePosterColor = prefs.usePosterColor
     val followCoverTheme = prefs.followCoverTheme
     fun setFollowCoverTheme(v: Boolean) = prefs.setFollowCoverTheme(v)

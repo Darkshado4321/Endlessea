@@ -120,6 +120,7 @@ internal fun AppearanceSettingsContent(
             }
             else -> {
                 InterfaceStyleCard(viewModel)
+                UiPresetCard(viewModel)
                 ThemeAndPaletteCard(viewModel, state)
                 BackgroundAndLiquidCard(viewModel, state, onPickBgImage)
                 FontAndEffectsCard(viewModel, state)
@@ -168,6 +169,46 @@ private fun InterfaceStyleCard(viewModel: SettingsViewModel) {
                         modifier = Modifier.testTag("interface_style_$id"),
                         label = { Text(t(label), maxLines = 1, softWrap = false) },
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UiPresetCard(viewModel: SettingsViewModel) {
+    val presets = dev.endlesssea.app.ui.config.UiPresets.all
+    SettingsSectionTitle("Galerie d'interfaces")
+    SettingsGlassCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(t("Bannières hero, cartes, carousels et barre — composés d'un coup."), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            presets.forEach { preset ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.applyUiPreset(preset.id) }
+                        .testTag("preset_card_${preset.id}")
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.size(42.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t(preset.name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(t(preset.description), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    }
+                    TextButton(onClick = { viewModel.applyUiPreset(preset.id) }) { Text(t("Appliquer")) }
                 }
             }
         }
