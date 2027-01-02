@@ -121,4 +121,19 @@ object Formats {
         while (hex.length < minLen) { hex = "0" + hex }
         return hex
     }
+
+    // --- Variantes Float -------------------------------------------------
+    // L'UI manipule des Float (fréquence d'images, vitesse, secondes de
+    // générique). Sans ces surcharges, chaque appel devait écrire
+    // `.toDouble()` et un oubli cassait la compilation du module appelant.
+
+    fun percent(value: Float, decimals: Int): String = percent(value.toDouble(), decimals)
+    fun percent1(value: Float): String = percent(value.toDouble(), 1)
+    fun percent0(value: Float): String = percent(value.toDouble(), 0)
+    fun kilobytes(kb: Float): String = kilobytes(kb.toDouble())
+    fun megabytes(mb: Float): String = megabytes(mb.toDouble())
+    fun decimal(value: Float, decimals: Int, suffix: String): String = decimal(value.toDouble(), decimals, suffix)
+    fun decimal1(value: Float, suffix: String): String = decimal1(value.toDouble(), suffix)
+    fun speed(value: Float): String = speed(value.toDouble())
+    fun seconds(value: Float): String = seconds(value.toDouble())
 }

@@ -281,6 +281,40 @@ class LibMpvPlayerBridge(context: Context) : ExternalPlayerBridge {
         }.getOrDefault(false)
     }
 
+    /** Borne de sûreté pour les conversions position → secondes (24 h). */
+    private val MAX_POSITION_MS = 86_400_000L
+
+    /**
+     * Un chemin utilisable par mpv : non vide, sans caractère de contrôle, pas
+     * démesuré. Évite de passer une chaîne vide ou un blob binaire à
+     * `sub-add`, que mpv rejetterait en silence.
+     */
+    private fun isPlausiblePath(path: String?): Boolean {
+        val p = path?.trim().orEmpty()
+        if (p.isEmpty() || p.length > 4096) return false
+        return p.none { it.code < 0x20 || it.code == 0x7F }
+    }
+
+    /** Modes `sub-ass-override` acceptés par mpv ; tout le reste retombe sur « yes ». */
+    private fun assOverrideOrDefault(mode: String): String =
+        mode.trim().lowercase().takeIf {
+            it in setOf("no", "yes", "scale", "force", "strip")
+        } ?: "yes"
+
+    /** Propriété booléenne mpv (`set_property <nom> <flag>`). */
+    private fun setPropertyBoolean(name: String, value: Boolean): Boolean {
+        val clazz = mpvClass ?: return false
+        return runCatching {
+            invokeMethod(
+                clazz,
+                "setPropertyBoolean",
+                arrayOf(String::class.java, Boolean::class.javaPrimitiveType!!),
+                arrayOf<Any>(name, value),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
     private fun setPropertyDouble(name: String, value: Double): Boolean {
         val clazz = mpvClass ?: return false
         return runCatching {

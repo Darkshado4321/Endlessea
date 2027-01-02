@@ -164,6 +164,7 @@ class EsPlayer(
         val ok = runCatching {
             libMpvBridge.loadMedia(link, positionMs)
             libMpvBridge.setPaused(false)
+            true
         }.getOrDefault(false)
         if (!ok) {
             runCatching { libMpvBridge.detachSurface() }

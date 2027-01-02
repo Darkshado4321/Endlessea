@@ -118,8 +118,8 @@ data class PlayerStats(
 
     val fpsLabel: String
         get() = buildString {
-            if (frameRate > 0f) append(Formats.decimal(frameRate, 2, " fps")) else append("—")
-            if (displayRefreshHz > 0f) append(" / " + Formats.decimal(displayRefreshHz, 0, " Hz"))
+            if (frameRate > 0f) append(Formats.decimal(frameRate.toDouble(), 2, " fps")) else append("—")
+            if (displayRefreshHz > 0f) append(" / " + Formats.decimal(displayRefreshHz.toDouble(), 0, " Hz"))
         }
 
     val dynamicRangeLabel: String

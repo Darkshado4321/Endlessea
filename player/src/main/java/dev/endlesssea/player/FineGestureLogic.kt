@@ -124,7 +124,7 @@ class LongPressSpeedController(
             return if (rounded == rounded.toInt().toFloat()) {
                 rounded.toInt().toString()
             } else {
-                Formats.decimal(rounded, 2, "").trimEnd('0').trimEnd('.')
+                Formats.decimal(rounded.toDouble(), 2, "").trimEnd('0').trimEnd('.')
             }
         }
     }
