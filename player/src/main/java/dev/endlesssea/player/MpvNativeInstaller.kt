@@ -3,6 +3,8 @@ package dev.endlesssea.player
 import android.content.Context
 import android.os.Build
 import dev.endlesssea.core.diag.EsLog
+
+import dev.endlesssea.core.util.Formats
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
@@ -164,7 +166,7 @@ object MpvNativeInstaller {
                     digest.update(buf, 0, n)
                 }
             }
-            val got = digest.digest().joinToString("") { "%02x".format(it) }
+            val got = Formats.toHexLower(digest.digest())
             if (!got.equals(archive.sha256, ignoreCase = true)) {
                 tmp.delete()
                 error("empreinte invalide")

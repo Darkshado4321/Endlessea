@@ -75,6 +75,22 @@ object LocalVideos {
     private val VIDEO_EXT = setOf(
         "mp4", "mkv", "ts", "avi", "webm", "mov", "m4v", "mpg", "mpeg", "3gp",
     )
+
+    // §optimisation-vitesse : Regex pré-compilés une fois. Ces fonctions
+    // (episodeNumber / episodeSeason / episodeTitleFromFileName) sont
+    // appelées dans la boucle de scan de chaque fichier — avant, les
+    // motifs étaient reconstruits à chaque appel.
+    private val rePureNumber = Regex("""\d{1,5}""")
+    private val reFraction = Regex("""(?i)(?:e(?:p(?:isode)?)?[ ._-]?|^|[ _-])\d+[.,]\d+(?![A-Za-z0-9])""")
+    private val reSeasonEpisodeFull = Regex("""(?i)s(\d{1,2})[ ._-]*e(\d{1,5})""")
+    private val reEpisodeNumber = Regex("""(?i)\bep?(?:isode)?[ ._-]?(\d{1,5})\b""")
+    private val reLeadingNumber = Regex("""(?i)^(\d{1,5})[ ._-]""")
+    private val reTrailingNumber = Regex("""(?i)[ ._-](\d{1,5})\s*$""")
+    private val reSeasonEpisodeShort = Regex("""(?i)s\d{1,2}[ ._-]*e\d{1,3}""")
+    private val reEpisodeShort = Regex("""(?i)\bep?(?:isode)?[ ._-]?\d{1,3}\b""")
+    private val reLeadingNumberShort = Regex("""^\d{1,3}[ ._-]+""")
+    private val reSeparators = Regex("""[_.]+""")
+    private val reWhitespace = Regex("""\s+""")
     /**
      * §scan-dossiers : on ne parcourt que `racine/<Série>/<fichiers>` —
      * deux niveaux. Un balayage récursif profond sur une carte SD prend des
@@ -330,26 +346,26 @@ object LocalVideos {
      */
     fun episodeNumber(fileName: String): Int? {
         val base = fileName.substringBeforeLast('.')
-        if (Regex("\\d{1,5}").matches(base.trim())) return base.trim().toInt()
-        if (Regex("(?i)(?:e(?:p(?:isode)?)?[ ._-]?|^|[ _-])\\d+[.,]\\d+(?![A-Za-z0-9])").containsMatchIn(base)) return null
-        Regex("(?i)s(\\d{1,2})[ ._-]*e(\\d{1,5})").find(base)?.let { return it.groupValues[2].toInt() }
-        Regex("(?i)\\bep?(?:isode)?[ ._-]?(\\d{1,5})\\b").find(base)?.let { return it.groupValues[1].toInt() }
-        Regex("(?i)^(\\d{1,5})[ ._-]").find(base)?.let { return it.groupValues[1].toInt() }
-        Regex("(?i)[ ._-](\\d{1,5})\\s*$").find(base)?.let { return it.groupValues[1].toInt() }
+        if (rePureNumber.matches(base.trim())) return base.trim().toInt()
+        if (reFraction.containsMatchIn(base)) return null
+        reSeasonEpisodeFull.find(base)?.let { return it.groupValues[2].toInt() }
+        reEpisodeNumber.find(base)?.let { return it.groupValues[1].toInt() }
+        reLeadingNumber.find(base)?.let { return it.groupValues[1].toInt() }
+        reTrailingNumber.find(base)?.let { return it.groupValues[1].toInt() }
         return null
     }
 
     /** Saison conservée pour éviter de synchroniser S02E03 sur une entrée de saison 1. */
     fun episodeSeason(fileName: String): Int? =
-        Regex("(?i)s(\\d{1,2})[ ._-]*e\\d{1,5}").find(fileName)?.groupValues?.get(1)?.toIntOrNull()
+        reSeasonEpisodeFull.find(fileName)?.groupValues?.get(1)?.toIntOrNull()
 
     /** Titre lisible d'un fichier une fois le numéro retiré (« Le début »). */
     fun episodeTitleFromFileName(fileName: String): String = fileName.substringBeforeLast('.')
-        .replace(Regex("(?i)s\\d{1,2}[ ._-]*e\\d{1,3}"), " ")
-        .replace(Regex("(?i)\\bep?(?:isode)?[ ._-]?\\d{1,3}\\b"), " ")
-        .replace(Regex("^\\d{1,3}[ ._-]+"), "")
-        .replace(Regex("[_.]+"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(reSeasonEpisodeShort, " ")
+        .replace(reEpisodeShort, " ")
+        .replace(reLeadingNumberShort, "")
+        .replace(reSeparators, " ")
+        .replace(reWhitespace, " ")
         .trim()
 
     /**

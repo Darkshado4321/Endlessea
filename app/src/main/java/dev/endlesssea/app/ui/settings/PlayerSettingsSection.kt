@@ -350,7 +350,7 @@ private fun PlayerAudioAndSubtitlesPart(viewModel: SettingsViewModel, state: Set
                 }
             }
             SettingsDivider()
-            Text(t("Compatibilité audio Media3 (décodeurs plateforme)"), style = MaterialTheme.typography.bodyLarge)
+            Text(t("Compatibilité audio du moteur intégré (décodeurs plateforme)"), style = MaterialTheme.typography.bodyLarge)
             audioCaps.forEach { cap ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(cap.label, style = MaterialTheme.typography.bodySmall)

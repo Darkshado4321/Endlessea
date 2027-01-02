@@ -9,7 +9,7 @@ import android.os.BatteryManager
 
 /** Garde-fous réseau et batterie partagés entre AppModule, Torrents et WorkManager. */
 object MobileData {
-    const val PREF_FILE = "endless_sea_prefs"
+    const val PREF_FILE = dev.endlesssea.app.PrefsFiles.FILE
     const val PREF_KEY = "allow_mobile_data"
     const val WIFI_ONLY_KEY = "wifi_only"
 

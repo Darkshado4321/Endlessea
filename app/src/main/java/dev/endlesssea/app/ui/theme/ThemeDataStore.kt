@@ -44,7 +44,7 @@ class ThemeDataStore internal constructor(
         @ApplicationContext context: Context,
     ) : this(
         dataStore = context.themeDataStore,
-        legacyPrefs = context.getSharedPreferences("endless_sea_prefs", Context.MODE_PRIVATE),
+        legacyPrefs = context.getSharedPreferences(dev.endlesssea.app.PrefsFiles.FILE, Context.MODE_PRIVATE),
     )
 
     private val _themeConfig = MutableStateFlow(legacyPrefs?.let { readLegacySeed(it) } ?: ThemeConfig())

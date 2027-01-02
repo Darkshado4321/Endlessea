@@ -53,7 +53,7 @@ import java.io.File
 @Composable
 fun TorrentScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("endless_sea_prefs", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(dev.endlesssea.app.PrefsFiles.FILE, android.content.Context.MODE_PRIVATE) }
     var acknowledged by remember { mutableStateOf(prefs.getBoolean("torrent_ack", false)) }
     var rights by remember { mutableStateOf(false) }
     var risks by remember { mutableStateOf(false) }

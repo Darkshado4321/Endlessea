@@ -1,6 +1,7 @@
 package dev.endlesssea.app.ui.analytics
 
 import dev.endlesssea.app.ui.common.safeLaunch
+import dev.endlesssea.core.util.DateFormats
 
 import android.content.Context
 import android.os.Environment
@@ -20,9 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
@@ -221,7 +220,7 @@ class LocalAnalyticsViewModel @Inject constructor(
                 set(Calendar.MILLISECOND, 0)
                 add(Calendar.DAY_OF_YEAR, -(safeDays - 1))
             }
-            val fmt = SimpleDateFormat("dd/MM", Locale.FRANCE)
+            val fmt = "dd/MM"
             val dayStarts = LongArray(safeDays) { idx ->
                 val start = cal.timeInMillis
                 cal.add(Calendar.DAY_OF_YEAR, 1)
@@ -241,7 +240,7 @@ class LocalAnalyticsViewModel @Inject constructor(
                 }
                 val bytes = dayTasks.sumOf { it.totalBytes.coerceAtLeast(0L) }
                 DailyDownloadStat(
-                    dayLabel = fmt.format(Date(start)),
+                    dayLabel = DateFormats.format(start, fmt),
                     dayStartMs = start,
                     count = dayTasks.size,
                     totalMegabytes = (bytes / (1024f * 1024f)),

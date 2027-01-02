@@ -141,9 +141,12 @@ fun decodeBase32(raw: String): ByteArray {
     return out.toByteArray()
 }
 
+// §optimisation-vitesse : Regex pré-compilés une fois (nettoyage de nom torrent).
+private val reTorrentLeaf = Regex("""[^A-Za-z0-9._ ()\[\]+-]""")
+
 fun safeTorrentName(raw: String): String {
     val leaf = raw.replace('\\', '/').substringAfterLast('/').trim()
-    val cleaned = leaf.replace(Regex("""[^A-Za-z0-9._ ()\[\]+-]"""), "_").trim('.', ' ')
+    val cleaned = leaf.replace(reTorrentLeaf, "_").trim('.', ' ')
     if (cleaned.isBlank() || cleaned == "." || cleaned == "..") return "fichier"
     return cleaned.take(80)
 }

@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.endlesssea.app.ui.player.themes.fmtTime
+
+import dev.endlesssea.core.util.Formats
 import dev.endlesssea.player.AmbientConfig
 import dev.endlesssea.player.AmbientStyle
 import dev.endlesssea.player.AudioVisualizerStyle
@@ -196,9 +198,11 @@ internal fun SyncedLyricsOverlay(
     if (currentLine.isNullOrBlank()) return
     Surface(
         modifier = modifier.padding(horizontal = 24.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0x9E090C14),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xB30A0F1C),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+        shadowElevation = 6.dp,
+        tonalElevation = 0.dp,
     ) {
         Text(
             currentLine,
@@ -254,14 +258,20 @@ internal fun PlayerStatsOverlay(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xC8090C14),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xB30A0F1C),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text("STATISTIQUES VIDÉO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             listOf(
-                "Moteur / VO" to "${stats.activeEngineLabel} (${stats.voBackend})",
+                // §affichage : voBackend "media3" est du jargon redondant avec
+                // le label « Moteur intégré » ; on ne l'affiche que pour les
+                // backends mpv (gpu / gpu-next / mediacodec_embed).
+                "Moteur / VO" to stats.activeEngineLabel +
+                    stats.voBackend.takeIf { it != "media3" }?.let { " ($it)" } ?: "",
                 "Résolution" to stats.resolution,
                 "Plage / HDR" to stats.dynamicRangeLabel,
                 "FPS / Écran" to stats.fpsLabel,
@@ -274,7 +284,7 @@ internal fun PlayerStatsOverlay(
                 "Thermique" to thermalLabel,
                 "Perdues" to stats.droppedFrames.toString(),
                 "Tampon" to stats.bufferedLabel,
-                "Vitesse" to "%.2f×".format(speed),
+                "Vitesse" to Formats.decimal(speed, 2, "×"),
                 "Position" to "${fmtTime(positionMs)} / ${fmtTime(durationMs)}",
                 "Segments" to segmented.toString(),
             ).forEach { (label, value) ->

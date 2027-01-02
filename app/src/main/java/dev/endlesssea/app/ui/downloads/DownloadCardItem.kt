@@ -71,6 +71,7 @@ import dev.endlesssea.core.model.DownloadStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.endlesssea.core.util.DateFormats
 
 data class DownloadRowUi(
     val id: String,
@@ -520,7 +521,7 @@ internal fun downsampleSegments(segments: List<DownloadSegmentUi>, maxBars: Int 
 }
 
 private fun formatScheduleHour(epochMs: Long): String =
-    runCatching { SimpleDateFormat("HH'h'mm", Locale.FRANCE).format(Date(epochMs)) }.getOrDefault("--h--")
+    runCatching { DateFormats.format(epochMs, "HH'h'mm", Locale.FRANCE) }.getOrDefault("--h--")
 
 private fun statusLabel(status: String) = when (status) {
     DownloadStatus.QUEUED.name -> "En file"
